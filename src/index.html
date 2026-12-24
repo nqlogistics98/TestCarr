@@ -19,33 +19,60 @@
     border-radius: 999px; padding: 9px 16px; cursor: pointer; backdrop-filter: blur(10px); white-space: nowrap; }
   button:hover { background: rgba(255,255,255,.22); }
   #go { padding: 15px 44px; font-size: 18px; margin-top: 10px; }
+  button i { font-style: normal; }
   #ui { position: fixed; inset: auto 0 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
     padding: 16px 12px calc(16px + env(safe-area-inset-bottom)); transition: opacity .8s; font-size: 13px; z-index: 2; }
   #info { position: fixed; top: 18px; left: 20px; transition: opacity .8s; text-shadow: 0 1px 8px #000a; z-index: 2; }
   #info b { display: block; font-weight: 500; font-size: 16px; }
   #info span { font-size: 12px; opacity: .8; }
+  #maps { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 4;
+    background: rgba(8,8,16,.6); backdrop-filter: blur(8px); padding: 16px; }
+  #maps.open { display: flex; }
+  #maps .box { width: min(760px, 100%); max-height: 100%; overflow: auto; background: rgba(20,20,32,.85);
+    border: 1px solid rgba(255,255,255,.16); border-radius: 20px; padding: 20px; }
+  #maps h2 { font-weight: 300; letter-spacing: .08em; margin-bottom: 4px; }
+  #maps h3 { font-weight: 500; font-size: 14px; margin: 16px 0 8px; opacity: .85; }
+  #maps .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  #maps button[aria-pressed=true] { background: #fff; color: #14141f; border-color: #fff; }
+  #maps .foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .5s; z-index: 1; }
+  #fade.on { opacity: 1; }
   body.idle #ui, body.idle #info { opacity: 0; pointer-events: none; }
   body.idle { cursor: none; }
   body:not(.started) #ui, body:not(.started) #info { display: none; }
 </style>
 </head>
 <body>
+<div id="fade"></div>
 <div id="info"><b id="station"></b><span id="place"></span></div>
 <div id="start">
   <h1>Đường Chiều</h1>
   <p>NGỒI YÊN · XE TỰ LÁI · NGHE NHẠC</p>
-  <button id="go">▶ Bắt đầu</button>
+  <button data-open="maps">🗺 Chọn bản đồ &amp; thời tiết: <span class="here"></span></button>
+  <button id="go" disabled>Đang dựng cảnh…</button>
   <p>Nên đeo tai nghe</p>
 </div>
 <div id="ui">
+  <button data-open="maps" title="Phím B">🗺 Bản đồ &amp; thời tiết</button>
   <button data-act="cam" title="Phím C">🎥 <span></span></button>
   <button data-act="time" title="Phím T">🌅 <span></span></button>
   <button data-act="music" title="Phím M">🎵 Đổi kênh</button>
   <button data-act="mute" title="Phím S">🔊 <span></span></button>
-  <button data-act="rain" title="Phím R">🌧 <span></span></button>
+  <button data-act="rain" title="Phím R"><i></i> <span></span></button>
   <button data-act="speed" title="Phím V">🚗 <span></span></button>
   <button data-act="hq" title="Phím Q">✨ <span></span></button>
   <button data-act="full" title="Phím F">⛶ Toàn màn hình</button>
+</div>
+<div id="maps" role="dialog" aria-label="Chọn bản đồ">
+  <div class="box">
+    <h2>Bạn muốn lái xe ở đâu?</h2>
+    <div id="skyList"></div>
+    <div id="mapList"></div>
+    <div class="foot">
+      <button id="tour">🌍 Du lịch vòng quanh: <span></span></button>
+      <button id="closeMaps">Xong</button>
+    </div>
+  </div>
 </div>
 <script>/*__BUNDLE__*/</script>
 </body>

@@ -4,20 +4,32 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { roadX, roadY, biomeAt, BIOMES } from './road.js';
-import { TIMES, sky, blendSky, skyUniforms, makeSky, makeOcean } from './sky.js';
+import { roadX, roadY, biomeAt } from './road.js';
+import { REGIONS, place, region } from './regions.js';
+import { Backdrop } from './backdrop.js';
+import { TIMES, sky, uniforms, initSky, setTime, updateSky, makeSky, makeEnvSky, makeOcean } from './sky.js';
+import { loadAssets } from './assets.js';
 import { World } from './world.js';
 import { makeCar } from './car.js';
 import { Radio, STATIONS } from './audio.js';
+import { Weather, WEATHERS } from './weather.js';
 
 const $ = (q) => document.querySelector(q);
 
+async function main() {
+const assets = await loadAssets();
+initSky(assets.skies);
+updateSky(0);
+
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 
+const white = new THREE.Color('#ffffff');
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(sky.fog.getHex(), 120, 950);
+scene.fog = new THREE.Fog(sky.fog.clone(), 260, 1400);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
 
 const skyMesh = makeSky();
@@ -25,47 +37,65 @@ const ocean = makeOcean();
 scene.add(skyMesh, ocean.mesh);
 const sunLight = new THREE.DirectionalLight();
 const hemi = new THREE.HemisphereLight();
-scene.add(sunLight, hemi);
+scene.add(sunLight, sunLight.target, hemi);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+Object.assign(sunLight.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 400 });
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 0.04;
 
-const world = new World(scene);
-const hero = makeCar('#e8356d', { lights: true });
+const world = new World(scene, assets);
+const backdrop = new Backdrop(scene, assets);
+const hero = makeCar('#8e0f18', { lights: true });
 scene.add(hero.group);
+// a soft key so the car stays readable after dark
+const fill = new THREE.PointLight('#b9c8ff', 0, 14, 1.4);
+fill.position.set(-2.5, 3.6, 3.5);
+hero.group.add(fill);
 
 // traffic: same direction cruises slower, oncoming flows past
-const traffic = ['#2bb8c4', '#f2b544', '#e9e9f2', '#6d5bd0', '#20242f', '#d9553b'].map((c, i) => {
+const traffic = ['#c4c8ce', '#14233f', '#e9e9e6', '#16171b', '#4a5058', '#6e1117'].map((c, i) => {
   const car = makeCar(c);
   scene.add(car.group);
   const dir = i % 2 ? -1 : 1;
   return { ...car, dir, lane: dir > 0 ? 5.25 : (i % 4 === 1 ? -1.75 : -5.25), s: 60 + i * 130, v: dir > 0 ? 12 + i : 20 + i };
 });
 
-/* ---------- rain ---------- */
-const DROPS = 1400;
-const rainPos = new Float32Array(DROPS * 6);
-const drops = Array.from({ length: DROPS }, () => [Math.random() * 60 - 30, Math.random() * 25, Math.random() * 70 - 50]);
-const rainGeo = new THREE.BufferGeometry();
-rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#a9c4ff', transparent: true, opacity: 0 }));
-rain.frustumCulled = false;
-scene.add(rain);
+const weather = new Weather(scene);
 
 /* ---------- post-processing ---------- */
 const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 0.92);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.4, 1.6);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uDrops: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uDrops; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
     void main(){
-      vec2 q = vUv - .5;
-      float k = dot(q,q) * .006;
-      vec3 c = vec3(texture2D(tDiffuse, vUv - q*k).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + q*k).b);
+      vec2 uv = vUv;
+      float glint = 0.;
+      if (uDrops > .01) {
+        // raindrops on the lens, each bending the view behind it
+        for (int i = 0; i < 2; i++) {
+          vec2 grid = i == 0 ? vec2(17., 10.) : vec2(31., 18.);
+          vec2 g = vUv * grid + float(i) * 7.3, id = floor(g);
+          float life = fract(uTime * .22 + h(id + 2.) * 7.);
+          vec2 d = fract(g) - .5 - (vec2(h(id + 1.3), h(id + 4.1)) - .5) * .5;
+          float m = smoothstep(.24, .12, length(d * vec2(1., 1.15))) * step(h(id), uDrops * .22) * (1. - life);
+          uv -= d * m * .09;
+          glint += m * smoothstep(.02, .2, d.y) * .12;
+        }
+      }
+      vec2 q = uv - .5;
+      float k = dot(q,q) * .0025;
+      vec3 c = vec3(texture2D(tDiffuse, uv - q*k).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv + q*k).b) + glint;
       float l = dot(c, vec3(.2126,.7152,.0722));
-      c = mix(vec3(l), c, 1.1);
+      c = mix(vec3(l), c, .94);
+      c = mix(c, c*c*(3.-2.*c), .22);
       c *= 1. - smoothstep(.2, .75, dot(q,q)*1.6) * .5;
       c += (fract(sin(dot(vUv*vec2(1231.,871.)+uTime, vec2(12.9,78.2)))*43758.5)-.5) * .022;
       gl_FragColor = vec4(c, 1.);
@@ -76,7 +106,7 @@ composer.addPass(grade);
 // reflections on paint and wet road come from the current sky
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene();
-envScene.add(makeSky());
+envScene.add(makeEnvSky());
 let envRT = null;
 function refreshEnv() {
   const next = pmrem.fromScene(envScene, 0, 1, 4000);
@@ -88,10 +118,12 @@ function refreshEnv() {
 /* ---------- state & controls ---------- */
 const CAMS = ['Tự động', 'Bám đuôi', 'Mũi xe', 'Flycam', 'Ngang hông', 'Sát mặt đường'];
 const SPEEDS = [['Thong thả', 17], ['Vừa', 26], ['Nhanh', 40]];
-const state = { cam: 0, shot: 1, shotT: 0, time: 0, timeAuto: true, timeT: 0, rain: false, wet: 0, speed: 1, hq: true, v: 0 };
+const state = { tour: false, tourT: 0, cam: 0, shot: 1, shotT: 0, time: 0, timeAuto: true, timeT: 0, speed: 1, hq: true, v: 0 };
 const radio = new Radio();
+weather.thunder = () => radio.thunder();
 
 function resize() {
+  sunLight.castShadow = state.hq;
   const ratio = Math.min(devicePixelRatio, state.hq ? 1.75 : 1);
   renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight);
@@ -108,20 +140,96 @@ function labels() {
   set('cam', CAMS[state.cam]);
   set('time', state.timeAuto ? `${TIMES[state.time].name} (tự đổi)` : TIMES[state.time].name);
   set('mute', radio.muted ? 'Đang tắt' : 'Âm thanh');
-  set('rain', state.rain ? 'Đang mưa' : 'Trời khô');
+  set('rain', weather.label);
+  $('[data-act=rain] i').textContent = weather.icon;
   set('speed', SPEEDS[state.speed][0]);
   set('hq', state.hq ? 'Đẹp' : 'Nhẹ máy');
   $('#station').textContent = `♪ ${STATIONS[radio.station].name}`;
+  const r = region();
+  $('.here').textContent = `${r.flag} ${r.name}${place.scene < 0 ? '' : ` · ${r.scenes[place.scene]}`}`;
+  $('#tour span').textContent = state.tour ? 'bật' : 'tắt';
+  document.querySelectorAll('#mapList button').forEach((b) => {
+    b.setAttribute('aria-pressed', String(+b.dataset.region === place.region && +b.dataset.scene === place.scene));
+  });
+  const press = (kind, active) => document.querySelectorAll(`[data-${kind}]`).forEach((b) => {
+    b.setAttribute('aria-pressed', String(+b.dataset[kind] === active));
+  });
+  press('weather', weather.mode - 1);
+  press('time', state.timeAuto ? -1 : state.time);
 }
+
+/* ---------- maps ---------- */
+let changing = false;
+// Fade out, rebuild the road for the new place, fade back in.
+function goTo(regionIndex, sceneIndex) {
+  if (changing || (regionIndex === place.region && sceneIndex === place.scene)) return;
+  changing = true;
+  $('#fade').classList.add('on');
+  setTimeout(() => {
+    place.region = regionIndex;
+    place.scene = sceneIndex;
+    world.reset();
+    world.update(s, origin, 99);
+    lastShot = -1;
+    uiAge = 99;
+    labels();
+    changing = false;
+    $('#fade').classList.remove('on');
+  }, 550);
+}
+
+for (const [i, r] of REGIONS.entries()) {
+  const title = document.createElement('h3');
+  title.textContent = `${r.flag} ${r.name}`;
+  const row = document.createElement('div');
+  row.className = 'row';
+  for (const [j, name] of ['Cả hành trình', ...r.scenes].entries()) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.dataset.region = i;
+    b.dataset.scene = j - 1;
+    b.addEventListener('click', () => { state.tour = false; goTo(i, j - 1); $('#maps').classList.remove('open'); });
+    row.append(b);
+  }
+  $('#mapList').append(title, row);
+}
+function chips(heading, names, onPick, kind) {
+  const title = document.createElement('h3');
+  title.textContent = heading;
+  const row = document.createElement('div');
+  row.className = 'row';
+  names.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.dataset[kind] = i - 1;
+    b.addEventListener('click', () => { onPick(i - 1); labels(); });
+    row.append(b);
+  });
+  $('#skyList').append(title, row);
+}
+chips('Thời tiết', ['🔄 Tự đổi', ...WEATHERS.map((w) => `${w.icon} ${w.name}`)], (i) => weather.choose(i < 0 ? null : i), 'weather');
+chips('Thời gian', ['🔄 Tự đổi', ...TIMES.map((time) => time.name)], (i) => {
+  state.timeAuto = i < 0;
+  state.timeT = 0;
+  if (i >= 0) state.time = i;
+}, 'time');
+const openMaps = () => $('#maps').classList.toggle('open');
+document.querySelectorAll('[data-open=maps]').forEach((b) => b.addEventListener('click', openMaps));
+$('#closeMaps').addEventListener('click', () => $('#maps').classList.remove('open'));
+$('#tour').addEventListener('click', () => { state.tour = !state.tour; state.tourT = 0; labels(); });
 
 const actions = {
   cam() { state.cam = (state.cam + 1) % CAMS.length; state.shotT = 0; },
   time() { state.time = (state.time + 1) % TIMES.length; state.timeAuto = false; },
   music() { radio.nextStation(); },
   mute() { radio.toggleMute(); },
-  rain() { state.rain = !state.rain; radio.setRain(state.rain); },
+  rain() {
+    // auto, then each weather in turn
+    const next = weather.mode === 0 ? 0 : weather.mode;
+    weather.choose(next >= WEATHERS.length ? null : next);
+  },
   speed() { state.speed = (state.speed + 1) % SPEEDS.length; },
-  hq() { state.hq = !state.hq; resize(); },
+  hq() { state.hq = !state.hq; world.details = state.hq; resize(); },
   full() {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen?.();
@@ -132,6 +240,9 @@ document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click
 const KEYS = { c: 'cam', t: 'time', m: 'music', s: 'mute', r: 'rain', v: 'speed', q: 'hq', f: 'full' };
 addEventListener('keydown', (e) => {
   const a = KEYS[e.key.toLowerCase()];
+  if (e.key === 'Escape') $('#maps').classList.remove('open');
+  if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) openMaps();
+  if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) goTo((place.region + 1) % REGIONS.length, place.scene);
   if (a && !e.ctrlKey && !e.metaKey && document.body.classList.contains('started')) act(a);
 });
 
@@ -205,73 +316,74 @@ function frame(now) {
     state.time = (state.time + 1) % TIMES.length;
     labels();
   }
-  blendSky(TIMES[state.time], 1 - Math.exp(-dt * 0.7));
-  state.wet += ((state.rain ? 1 : 0) - state.wet) * (1 - Math.exp(-dt * 0.8));
+  setTime(state.time);
+  if (weather.update(dt, t, camera, state.v, region().id, sky.night)) labels();
+  const wx = weather.state;
+  const skyMoving = updateSky(dt, wx.cloud, wx.haze, weather.flash);
 
   state.v += (SPEEDS[state.speed][1] - state.v) * (1 - Math.exp(-dt * 0.6));
   s += state.v * dt;
   if (s - origin > 1500) { camPos.z += 1500; camLook.z += 1500; origin += 1500; }
   world.update(s, origin);
 
-  const lane = 1.75 + Math.sin(t * 0.23) * 0.18;
+  const keep = region().leftHand ? -1 : 1;
+  const lane = keep * (1.75 + Math.sin(t * 0.23) * 0.18);
+  if (state.tour && (state.tourT += dt) > 150) { state.tourT = 0; goTo((place.region + 1) % REGIONS.length, -1); }
   placeOnRoad(hero.group, s, lane, origin, 1);
   hero.group.position.y += Math.sin(t * 17) * 0.004;
-  for (const w of hero.wheels) w.rotation.x -= (state.v * dt) / 0.42;
+  for (const w of hero.wheels) w.rotation.x -= (state.v * dt) / 0.41;
 
   for (const c of traffic) {
     c.s += c.v * c.dir * dt;
     if (c.s < s - 90) c.s = s + 420 + Math.random() * 500;
     if (c.s > s + 1000) c.s = s - 80;
-    placeOnRoad(c.group, c.s, c.lane, origin, c.dir);
-    for (const w of c.wheels) w.rotation.x -= (c.v * dt) / 0.42;
+    placeOnRoad(c.group, c.s, c.lane * keep, origin, c.dir);
+    for (const w of c.wheels) w.rotation.x -= (c.v * dt) / 0.41;
   }
 
   placeCamera(dt, s, origin, lane, t);
 
   // weather greys the light and pulls the fog in
-  const wet = state.wet;
-  scene.fog.color.copy(sky.fog).multiplyScalar(1 - wet * 0.3);
-  scene.fog.near = 120 - wet * 90;
-  scene.fog.far = 950 - wet * 450;
-  sunLight.color.copy(sky.light);
-  sunLight.intensity = sky.lightI * (1 - wet * 0.55);
+  const gloom = wx.storm * 0.35;
+  scene.fog.color.copy(sky.fog).multiplyScalar(1 - gloom);
+  scene.fog.near = wx.near;
+  scene.fog.far = wx.far;
+  sunLight.color.copy(sky.light).lerp(white, wx.cloud * 0.6);
+  sunLight.intensity = sky.lightI * (1 - wx.cloud * 0.96);
+  // shadow box sits ahead of the car; very low suns are lifted so shadows stay readable
+  sunLight.target.position.set(roadX(s + 30), roadY(s + 30), -(s + 30 - origin));
   sunLight.position.copy(sky.sunDir);
-  hemi.color.copy(sky.hemiSky);
-  hemi.groundColor.copy(sky.hemiGround);
-  hemi.intensity = sky.hemiI;
-  renderer.toneMappingExposure = sky.exposure * (1 - wet * 0.18);
-  skyUniforms.uStars.value = sky.stars * (1 - wet);
-  skyUniforms.uNight.value = sky.night;
-  skyUniforms.uTime.value = grade.uniforms.uTime.value = t;
+  sunLight.position.y = Math.max(sunLight.position.y, 0.24);
+  sunLight.position.normalize().multiplyScalar(180).add(sunLight.target.position);
+  hemi.color.copy(sky.fog).lerp(white, 0.4);
+  hemi.groundColor.set('#4a3d30');
+  hemi.intensity = sky.hemiI + wx.cloud * 0.15 * (1 - sky.night) + weather.flash * 2.5;
+  renderer.toneMappingExposure = sky.exposure * (1 - gloom * 0.5);
+  uniforms.uTime.value = grade.uniforms.uTime.value = t;
   ocean.uniforms.uScroll.value = -origin;
   ocean.mesh.position.set(camera.position.x, 0, camera.position.z);
   skyMesh.position.copy(camera.position);
-  world.setNight(sky.night, wet);
-  hero.spot.intensity = sky.night * 160;
-  bloom.strength = 0.28 + sky.night * 0.22;
+  // lamps and windows also come on in murky weather
+  world.setNight(Math.min(1, sky.night + wx.storm * 0.35 + wx.haze * 0.15), wx.wet);
+  backdrop.update({
+    dt, t, camera, region: region().id, weights: biomeAt(s), sky, roadY: roadY(s), speed: state.v, wet: wx.wet,
+    murk: wx.haze,
+  });
+  hero.spot.intensity = Math.max(sky.night, wx.haze * 0.6) * 110;
+  fill.intensity = sky.night * 16;
+  bloom.strength = 0.18 + sky.night * 0.3;
 
-  rain.material.opacity = wet * 0.4;
-  rain.visible = wet > 0.02;
-  if (rain.visible) {
-    drops.forEach((d, i) => {
-      d[1] -= 26 * dt;
-      d[2] += state.v * 0.4 * dt;
-      if (d[1] < 0) d[1] += 25;
-      if (d[2] > 20) d[2] -= 70;
-      rainPos.set([d[0], d[1], d[2], d[0], d[1] + 0.8, d[2] - state.v * 0.012], i * 6);
-    });
-    rainGeo.attributes.position.needsUpdate = true;
-    rain.position.set(camera.position.x, roadY(s) - 1, camera.position.z);
-  }
+  grade.uniforms.uDrops.value = state.shot === 2 ? wx.rain : wx.rain * 0.3;
 
-  if ((envAge += dt) > 2.5) { envAge = 0; refreshEnv(); }
-  scene.environmentIntensity = 0.75;
+  envAge += dt;
+  if (envAge > 0.4 && (skyMoving || !envRT)) { envAge = 0; refreshEnv(); }
+  scene.environmentIntensity = sky.envI * (1 + wx.cloud * 0.25 - gloom * 0.4);
 
   if ((uiAge += dt) > 0.5) {
     uiAge = 0;
     const w = biomeAt(s);
-    $('#place').textContent = `${BIOMES[w.indexOf(Math.max(...w))]} · ${(s / 1000).toFixed(1)} km · ${Math.round(state.v * 3.6)} km/h`;
-    if (radio.ctx) radio.setSpeed(state.v);
+    $('#place').textContent = `${region().flag} ${region().name} · ${region().scenes[w.indexOf(Math.max(...w))]} · ${(s / 1000).toFixed(1)} km · ${Math.round(state.v * 3.6)} km/h`;
+    radio.setAmbience(wx.rain, wx.storm, wx.snow, state.v);
   }
 
   composer.render();
@@ -279,10 +391,24 @@ function frame(now) {
 
 // test hook: ?s=2400&time=1&cam=3&rain=1
 const q = new URLSearchParams(location.search);
+if (q.has('map')) {
+  place.region = Math.max(0, REGIONS.findIndex((r) => r.id === q.get('map')));
+  place.scene = q.has('scene') ? Number(q.get('scene')) : -1;
+  world.reset();
+  world.update(s, origin, 99);
+}
 if (q.has('s')) { s = Number(q.get('s')); origin = s - 20; state.v = SPEEDS[1][1]; world.update(s, origin, 99); }
-if (q.has('time')) { state.time = Number(q.get('time')) % TIMES.length; state.timeAuto = false; blendSky(TIMES[state.time], 1); }
+if (q.has('time')) { state.time = Number(q.get('time')) % TIMES.length; state.timeAuto = false; setTime(state.time, true); }
 if (q.has('cam')) state.cam = Number(q.get('cam')) % CAMS.length;
-if (q.has('rain')) { state.rain = true; state.wet = 1; }
+if (q.has('wx')) weather.choose(WEATHERS.findIndex((w) => w.key === q.get('wx')), true);
 
 labels();
 renderer.setAnimationLoop(frame);
+$('#go').textContent = '▶ Bắt đầu';
+$('#go').disabled = false;
+}
+
+main().catch((e) => {
+  console.error(e);
+  $('#go').textContent = 'Không tải được cảnh';
+});

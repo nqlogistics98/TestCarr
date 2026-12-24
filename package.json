@@ -2,7 +2,17 @@
   "name": "chill-drive",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node build.js" },
-  "dependencies": { "three": "^0.188.0" },
-  "devDependencies": { "esbuild": "^0.25.0" }
+  "scripts": {
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "esbuild": "^0.25.0",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6"
+  }
 }

@@ -59,8 +59,30 @@ export class Radio {
     return g;
   }
 
-  setRain(on) { this.rain?.gain.setTargetAtTime(on ? 0.07 : 0, this.ctx.currentTime, 1); }
-  setSpeed(v) { this.wind?.gain.setTargetAtTime(0.02 + v * 0.0016, this.ctx.currentTime, 0.5); }
+  // rain hiss, and wind that rises with speed and with storms
+  setAmbience(rain, storm, snow, speed) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.rain.gain.setTargetAtTime(rain * 0.11, now, 0.8);
+    this.wind.gain.setTargetAtTime((0.02 + speed * 0.0016) * (1 - snow * 0.4) + storm * 0.09, now, 0.8);
+  }
+
+  thunder() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    src.buffer = this.noise;
+    src.loop = true;
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(420, t);
+    f.frequency.exponentialRampToValueAtTime(60, t + 3);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.9, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random() * 2);
+    src.stop(t + 3.5);
+  }
 
   toggleMute() {
     this.muted = !this.muted;
