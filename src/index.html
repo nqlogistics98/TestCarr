@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Đường Chiều — Chill Drive</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #120a22;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
+  canvas { display: block; }
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 18px; text-align: center; padding: 24px;
+    background: linear-gradient(180deg, rgba(20,8,40,.25), rgba(20,8,40,.7)); transition: opacity 1s; z-index: 3; }
+  #start.gone { opacity: 0; pointer-events: none; }
+  h1 { font-size: clamp(44px, 10vw, 110px); font-weight: 200; letter-spacing: .08em; text-shadow: 0 0 40px #ff5fa2; }
+  #start p { opacity: .85; letter-spacing: .2em; font-size: 14px; }
+  button { font: inherit; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.28);
+    border-radius: 999px; padding: 9px 16px; cursor: pointer; backdrop-filter: blur(10px); white-space: nowrap; }
+  button:hover { background: rgba(255,255,255,.22); }
+  #go { padding: 15px 44px; font-size: 18px; margin-top: 10px; }
+  #ui { position: fixed; inset: auto 0 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+    padding: 16px 12px calc(16px + env(safe-area-inset-bottom)); transition: opacity .8s; font-size: 13px; z-index: 2; }
+  #info { position: fixed; top: 18px; left: 20px; transition: opacity .8s; text-shadow: 0 1px 8px #000a; z-index: 2; }
+  #info b { display: block; font-weight: 500; font-size: 16px; }
+  #info span { font-size: 12px; opacity: .8; }
+  body.idle #ui, body.idle #info { opacity: 0; pointer-events: none; }
+  body.idle { cursor: none; }
+  body:not(.started) #ui, body:not(.started) #info { display: none; }
+</style>
+</head>
+<body>
+<div id="info"><b id="station"></b><span id="place"></span></div>
+<div id="start">
+  <h1>Đường Chiều</h1>
+  <p>NGỒI YÊN · XE TỰ LÁI · NGHE NHẠC</p>
+  <button id="go">▶ Bắt đầu</button>
+  <p>Nên đeo tai nghe</p>
+</div>
+<div id="ui">
+  <button data-act="cam" title="Phím C">🎥 <span></span></button>
+  <button data-act="time" title="Phím T">🌅 <span></span></button>
+  <button data-act="music" title="Phím M">🎵 Đổi kênh</button>
+  <button data-act="mute" title="Phím S">🔊 <span></span></button>
+  <button data-act="rain" title="Phím R">🌧 <span></span></button>
+  <button data-act="speed" title="Phím V">🚗 <span></span></button>
+  <button data-act="hq" title="Phím Q">✨ <span></span></button>
+  <button data-act="full" title="Phím F">⛶ Toàn màn hình</button>
+</div>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>
