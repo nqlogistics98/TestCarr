@@ -4338,10 +4338,10 @@ const kbLeft = (s, a, ry, level, side) => {
 const kbRight = (s, a, ry, level, side) => (s < 2400 ? kbInland(s, a, ry, level, side) : s < 3700 ? kbMix(kbInland, kbTidal, 2500)(s, a, ry, level, side) : kbMix(kbTidal, kbFlat, 3700)(s, a, ry, level, side));
 const kbTerrain = sides(kbLeft, kbRight);
 const kbShoreTone = { pave: ['sand', [1.05, 1.0, 0.9]], verge: ['meadow', [0.8, 0.95, 0.5]], land: ['meadow', [0.66, 0.92, 0.45]], shore: ['sand', [1.2, 1.12, 0.94]] };
-const KB_BEACH = { ...kbShoreTone, at: (s, d) => (d < -14 ? ['sand', [1.22, 1.14, 0.95]] : null) };
+const KB_BEACH = { ...kbShoreTone, at: (s, d) => (d < -10.5 ? ['sand', [1.3, 1.24, 1.08]] : null) };
 const KB_EARTH = { pave: ['soil', [1.1, 0.75, 0.5]], verge: ['meadow', [0.78, 0.95, 0.48]], land: ['meadow', [0.6, 0.86, 0.42]], shore: ['soil', [0.6, 0.52, 0.42]] };
 const KB_MUD = { pave: ['soil', [0.9, 0.78, 0.6]], verge: ['meadow', [0.7, 0.88, 0.44]], land: ['soil', [0.56, 0.5, 0.4]], shore: ['soil', [0.62, 0.55, 0.42]] };
-const KB_TOWN = { pave: ['paving', [0.9, 0.84, 0.74]], verge: ['paving', [0.82, 0.76, 0.66]], land: ['meadow', [0.68, 0.9, 0.46]], shore: ['sand', [1.2, 1.12, 0.94]], at: (s, d) => (d < -14 ? ['sand', [1.22, 1.14, 0.95]] : null) };
+const KB_TOWN = { pave: ['paving', [0.9, 0.84, 0.74]], verge: ['paving', [0.82, 0.76, 0.66]], land: ['meadow', [0.68, 0.9, 0.46]], shore: ['sand', [1.2, 1.12, 0.94]], at: (s, d) => (d < -10.5 ? ['sand', [1.3, 1.24, 1.08]] : null) };
 const KB_RIBBONS = ['fabric#e8202a', 'fabric#f4c81e', 'fabric#1e9a48', 'fabric#e858a8', 'fabric#2a6ad8'];
 
 // longtail boat: a slim wooden hull with a soaring prow wrapped in coloured cloth, engine on a long shaft
@@ -6862,14 +6862,14 @@ function sgHelix(b) {
 }
 // a vertical garden tree: ribbed trunk clothed in plants, a wide steel crown
 function sgSupertree(b, rnd, H, far) {
-  const n = far ? 7 : 16, R = (u) => 1.3 + 1.4 * Math.pow(u, 3) + 1.1 * Math.pow(1 - u, 4);
+  const n = far ? 8 : 18, R = (u) => 1.3 + 1.4 * Math.pow(u, 3) + 1.1 * Math.pow(1 - u, 4);
   b.lathe(0, -0.5, 0, [[R(0), 0], [R(0.25), H * 0.2], [R(0.5), H * 0.42], [R(0.8), H * 0.66], [R(1), H * 0.8]], 'concrete#6a4a58', { seg: far ? 8 : 14 });
   // the living skin: ferns, bromeliads and orchids, in small dense cushions (large single leaves read as confetti)
   for (let i = 0; i < (far ? 70 : 300); i++) {
     const u = rnd(), a = rnd() * TAU, r = R(u) + 0.1, pick_ = Math.sin(a * 3 + u * 11) + rnd() * 0.8;
     const tones = pick_ > 1.1 ? ['leaf#7a3a62', 'leaf#94466e', 'leaf#5e2e52'] : pick_ > 0.95 ? ['leaf#9a5a2a', 'leaf#7a4a22'] : ['leaf#4a7a2c', 'leaf#6a9a34', 'leaf#35601f'];
     if (far) leaves(b, rnd, Math.cos(a) * r, u * H * 0.8, Math.sin(a) * r, 0.4, 0.55, 0.4, 1, 1.3, tones);
-    else leaves(b, rnd, Math.cos(a) * r, u * H * 0.8, Math.sin(a) * r, 0.42, 0.55, 0.42, 9, 0.2, tones, { shell: 0.6, droop: 0.5 });
+    else leaves(b, rnd, Math.cos(a) * r, u * H * 0.8, Math.sin(a) * r, 0.5, 0.65, 0.5, 9, 0.3, tones, { shell: 0.6, droop: 0.5 });
   }
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU;
@@ -6877,6 +6877,14 @@ function sgSupertree(b, rnd, H, far) {
     const R1 = H * 0.34;
     tube(b, [P(2.4, H * 0.78), P(R1 * 0.45, H * 0.9), P(R1, H * 0.97)], 0.34, 0.1, 'metal#7a3a68', far ? 4 : 6);
     b.beam(P(R1, H * 0.97), P(R1 * 0.98, H * 0.97, TAU / n), 0.14, 'metal#8a4a78');
+    if (!far) {
+      // each rib forks twice on the way out, and pale twigs edge the rim
+      for (const q of [-1, 1]) {
+        tube(b, [P(R1 * 0.45, H * 0.9), P(R1 * 0.76, H * 0.945, q * 0.09), P(R1 * 1.02, H * 0.975, q * 0.13)], 0.13, 0.05, 'metal#8a4a78', 4);
+        b.beam(P(R1 * 0.76, H * 0.945, q * 0.09), P(R1 * 1.04, H * 0.99, q * 0.045), 0.07, 'metal#b48aa8');
+      }
+      b.beam(P(R1 * 1.02, H * 0.975, -0.13), P(R1 * 1.02, H * 0.975, 0.13), 0.08, 'metal#b48aa8');
+    }
     if (!far) { b.beam(P(R1 * 0.45, H * 0.9), P(R1 * 0.45, H * 0.9, TAU / n), 0.12, 'metal#8a4a78'); b.beam(P(R1 * 0.45, H * 0.9), P(R1 * 0.8, H * 1.0, 0.16), 0.08, 'metal#8a4a78'); b.beam(P(R1 * 0.45, H * 0.9), P(R1 * 0.8, H * 1.0, -0.16), 0.08, 'metal#8a4a78'); }
   }
 }
