@@ -3,6 +3,7 @@
 // other lights of the sky in celestial.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { uniforms as skyUniforms } from './sky.js';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -62,24 +63,123 @@ function ridged(x, y, octaves = 6) {
   return sum;
 }
 
+/* ---------- the noise the far land is painted with ---------- */
+// One tiling picture, mipmapped, so that nothing far away ever shimmers and a pixel costs a few reads.
+// r, a: two soft fractal noises; g: sharp crested noise (gullies and ribs); b: rounded tree crowns.
+let noiseMap = null;
+function noiseTexture() {
+  if (noiseMap) return noiseMap;
+  const N = 512, data = new Uint8Array(N * N * 4), rnd = random(99);
+  // value noise that wraps: cells lattice points across the picture
+  const lattice = (cells) => {
+    const v = Float32Array.from({ length: cells * cells }, rnd), out = new Float32Array(N * N);
+    const fade = (t) => t * t * (3 - 2 * t);
+    for (let y = 0; y < N; y++) {
+      const fy = (y * cells) / N, y0 = fy | 0, ty = fade(fy - y0), y1 = (y0 + 1) % cells;
+      for (let x = 0; x < N; x++) {
+        const fx = (x * cells) / N, x0 = fx | 0, tx = fade(fx - x0), x1 = (x0 + 1) % cells;
+        const a = v[y0 * cells + x0], b = v[y0 * cells + x1], c = v[y1 * cells + x0], d = v[y1 * cells + x1];
+        out[y * N + x] = a + (b - a) * tx + (c - a + (a - b - c + d) * tx) * ty;
+      }
+    }
+    return out;
+  };
+  const sum = (cells, ridge) => {
+    const out = new Float32Array(N * N), prev = new Float32Array(N * N).fill(1);
+    for (let o = 0, amp = 0.5; o < cells.length; o++, amp *= 0.55) {
+      const l = lattice(cells[o]);
+      for (let i = 0; i < out.length; i++) {
+        let n = l[i];
+        if (ridge) {
+          n = 1 - Math.abs(2 * n - 1);
+          n *= n;
+          out[i] += amp * n * (0.35 + 0.65 * prev[i]);
+          prev[i] = n;
+        } else out[i] += amp * n;
+      }
+    }
+    // mean a half, spread enough to use the whole range
+    let mean = 0, dev = 0;
+    for (const v of out) mean += v;
+    mean /= out.length;
+    for (const v of out) dev += (v - mean) ** 2;
+    dev = Math.sqrt(dev / out.length);
+    for (let i = 0; i < out.length; i++) out[i] = clamp01(0.5 + ((out[i] - mean) / dev) * 0.2);
+    return out;
+  };
+  const soft = sum([6, 12, 24, 48, 96, 192], false), other = sum([5, 11, 23, 47, 95], false), sharp = sum([8, 17, 35, 71, 143], true);
+  // crowns: one dome in every 8 x 8 cell, pushed about, so that they crowd and overlap
+  const C8 = 8, n = N / C8;
+  const crown = Float32Array.from({ length: n * n * 4 }, rnd);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const gx = (x / C8) | 0, gy = (y / C8) | 0;
+      let best = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const k = (((gy + dy + n) % n) * n + ((gx + dx + n) % n)) * 4;
+          const px = (gx + dx + 0.15 + 0.7 * crown[k]) * C8, py = (gy + dy + 0.15 + 0.7 * crown[k + 1]) * C8;
+          const r = 4.2 + 3 * crown[k + 2], d2 = ((x - px) ** 2 + (y - py) ** 2) / (r * r);
+          if (d2 < 1) best = Math.max(best, Math.sqrt(1 - d2) * (0.62 + 0.38 * crown[k + 3]));
+        }
+      }
+      const i = y * N + x;
+      data[i * 4] = soft[i] * 255;
+      data[i * 4 + 1] = sharp[i] * 255;
+      data[i * 4 + 2] = best * 255;
+      data[i * 4 + 3] = other[i] * 255;
+    }
+  }
+  noiseMap = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  noiseMap.wrapS = noiseMap.wrapT = THREE.RepeatWrapping;
+  noiseMap.magFilter = THREE.LinearFilter;
+  noiseMap.minFilter = THREE.LinearMipmapLinearFilter;
+  noiseMap.generateMipmaps = true;
+  noiseMap.anisotropy = 4;
+  noiseMap.needsUpdate = true;
+  return noiseMap;
+}
+
 /* ---------- shared shader code ---------- */
 const HEAD = /* glsl */`
-  uniform vec3 uSunDir, uSunCol, uAmb, uHazeCol, uFogCol;
-  uniform float uNight, uGlow, uTime, uWet, uMurk, uFade;
+  uniform vec3 uSunDir, uSunCol, uAmb, uAir, fogSky[5];
+  uniform float uNight, uGlow, uTime, uWet, uMurk, uFade, uCloudBase, uCloudAmt, uMistBank, uCover;
   float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
-  float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-    return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
-  vec3 hazeColour(vec3 view){
-    float toSun = pow(max(dot(normalize(view.xz), normalize(uSunDir.xz)), 0.), 6.);
-    return uHazeCol * (1. + .12*toSun*(1.-uGlow));
+  // the colour of the air low in this direction: the same harmonics the sky and the fog use (sky.js)
+  vec3 airColour(vec3 dir){
+    vec2 n = normalize(dir.xz + vec2(1e-5));
+    float c = n.x, s = n.y;
+    return uAir * max(1. + fogSky[0] + fogSky[1]*c + fogSky[2]*s + fogSky[3]*(c*c - s*s) + fogSky[4]*(2.*c*s), vec3(0.));
+  }
+  // Aerial perspective. Blue is scattered more than red, so dark land turns blue with distance while
+  // bright snow warms a little; only a very long path is as pale as the horizon itself.
+  vec3 aerial(vec3 c, vec3 view, float haze, vec3 tint){
+    vec3 dir = normalize(view);
+    float high = smoothstep(.03, .32, uSunDir.y);
+    float blue = (1. - haze*haze) * (1. - smoothstep(.1, .6, uMurk)) * mix(.55, 1., high);
+    vec3 air = airColour(dir) * tint * mix(vec3(1.), vec3(.74, .88, 1.1), blue * (.75 + .25*smoothstep(0., .2, dir.y)));
+    vec3 through = pow(vec3(max(1. - haze, .001)), vec3(.86, 1., 1.24));
+    return c * through + air * (1. - through);
+  }
+  // how hazy the air is here: the layer's own depth, thicker low in the valleys and in wet weather,
+  // banks of mist lying on the low ground and cloud sitting on the tops (wisp: a soft noise, 0..1)
+  float hazeAt(float layer, float valley, float y, float wisp){
+    float h = 1. - (1. - (.02 + .8*layer)) * (1. - valley * .42 * exp(-max(y, 0.) / 48.));
+    h += (1. - h) * uWet * .22;
+    float bank = uMistBank * smoothstep(34., -12., y - 48. - (wisp - .5)*130.);
+    return 1. - (1. - h) * (1. - .93*bank);
+  }
+  float cloudAt(float y, float wisp){
+    return uCloudAmt * smoothstep(-55., 75., y - uCloudBase - (wisp - .5)*230.);
   }
   // thick weather swallows the farthest things first
   float murkAt(float dist){ return clamp(uMurk*(1.5 + .8*smoothstep(800., 2300., dist)), 0., 1.); }
   // A layer coming or going sinks into the haze first, so two scenes never show through each other.
-  vec4 intoMurk(vec3 c, float dist){
-    float m = murkAt(dist);
-    c = mix(c, uHazeCol, 1. - uFade);
-    return vec4(mix(c, uFogCol, m), smoothstep(0., .55, uFade) * (1. - smoothstep(.72, 1., m)));
+  vec4 intoMurk(vec3 c, vec3 view){
+    float m = murkAt(length(view));
+    vec3 air = airColour(view);
+    c = mix(c, air, 1. - uFade);
+    return vec4(mix(c, air, m), smoothstep(0., .55, uFade) * (1. - smoothstep(.72, 1., m)));
   }
 `;
 const END = /* glsl */`
@@ -90,9 +190,11 @@ const END = /* glsl */`
 /* ---------- mountains ---------- */
 const MOUNTAIN_VS = /* glsl */`
   attribute vec3 data;
+  attribute vec2 aux; // angle round the ring, 0..1; metres below the nearest crest as seen from the road
   varying vec3 vP, vN, vD, vView;
+  varying vec2 vA;
   void main(){
-    vP = position; vN = normal; vD = data;
+    vP = position; vN = normal; vD = data; vA = aux;
     vec4 w = modelMatrix * vec4(position, 1.);
     vView = w.xyz - cameraPosition;
     gl_Position = projectionMatrix * viewMatrix * w;
@@ -100,115 +202,178 @@ const MOUNTAIN_VS = /* glsl */`
 `;
 const MOUNTAIN_FS = /* glsl */`
   ${HEAD}
-  uniform vec3 uRock, uRock2, uVeg, uSnow, uIce;
-  uniform float uVegLine, uVegAmt, uSnowLine, uSnowAmt, uStreak, uStrata, uHaze, uBump, uRadial, uMist;
-  uniform vec3 uTint;
+  uniform sampler2D uNoise;
+  uniform vec3 uRock, uRock2, uVeg, uSnow, uIce, uTint;
+  uniform float uVegLine, uVegAmt, uSnowLine, uSnowAmt, uStreak, uStrata, uHaze, uBump, uRadial, uMist, uCirc, uFringe;
   uniform vec2 uAxis;
   varying vec3 vP, vN, vD, vView;
+  varying vec2 vA;
 
-  float h31(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-  // value noise in x, gradient in yzw
-  vec4 noised(vec3 x){
-    vec3 i = floor(x), w = fract(x);
-    vec3 u = w*w*(3.-2.*w), du = 6.*w*(1.-w);
-    float a=h31(i), b=h31(i+vec3(1,0,0)), c=h31(i+vec3(0,1,0)), d=h31(i+vec3(1,1,0));
-    float e=h31(i+vec3(0,0,1)), f=h31(i+vec3(1,0,1)), g=h31(i+vec3(0,1,1)), h=h31(i+vec3(1,1,1));
-    float k1=b-a, k2=c-a, k3=e-a, k4=a-b-c+d, k5=a-c-e+g, k6=a-b-e+f, k7=-a+b+c-d+e-f-g+h;
-    return vec4(a+k1*u.x+k2*u.y+k3*u.z+k4*u.x*u.y+k5*u.y*u.z+k6*u.z*u.x+k7*u.x*u.y*u.z,
-      du*vec3(k1+k4*u.y+k6*u.z+k7*u.y*u.z, k2+k5*u.z+k4*u.x+k7*u.z*u.x, k3+k6*u.x+k5*u.y+k7*u.x*u.y));
-  }
+  // whole tiles round the circle, so that the picture never shows a seam
+  float tiles(float metres){ return max(1., floor(uCirc / metres + .5)); }
 
   void main(){
     float dist = length(vView);
     if (murkAt(dist) >= .998) discard;
     vec3 base = normalize(vN);
-    // fine gullies and ridges as a bumped normal
-    vec3 grad = vec3(0.);
-    float freq = 1./95., amp = .55;
-    for (int i = 0; i < 3; i++) {
-      vec4 n = noised(vP * freq * vec3(1., .55, 1.));
-      float s = n.x*2. - 1.;
-      grad += amp * (-s / sqrt(s*s + .03)) * n.yzw * vec3(1., .55, 1.);
-      freq *= 2.3; amp *= .65;
-    }
-    vec3 nrm = normalize(base - (grad - base*dot(base, grad)) * uBump);
+    float y = vP.y;
+    vec2 q = vP.xz - uAxis;
+    float rad = length(q);
+    vec3 across = vec3(-q.y, 0., q.x) / max(rad, 1.); // the way vA.x grows
 
-    float n1 = noised(vP*.006).x, n2 = noised(vP*.028).x, n3 = noised(vP*.11).x;
-    vec3 col = mix(uRock, uRock2, smoothstep(.32, .68, n1 + (n2-.5)*.5));
-    col *= .8 + .4*n3;
+    vec4 broad = texture2D(uNoise, vec2(vA.x*tiles(760.), (y + rad*.6)/760.));
+    // gullies and ribs running downhill: crested noise drawn out upright and bent by the broad patches
+    float warp = (broad.a - .5)*90. + (broad.r - .5)*60.;
+    vec2 big = vec2(vA.x*tiles(400.) + warp/400., (y + rad*.12)/1250.);
+    vec2 small = vec2(vA.x*tiles(150.) + warp*.6/150. + y*.0009, (y + rad*.3)/390.);
+    const float E = .006;
+    float g = texture2D(uNoise, big).g, gu = texture2D(uNoise, big + vec2(E, 0.)).g;
+    float f = texture2D(uNoise, small).g, fu = texture2D(uNoise, small + vec2(E, 0.)).g, fv = texture2D(uNoise, small + vec2(0., E)).g;
+    float slope = ((gu - g)*5.5 + (fu - f)*3.6) * uBump;
+    vec3 up = vec3(0., 1., 0.) - base*base.y;
+    vec3 nrm = normalize(base - across*slope - up*(fv - f)*2.4*uBump);
+
+    vec3 col = mix(uRock, uRock2, smoothstep(.36, .66, broad.r + (g - .5)*.4));
+    col *= (.7 + .6*g) * (.8 + .4*f);
+    float stain = texture2D(uNoise, vec2(vA.x*tiles(200.) + warp/200., y/1100.)).a;
+    float steep = 1. - smoothstep(.3, .66, base.y);
     if (uStrata > 0.) {
-      float y = vP.y + (noised(vP*.004).x - .5)*34.;
-      float band = noised(vec3(y*.085, 3.5, 7.1)).x;
-      float thin = noised(vec3(y*.31, 9.2, 1.7)).x;
-      col = mix(col, col*vec3(1.55, 1.35, 1.15), smoothstep(.55, .72, band)*uStrata);
-      col *= 1. - uStrata*(.45*smoothstep(.6, .8, thin) + .3*smoothstep(.45, .25, band));
-      // vertical weathering on the cliffs
-      col *= 1. - uStrata*.35*smoothstep(.55, .85, noised(vP*vec3(.075, .006, .075)).x)*(1. - smoothstep(.5, .9, base.y));
+      float yy = y + (broad.a - .5)*9. + (broad.r - .5)*5.;
+      float band = texture2D(uNoise, vec2(.13, yy/230.)).a;
+      float thin = texture2D(uNoise, vec2(.61, yy/120.)).r;
+      float cliff = 1. - smoothstep(.45, .85, base.y);
+      col = mix(col, col*vec3(1.5, 1.32, 1.12), smoothstep(.54, .66, band)*uStrata);
+      col *= 1. - uStrata*(.4*smoothstep(.55, .72, thin) + .28*smoothstep(.44, .3, band));
+      // dark varnish streaking down the walls
+      float varnish = texture2D(uNoise, vec2(vA.x*tiles(230.), y/1500.)).a;
+      col *= 1. - uStrata*.45*cliff*smoothstep(.52, .76, varnish + (f - .5)*.25);
+    } else {
+      // water stains and joints on steep bare rock
+      col *= 1. - .34*steep*smoothstep(.5, .72, stain);
     }
-    // forest and grass on the gentler lower slopes
-    float veg = uVegAmt * smoothstep(uVegLine+35., uVegLine-45., vP.y + (n2-.5)*90. + (n1-.5)*60.)
-      * smoothstep(.42, .72, nrm.y + (n1-.5)*.35);
-    col = mix(col, uVeg * (.55 + .55*n2 + .35*n3), veg);
 
-    // snow settles on ledges, stays in gullies
-    float snow = uSnowAmt * smoothstep(-22., 30., vP.y - uSnowLine + (n1-.5)*130. + (n2-.5)*70.)
-      * smoothstep(.34, .6, nrm.y + (n2-.5)*.4 + (vP.y - uSnowLine)*.0006);
+    // forest and grass on the gentler slopes below the tree line; crags break through
+    float flatness = nrm.y + (broad.r - .5)*.5 + (g - .5)*.4;
+    float cling = smoothstep(300., 450., uVegLine) * smoothstep(.8, 1., uVegAmt);
+    float veg = uVegAmt * smoothstep(uVegLine + 40., uVegLine - 50., y + (broad.r - .5)*110. + (broad.a - .5)*90. + (g - .5)*60.)
+      * smoothstep(mix(.3, .04, cling), mix(.56, .34, cling), flatness)
+      * (1. - .92*cling*steep*smoothstep(.55, .68, stain + (f - .5)*.3));
+    vec2 cuv = vec2(vA.x*tiles(600.), (y + rad*.45)/600.);
+    vec2 toSun = vec2(dot(uSunDir, across), max(uSunDir.y, .3)) * .0042;
+    float crown = texture2D(uNoise, cuv).b, shade = texture2D(uNoise, cuv + toSun).b;
+    vec4 grove = texture2D(uNoise, vec2(vA.x*tiles(260.), (y + rad*.45)/260.));
+    vec3 wood = uVeg * (.6 + .8*grove.r);
+    wood = mix(wood, wood*vec3(1.5, 1.28, .82), smoothstep(.55, .72, grove.a));
+    wood *= max(.3, .62 + .7*crown + .9*(crown - shade));
+    float meadow = smoothstep(.6, .7, broad.a) * smoothstep(.5, .8, nrm.y);
+    wood = mix(wood, uVeg*vec3(1.75, 1.55, .95)*(.8 + .4*grove.r), meadow);
+    col = mix(col, wood, veg);
+    nrm = normalize(mix(nrm, base + across*((shade - crown)*.55 - slope*.45), veg*.7));
+
+    // snow settles on ledges and lies long in the gullies
+    float line = mix(uSnowLine, 14., uCover*.92);
+    float lie = smoothstep(-22., 30., y - line + (broad.r - .5)*150. + (.5 - g)*200. + (.5 - f)*70.);
+    float hold = smoothstep(.36, .66, nrm.y + (.5 - g)*.6 + (.5 - f)*.4 + (y - line)*.0005);
+    float snow = max(uSnowAmt, uCover) * lie * hold;
     if (uRadial > .5) {
-      vec2 d = vP.xz - uAxis, f = normalize(-uAxis); // the seam of the angle faces away
-      float a = atan(d.x*f.y - d.y*f.x, dot(d, f));
-      float wide = noised(vec3(a*13., vP.y*.004, 1.7)).x, thin = noised(vec3(a*46., vP.y*.009, 5.1)).x;
-      float fingers = smoothstep(.4, .85, wide)*.7 + smoothstep(.45, .85, thin)*.5;
-      float edge = uSnowLine + 55. - fingers*200. + (n1-.5)*80. + (n2-.5)*45.;
-      snow = smoothstep(-12., 16., vP.y - edge);
-      float rib = smoothstep(.6, .8, noised(vec3(a*30., vP.y*.008, 9.)).x);
-      snow *= 1. - .85*rib*smoothstep(uSnowLine + 130., uSnowLine - 30., vP.y);
-      snow *= .93 + .07*smoothstep(.2, .6, thin);
+      // a volcano's cap reaches down its gullies in long fingers
+      float wide = texture2D(uNoise, vec2(vA.x*3., y/1500.)).g, thin = texture2D(uNoise, vec2(vA.x*9. + .31, y/760.)).g;
+      float fingers = smoothstep(.45, .85, wide)*.75 + smoothstep(.5, .88, thin)*.45;
+      float edge = line + 62. - fingers*230. + (broad.r - .5)*70. + (.5 - f)*40.;
+      snow = smoothstep(-12., 16., y - edge);
+      float rib = smoothstep(.6, .8, texture2D(uNoise, vec2(vA.x*6. + .7, y/950.)).g);
+      snow *= 1. - .85*rib*smoothstep(line + 160., line - 30., y);
+      snow *= .86 + .14*smoothstep(.25, .6, f);
     }
     if (uStreak > 0.) {
-      vec3 q = vP*vec3(.042, .0045, .042);
-      float s = noised(q).x + (noised(q*2.7 + 9.).x - .5)*.55;
-      float reach = smoothstep(uSnowLine*.3, uSnowLine*1.05, vP.y);
-      snow = max(snow, uStreak * smoothstep(.7 - .24*reach, .76 - .22*reach, s) * smoothstep(.05, .3, reach));
+      float s = texture2D(uNoise, vec2(vA.x*tiles(260.) + warp/260., y/1700.)).g + (f - .5)*.35;
+      float reach = smoothstep(line*.3, line*1.05, y);
+      snow = max(snow, uStreak * smoothstep(.72 - .24*reach, .8 - .22*reach, s) * smoothstep(.05, .3, reach));
     }
-    snow = max(snow, vD.z * smoothstep(.2, .5, nrm.y + (n2-.5)*.3));
-    vec3 snowCol = uSnow * (.9 + .1*n2);
-    if (vD.z > 0.) {
-      float crev = smoothstep(.62, .78, noised(vP*vec3(.028, .085, .028) + n1*4.).x);
-      snowCol = mix(snowCol, uIce, vD.z * (crev*.85 + (1. - smoothstep(60., 190., vP.y))*.45));
-    }
+    float crevasse = texture2D(uNoise, vec2(vA.x*tiles(330.) + warp/330., y/150.)).g;
+    snow = max(snow, vD.z * smoothstep(.2, .5, nrm.y + (f - .5)*.3));
+    vec3 snowCol = uSnow * (.56 + .22*f);
+    snowCol = mix(snowCol, uIce, vD.z * (smoothstep(.66, .84, crevasse)*.85 + (1. - smoothstep(60., 190., y))*.45));
     col = mix(col, snowCol, clamp(snow, 0., 1.));
     col *= 1. - uWet*.25;
 
     float sunSlope = uSunDir.y / max(length(uSunDir.xz), .001);
     float lit = smoothstep(vD.x - .05, vD.x + .05, sunSlope);
     float diff = max(dot(nrm, uSunDir), 0.) * lit * (1. - uWet*.7);
-    float open = clamp(vD.y + (n3-.5)*.2, 0., 1.);
-    vec3 c = col * (uSunCol*diff + uAmb*(.5 + .5*nrm.y)*open);
+    float open = clamp(vD.y * (.7 + .6*g), 0., 1.1);
+    vec3 c = col * (uSunCol*(diff + .04*lit*(1. - nrm.y)) + uAmb*(.55 + .45*nrm.y)*open);
 
-    // aerial perspective, thicker down in the valleys
-    float haze = uHaze + (1. - uHaze)*uMist*smoothstep(150., 5., vP.y);
-    haze = mix(haze, 1., smoothstep(14., -5., vP.y));
-    haze = clamp(haze + uWet*.28, 0., 1.);
-    c = mix(c, hazeColour(vView)*uTint, haze);
-    gl_FragColor = intoMurk(c, dist);
+    float haze = hazeAt(uHaze, uMist, y, broad.a);
+    float cloud = cloudAt(y, broad.r);
+    haze = 1. - (1. - haze)*(1. - .94*cloud);
+    // a low shore keeps to the haze of the sea in front of it
+    haze += (1. - haze) * .22 * smoothstep(14., -5., y);
+    c = aerial(c, vView, haze, uTint);
+    gl_FragColor = intoMurk(c, vView);
+    gl_FragColor.a *= 1. - .45*cloud;
+
+    // the skyline is never a clean curve: tree tops where it is wooded, broken rock where it is bare
+    float teeth = texture2D(uNoise, vec2(vA.x*tiles(330.), .318)).b;
+    float clump = texture2D(uNoise, vec2(vA.x*tiles(420.), .707)).r;
+    float jag = texture2D(uNoise, vec2(vA.x*tiles(190.), .113)).g;
+    float top = mix(3.5*jag*(1. - uStrata*.6)*(1. - snow*.7), 9.5*teeth + 7.*max(0., clump - .4), smoothstep(.12, .5, veg));
+    top *= uFringe * smoothstep(8., 34., y);
+    float px = max(fwidth(vA.y), .7);
+    gl_FragColor.a *= smoothstep(-px, 0., vA.y - top);
+    if (gl_FragColor.a < .02) discard;
     ${END}
   }
 `;
 
 const HORIZON_STEPS = [14, 30, 50, 75, 105, 145, 195, 260, 340, 440];
 
-// A heightfield on a polar grid: rings around the camera, or single massifs.
-function polar({ cx = 0, cz = 0, r0, r1, na, nr, height, ice }) {
-  const cols = na + 1, count = (nr + 1) * cols;
-  const H = new Float32Array(count), I = new Float32Array(count);
+// Catmull-Rom that never overshoots its two middle points, so that walls and flat tops stay what they are
+const spline = (a, b, c, d, t) => {
+  const v = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  return v < (b < c ? b : c) ? (b < c ? b : c) : v > (b > c ? b : c) ? (b > c ? b : c) : v;
+};
+const EYE = 10; // about where the road's eye is, for working out which crests stand against what
+
+// A heightfield on a polar grid: rings around the camera, or single massifs. The place's height function
+// is read on its own grid (never coarser than half a degree), then drawn finer, with a little broken
+// ground added, and cut into wedges so that what is behind the camera is not drawn.
+function polar({ cx = 0, cz = 0, r0, r1, na, nr, height, ice }, { rough = 1 } = {}) {
+  const massif = cx !== 0 || cz !== 0;
+  const as = Math.max(1, Math.ceil(720 / na)), ns = na * as;
+  const S = new Float32Array((nr + 1) * ns);
   for (let j = 0; j <= nr; j++) {
     const t = j / nr, r = r0 + (r1 - r0) * t;
-    for (let i = 0; i <= na; i++) {
-      const k = j * cols + i;
-      if (i === na) { H[k] = H[j * cols]; I[k] = I[j * cols]; continue; }
-      const th = (i / na) * TAU, x = cx + r * Math.cos(th), z = cz + r * Math.sin(th);
-      H[k] = Math.max(0, height(x, z, th, t));
-      if (ice) I[k] = ice(x, z, H[k]);
+    for (let i = 0; i < ns; i++) {
+      const th = (i / ns) * TAU;
+      S[j * ns + i] = Math.max(0, height(cx + r * Math.cos(th), cz + r * Math.sin(th), th, t));
+    }
+  }
+  const af = Math.max(1, Math.round(1440 / ns)), n = ns * af;
+  const rf = Math.max(1, Math.ceil(36 / nr)), m = nr * rf;
+  // round the circle first, then outwards
+  const A = new Float32Array((nr + 1) * n);
+  for (let j = 0; j <= nr; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = (i / af) | 0, u = i / af - k, at = (d) => S[j * ns + ((k + d + ns) % ns)];
+      A[j * n + i] = u ? spline(at(-1), at(0), at(1), at(2), u) : at(0);
+    }
+  }
+  const cols = n + 1, count = (m + 1) * cols;
+  const H = new Float32Array(count), I = new Float32Array(count);
+  for (let j = 0; j <= m; j++) {
+    const k = (j / rf) | 0, v = j / rf - k, r = r0 + ((r1 - r0) * j) / m;
+    const row = (d) => Math.min(nr, Math.max(0, k + d)) * n;
+    for (let i = 0; i <= n; i++) {
+      const o = j * cols + i;
+      if (i === n) { H[o] = H[j * cols]; I[o] = I[j * cols]; continue; }
+      let h = v ? spline(A[row(-1) + i], A[row(0) + i], A[row(1) + i], A[row(2) + i], v) : A[row(0) + i];
+      const th = (i / n) * TAU, x = cx + r * Math.cos(th), z = cz + r * Math.sin(th);
+      if (h > 0.5 && rough > 0) {
+        const crag = ridged(x / 170 + 31, z / 170, 3) - 0.45, grit = ridged(x / 52, z / 52 + 17, 3) - 0.45;
+        h = Math.max(0, h + rough * (crag * Math.min(h * 0.11, 24) + grit * Math.min(h * 0.06, 9)));
+      }
+      H[o] = h;
+      if (ice) I[o] = ice(x, z, h);
     }
   }
   const sample = (x, z) => {
@@ -216,46 +381,76 @@ function polar({ cx = 0, cz = 0, r0, r1, na, nr, height, ice }) {
     if (r <= r0 || r >= r1) return 0;
     let th = Math.atan2(z - cz, x - cx);
     if (th < 0) th += TAU;
-    const fj = ((r - r0) / (r1 - r0)) * nr, fi = (th / TAU) * na;
-    const j = Math.min(nr - 1, fj | 0), i = Math.min(na - 1, fi | 0), v = fj - j, u = fi - i, k = j * cols + i;
+    const fj = ((r - r0) / (r1 - r0)) * m, fi = (th / TAU) * n;
+    const j = Math.min(m - 1, fj | 0), i = Math.min(n - 1, fi | 0), v = fj - j, u = fi - i, k = j * cols + i;
     return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + cols] * (1 - u) + H[k + cols + 1] * u) * v;
   };
 
-  const pos = new Float32Array(count * 3), data = new Float32Array(count * 3), idx = [];
+  const pos = new Float32Array(count * 3), data = new Float32Array(count * 3), aux = new Float32Array(count * 2);
   const sx = Math.cos(SUN_AZ), sz = Math.sin(SUN_AZ);
-  for (let j = 0; j <= nr; j++) {
-    const r = r0 + ((r1 - r0) * j) / nr;
-    for (let i = 0; i <= na; i++) {
-      const k = j * cols + i, th = ((i % na) / na) * TAU;
+  for (let j = 0; j <= m; j++) {
+    const r = r0 + ((r1 - r0) * j) / m;
+    for (let i = 0; i <= n; i++) {
+      const k = j * cols + i, th = ((i % n) / n) * TAU;
       const x = cx + r * Math.cos(th), z = cz + r * Math.sin(th);
       pos.set([x, BASE + H[k], z], k * 3);
       // skyline towards the sun, for long mountain shadows
       let horizon = -0.2;
       if (H[k] > 0) for (const s of HORIZON_STEPS) horizon = Math.max(horizon, (sample(x + sx * s, z + sz * s) - H[k]) / s);
-      const at = (dj, di) => H[Math.min(nr, Math.max(0, j + dj)) * cols + ((i + di + na) % na)];
-      const around = (at(-2, 0) + at(2, 0) + at(0, -3) + at(0, 3)) / 4;
+      const at = (dj, di) => H[Math.min(m, Math.max(0, j + dj)) * cols + ((i + di + n) % n)];
+      const around = (at(-2 * rf, 0) + at(2 * rf, 0) + at(0, -3 * af) + at(0, 3 * af)) / 4;
       data.set([horizon, Math.min(1, Math.max(0.35, 1 - (around - H[k]) * 0.035)), I[k]], k * 3);
+      aux[k * 2] = i / n;
     }
   }
-  for (let j = 0; j < nr; j++) {
-    for (let i = 0; i < na; i++) {
+  // how far each point sits under the crest it belongs to, as the road sees it
+  for (let i = 0; i <= n; i++) {
+    let above = -1e9, next = -1e9;
+    for (let j = m; j >= 0; j--) {
+      const k = j * cols + i, r = r0 + ((r1 - r0) * j) / m;
+      const e = (BASE + H[k] - EYE) / Math.max(r, 1);
+      if (j === m || e >= next) above = e;
+      next = e;
+      aux[k * 2 + 1] = massif ? 1e3 : Math.max(0, above - e) * r;
+    }
+  }
+
+  const index = [], wedges = massif ? 1 : 10, slices = Array.from({ length: wedges }, () => []);
+  for (let j = 0; j < m; j++) {
+    for (let i = 0; i < n; i++) {
       const a = j * cols + i, b = a + cols, c = a + 1, d = b + 1;
       if (H[a] + H[b] + H[c] + H[d] < 1) continue; // nothing above the sea here
-      idx.push(a, c, b, b, c, d);
+      index.push(a, c, b, b, c, d);
+      slices[Math.floor((i * wedges) / n)].push(a, c, b, b, c, d);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('data', new THREE.BufferAttribute(data, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  const n = g.attributes.normal;
-  for (let j = 0; j <= nr; j++) { // close the seam
-    const a = j * cols, b = a + na;
-    const v = V(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize();
-    n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z);
+  const whole = new THREE.BufferGeometry();
+  whole.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  whole.setIndex(index);
+  whole.computeVertexNormals();
+  const normal = whole.attributes.normal;
+  for (let j = 0; j <= m; j++) { // close the seam
+    const a = j * cols, b = a + n;
+    const v = V(normal.getX(a) + normal.getX(b), normal.getY(a) + normal.getY(b), normal.getZ(a) + normal.getZ(b)).normalize();
+    normal.setXYZ(a, v.x, v.y, v.z); normal.setXYZ(b, v.x, v.y, v.z);
   }
-  return g;
+
+  const attributes = {
+    position: whole.attributes.position, normal, data: new THREE.BufferAttribute(data, 3), aux: new THREE.BufferAttribute(aux, 2),
+  };
+  const parts = [], p = V();
+  for (const own of slices) {
+    if (!own.length) continue;
+    const g = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(attributes)) g.setAttribute(name, a);
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(own), 1));
+    const box = new THREE.Box3();
+    for (const v of own) box.expandByPoint(p.fromArray(pos, v * 3));
+    g.boundingBox = box;
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    parts.push(g);
+  }
+  return parts;
 }
 
 // ridge-shaped cross-section of a ring, crest wandering in and out
@@ -268,11 +463,11 @@ const sunGap = (th, depth) => 1 - depth * Math.exp(-((angle(th, SUN_AZ) / 0.24) 
 /* ---------- man-made landmarks ---------- */
 const FAR_VS = /* glsl */`
   attribute vec3 tint, glow;
-  varying vec3 vW, vN, vTint, vGlow, vLocal;
+  varying vec3 vW, vN, vTint, vGlow, vLocal, vFace;
   varying float vSeed;
   void main(){
     mat4 m = modelMatrix;
-    vSeed = 0.; vTint = tint; vGlow = glow; vLocal = position;
+    vSeed = 0.; vTint = tint; vGlow = glow; vLocal = position; vFace = normal;
     #ifdef USE_INSTANCING
       m = modelMatrix * instanceMatrix;
       vSeed = floor(instanceMatrix[3].x*.13 + instanceMatrix[3].z*.71);
@@ -289,31 +484,75 @@ const FAR_VS = /* glsl */`
 const FAR_FS = /* glsl */`
   ${HEAD}
   uniform float uHaze, uWindows;
-  varying vec3 vW, vN, vTint, vGlow, vLocal;
+  varying vec3 vW, vN, vTint, vGlow, vLocal, vFace;
   varying float vSeed;
   void main(){
     vec3 n = normalize(vN);
     if (!gl_FrontFacing) n = -n;
+    vec3 view = vW - cameraPosition;
     float diff = max(dot(n, uSunDir), 0.) * (1. - uWet*.7);
     vec3 c = vTint * (uSunCol*diff + uAmb*(.7 + .3*n.y));
     vec3 light = vGlow;
-    if (uWindows > .5 && abs(n.y) < .5) {
-      vec2 g = vec2(vLocal.x + vLocal.z, vLocal.y) / vec2(5.5, 5.);
-      vec2 f = fract(g), id = floor(g);
-      float pane = step(.2, f.x)*step(f.x, .8)*step(.3, f.y)*step(f.y, .75);
-      c *= 1. - .35*pane;
-      float on = step(.68, h21(id + vSeed*1.37));
-      light += pane * on * mix(vec3(1.5, .95, .45), vec3(.7, .95, 1.4), step(.8, h21(id.yx + vSeed))) * 1.1;
+    if (uWindows > .5) {
+      if (abs(n.y) < .5) {
+        // glass curtain walls on some, windows in masonry on the rest
+        float glass = step(.6, h21(vec2(vSeed*.0137, 3.7)));
+        float u = abs(vFace.x) > abs(vFace.z) ? vLocal.z : vLocal.x;
+        vec2 cell = mix(vec2(4.6, 3.7), vec2(2.9, 3.7), glass);
+        vec2 g = vec2(u, vLocal.y) / cell;
+        vec2 f = fract(g), id = floor(g);
+        vec2 fw = fwidth(g);
+        // windows finer than a pixel or two become their average, or the city would sparkle
+        float blur = smoothstep(.28, .75, max(fw.x, fw.y));
+        float pane = mix(step(.22, f.x)*step(f.x, .8)*step(.32, f.y)*step(f.y, .8), step(.07, f.x)*step(f.x, .93)*step(.2, f.y), glass);
+        float mean = mix(.28, .7, glass);
+        pane = mix(pane, mean, blur);
+        vec3 r = reflect(normalize(view), n);
+        vec3 mirrored = airColour(r) * mix(vec3(.62, .74, .9), vec3(.5, .68, 1.02), smoothstep(0., .5, r.y)) * (.55 + .45*smoothstep(-.1, .25, r.y));
+        c = mix(c, mix(c*.42, mirrored, .5 + .3*glass), pane);
+        // floors read as faint bands even far off
+        c *= 1. - .12*(1. - smoothstep(.3, .9, fw.y))*step(f.y, .14);
+        float on = step(.68, h21(id + vSeed*.37));
+        float lamp = mix(pane*on, mean*.3, blur);
+        light += lamp * mix(vec3(1.5, .95, .45), vec3(.7, .95, 1.4), step(.8, h21(mix(id.yx, vec2(floor(vSeed*.11)), blur) + 5.3))) * 1.1;
+      } else c *= .72;
+      // streets between towers are dim
+      c *= .66 + .34*smoothstep(0., 34., vLocal.y);
     }
-    vec3 view = vW - cameraPosition;
-    float haze = clamp(uHaze + smoothstep(28., -4., vW.y)*.4 + uWet*.28, 0., 1.);
-    c = mix(c, hazeColour(view), haze);
+    float haze = hazeAt(uHaze, .25, vW.y, h21(vec2(floor(vSeed*.02), 1.)));
+    float cloud = cloudAt(vW.y, .5);
+    haze = 1. - (1. - haze)*(1. - .94*cloud);
+    haze += (1. - haze) * .3 * smoothstep(26., -4., vW.y);
+    c = aerial(c, view, haze, vec3(1.));
     c += light * uGlow * (1. - haze*.45);
-    gl_FragColor = intoMurk(c, length(view));
+    gl_FragColor = intoMurk(c, view);
+    gl_FragColor.a *= 1. - .45*cloud;
     if (gl_FragColor.a < .004) discard;
     ${END}
   }
 `;
+
+// Far buildings in a unit box (footprint -.5..+.5, height 0..1): a slab with its roof plant, a stepped
+// tower, a tower with a mast, and a low house with a pitched roof.
+function buildingKinds() {
+  const white = C('#ffffff'), roof = C('#8a6458'), dark = C('#8d9096');
+  const part = (w, h, d, x, y, z, tint = white) => block(w, h, d, x, y + h / 2, z, tint);
+  const prism = () => {
+    const g = new THREE.CylinderGeometry(0.6, 0.6, 1.04, 3, 1).rotateZ(Math.PI / 2);
+    // a triangle lying on its side: flat underside at the eaves, the ridge running along x
+    g.rotateX(-Math.PI / 2).translate(0, 0.3, 0).scale(1, 0.26 / 0.9, 1).translate(0, 0.76, 0);
+    return dress(g, roof);
+  };
+  return {
+    slab: mergeGeometries([part(1, 0.965, 1, 0, 0, 0), part(1.04, 0.012, 1.04, 0, 0.962, 0, dark),
+      part(0.42, 0.035, 0.3, -0.14, 0.965, 0.08, dark), part(0.14, 0.022, 0.16, 0.26, 0.965, -0.2, dark)]),
+    stepped: mergeGeometries([part(1, 0.6, 1, 0, 0, 0), part(0.78, 0.24, 0.8, 0.04, 0.6, 0), part(0.54, 0.13, 0.56, 0, 0.84, 0.03),
+      part(0.22, 0.03, 0.22, 0, 0.97, 0, dark)]),
+    mast: mergeGeometries([part(1, 0.78, 1, 0, 0, 0), part(0.7, 0.09, 0.7, 0, 0.78, 0), part(0.36, 0.06, 0.36, 0, 0.87, 0, dark),
+      part(0.07, 0.14, 0.07, 0, 0.93, 0, dark)]),
+    house: mergeGeometries([part(1, 0.76, 1, 0, 0, 0), prism()]),
+  };
+}
 
 // give a geometry the flat colour and night glow attributes, ready to merge
 function dress(geo, tint, glow = null) {
@@ -517,7 +756,7 @@ const PETAL_FS = /* glsl */`
   void main(){
     if (vUv.x > .28 && abs(vUv.y) < (vUv.x - .28)*.7) discard; // the notch of a sakura petal
     float a = smoothstep(.5, .4, length(vUv * vec2(1., 1.35)));
-    vec3 c = uColor * (uSunCol*.3*vShade + uAmb*1.1 + uHazeCol*.25 + vec3(.05)*uGlow);
+    vec3 c = uColor * (uSunCol*.3*vShade + uAmb*1.1 + uAir*.25 + vec3(.05)*uGlow);
     gl_FragColor = vec4(c, a * uFade * vNear);
     ${END}
   }
@@ -556,7 +795,7 @@ const GULL_FS = /* glsl */`
     vec3 col = mix(vec3(.72, .72, .7), vec3(.3, .32, .35), smoothstep(.35, .7, vWing));
     col = mix(col, vec3(.02), smoothstep(.78, .88, vWing));
     vec3 c = col * (uSunCol*.35 + uAmb*1.1);
-    c = mix(c, uFogCol, clamp(uMurk*vDist/140., 0., 1.));
+    c = mix(c, uAir, clamp(uMurk*vDist/140., 0., 1.));
     gl_FragColor = vec4(c, uFade * vEdge * (1. - smoothstep(.5, .95, uMurk)));
     ${END}
   }
@@ -619,8 +858,9 @@ export class Backdrop {
     scene.add(this.root, this.air);
     this.u = {
       uSunDir: { value: V(0, 0.2, -1) }, uSunCol: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
-      uHazeCol: { value: new THREE.Color() }, uFogCol: { value: new THREE.Color() }, uNight: { value: 0 },
-      uGlow: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uMurk: { value: 0 },
+      uAir: skyUniforms.uAir, fogSky: skyUniforms.fogSky, // the sky's own haze, so land melts into it
+      uNight: { value: 0 }, uGlow: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uMurk: { value: 0 },
+      uCloudBase: { value: 1000 }, uCloudAmt: { value: 0 }, uMistBank: { value: 0 }, uCover: { value: 0 },
     };
     this.layers = {};
     this.travel = 0;
@@ -651,6 +891,7 @@ export class Backdrop {
       snowLine: 1e4, snowAmt: 0, streak: 0, strata: 0, haze: 0.35, bump: 0.9, axis: null, mist: 0.55, tint: [1, 1, 1], ...look,
     };
     const num = (v) => ({ value: v });
+    const radius = shape.r0 === 0 ? shape.r1 * 0.45 : (shape.r0 + shape.r1) / 2;
     const material = this.material(layer, {
       vertexShader: MOUNTAIN_VS, fragmentShader: MOUNTAIN_FS,
       uniforms: {
@@ -658,9 +899,12 @@ export class Backdrop {
         uVegLine: num(o.vegLine), uVegAmt: num(o.vegAmt), uSnowLine: num(o.snowLine), uSnowAmt: num(o.snowAmt),
         uStreak: num(o.streak), uStrata: num(o.strata), uHaze: num(o.haze), uBump: num(o.bump),
         uRadial: num(o.axis ? 1 : 0), uMist: num(o.mist), uTint: num(V(...o.tint)), uAxis: num(new THREE.Vector2(...(o.axis || [0, 0]))),
+        uNoise: num(noiseTexture()), uCirc: num(TAU * radius), uFringe: num(o.axis ? 0 : 1),
       },
     });
-    this.add(layer, polar(shape), material, order);
+    // how broken the ground is: wild rock most, woods less, flat-topped desert rock and volcanoes hardly
+    const rough = o.rough ?? (o.axis ? 0.15 : o.strata > 0.2 ? 0.25 : o.vegAmt >= 0.8 && !o.snowAmt ? 0.55 : 1);
+    for (const geometry of polar(shape, { rough })) this.add(layer, geometry, material, order).frustumCulled = true;
   }
 
   far(layer, haze, { windows = false, side = THREE.FrontSide } = {}) {
@@ -671,22 +915,32 @@ export class Backdrop {
   }
 
   skyline(layer, { seed, count, height, width, colours, haze, spread = 1.45, near = 1180, depth = 620, spires = 0 }) {
-    const r = random(seed);
-    const geo = dress(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), C('#ffffff'));
-    const mesh = new THREE.InstancedMesh(geo, this.far(layer, haze, { windows: true }), count);
-    const m = new THREE.Matrix4();
+    const r = random(seed), pick = random(seed + 1000);
+    const kinds = buildingKinds(), lists = {};
+    const up = V(0, 1, 0), low = height[1] <= 60;
     for (let i = 0; i < count; i++) {
       const th = -Math.PI / 2 + (r() + r() - 1) * spread, d = near + r() * depth;
       const tall = r() < spires, w = tall ? 9 : width[0] + r() * (width[1] - width[0]);
       const h = height[0] + r() ** 2.6 * (height[1] - height[0]) * Math.exp(-(((th + Math.PI / 2) / 0.9) ** 2)) + (tall ? 30 : 0);
-      m.compose(V(Math.cos(th) * d, -4, Math.sin(th) * d), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), r() * 0.7),
-        V(w, h, w * (0.7 + r() * 0.6)));
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, C(colours[(r() * colours.length) | 0]));
+      const matrix = new THREE.Matrix4().compose(V(Math.cos(th) * d, -4, Math.sin(th) * d),
+        new THREE.Quaternion().setFromAxisAngle(up, r() * 0.7), V(w, h, w * (0.7 + r() * 0.6)));
+      const colour = C(colours[(r() * colours.length) | 0]).multiplyScalar(0.86 + 0.24 * pick());
+      const roll = pick();
+      // old low towns are mostly pitched roofs; a tall city is slabs, steps and masts
+      const kind = tall ? 'mast' : low ? (roll < 0.72 ? 'house' : 'slab') : h < 45 ? (roll < 0.35 ? 'house' : 'slab')
+        : roll < 0.45 ? 'slab' : roll < 0.83 ? 'stepped' : 'mast';
+      (lists[kind] ||= []).push({ matrix, colour });
     }
-    mesh.renderOrder = -6;
-    mesh.frustumCulled = false;
-    layer.group.add(mesh);
+    const material = this.far(layer, haze, { windows: true });
+    for (const [kind, list] of Object.entries(lists)) {
+      const mesh = new THREE.InstancedMesh(kinds[kind], material, list.length);
+      list.forEach((b, i) => { mesh.setMatrixAt(i, b.matrix); mesh.setColorAt(i, b.colour); });
+      mesh.renderOrder = -6;
+      mesh.frustumCulled = false;
+      layer.group.add(mesh);
+      delete kinds[kind];
+    }
+    for (const g of Object.values(kinds)) g.dispose();
   }
 
   landmark(layer, geometry, azimuth, distance, haze, y = 0) {
@@ -809,7 +1063,7 @@ export class Backdrop {
             return crest(t, x, z) * sunGap(th, 0.45) * (20 + 250 * ridged(wx / 480, wz / 480)) * (0.85 + 0.3 * fbm(x / 800, z / 800, 2));
           },
         }, {
-          rock: '#5d5f63', rock2: '#7c776e', veg: '#22361d', vegLine: 165, vegAmt: 1, snowLine: 215, snowAmt: 1,
+          rock: '#5d5f63', rock2: '#7c776e', veg: '#22361d', vegLine: 170, vegAmt: 1, snowLine: 240, snowAmt: 1,
           haze: 0.24, bump: 1.1,
         }, -20);
         this.range(l, {
@@ -820,7 +1074,7 @@ export class Backdrop {
             return crest(t, x, z) * sunGap(th, 0.38) * (50 + 470 * ridged(wx / 640 + 3, wz / 640) ** 1.25) * tall;
           },
         }, {
-          rock: '#4f535c', rock2: '#6f6d6b', snowLine: 215, snowAmt: 1, streak: 0.85, haze: 0.38, bump: 1.25,
+          rock: '#4f535c', rock2: '#716e6a', snowLine: 285, snowAmt: 1, streak: 0.85, haze: 0.4, bump: 1.25,
         }, -30);
       },
 
@@ -837,23 +1091,23 @@ export class Backdrop {
             * (40 + 190 * Math.max(0, fbm(x / 520 + 5, z / 520, 4) + 0.22)) * (1 - 0.5 * Math.exp(-((angle(th, -72 * DEG) / 0.25) ** 2))),
         }, { rock: '#48566a', veg: '#2a4050', vegLine: 500, vegAmt: 1, haze: 0.53, bump: 0.5 }, -28);
         // Mount Fuji
-        const az = -71 * DEG, dist = 2500, cx = Math.cos(az) * dist, cz = Math.sin(az) * dist, R = 1150, H = 780;
+        const az = -71 * DEG, dist = 2550, cx = Math.cos(az) * dist, cz = Math.sin(az) * dist, R = 1420, H = 660;
         this.range(l, {
           cx, cz, r0: 0, r1: R, na: 720, nr: 110,
           height: (x, z, th, t) => {
             const u = t + 0.018 * noise(th * 5, t * 9) * step(0, 0.2, t);
-            const flank = H * Math.max(0, 1 - u) ** 1.72;
-            const summit = H * (1 - 0.078) ** 1.72;
-            let h = Math.min(flank, summit + 9 * noise(Math.cos(th) * 5, Math.sin(th) * 5) + 7 * noise(th * 14, 3));
-            if (t < 0.06) h -= 26 * (1 - (t / 0.06) ** 2); // the crater
+            const flank = H * Math.max(0, 1 - u) ** 1.78;
+            const summit = H * (1 - 0.07) ** 1.78;
+            let h = Math.min(flank, summit + 11 * noise(Math.cos(th) * 4, Math.sin(th) * 4) + 6 * noise(Math.cos(th) * 13, Math.sin(th) * 13));
+            if (t < 0.055) h -= 22 * (1 - (t / 0.055) ** 2); // the crater
             const gully = (1 - Math.abs(noise(Math.cos(th) * 17 + noise(t * 8, th) * 0.6, Math.sin(th) * 17))) ** 3;
-            h -= gully * 17 * step(0.08, 0.2, t) * step(0.75, 0.3, t);
+            h -= gully * 13 * step(0.08, 0.2, t) * step(0.75, 0.3, t);
             h += 14 * fbm(x / 170, z / 170, 4) * step(0.1, 0.4, t);
             return h * step(1, 0.9, t);
           },
         }, {
-          rock: '#453d4c', rock2: '#5d4a4c', veg: '#1f3424', vegLine: 150, vegAmt: 0.9,
-          snowLine: H * 0.57, snowAmt: 1, haze: 0.31, bump: 0.3, axis: [cx, cz], mist: 0.45,
+          rock: '#3f3a48', rock2: '#56464a', veg: '#1c3022', vegLine: 140, vegAmt: 0.9,
+          snowLine: H * 0.6, snowAmt: 1, haze: 0.42, bump: 0.3, axis: [cx, cz], mist: 0.6,
         }, -32);
       },
 
@@ -991,16 +1245,21 @@ export class Backdrop {
     const night = sky.night, dark = step(0.3, 1, night), u = this.u;
     u.uTime.value = t % 3600;
     u.uSunDir.value.copy(sky.sunDir);
-    // under cloud the direct sun goes and the haze turns neutral
+    // under cloud the direct sun goes
     const cloud = ctx.cloud ?? step(0, 0.3, murk);
     u.uSunCol.value.copy(sky.light).multiplyScalar((2.3 + (0.2 - 2.3) * dark) * (1 - 0.88 * cloud));
     u.uAmb.value.setRGB(0.3, 0.43, 0.72).lerp(sky.fog, 0.3).multiplyScalar(1 - 0.93 * dark);
-    u.uHazeCol.value.setRGB(sky.fog.r * 0.86, sky.fog.g * 0.94, sky.fog.b * 1.08).lerp(sky.fog, cloud);
-    u.uFogCol.value.copy(sky.fog);
     u.uNight.value = night;
     u.uGlow.value = step(0.15, 1, night);
     u.uWet.value = wet;
     u.uMurk.value = murk;
+    // weather sits on the land as well as in front of it: a low deck hides the tops on a closed grey day,
+    // morning mist lies in the valleys, snow that covers the road covers the hills
+    const low = clamp01(wet * 0.6 + murk * 0.8);
+    u.uCloudAmt.value = step(0.8, 1, cloud) * (0.3 + 0.7 * low);
+    u.uCloudBase.value = 520 - 300 * low;
+    u.uMistBank.value = skyUniforms.uMist.value;
+    u.uCover.value = sky.cover ?? 0;
     this.travel += speed * dt;
     this.root.position.set(camera.position.x, 0, camera.position.z);
 

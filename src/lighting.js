@@ -4,6 +4,7 @@
 // lighting-shader.js (surfaces and wet reflections), lighting-glow.js (air and sky),
 // lighting-emitters.js (where light comes from) and lighting-lamps.js (lamp posts and lanterns).
 import * as THREE from 'three';
+import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { BIN, BINS, REFS, SLOTS, injectLightField, injectWaterMirror } from './lighting-shader.js';
 import { KELVIN, TOWN_GLOW, deriveEmitters, fixedEmitters, glowEmitters, lampSpec } from './lighting-emitters.js';
 import { Glows, MAX_GLOWS, SkyGlow } from './lighting-glow.js';
@@ -12,6 +13,25 @@ import { region } from './regions.js';
 
 export { KELVIN, lampSpec };
 export const EMITTER = { LAMP: 0, LOBE: 1, BEAM: 2 };
+
+/* ---------- no fireflies ---------- */
+// A sun glint on a mirror-like pane or bonnet, or a sliver of a triangle, can come out thousands of times
+// brighter than any lamp, and the bloom then spreads that single pixel into a great coloured ball of light.
+// So the highlight of a lit surface is capped, and so is what the bloom is fed (which also drops any NaN).
+// Lamps, lit windows and the sun's disc are not brighter than the caps. This module is loaded before the
+// first shader is compiled and before main.js builds its bloom pass.
+const GLINT_CAP = 8, BLOOM_CAP = 10;
+const capped = (v, most) => `${v} *= min(1., ${most.toFixed(1)} / max(max(${v}.r, ${v}.g), max(${v}.b, 1e-4)));`;
+THREE.ShaderChunk.lights_fragment_end += `
+  ${capped('reflectedLight.directSpecular', GLINT_CAP)}
+  #ifdef USE_CLEARCOAT
+    ${capped('clearcoatSpecularDirect', GLINT_CAP)}
+  #endif
+`;
+LuminosityHighPassShader.fragmentShader = LuminosityHighPassShader.fragmentShader.replace('float v = luminance( texel.xyz );',
+  `if ( any( isnan( texel.rgb ) ) ) texel = vec4( 0.0 );
+   ${capped('texel.rgb', BLOOM_CAP)}
+   float v = luminance( texel.xyz );`);
 
 export const QUALITY = [
   { slots: 6, spec: 0, refs: 12, glows: 120, cones: 0, reach: 220 },   // weak GPUs

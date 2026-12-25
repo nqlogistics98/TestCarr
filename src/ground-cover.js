@@ -27,6 +27,14 @@ const WEEDS = ['weed0', 'weed1', 'weed4', 'weed5', 'weed0', 'weed4', 'weed2', 'w
 const BUSHES = ['bush0', 'bush1', 'bush0', 'bush1', 'bush4', 'bush5', 'bush2', 'bush3'];
 const DRY_BUSHES = ['scrub0', 'scrub1', 'scrub2', 'thorn2', 'scrub1', 'thorn0', 'thorn1'];
 const HEATH = ['scrub1', 'scrub2', 'thorn2']; // low and brown, where nothing taller lasts
+// Dry country is not one brown: much of its brush is in grey-green leaf, between the bare thorn.
+const DRY_COUNTRY = ['bush0', 'bush1', 'bush3', 'scrub0', 'bush0', 'thorn0', 'scrub2', 'thorn1'];
+// colour laid over the cards (they are dark in the picture, so a bush needs lifting to read as leaves)
+const LEAF = [1.12, 1.3, 0.92], SAGE = [1.5, 1.55, 1.05], TWIG = [1.25, 1.1, 0.82];
+const RUSSET = [1.65, 1.18, 0.75]; // bracken and old heather on the moor
+const HEATHER = [1.55, 1.0, 4.2]; // ling in flower: mauve over the brown cards
+const DEAD = [0.55, 0.47, 0.36]; // a dead tussock beside a living bush
+const PALE_STRAW = { straw1: 0.78, straw3: 0.78 };
 const SCRUB_END = 230; // metres at which the last of them has gone
 
 let cardGeo = null, cardMat = null, scrubMat = null, atlasMap = null, stones = [], stoneMat = null, boulder = null;
@@ -57,7 +65,8 @@ function cards() {
 
 const fade = { value: new THREE.Vector2(42, 72) }, farFade = { value: new THREE.Vector2(SCRUB_END - 60, SCRUB_END) };
 // shade: how much darker the foot of a card is than its crown (bushes are thick, tufts are not)
-function cardMaterial(range, shade = 0) {
+// fill: how much the far copies are thickened; bushes keep ragged edges, or they turn into boulders
+function cardMaterial(range, shade = 0, fill = 0.3) {
   const map = atlasMap ||= new THREE.TextureLoader().load(atlasUrl);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
@@ -65,7 +74,7 @@ function cardMaterial(range, shade = 0) {
     map, side: THREE.DoubleSide, alphaTest: 0.34, alphaToCoverage: true, roughness: 0.92, envMapIntensity: 0.5,
   });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uFade: range, uShade: { value: shade }, uWindTime: wind.uWindTime, uWind: wind.uWind });
+    Object.assign(sh.uniforms, { uFade: range, uShade: { value: shade }, uFill: { value: fill }, uWindTime: wind.uWindTime, uWind: wind.uWind });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aCell; uniform vec2 uFade; uniform float uWindTime, uWind; varying float vUp;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -81,17 +90,17 @@ function cardMaterial(range, shade = 0) {
           transformed.xz += vec2(sin(t), sin(t * 1.3 + 2.)) * uv.y * uv.y * (.025 + .14 * uWind); }
         #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uShade; varying float vUp;')
+      .replace('#include <common>', '#include <common>\nuniform float uShade, uFill; varying float vUp;')
       // thin blades would melt away in the smaller copies of the atlas
       .replace('#include <map_fragment>', `#include <map_fragment>
         { vec2 q = vMapUv * vec2(${atlas.cols * 256}., ${atlas.rows * 256}.);
           float lod = .5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))));
-          diffuseColor.a *= 1. + max(0., lod) * .3; }
+          diffuseColor.a *= 1. + max(0., lod) * uFill; }
         diffuseColor.rgb *= 1. - uShade * (1. - smoothstep(0., .85, vUp));`)
       // both faces are lit the same way
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => 'ground-cover-2';
+  m.customProgramCacheKey = () => 'ground-cover-3';
   return m;
 }
 
@@ -166,12 +175,17 @@ function footprints(solids) {
 
 // Bushes, heather and big tussocks from the verge to a couple of hundred metres out: what turns a smooth
 // painted slope into land with things growing on it. What grows follows the ground under it.
-function* scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
+function* scrubItems({ terrain, k, s0, length, flora, skip, lift, taken, heather }) {
   const rnd = rng(k * 389 + 101), { half, offsets, step, level } = terrain;
   const items = [], iceland = flora === 'iceland';
   const stand = (s, d) => terrain.surfaceY(s, d) + (lift && Math.abs(d) > half ? lift(s) : 0);
   const pick = (list) => list[Math.floor(rnd() * list.length)];
   let tries = 0; // a pause every so many spots, so that a chunk can be grown over several frames
+  // one card: its colour is the plant's own (`tone`), leaning by `soil` towards that of the ground (`tint`)
+  const add = (name, x, y, z, height, tone, tint, lum, soil, light, broad) => {
+    const c = atlas.cards[name], col = [0, 1, 2].map((i) => (1 + (Math.min(1.35, tint[i] / lum) - 1) * soil) * light * tone[i]);
+    items.push({ x, y: y - height * 0.1, z, rot: rnd() * 6.3, w: height * Math.min(broad, c.aspect), h: height, cell: c.cell, c: col });
+  };
   // [from, to (metres from the road edge), spacing]
   for (const [from, to, cell] of [[9, 44, 3.4], [44, 100, 5.2], [100, SCRUB_END - 10, 7.8]]) {
     for (const side of [-1, 1]) {
@@ -209,30 +223,42 @@ function* scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
           const x = terrain.roadX(s) + d, z = -(s - s0);
           if (a < 60 && taken(x, y, z)) continue;
           const parched = dry + earth > lush + rough + woods + canopy;
-          const heath = iceland || (!parched && woods + canopy < 0.15 && noise(s / 53 + 7, out / 41) > 0.56);
+          const heath = iceland || (!parched && woods + canopy < 0.15 && noise(s / 53 + 7, out / 41) > (heather ? 0.44 : 0.56));
+          // heather comes in broad drifts, not one plant at a time
+          const flowering = heather && heath && noise(s / 27 + side * 19, out / 17) > 0.43;
           let name, height, tone;
           const tint = [row.tint[j * 3], row.tint[j * 3 + 1], row.tint[j * 3 + 2]];
           const lum = Math.max(0.05, 0.3 * tint[0] + 0.6 * tint[1] + 0.1 * tint[2]);
-          const shade = 0.75 + rnd() * 0.4;
+          const shade = 0.78 + rnd() * 0.44;
+          // the ground colours straw and tufts; leaves keep their own
+          let soil = 0.45;
           if (isBush) {
-            name = heath ? pick(HEATH) : parched ? pick(DRY_BUSHES) : pick(BUSHES);
+            name = heath ? pick(HEATH) : parched ? pick(DRY_COUNTRY) : pick(BUSHES);
             height = heath ? 0.3 + kind * 0.45 : 0.55 + kind * kind * 1.7;
             // (further off only the larger ones count: a small one would be less than a dot)
             height *= a > 100 ? 1.9 : a > 44 ? 1.4 : 1;
             if (canopy > 0.3) height = 2.6 + kind * 3.2;
-            tone = heath ? [0.95, 0.72, 0.7] : parched ? [0.95, 0.92, 0.85] : [0.9, 0.95, 0.85];
+            const green = name.startsWith('bush');
+            tone = flowering ? HEATHER : heath ? (kind < 0.45 ? LEAF : RUSSET) : parched ? (green ? SAGE : TWIG) : green ? LEAF : TWIG;
+            soil = 0.18;
           } else {
             const straw = dry + earth * 0.7 > lush + rough * 0.6 || (rough > lush && rnd() < 0.12);
             name = straw ? pick(STRAW) : pick(GREEN);
             height = (0.22 + kind * 0.36) * (a > 44 ? 1.6 : 1);
-            tone = straw ? [0.55, 0.53, 0.5] : [0.62, 0.68, 0.56];
+            const fair = PALE_STRAW[name] || 1;
+            tone = straw ? [0.52 * fair, 0.45 * fair, 0.38 * fair] : [0.62, 0.68, 0.56];
           }
-          const c = atlas.cards[name];
-          const wide = Math.min(1.9, c.aspect) * (isBush ? 1 : 1.25);
-          items.push({
-            x, y: y - height * 0.1, z, rot: rnd() * 6.3, w: height * wide, h: height, cell: c.cell,
-            c: [0, 1, 2].map((i) => (1 + (Math.min(1.35, tint[i] / lum) - 1) * 0.45) * Math.min(1.2, Math.max(0.6, 1 + (lum - 1) * 0.5)) * tone[i] * shade),
-          });
+          const light = Math.min(1.2, Math.max(0.6, 1 + (lum - 1) * 0.5)) * shade;
+          add(name, x, y, z, height, tone, tint, lum, soil, light, isBush ? (flowering ? 1.9 : 1.15 + rnd() * 0.45) : 1.6);
+          // a bush seldom stands alone: a smaller one or a tussock leans on it, and the outline is broken
+          if (isBush && a < 100 && rnd() < 0.45) {
+            const turn = rnd() * 6.3, off = height * (0.45 + rnd() * 0.4), sn = s + Math.cos(turn) * off, dn = d + Math.sin(turn) * off;
+            if (Math.abs(dn) > half + 8 && !skip?.(sn, dn)) {
+              const small = rnd() < 0.55 ? (parched ? 'straw0' : 'tall2') : name;
+              add(small, terrain.roadX(sn) + dn, stand(sn, dn), -(sn - s0), height * (0.4 + rnd() * 0.3),
+                small === 'straw0' ? DEAD : small === 'tall2' ? LEAF : tone, tint, lum, soil, light, 1.5);
+            }
+          }
         }
       }
     }
@@ -256,10 +282,11 @@ function* scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
         // (a steep face holds far more than the plan of it shows)
         if (y < level + 0.8 || rise < 0.55 || roll > grown * Math.min(3, 0.6 + rise)) continue;
         const name = row.warm[j] > 0.6 ? pick(DRY_BUSHES) : pick(BUSHES);
-        const c = atlas.cards[name], height = 0.45 + kind * kind * 1.3, shade = 0.7 + rnd() * 0.4;
+        const c = atlas.cards[name], height = 0.45 + kind * kind * 1.3, shade = 0.8 + rnd() * 0.4;
+        const tone = name.startsWith('bush') ? LEAF : TWIG;
         items.push({
           x: terrain.roadX(s) + d, y: y - height * 0.2, z: -(s - s0), rot: rnd() * 6.3, lean: (rnd() - 0.5) * 0.5,
-          w: height * Math.min(1.9, c.aspect), h: height, cell: c.cell, c: [shade * 0.92, shade * 0.96, shade * 0.8],
+          w: height * Math.min(1.6, c.aspect), h: height, cell: c.cell, c: tone.map((v) => v * shade),
         });
       }
     }
@@ -305,10 +332,10 @@ export function pumpCover(s, budget = 2.5) {
   }
 }
 
-function* growCover({ terrain, k, s0, length, flora = 'europe', skip = null, lift = null, rockMaterial = null, solids = [] }) {
+function* growCover({ terrain, k, s0, length, flora = 'europe', skip = null, lift = null, rockMaterial = null, solids = [], heather = false }) {
   cardGeo ||= cards();
   cardMat ||= cardMaterial(fade);
-  scrubMat ||= cardMaterial(farFade, 0.42);
+  scrubMat ||= cardMaterial(farFade, 0.34, 0.13);
   const taken = footprints(solids);
   const rnd = rng(k * 613 + 29), { half, offsets, step, level } = terrain;
   const plants = [], rocks = [];
@@ -339,8 +366,9 @@ function* growCover({ terrain, k, s0, length, flora = 'europe', skip = null, lif
           const bare = W('soil') * 1.6 + W('stony') + W('sand') * 0.9 + W('snow') * 0.15 + W('rock') * 0.2 + W('rock2') * 0.2;
           const beach = W('sand') > 0.6;
           const edge = out - half, shoulder = row.verge[j] > 0.3 && edge < 1.0 + noise(s / 6, side * 3) * 0.7;
-          const clump = smooth(0.2, 0.8, noise(s / 4.3 + side * 9, out / 3.1));
-          let p = (green * 0.95 + straw * 0.75 + bare * 0.16) * (0.35 + 1.3 * clump);
+          // thick in places and bare in others
+          const clump = smooth(0.34, 0.7, noise(s / 3.7 + side * 9, out / 2.6));
+          let p = (green * 0.95 + straw * 0.75 + bare * 0.16) * (0.1 + 1.7 * clump);
           if (far) p *= 0.75;
           else p *= 1 - smooth(9, 13, edge) * 0.5;
           if (shoulder) p *= 0.3;
@@ -379,12 +407,25 @@ function* growCover({ terrain, k, s0, length, flora = 'europe', skip = null, lif
           if (name.startsWith('weed')) h *= 0.8;
           if (!own) h = Math.min(h, 0.42);
           // tinted like the ground it grows from
-          const col = name.startsWith('straw') ? 0.7 : own ? 0.65 : 0;
-          const bright = shade * (name.startsWith('straw') ? 0.54 : own ? 0.95 : 0.62);
-          plants.push({
-            x, y: y - h * 0.08, z, rot: rnd() * 6.3, w: h * c.aspect, h, cell: c.cell,
-            c: [0, 1, 2].map((i) => (1 + (Math.min(1.35, tint[i] / lum) - 1) * col) * Math.min(1.05, Math.max(0.55, 1 + (lum - 1) * col)) * bright),
-          });
+          const dryBlade = name.startsWith('straw');
+          const col = dryBlade ? 0.7 : own ? 0.65 : 0;
+          const bright = shade * (dryBlade ? 0.45 * (PALE_STRAW[name] || 1) : own ? 0.95 : 0.62);
+          const warm = dryBlade ? [1, 0.9, 0.74] : [1, 1, 1];
+          const tone = [0, 1, 2].map((i) => (1 + (Math.min(1.35, tint[i] / lum) - 1) * col) * Math.min(1.05, Math.max(0.55, 1 + (lum - 1) * col)) * bright * warm[i]);
+          plants.push({ x, y: y - h * 0.08, z, rot: rnd() * 6.3, w: h * c.aspect, h, cell: c.cell, c: tone });
+          // grass grows as tussocks: a few more blades' worth crowd about the same root
+          if (own && !far && !shoulder && rnd() < 0.55) {
+            for (let n = 0, more = 1 + Math.floor(rnd() * 2.4); n < more; n++) {
+              const small = h * (0.45 + rnd() * 0.45), turn = rnd() * 6.3, off = 0.06 + rnd() * h * 0.6;
+              const dx = Math.cos(turn) * off, dz = Math.sin(turn) * off;
+              plants.push({ x: x + dx, y: y - small * 0.12, z: z + dz, rot: rnd() * 6.3, w: small * c.aspect, h: small, cell: c.cell, c: tone.map((v) => v * (0.85 + rnd() * 0.3)) });
+            }
+          }
+          // low heather reaches down to the road
+          if (heather && !far && edge > 1.6 && green > 0.3 && noise(s / 27 + side * 19, out / 17) > 0.56 && rnd() < 0.3) {
+            const ling = card(rnd() < 0.5 ? 'scrub1' : 'scrub2'), lh = 0.18 + rnd() * 0.2;
+            plants.push({ x: x + 0.2, y: y - lh * 0.12, z: z + 0.2, rot: rnd() * 6.3, w: lh * 1.7, h: lh, cell: ling.cell, c: HEATHER.map((v) => v * shade) });
+          }
         }
       }
     }
@@ -402,7 +443,7 @@ function* growCover({ terrain, k, s0, length, flora = 'europe', skip = null, lif
         const W = (name) => row.w[w + SURF[name]];
         if (W('paving') > 0.1 || W('canopy') > 0.3) continue;
         const green = W('grass') + W('rough') * 0.9 + W('forest') * 0.4, straw = W('dry');
-        let p = (green + straw * 0.8 + W('soil') * 0.2) * (0.25 + 0.95 * smooth(0.25, 0.7, noise(s / 2.3 + side * 3, out / 1.7)));
+        let p = (green + straw * 0.8 + W('soil') * 0.2) * (0.05 + 1.35 * smooth(0.34, 0.68, noise(s / 2.3 + side * 3, out / 1.7)));
         if (row.verge[j] > 0.3 && out - half < 1.1 + noise(s / 6, side * 3) * 0.7) p *= 0.22;
         if (roll > p * 0.85 || skip?.(s, d)) continue;
         const y = stand(s, d);
@@ -410,7 +451,7 @@ function* growCover({ terrain, k, s0, length, flora = 'europe', skip = null, lif
         const c = card(straw > green ? pick(STRAW) : pick(GREEN));
         const tint = [row.tint[j * 3], row.tint[j * 3 + 1], row.tint[j * 3 + 2]];
         const lum = Math.max(0.05, 0.3 * tint[0] + 0.6 * tint[1] + 0.1 * tint[2]);
-        const h = 0.07 + rnd() * rnd() * 0.15, bright = (0.8 + rnd() * 0.4) * (straw > green ? 0.5 : 1.05);
+        const h = 0.07 + rnd() * rnd() * 0.15, bright = (0.8 + rnd() * 0.4) * (straw > green ? 0.4 : 1.05);
         plants.push({
           x: terrain.roadX(s) + d, y: y - h * 0.18, z: -(s - s0), rot: rnd() * 6.3,
           w: h * Math.min(1.8, c.aspect) * 1.4, h, cell: c.cell,
@@ -475,7 +516,7 @@ function* growCover({ terrain, k, s0, length, flora = 'europe', skip = null, lif
   // the middle distance. It stands in its own object that drops it once the whole chunk is out of range,
   // so it is not part of the near detail above.
   const far = [];
-  const scrub = yield* scrubItems({ terrain, k, s0, length, flora, skip, lift, taken });
+  const scrub = yield* scrubItems({ terrain, k, s0, length, flora, skip, lift, taken, heather });
   if (scrub.length) {
     const geo = cardGeo.clone();
     const mesh = yield* instanced(geo, scrubMat, scrub);

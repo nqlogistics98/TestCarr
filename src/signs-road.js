@@ -168,7 +168,8 @@ export function initRoadSigns(placeId) {
   const board = (specs, base) => finish(K.roadSign(atlas, specs, base));
 
   // {key, at, half: half width in metres, make()} for everything along this route
-  const signs = [{ key: 'name', at: 45, half: 1.7, make: () => board(P.plates(placeId, 'name', place.name, 'name'), 1.8) }];
+  const title = P.plates(placeId, 'name', place.name, 'name');
+  const signs = [{ key: 'name', at: 45, half: title[0].w / 2, make: () => board(title, 1.8) }];
   // how high above the ground each kind of board hangs
   const BASE = { dir: 1.7, warn: 1.65, town: 1.5, townend: 1.5, oneway: 2.2, parking: 1.7, passing: 1.55 };
   place.list.forEach(([at, type, data], i) => {
@@ -218,12 +219,19 @@ export function addRoadSigns(route) {
   };
 
   for (const s of road.signs) if (s.at < route.length - 30) place(s.key, s.at, s.half, s.make);
+  const taken = road.signs.map((s) => s.at);
 
   let last = null;
   let zones = route.def.route.zones || [{ from: 0, limit: route.def.route.limit }];
   if (zones[0].from > 0) zones = [{ from: 0, limit: route.def.route.limit }, ...zones];
   zones.forEach((z, i) => {
-    if (z.limit !== last) place(`limit${i}`, z.from ? z.from : 140, 0.4, () => road.limit(z.limit));
+    if (z.limit !== last) {
+      // the sign stands where the zone begins, or a little further on if another sign is already there
+      let at = z.from || 140;
+      while (taken.some((a) => Math.abs(a - at) < 36)) at += 36;
+      taken.push(at);
+      place(`limit${i}`, at, 0.4, () => road.limit(z.limit));
+    }
     last = z.limit;
   });
 

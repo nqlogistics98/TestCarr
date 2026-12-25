@@ -299,8 +299,11 @@ function buildChunk(k) {
   const coverJob = coverLater(
     { terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: nearBay, lift, rockMaterial: M.rock, solids },
     (cover) => {
-      for (const m of [...cover.meshes, ...cover.far]) m.traverse((o) => { if (o.material) weatherize(o.material); });
-      group.add(...cover.meshes, ...cover.far);
+      // (one at a time: a paved chunk grows nothing, and add() with nothing to add logs an error)
+      for (const m of [...cover.meshes, ...cover.far]) {
+        m.traverse((o) => { if (o.material) weatherize(o.material); });
+        group.add(m);
+      }
       detail.push(...cover.meshes);
       owned.push(...cover.owned);
     },

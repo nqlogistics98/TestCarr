@@ -92,24 +92,52 @@ function sail(tack, clew, peak, throat, colour, { belly = 0.6, battens = 0, seam
   return finish(parts);
 }
 
-// a person aboard, facing +z; y is the seat or the deck
-function person(x, y, z, { shirt = '#2c4a6e', trousers = '#2a2a30', hat, hatColour = '#d8c490', sit = false, lean = 0, skin = '#b9855e' } = {}) {
+// a person aboard, facing +z; y is the seat or the deck. Seen from the shore: what has to be right
+// is the shape of a body (hips, waist, shoulders, bent knees and elbows, hands, a head on a neck).
+const SKINS = ['#b9855e', '#a8714a', '#c99a72', '#93603f'];
+function person(x, y, z, { shirt = '#2c4a6e', trousers = '#2a2a30', hat, hatColour = '#d8c490', sit = false, lean = 0, skin } = {}) {
   const parts = [];
-  const hip = sit ? 0.12 : 0.82;
+  const pick_ = Math.abs(Math.round(x * 31 + z * 17 + y * 7));
+  const flesh = skin || SKINS[pick_ % SKINS.length], hair = ['#1c130c', '#2a1a10', '#141012', '#4a3220'][(pick_ >> 1) % 4];
+  // ends buried in the next part are left open: a dragon boat carries a whole crew of these
+  const limb = (points, radii, colour, o) => parts.push(P(tube(points.map(([a, b, c]) => V(x + a, y + b, z + c)), radii, { sides: 5, capStart: false, capEnd: false, ...o }), colour));
+  const hip = sit ? 0.14 : 0.86;
   for (const s of [-1, 1]) {
     if (sit) {
-      parts.push(P(tube([V(x + s * 0.11, y + hip, z), V(x + s * 0.14, y + hip + 0.06, z + 0.38), V(x + s * 0.14, y - 0.22, z + 0.48)], [0.085, 0.07, 0.05], { sides: 6 }), trousers));
-    } else parts.push(rod([x + s * 0.11, y, z], [x + s * 0.09, y + hip, z], 0.075, trousers));
+      limb([[s * 0.085, hip, -0.02], [s * 0.13, hip + 0.05, 0.4]], [0.084, 0.062], trousers, { capEnd: true });
+      limb([[s * 0.13, hip + 0.06, 0.4], [s * 0.14, -0.2, 0.47]], [0.06, 0.042], trousers);
+      parts.push(box(0.085, 0.055, 0.19, x + s * 0.14, y - 0.21, z + 0.52, '#2a2018'));
+    } else {
+      limb([[s * 0.085, hip, 0], [s * 0.1, hip * 0.53, 0.02 * s], [s * 0.11, 0.05, 0]], [0.086, 0.058, 0.04], trousers);
+      parts.push(box(0.088, 0.06, 0.21, x + s * 0.11, y + 0.03, z + 0.045, '#2a2018'));
+    }
   }
-  const sh = V(x, y + hip + 0.55, z + lean);
-  parts.push(P(tube([V(x, y + hip, z), V(x, y + hip + 0.3, z + lean * 0.5), sh], [0.15, 0.17, 0.14], { sides: 8, sz: 0.7 }), shirt));
-  for (const s of [-1, 1]) parts.push(P(tube([V(x + s * 0.18, sh.y - 0.04, sh.z), V(x + s * 0.24, sh.y - 0.3, sh.z + 0.1), V(x + s * 0.13, sh.y - 0.36, sh.z + 0.34)], [0.055, 0.042, 0.03], { sides: 5 }), shirt));
-  parts.push(P(new THREE.SphereGeometry(0.115, 10, 8).translate(x, sh.y + 0.23, sh.z + 0.02), skin));
-  if (hat === 'conical') parts.push(P(new THREE.ConeGeometry(0.29, 0.17, 18, 1, true).translate(x, sh.y + 0.38, sh.z + 0.02), '#dcc896'));
+  // hips, waist, chest, shoulders
+  limb([[0, hip - 0.05, 0], [0, hip + 0.04, lean * 0.05]], [0.13, 0.14], trousers, { sides: 8, sz: 0.66, capStart: true });
+  limb([[0, hip + 0.03, lean * 0.05], [0, hip + 0.19, lean * 0.3], [0, hip + 0.4, lean * 0.68], [0, hip + 0.52, lean * 0.9], [0, hip + 0.575, lean]],
+    [0.138, 0.125, 0.175, 0.16, 0.062], shirt, { sides: 8, sz: 0.62 });
+  const top = hip + 0.55, zs = lean;
+  for (const s of [-1, 1]) {
+    // hands rest on the knees of the sitting, hang a little forward of the standing
+    const elbow = sit ? [s * 0.235, top - 0.29, zs + 0.05] : [s * 0.235, top - 0.31, zs + 0.02];
+    const hand = sit ? [s * 0.13, hip + 0.12, zs * 0.4 + 0.27] : [s * 0.215, top - 0.58, zs + 0.09];
+    limb([[s * 0.15, top - 0.035, zs], elbow], [0.064, 0.043], shirt, { capStart: true });
+    limb([elbow, hand], [0.042, 0.027], pick_ % 3 ? shirt : flesh);
+    parts.push(P(new THREE.OctahedronGeometry(0.045).scale(0.8, 1.2, 1).translate(x + hand[0], y + hand[1] - 0.025, z + hand[2] + 0.012), flesh));
+  }
+  const head = [x, y + top + 0.215, z + zs + 0.018];
+  limb([[0, top, zs], [0, top + 0.12, zs + 0.012]], [0.052, 0.047], flesh);
+  parts.push(P(new THREE.SphereGeometry(0.1, 8, 6).scale(0.93, 1.14, 1).translate(...head), flesh));
+  parts.push(P(new THREE.SphereGeometry(0.107, 8, 4, 0, TAU, 0, Math.PI * 0.6).scale(0.97, 1.12, 1.03).rotateX(-0.5).translate(head[0], head[1] + 0.006, head[2] - 0.008), hair));
+  const crown = head[1] + 0.115;
+  if (hat === 'conical') parts.push(P(new THREE.ConeGeometry(0.27, 0.16, 14, 1, true).translate(head[0], crown + 0.015, head[2]), '#dcc896'));
   else if (hat === 'straw') {
-    parts.push(P(new THREE.CylinderGeometry(0.23, 0.25, 0.025, 14).translate(x, sh.y + 0.31, sh.z + 0.02), hatColour));
-    parts.push(P(new THREE.CylinderGeometry(0.11, 0.12, 0.11, 12).translate(x, sh.y + 0.36, sh.z + 0.02), hatColour));
-  } else parts.push(P(new THREE.SphereGeometry(0.122, 10, 8, 0, TAU, 0, Math.PI * 0.55).translate(x, sh.y + 0.245, sh.z + 0.015), hat === 'cap' ? hatColour : '#2a1e16'));
+    parts.push(P(new THREE.CylinderGeometry(0.19, 0.205, 0.018, 10).translate(head[0], crown - 0.035, head[2]), hatColour));
+    parts.push(P(new THREE.CylinderGeometry(0.09, 0.108, 0.09, 8).translate(head[0], crown + 0.01, head[2]), hatColour));
+  } else if (hat === 'cap') {
+    parts.push(P(new THREE.SphereGeometry(0.113, 8, 4, 0, TAU, 0, Math.PI * 0.48).scale(1, 1.02, 1.05).translate(head[0], head[1] + 0.022, head[2]), hatColour));
+    parts.push(box(0.12, 0.012, 0.09, head[0], head[1] + 0.052, head[2] + 0.135, hatColour));
+  }
   return finish(parts);
 }
 const awning = (w, y, z0, z1, colour, arch = 0.3) => {

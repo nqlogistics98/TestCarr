@@ -835,6 +835,36 @@ function sparks(f, n, size) {
 // local position inside an event frame
 const local = (f, s, d, y) => V(f.roadX(s) + d, y, -(s - f.zero));
 
+// two veils of water: narrow where it leaves the lip, spreading and leaping out towards the foot.
+// (s, d) is just in front of the rock face, y the pool.
+function fallVeils(f, mat, s, d, y, width, height) {
+  const veil = (w, h, dx, out, lift) => {
+    const geo = f.own(new THREE.PlaneGeometry(w, h, 8, 18));
+    const uv = geo.attributes.uv, p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = uv.getX(i), v = uv.getY(i), fall = 1 - v;
+      p.setXYZ(i, p.getX(i) * (0.45 + 0.75 * fall) + dx * fall + 0.25 * Math.sin(v * 17 + u * 5), p.getY(i), out * fall * fall + 0.5 * Math.sin(Math.PI * u) * (0.4 + fall) + 0.14 * Math.sin(v * 31 + u * 11));
+      uv.setY(i, v * (h / 7));
+    }
+    geo.computeVertexNormals();
+    const sheet = f.add(new THREE.Mesh(geo, mat), s, d + lift * -Math.sign(d), { y: y + h / 2 });
+    sheet.rotation.y = f.facing(s, Math.sign(d));
+  };
+  veil(width, height, 0, 1.7, 0.2);
+  veil(width * 0.45, height * 0.82, width * 0.45, 2.2, 0.55);
+}
+
+// a hillside with a bay cut into it at each waterfall [route distance, depth of the bay]: the road
+// keeps its level, the ground falls a little to the pool and the slope starts again behind the rock
+const gorge = (base, bays) => (s, a, ry, level, side) => {
+  let y = base(s, a, ry, level, side);
+  for (const [at, depth] of bays) {
+    const k = 1 - smooth(9, 24, Math.abs(s - at));
+    if (k > 0) y = lerp(y, Math.min(y, ry - 0.3 - smooth(5, 9, a) * 1.1 + smooth(depth, depth + 6, a) * 22), k);
+  }
+  return y;
+};
+
 /* ============================ shared parts ============================ */
 // materials and plants every destination builds on. Returns the maker helpers bound to them.
 function toolbox(assets, kit, seed) {
@@ -1065,6 +1095,7 @@ function marketStall(b, sign, rnd, kind) {
   b.quad(V(-1.9, 2.3, 1.5), V(1.9, 2.3, 1.5), V(1.9, 2.75, -0.2), V(-1.9, 2.75, -0.2), `fabric${pick(rnd, ['#2c6cc0', '#c8322a', '#2e8a4c'])}`, { double: true });
   b.quad(V(-1.9, 2.75, -0.2), V(1.9, 2.75, -0.2), V(1.9, 2.5, -1.3), V(-1.9, 2.5, -1.3), 'fabric#d8d0c0', { double: true });
   if (sign) b.sign(sign, 0, 2.85, 0.3, { width: 2.8, back: true });
+  for (const x of [-0.9, 0.9]) { b.beam(V(x, 2.5, 0.4), V(x, 2.22, 0.4), 0.012, 'paint#222'); blob(b, x, 2.14, 0.4, 0.07, 0.09, 0.07, { l: 'paint', c: '#ffdca0', glow: 3 }, dot); }
   const goods = kind === 1 ? ['#f0d8c8', '#e8c0a8', '#d8d4cc'] : kind === 2 ? ['#c86a3a', '#d8481c', '#7a9a8a'] : ['#c8ccd0', '#9aa4ae', '#d8d0c0'];
   for (let i = 0; i < 6; i++) {
     const x = -1.35 + (i % 3) * 1.35, z = i < 3 ? 0.65 : -0.15;
@@ -1934,7 +1965,15 @@ function spInit(assets, kit) {
     b.box(-1.3, -3.9, -1.0, 1.3, -1.6, 1.0, 'paint#c8322a', { bottom: true });
     for (const s of [-1, 1]) b.quad(V(-1.15 * s, -3.1, s * 1.02), V(1.15 * s, -3.1, s * 1.02), V(1.15 * s, -2.0, s * 1.02), V(-1.15 * s, -2.0, s * 1.02), 'window');
   });
-  t.make('sp_rockwall', (b) => { const r = rng(176); for (let i = 0; i < 60; i++) { const x = r() * 22 - 11, y = r() * 22 - 2; if (Math.abs(x) < 2.6 && r() < 0.8) continue; blob(b, x, y, -2 - r() * 2 + Math.abs(x) * 0.12, 1.6 + r() * 2.2, 1.2 + r() * 2, 1.2 + r(), pick(r, ['rock#6c6c64', 'rock#807c70', 'rock#5c6052'])); } b.box(-13, -6, -12, 13, 23, -5, 'rock#4c5444'); });
+  // the wet rock face the water comes over: stacked limestone blocks, mossy where they jut
+  t.stone('sp_rockwall', (s, r) => {
+    for (let x = -12; x <= 12; x += 4.8) for (let y = -1; y <= 19; y += 5) boulder(s, r, x + r() * 1.6, y + r() * 1.6, -4.4 + Math.abs(x) * 0.12, 3.6, 3.4, 2.2, pick(r, ['#4c4a44', '#585650']), 0.4);
+    for (let i = 0; i < 40; i++) {
+      const x = r() * 22 - 11, y = r() * 20 - 2;
+      if (Math.abs(x) < 3 && y < 17) continue;
+      boulder(s, r, x, y, -2.4 - r() * 1.6 + Math.abs(x) * 0.14, 1.5 + r() * 1.9, 0.9 + r() * 1.4, 1.1 + r() * 1.2, pick(r, ['#6c6a60', '#807c70', '#5c6052']), 0.7);
+    }
+  });
   const falls = kit.own(fallsTexture());
   const fallsMat = kit.own(new THREE.MeshStandardMaterial({ map: falls, transparent: true, depthWrite: false, roughness: 0.4, emissive: '#8c9cb0', emissiveIntensity: 0.3, side: THREE.DoubleSide }));
   const mist = mistMaterial(0.62);
@@ -1982,15 +2021,16 @@ function spInit(assets, kit) {
   const onField = (f, part, s, d, opts = {}) => f.put(part, s, d, { y: fieldY(f, s, d) + 0.04, ...opts });
   const waterfall = (f, s, d, height, width) => {
     const y = f.roadY(s) - 1;
-    f.put('sp_rockwall', s, d - 4, { face: 'road', y });
-    const geo = f.own(new THREE.PlaneGeometry(width, height, 1, 8));
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 2);
-    const sheet = f.add(new THREE.Mesh(geo, fallsMat), s, d + 0.5, { y: y + height / 2 });
-    sheet.rotation.y = f.facing(s, Math.sign(d));
+    f.put('sp_rockwall', s, d + 1, { face: 'road', y });
+    fallVeils(f, fallsMat, s, d, y, width, height);
     const pool = f.add(new THREE.Mesh(f.own(new THREE.CircleGeometry(width * 1.15, 20).rotateX(-Math.PI / 2)), kit.water('#3c6c60')), s, d + 2, { y: y + 0.5 });
     pool.scale.z = 0.6;
-    const spray = cloudBank(f, mist, Array.from({ length: 7 }, (_, i) => ({ s: s + (i - 3) * 1.2, d: d + 2.6, y: y + 1 + (i % 3) * 0.6, w: 5, h: 3 })));
+    for (let i = -3; i <= 3; i++) {
+      f.put('sp_rock', s + i * width * 0.55, d + 3.6 - Math.abs(i) * 0.3, { y: y - 0.3, rot: i * 2.1, scale: 0.45 + 0.1 * (i & 1) });
+      if (i) f.put('sp_fern', s + i * width * 0.8, d + 2.6, { y: y - 0.1, rot: i, scale: 0.55 });
+    }
+    // spray only at the foot, thin
+    const spray = cloudBank(f, mist, [-1, 0, 1].map((i) => ({ s: s + i * width * 0.28, d: d + 2.2, y: y + 1.1, w: width * 0.55, h: 1.3 })));
     return { update: (q) => { falls.offset.y = (q.t * 0.55) % 1; spray.update(q); } };
   };
 
@@ -2160,7 +2200,7 @@ const SAPA = {
           { kind: 'sp_tree', per100: 7, d: [22, 90], scale: [0.8, 1.2] },
           { kind: 'sp_forest', per100: 12, d: [60, 200], scale: [0.8, 1.5] },
         ] },
-      { at: 760, id: 'rung', name: 'Rừng Hoàng Liên', terrain: sides(spForestL, spForestR), ground: { ...SP_GROUND, land: ['soil', [0.55, 0.66, 0.36]], rock: { above: 14, tint: [0.5, 0.58, 0.42] } }, verge: 0.8,
+      { at: 760, id: 'rung', name: 'Rừng Hoàng Liên', terrain: sides(gorge(spForestL, [[910, 21], [1428, 18]]), spForestR), ground: { ...SP_GROUND, land: ['soil', [0.55, 0.66, 0.36]], rock: { above: 14, tint: [0.5, 0.58, 0.42] } }, verge: 0.8,
         plants: [
           { kind: 'sp_samu', per100: 18, d: [6, 60], scale: [0.6, 1.25] },
           { kind: 'sp_tree', per100: 14, d: [7, 60], scale: [0.7, 1.2] },
@@ -3230,21 +3270,35 @@ function colonial(b, rnd, signs, v, far = false) {
   for (let i = 0; i < 4; i++) { const x = -w / 2 + 1.2 + i * (w - 2.4) / 3; b.cyl(x, 0.16, 0.85, 0.24, 0.32, 0.42, 'paint#a85434', { seg: 9 }); blob(b, x, 0.82, 0.85, 0.36, 0.34, 0.36, 'leaf#3c6a22'); }
 }
 // a modern glass tower, plain and unbranded
-function glassTower(b, rnd, { w = 18, floors = 30, tone = '#7ca4c0', crown = 0 } = {}) {
-  const fh = 3.4, H = floors * fh, d = w * 0.85;
-  b.box(-w / 2 - 4, -1, -d / 2 - 4, w / 2 + 4, 7, d / 2 + 4, 'stone#b8b4ac');
-  b.quad(V(-w / 2 - 3, 0.5, d / 2 + 4.05), V(w / 2 + 3, 0.5, d / 2 + 4.05), V(w / 2 + 3, 5.5, d / 2 + 4.05), V(-w / 2 - 3, 5.5, d / 2 + 4.05), 'window');
-  const steps = crown ? [[1, 0.6], [0.82, 0.82], [0.6, 1]] : [[1, 1]];
-  let y0 = 7, f0 = 0;
-  for (const [k, top] of steps) {
-    const hw = w * k / 2, hd = d * k / 2, y1 = 7 + H * top;
-    b.box(-hw, y0, -hd, hw, y1, hd, { l: 'glass', c: tone, glow: 0.25, metal: 0.75, rough: 0.12 });
-    for (let y = y0 + fh; y < y1; y += fh) b.box(-hw - 0.08, y, -hd - 0.08, hw + 0.08, y + 0.28, hd + 0.08, 'metal#c4ccd4');
-    for (let x = -hw; x <= hw + 0.1; x += hw / 2) b.box(x - 0.1, y0, hd - 0.02, x + 0.1, y1 + 1.2, hd + 0.22, 'metal#dce2e8');
-    y0 = y1; f0++;
+function glassTower(b, rnd, { w = 18, floors = 30, tone = '#a8c4d8', crown = 0, round = false } = {}) {
+  const fh = 3.4, H = floors * fh, d = w * 0.85, glass = { l: 'glass', c: tone, glow: 0.25, metal: 0.42, rough: 0.16 };
+  // podium: stone, two floors of lit shops under a canopy, planting on its roof
+  b.box(-w / 2 - 4, -1, -d / 2 - 4, w / 2 + 4, 8, d / 2 + 4, 'stone#d4cec0');
+  b.facade({ x0: -w / 2 - 4, x1: w / 2 + 4, y0: 0.3, z: d / 2 + 4.05, floors: 1, fh: 4.4, bays: 6, wall: 'stone#d4cec0', shop: true, frame: 'metal#4a4e54', cornice: false });
+  b.box(-w / 2 - 4.4, 4.7, d / 2 + 4, w / 2 + 4.4, 5.0, d / 2 + 6, 'metal#c8ccd0', { bottom: true });
+  b.quad(V(-w / 2 - 3, 5.6, d / 2 + 4.06), V(w / 2 + 3, 5.6, d / 2 + 4.06), V(w / 2 + 3, 7.4, d / 2 + 4.06), V(-w / 2 - 3, 7.4, d / 2 + 4.06), 'window');
+  for (let i = 0; i < 22; i++) blob(b, -w / 2 - 3 + i * (w + 6) / 21, 8.25, d / 2 + 3.2, 0.62, 0.5, 0.55, 'leaf#3c6a26');
+  if (round) {
+    const R = w * 0.5, y1 = 8 + H;
+    b.lathe(0, 8, 0, [[R, 0], [R, H]], glass, { seg: 22 });
+    for (let y = 8 + fh; y < y1; y += fh) b.lathe(0, y, 0, [[R + 0.22, 0], [R + 0.22, 0.34]], 'paint#eef0ee', { seg: 22 });
+    b.cyl(0, y1, 0, R * 0.9, R * 0.9, 1.6, 'paint#eef0ee', { seg: 22 });
+    b.cyl(0, y1 + 1.6, 0, R * 0.55, R * 0.4, 5, glass, { seg: 18 });
+    b.beam(V(0, y1 + 6.6, 0), V(0, y1 + 16, 0), 0.4, 'metal#c8d0d8');
+  } else {
+    const steps = crown ? [[1, 0.62], [0.82, 0.84], [0.6, 1]] : [[1, 1]];
+    let y0 = 8;
+    for (const [k, top] of steps) {
+      const hw = w * k / 2, hd = d * k / 2, y1 = 8 + H * top;
+      b.box(-hw, y0, -hd, hw, y1, hd, glass);
+      for (let y = y0 + fh; y < y1; y += fh) b.box(-hw - 0.08, y, -hd - 0.08, hw + 0.08, y + 0.3, hd + 0.08, 'paint#dce2e6');
+      for (let x = -hw; x <= hw + 0.1; x += hw / 2) b.box(x - 0.12, y0, hd - 0.02, x + 0.12, y1 + 1.2, hd + 0.3, 'paint#eef0ee');
+      for (const sx of [-1, 1]) for (let z = -hd; z <= hd + 0.1; z += hd) b.box(sx * hw - 0.3 * (sx > 0 ? 0 : -0.1) - 0.06, y0, z - 0.12, sx * hw + 0.24, y1 + 0.6, z + 0.12, 'paint#eef0ee');
+      y0 = y1;
+    }
+    b.beam(V(0, y0, 0), V(0, y0 + 14, 0), 0.5, 'metal#c8d0d8');
   }
-  b.beam(V(0, y0, 0), V(0, y0 + 14, 0), 0.5, 'metal#c8d0d8');
-  for (let i = 0; i < 16; i++) blob(b, range(rnd, -w / 3, w / 3), 7 + range(rnd, 4, H - 4), d / 2 + 0.1, 0.5, 0.5, 0.1, { l: 'paint', c: '#ffe8a8', glow: 1.6 });
+  for (let i = 0; i < 12; i++) blob(b, range(rnd, -w / 3, w / 3), 9 + range(rnd, 4, H - 4), (round ? w * 0.5 : d / 2) + 0.12, 0.5, 0.5, 0.1, { l: 'paint', c: '#ffe8a8', glow: 1.6 }, dot);
 }
 // Tết: a red banner stretched over the street
 function tetBanner(b, sign, half) {
@@ -3254,22 +3308,31 @@ function tetBanner(b, sign, half) {
   for (let i = -6; i <= 6; i++) { const x = i * (half / 6.6); blob(b, x, 5.0 + (i % 2) * 0.15, 0, 0.28, 0.34, 0.28, { l: 'fabric', c: '#d81c14', glow: 0.55 }); b.beam(V(x, 6.4, 0), V(x, 5.3, 0), 0.02, 'paint#c89428'); b.beam(V(x, 4.66, 0), V(x, 4.3, 0), 0.06, 'fabric#e8a818'); }
 }
 let flagCache = null;
-// Tết flower display: beds of yellow mai and chrysanthemum, a blessing board and kumquats
+// Tết flower display: a stone bed with a blessing board and two kumquat trees in glazed pots
 function flowerDisplay(b, rnd, board) {
   b.box(-1.8, -0.4, -6, 1.8, 0.25, 6, 'stone#d8d0c0').box(-1.6, 0.25, -5.8, 1.6, 0.34, 5.8, 'leaf#3c6a20');
-  for (let i = 0; i < 300; i++) {
-    const x = range(rnd, -1.5, 1.5), z = range(rnd, -5.6, 5.6), wave = Math.sin(z * 1.1 + x * 0.8);
-    const c = wave > 0.35 ? '#f8c414' : wave < -0.35 ? '#e8281c' : (i % 2 ? '#f4f0e8' : '#f08a10');
-    blob(b, x, 0.46 + Math.max(0, 0.4 - Math.abs(x) * 0.25) + rnd() * 0.08, z, 0.14, 0.1, 0.14, `paint${c}`, dot);
-  }
-  // kumquat trees in glazed pots
   for (const z of [-4.2, 4.2]) {
     b.lathe(0, 0.3, z, [[0.3, 0], [0.5, 0.35], [0.46, 0.7]], 'paint#1c4c8c', { seg: 12 });
-    for (let i = 0; i < 6; i++) blob(b, range(rnd, -0.25, 0.25), 1.2 + i * 0.22, z + range(rnd, -0.25, 0.25), 0.5 - i * 0.06, 0.3, 0.5 - i * 0.06, 'leaf#2c5c1c');
-    for (let i = 0; i < 46; i++) { const a = rnd() * TAU, y = 1.05 + rnd() * 1.4, r = 0.55 * (1 - (y - 1) / 2); blob(b, Math.cos(a) * r, y, z + Math.sin(a) * r, 0.055, 0.055, 0.055, { l: 'paint', c: '#ff9a0c', glow: 0.2 }); }
+    b.cyl(0, 0.95, z, 0.07, 0.04, 0.8, 'wood#5a4030', { seg: 6 });
+    for (let i = 0; i < 46; i++) { const a = rnd() * TAU, y = 1.15 + rnd() * 1.3, r = 0.55 * (1 - (y - 1) / 2.1); blob(b, Math.cos(a) * r, y, z + Math.sin(a) * r, 0.055, 0.055, 0.055, { l: 'paint', c: '#ff9a0c', glow: 0.2 }, dot); }
   }
   b.beam(V(-1.1, 0.3, 0), V(-1.1, 2.4, 0), 0.08, 'wood#8a2a18').beam(V(1.1, 0.3, 0), V(1.1, 2.4, 0), 0.08, 'wood#8a2a18');
   b.sign(board, 0, 2.55, 0, { width: 2.7, back: true });
+}
+// the planting of those beds: chrysanthemums, marigolds and roses in waves of colour, and the leaf
+// of the kumquats
+function flowerPlanting(soup, rnd) {
+  for (let i = 0; i < 230; i++) {
+    const x = range(rnd, -1.45, 1.45), z = range(rnd, -5.6, 5.6), wave = Math.sin(z * 1.1 + x * 0.8);
+    const c = col(wave > 0.35 ? '#ffd21c' : wave < -0.35 ? '#f0382a' : (i % 2 ? '#fff8ee' : '#ff9a18'));
+    const y = 0.44 + Math.max(0, 0.34 - Math.abs(x) * 0.22) + rnd() * 0.08;
+    card(soup, LEAF.daisy, V(x, y, z), 0.5, 0.5, c, V(x, y - 0.5, z), rnd() * TAU, -1.15 - rnd() * 0.35);
+    if (i % 4 === 0) card(soup, LEAF.bloom, V(x, y - 0.02, z), 0.44, 0.4, c, V(x, y - 0.4, z), rnd() * TAU, -0.2);
+  }
+  for (const z of [-4.2, 4.2]) for (let i = 0; i < 44; i++) {
+    const a = rnd() * TAU, y = 1.1 + rnd() * 1.4, r = 0.5 * (1 - (y - 1) / 2.2) * Math.sqrt(rnd());
+    card(soup, LEAF.broad, V(Math.cos(a) * r, y, z + Math.sin(a) * r), 0.46, 0.46, col(rnd() < 0.5 ? '#3c6a22' : '#4c7c28'), V(0, 1.7, z), rnd() * TAU, -0.3 - rnd() * 0.6);
+  }
 }
 // the little Tết photo corner: a moon gate of red and gold, mai blossom in glazed jars, red packets
 function tetCorner(b, rnd) {
@@ -3437,7 +3500,7 @@ function sgInit(assets, kit) {
     ['LỤA TƠ TẰM', '#6a1c38', '#f8e0b0'], ['TRANH SƠN MÀI', '#141414', '#e8b84c'], ['CÀ PHÊ PHIN', '#33502c', '#f4ecd0'], ['NHÀ SÁCH', '#f2ead6', '#7a1a14'], ['GỐM SỨ MỸ NGHỆ', '#1c4c6c', '#f4f0e0'],
   ])];
   for (let v = 0; v < SG_BLOCKS.length; v++) t.lod(`sg_colonial${v}`, (b) => colonial(b, rng(430 + v), dk, v), (b) => colonial(b, rng(430 + v), dk, v, true));
-  for (let v = 0; v < 3; v++) t.make(`sg_tower${v}`, (b) => glassTower(b, rng(432 + v), { w: [20, 16, 24][v], floors: [30, 40, 24][v], tone: ['#7ca4c0', '#90b4b8', '#b0b8c4'][v], crown: v === 1 ? 1 : 0 }));
+  for (let v = 0; v < 3; v++) t.make(`sg_tower${v}`, (b) => glassTower(b, rng(432 + v), { w: [20, 17, 22][v], floors: [28, 40, 20][v], tone: ['#a4c4dc', '#a8d0cc', '#d8dce0'][v], crown: v === 1 ? 1 : 0, round: v === 2 }));
   t.make('sg_cathedral', cathedral);
   t.make('sg_post', (b) => postOffice(b, postSign));
   t.make('sg_cityhall', (b) => cityHall(b, flag));
@@ -3445,6 +3508,7 @@ function sgInit(assets, kit) {
   t.make('sg_benthanh', (b) => benThanh(b, marketSign));
   t.make('sg_banner', (b) => tetBanner(b, tet, 8.9));
   for (let v = 0; v < 2; v++) t.make(`sg_flower${v}`, (b) => flowerDisplay(b, rng(440 + v), board));
+  t.leaves('sg_blooms', (soup) => flowerPlanting(soup, rng(445)));
   t.make('sg_aodai', (b) => tetCorner(b, rng(442)));
   t.make('sg_lion0', (b) => lion(b, rng(443)));
   t.make('sg_lion1', (b) => lion(b, rng(444), '#e8301c', '#f4f0e4'));
@@ -3510,7 +3574,12 @@ function sgInit(assets, kit) {
       if (id === 'hem' && s % 34 === 12) for (const side of [-1, 1]) for (let i = 0; i < 7; i++) f.cable([s, side * (edge - 0.3 + (i % 3 - 1) * 0.4), f.roadY(s) + 7.6 + (i % 4) * 0.3], [s + 34, side * (edge - 0.3 + ((i + 1) % 3 - 1) * 0.4), f.roadY(s + 34) + 7.5 + ((i + 2) % 4) * 0.3], { sag: 0.4 + (i % 3) * 0.3, radius: 0.016, color: '#151515', parts: 7 });
       if ((id === 'hem' || id === 'benthanh' || id === 'bason') && s % 37 === 17) f.put('sg_bikes', s, -(edge - 0.9), { y: f.roadY(s) + 0.1, rot: f.heading(s) });
       if ((id === 'dongkhoi' || id === 'moi') && s % 110 === 41) for (const side of [-1, 1]) f.put('sg_tower' + ((r() * 3) | 0), s + r() * 30, side * (60 + r() * 70), { y: f.roadY(s) - 0.3, rot: r() * 0.6 });
-      if (id === 'moi' && s % 30 === 7) for (const side of [-1, 1]) if (r() < 0.8 && f.free(s, side * (edge + 22), 14)) { f.put('sg_tower' + ((r() * 3) | 0), s, side * (edge + 26 + r() * 10), { face: 'road', y: f.roadY(s) - 0.3 }); f.reserve(s - 15, s + 15, side * (edge + 26) - 14, side * (edge + 26) + 14); }
+      if (id === 'moi' && s % 46 === 7) for (const side of [-1, 1]) if (f.free(s, side * (edge + 24), 14)) {
+        const k = Math.round((s - 7) / 46), v = (((k * 2 + (side > 0 ? 1 : 0)) % 3) + 3) % 3, d = side * (edge + 25 + r() * 16);
+        f.put('sg_tower' + v, s, d, { face: 'road', y: f.roadY(s) - 0.3, scale: [1, 0.62 + r() * 0.55, 1] });
+        f.reserve(s - 15, s + 15, d - 14, d + 14);
+        if (r() < 0.6) f.put(`sg_colonial${r() < 0.5 ? 1 : 4}`, s + 23, side * (edge + 17), { face: 'road', y: f.roadY(s + 23) - 0.05 });
+      }
     }
   };
 
@@ -3547,6 +3616,7 @@ function sgInit(assets, kit) {
       for (let i = 0; i < 13; i++) for (const side of [-1, 1]) {
         const s = f.at + i * 14 + (side > 0 ? 7 : 0);
         f.put(`sg_flower${(i + (side > 0 ? 1 : 0)) % 2}`, s, side * (f.half + 3.4), { y: f.roadY(s) - 0.02, rot: f.heading(s) });
+        f.put('sg_blooms', s, side * (f.half + 3.4), { y: f.roadY(s) - 0.02, rot: f.heading(s) + (i % 2) * Math.PI });
         f.put(i % 3 ? 'sg_mai' : 'sg_paper', s + 7, side * (f.half + 3.6), { y: f.roadY(s) - 0.1, rot: i, scale: 0.9 });
       }
       f.reserve(f.at - 8, f.at + 190, -(f.half + 7), -f.half); f.reserve(f.at - 8, f.at + 190, f.half, f.half + 7);
@@ -3562,6 +3632,7 @@ function sgInit(assets, kit) {
       for (let i = 0; i < 12; i++) {
         const s = f.at + i * 5, d = f.half + 4.2;
         f.put(i % 3 === 0 ? `sg_stall${i % 2}` : i % 3 === 1 ? 'sg_mai' : 'sg_flower0', s, i % 3 === 2 ? d + 1 : d, { y: f.roadY(s) - 0.02, rot: i % 3 === 0 ? f.heading(s) - Math.PI / 2 : f.heading(s), scale: i % 3 === 2 ? 0.55 : 1 });
+        if (i % 3 === 2) f.put('sg_blooms', s, d + 1, { y: f.roadY(s) - 0.02, rot: f.heading(s), scale: 0.55 });
       }
       f.reserve(f.at - 6, f.at + 62, f.half, f.half + 9);
     },
@@ -3643,7 +3714,7 @@ const SAIGON = {
         ] },
       { at: 900, id: 'dongkhoi', name: 'Đồng Khởi · Công xã Paris', terrain: sides(sgFlat, sgFlat), ground: SG_GROUND, pavement: 5, verge: 0.4,
         plants: [
-          { kind: 'sg_sao', per100: 16, d: [11.6, 14.6], scale: [0.8, 1.1] },
+          { kind: 'sg_sao', per100: 10, d: [11.6, 14.6], scale: [0.7, 1.0] },
           { kind: 'sg_me', per100: 4, d: [24, 60], scale: [0.8, 1.1] },
         ] },
       { at: 1960, id: 'hue', name: 'Đường hoa Nguyễn Huệ', terrain: sides(sgFlat, sgFlat), ground: { ...SG_GROUND, pave: ['paving', [0.95, 0.88, 0.8]] }, pavement: 7, verge: 0.4,
@@ -3869,7 +3940,7 @@ function track(b) {
 }
 // a string of warm bulbs over the market
 function lights(b, L = 12) {
-  for (const x of [-L / 2, L / 2]) b.cyl(x, 0, 0, 0.06, 0.05, 3.6, 'wood#6a4a2a', { seg: 6 });
+  for (const x of [-L / 2, L / 2]) b.cyl(x, -2.6, 0, 0.07, 0.05, 6.2, 'wood#6a4a2a', { seg: 6 });
   let p = V(-L / 2, 3.5, 0);
   for (let i = 1; i <= 16; i++) { const x = -L / 2 + i * L / 16, q = V(x, 3.5 - Math.sin(Math.PI * i / 16) * 0.55, 0); b.beam(p, q, 0.012, 'paint#1a1a1a'); blob(b, x - L / 32, (p.y + q.y) / 2 - 0.1, 0, 0.07, 0.09, 0.07, { l: 'paint', c: i % 2 ? '#ffd070' : '#ffaa40', glow: 2.8 }); p = q; }
 }
@@ -3977,6 +4048,11 @@ function dlInit(assets, kit) {
         if (f.free(s, d, 3) && r() < 0.92) { f.put(`dl_house${(r() * 4) | 0}`, s, d, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 5, d + 5); }
       }
       if (id === 'cho' && s % 36 === 18) f.put('dl_bikes', s, -(edge - 0.9), { y: f.roadY(s) + 0.1, rot: f.heading(s) });
+      if (id === 'cho' && s % 9 === 5) {
+        const side = ((s / 9) | 0) % 2 ? 1 : -1, d = side * (f.half + 2.4);
+        if (f.free(s, d, 2)) { f.put(`dl_stall${(r() * 3) | 0}`, s, d, { y: f.roadY(s) + 0.05, rot: f.heading(s) - side * Math.PI / 2 }); f.reserve(s - 2.5, s + 2.5, d - 1.5, d + 1.5); }
+      }
+      if (id === 'cho' && s % 18 === 0) f.put('dl_lights', s, 0, { y: f.roadY(s) + 2.4, rot: f.heading(s) });
     }
   };
 
@@ -3986,15 +4062,12 @@ function dlInit(assets, kit) {
     },
     datanla(f) {
       const s = f.at + 10, d = -17, y = f.roadY(s) - 1;
-      f.put('dl_cliff', s, d - 5, { face: 'road', y });
-      const geo = f.own(new THREE.PlaneGeometry(5, 13, 1, 8)), uv = geo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 2);
-      const sheet = f.add(new THREE.Mesh(geo, fallsMat), s, d + 0.4, { y: y + 6.5 });
-      sheet.rotation.y = f.facing(s, -1);
+      f.put('dl_cliff', s, d - 4.6, { face: 'road', y });
+      fallVeils(f, fallsMat, s, d + 0.2, y, 5, 13);
       const pool = f.add(new THREE.Mesh(f.own(new THREE.CircleGeometry(5.5, 20).rotateX(-Math.PI / 2)), kit.water('#3c6458')), s, d + 2.5, { y: y + 0.45 });
       pool.scale.z = 0.6;
       for (let i = -2; i <= 2; i++) f.put('dl_rock', s + i * 3, d + 4.6, { y: y - 0.3, rot: i * 2, scale: 0.7 });
-      const spray = cloudBank(f, mist, Array.from({ length: 6 }, (_, i) => ({ s: s + (i - 2.5) * 1.2, d: d + 2.6, y: y + 1 + (i % 3) * 0.5, w: 4.5, h: 2.6 })));
+      const spray = cloudBank(f, mist, [-1, 0, 1].map((i) => ({ s: s + i * 1.4, d: d + 2.3, y: y + 1.1, w: 2.8, h: 1.4 })));
       f.reserve(f.at - 6, f.at + 26, -30, -6);
       return { update: (q) => { falls.offset.y = (q.t * 0.55) % 1; spray.update(q); } };
     },
@@ -4063,7 +4136,14 @@ function dlInit(assets, kit) {
   };
 }
 
-const DL_GROUND = { verge: ['soil', [0.86, 0.72, 0.6]], land: ['meadow', [0.74, 0.92, 0.5]], shore: ['soil', [0.6, 0.52, 0.42]], rock: { above: 40, tint: [0.56, 0.6, 0.48] } };
+const DL_GROUND = { verge: ['meadow', [0.7, 1.02, 0.46]], land: ['meadow', [0.6, 0.98, 0.42]], shore: ['soil', [0.6, 0.52, 0.42]], rock: { above: 40, tint: [0.56, 0.6, 0.48] } };
+// the flower farms: plots of red basalt soil and green crops, a strip of grass between them
+const dlPlots = (s, d) => {
+  const a = Math.abs(d), u = ((s / 26) % 1 + 1) % 1, v = ((a - 6) / 17 % 1 + 1) % 1;
+  if (a < 6.5 || a > 75 || u > 0.86 || v > 0.84) return null;
+  const h = hash(Math.floor(s / 26) * 7.7 + Math.floor((a - 6) / 17) * 31.3 + (d > 0 ? 5 : 0));
+  return h < 0.34 ? ['soil', [1.05, 0.66, 0.5]] : h < 0.7 ? ['meadow', [0.55, 1.12, 0.4]] : ['meadow', [0.8, 1.2, 0.45]];
+};
 
 const DALAT = {
   id: 'vn-dalat',
@@ -4108,18 +4188,21 @@ const DALAT = {
     zones: [{ from: 0, limit: 40 }, { from: 2300, limit: 30 }],
     blend: 90,
     segments: [
-      { at: 0, id: 'deo', name: 'Đèo thông', terrain: sides(dlHillL, dlHillR), ground: { ...DL_GROUND, land: ['soil', [0.72, 0.62, 0.42]] }, verge: 1,
+      { at: 0, id: 'deo', name: 'Đèo thông', terrain: sides(gorge(dlHillL, [[330, 23]]), dlHillR), ground: { ...DL_GROUND, land: ['meadow', [0.58, 0.86, 0.42]] }, verge: 1,
         plants: [
           { kind: 'dl_pine0', per100: 22, d: [6, 60], scale: [0.7, 1.2] },
           { kind: 'dl_pine1', per100: 20, d: [8, 80], scale: [0.8, 1.2] },
           { kind: 'dl_pine2', per100: 10, d: [14, 110], scale: [0.8, 1.2] },
           { kind: 'dl_daquy', per100: 8, d: [4.2, 8], scale: [0.6, 1.0] },
           { kind: 'dl_bush', per100: 16, d: [4.2, 16], scale: [0.5, 1.2] },
-          { kind: 'dl_grass', per100: 90, d: [3.8, 12], scale: [0.6, 1.2] },
+          { kind: 'dl_grass', per100: 220, d: [3.8, 14], scale: [0.6, 1.2] },
           { kind: 'dl_forest', per100: 10, d: [80, 220], scale: [0.8, 1.4] },
         ] },
-      { at: 1300, id: 'hoa', name: 'Làng hoa', terrain: sides(dlFarm, dlFarm), ground: { ...DL_GROUND, land: ['soil', [0.82, 0.62, 0.46]] }, verge: 0.8,
+      { at: 1300, id: 'hoa', name: 'Làng hoa', terrain: sides(dlFarm, dlFarm), ground: { ...DL_GROUND, at: dlPlots }, verge: 0.8,
         plants: [
+          { kind: 'dl_grass', per100: 110, d: [3.8, 16], scale: [0.6, 1.1] },
+          { kind: 'dl_flowers', per100: 90, d: [4.6, 7.4], scale: [0.6, 0.9] },
+          { kind: 'dl_daquy', per100: 5, d: [4.4, 6.5], scale: [0.6, 0.9] },
           { kind: 'dl_pine1', per100: 7, d: [55, 150], scale: [0.8, 1.1] },
           { kind: 'dl_bush', per100: 8, d: [5, 9], scale: [0.5, 0.9] },
           { kind: 'dl_forest', per100: 12, d: [80, 220], scale: [0.7, 1.2] },
@@ -4132,13 +4215,15 @@ const DALAT = {
           { kind: 'dl_bush', per100: 20, d: [8.2, 11], side: 'right', scale: [0.5, 0.9] },
           { kind: 'dl_flowers', per100: 70, d: [8, 10.6], scale: [0.7, 1.0] },
           { kind: 'dl_forest', per100: 14, d: [250, 330], side: 'right', scale: [0.8, 1.2] },
+          { kind: 'dl_grass', per100: 120, d: [12, 26], side: 'left', scale: [0.6, 1.0] },
         ] },
       { at: 3650, id: 'ga', name: 'Ga Đà Lạt', terrain: sides(dlTown, dlTown), ground: DL_GROUND, pavement: 2.4, verge: 1,
         plants: [
           { kind: 'dl_pine1', per100: 8, d: [18, 90], scale: [0.8, 1.15] },
           { kind: 'dl_broad', per100: 5, d: [20, 60], scale: [0.8, 1.1] },
           { kind: 'dl_bush', per100: 16, d: [15, 24], scale: [0.6, 1.0] },
-          { kind: 'dl_grass', per100: 60, d: [13, 24], scale: [0.6, 1.0] },
+          { kind: 'dl_grass', per100: 110, d: [7.4, 24], scale: [0.6, 1.0] },
+          { kind: 'dl_flowers', per100: 30, d: [7.6, 10], scale: [0.6, 0.9] },
         ] },
       { at: 4400, id: 'villa', name: 'Phố biệt thự', terrain: sides(dlTown, dlTown), ground: DL_GROUND, pavement: 2.6, verge: 1,
         plants: [
@@ -4146,8 +4231,9 @@ const DALAT = {
           { kind: 'dl_maianh', per100: 6, d: [6.4, 8], scale: [0.7, 0.95] },
           { kind: 'dl_bush', per100: 14, d: [5.8, 7], scale: [0.5, 0.9] },
           { kind: 'dl_flowers', per100: 40, d: [6, 8], scale: [0.6, 1.0] },
+          { kind: 'dl_grass', per100: 130, d: [5.8, 20], scale: [0.6, 1.0] },
         ] },
-      { at: 5050, id: 'cho', name: 'Chợ đêm', terrain: sides(dlTown, dlTown), ground: { ...DL_GROUND, land: ['soil', [0.6, 0.55, 0.48]] }, pavement: 3.4, verge: 0.3,
+      { at: 5050, id: 'cho', name: 'Chợ đêm', people: { density: 0.95, activities: ['bán hàng chợ đêm', 'ăn bánh tráng nướng', 'uống sữa đậu nành nóng', 'đi dạo', 'chụp ảnh'] }, terrain: sides(dlTown, dlTown), ground: { ...DL_GROUND, land: ['soil', [0.6, 0.55, 0.48]] }, pavement: 3.4, verge: 0.3,
         plants: [{ kind: 'dl_pine0', per100: 6, d: [26, 80], scale: [0.8, 1.1] }] },
     ],
     events: [
@@ -4358,7 +4444,7 @@ function hvInit(assets, kit) {
       if (climb) {
         if (s % 20 === 10) f.put('hv_posts', s, f.half + 2.0, { y: f.roadY(s) - 0.12, rot: f.heading(s) });
         if (s % 20 === 4) f.put('hv_rail', s, 29, { y: HV_RAIL(s) - 0.3, rot: f.heading(s) });
-        if (s % 17 === 5 && r() < 0.5) f.put('hv_cliff', s, -(10 + r() * 3), { y: f.roadY(s) - 0.6, rot: r() * 6, scale: 0.6 + r() * 0.7 });
+        if (s % 17 === 5 && r() < 0.5 && Math.abs(s - 1068) > 22 && Math.abs(s - 3858) > 22) f.put('hv_cliff', s, -(10 + r() * 3), { y: f.roadY(s) - 0.6, rot: r() * 6, scale: 0.6 + r() * 0.7 });
         if (s % 13 === 2 && r() < 0.6) f.put('hv_searock', s, 50 + HV_RAIL(s) * 1.1 + r() * 8, { y: -0.6, rot: r() * 6, scale: 0.6 + r() * 0.9 });
         if (s % 40 === 20) f.put('hv_surf', s, 55 + HV_RAIL(s) * 1.1, { y: f.level + 0.07, rot: f.heading(s) });
       }
@@ -4373,19 +4459,16 @@ function hvInit(assets, kit) {
       }
       if (id === 'langco' && s % 18 === 6 && r() < 0.6) f.put('hv_pen', s, -(46 + r() * 130), { y: f.level - 0.15, rot: r() * 0.5 });
       // the forest on the mountain wall
-      if (climb && s % 3 === 0) { const d = -(19 + r() * r() * 120); f.put('hv_forest', s, d, { y: f.groundY(s, d) - 1.6, rot: r() * TAU, scale: 0.7 + r() * 0.8 }); }
+      if (climb && s % 3 === 0 && !(Math.abs(s - 1068) < 16 || Math.abs(s - 3858) < 16)) { const d = -(19 + r() * r() * 120); f.put('hv_forest', s, d, { y: f.groundY(s, d) - 1.6, rot: r() * TAU, scale: 0.7 + r() * 0.8 }); }
     }
   };
 
   const waterfall = (f, s, d, height, width) => {
     const y = f.roadY(s) - 0.5;
-    f.put('hv_cliff', s, d - 3, { y: y - 0.5, scale: 1.8 });
-    f.put('hv_cliff', s + 4, d - 4.5, { y: y + 5, scale: 1.3, rot: 2 });
-    const geo = f.own(new THREE.PlaneGeometry(width, height, 1, 8)), uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 2);
-    const sheet = f.add(new THREE.Mesh(geo, fallsMat), s, d + 1.8, { y: y + height / 2 });
-    sheet.rotation.y = f.facing(s, -1);
-    const spray = cloudBank(f, mist, [0, 1, 2, 3].map((i) => ({ s: s + i - 1.5, d: d + 3, y: y + 0.8 + (i % 2), w: 3.6, h: 2 })));
+    f.put('hv_cliff', s, d - 8.5, { y: y - 1.5, scale: 1.8 });
+    f.put('hv_cliff', s + 4, d - 9.5, { y: y + 4.5, scale: 1.3, rot: 0.3 });
+    fallVeils(f, fallsMat, s, d + 1.6, y, width, height);
+    const spray = cloudBank(f, mist, [-1, 0, 1].map((i) => ({ s: s + i * width * 0.3, d: d + 2.8, y: y + 0.9, w: width * 0.7, h: 1.2 })));
     return { update: (q) => { falls.offset.y = (q.t * 0.55) % 1; spray.update(q); } };
   };
   const clouds = (f, seed, span, side, lo, hi, n = 20) => {
@@ -4508,7 +4591,7 @@ const HAIVAN = {
           { kind: 'hv_forest', per100: 14, d: [55, 150], side: 'left', scale: [0.8, 1.4] },
           { kind: 'hv_grass', per100: 60, d: [5, 14], scale: [0.6, 1.0] },
         ] },
-      { at: 600, id: 'leo', name: 'Đường lên đèo', terrain: sides(hvCliffL, hvCliffR), ground: HV_GROUND, verge: 0.8,
+      { at: 600, id: 'leo', name: 'Đường lên đèo', terrain: sides(gorge(hvCliffL, [[1068, 24], [3858, 24]]), hvCliffR), ground: HV_GROUND, verge: 0.8,
         plants: [
           { kind: 'hv_tree', per100: 14, d: [7, 18], side: 'left', scale: [0.6, 1.1] },
           { kind: 'hv_bush', per100: 40, d: [4.6, 18], scale: [0.5, 1.2] },
@@ -4517,7 +4600,7 @@ const HAIVAN = {
           { kind: 'hv_grass', per100: 90, d: [4.6, 12], scale: [0.6, 1.1] },
           { kind: 'hv_lau', per100: 7, d: [5, 10], scale: [0.6, 1.0] },
         ] },
-      { at: 1650, id: 'vach', name: 'Vách đá trên biển', terrain: sides(hvCliffL, hvCliffR), ground: { ...HV_GROUND, rock: { above: 9, tint: [0.6, 0.58, 0.5] } }, verge: 0.6,
+      { at: 1650, id: 'vach', name: 'Vách đá trên biển', terrain: sides(gorge(hvCliffL, [[1068, 24], [3858, 24]]), hvCliffR), ground: { ...HV_GROUND, rock: { above: 9, tint: [0.6, 0.58, 0.5] } }, verge: 0.6,
         plants: [
           { kind: 'hv_rock', per100: 14, d: [7, 16], side: 'left', scale: [0.7, 1.6] },
           { kind: 'hv_bush', per100: 30, d: [4.6, 14], scale: [0.5, 1.0] },
@@ -4526,13 +4609,13 @@ const HAIVAN = {
           { kind: 'hv_grass', per100: 80, d: [4.6, 12], scale: [0.6, 1.1] },
           { kind: 'hv_tree', per100: 5, d: [8, 16], side: 'left', scale: [0.5, 0.8] },
         ] },
-      { at: 2650, id: 'dinh', name: 'Đỉnh đèo · Hải Vân Quan', terrain: sides(hvCliffL, hvCliffR), ground: HV_GROUND, pavement: 1.6, verge: 1,
+      { at: 2650, id: 'dinh', name: 'Đỉnh đèo · Hải Vân Quan', terrain: sides(gorge(hvCliffL, [[1068, 24], [3858, 24]]), hvCliffR), ground: HV_GROUND, pavement: 1.6, verge: 1,
         plants: [
           { kind: 'hv_bush', per100: 36, d: [5, 20], scale: [0.5, 1.1] },
           { kind: 'hv_tree', per100: 7, d: [13, 26], side: 'left', scale: [0.5, 0.9] },
           { kind: 'hv_grass', per100: 110, d: [5, 14], scale: [0.7, 1.2] },
         ] },
-      { at: 3400, id: 'xuong', name: 'Đổ đèo ra Lăng Cô', terrain: sides(hvCliffL, hvCliffR), ground: HV_GROUND, verge: 0.8,
+      { at: 3400, id: 'xuong', name: 'Đổ đèo ra Lăng Cô', terrain: sides(gorge(hvCliffL, [[1068, 24], [3858, 24]]), hvCliffR), ground: HV_GROUND, verge: 0.8,
         plants: [
           { kind: 'hv_tree', per100: 16, d: [7, 18], side: 'left', scale: [0.6, 1.2] },
           { kind: 'hv_bush', per100: 40, d: [4.6, 18], scale: [0.5, 1.2] },

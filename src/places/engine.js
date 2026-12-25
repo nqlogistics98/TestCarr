@@ -554,7 +554,7 @@ export class Route {
     // grown over the following frames (ground-cover.js); world.js pumps the job and cancels it with the chunk
     f.coverJob = coverLater({
       terrain: this.terrain, k: f.k, s0: f.s0, length: CHUNK, flora, skip: (s, d) => !f.free(s, d, 0.3),
-      rockMaterial: this.lib.M.rock, solids,
+      rockMaterial: this.lib.M.rock, solids, heather: def.country === 'Scotland',
     }, ({ meshes, far, owned }) => {
       for (const m of [...meshes, ...far]) {
         m.traverse((o) => { if (o.material) weatherize(o.material); });

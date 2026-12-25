@@ -27,3 +27,5 @@
 - Performance pass: triangle budget per place; load only what the current place needs; faster start; ground-cover chunk cost; frame rate is unmeasured on a real GPU.
 - Then: gen-index, full click-through with no console errors, README and licences, build index.html, commit, send.
 - Engine wish from europe-south: an engine call for trees planted by set pieces (the pack draws them itself).
+- Seen by the lead (13:00 UTC): at vn-sapa s=1500 a large dark boulder hangs over the road at top left and a coconut-like palm stands in the mountain forest; gb-highlands s=2100 has small palm-like umbrella trees on the moor. Check after the audits.
+- vn-hoian house fronts are one design in different yellows (needs variants); shapes critic.

@@ -383,7 +383,7 @@ export const PLACE_SIGNS = {
       warn(850, 'bends'),
       marker(1180, 'SS 163', 'km 31', { bg: '#14509c' }),
       brown(1450, 'Fiordo di Furore', 'Costiera Amalfitana', 'arch'),
-      warn(2040, 'narrow', 'STRETTOIA'),
+      warn(2085, 'narrow', 'STRETTOIA'),
       marker(2720, 'SS 163', 'km 27', { bg: '#14509c' }),
       dir(3170, null, ['u', 'Praiano', '', 1], ['u', 'Positano', '', 7]),
       brown(4050, 'Li Galli', 'Isole Sirenuse', 'boat'),

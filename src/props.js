@@ -98,6 +98,10 @@ const SIGNS = {
     warn: ['diamond', 0.95, 0.95, (g, t) => { g.fillStyle = '#f2b61c'; g.fillRect(0, 0, 192, 192); poly(g, [[96, 8], [184, 96], [96, 184], [8, 96]], null, '#111', 6); t('FALLING', 96, 82, 28); t('ROCKS', 96, 114, 28); }],
     guide: ['rect', 2.2, 1.1, (g, t) => { plate(g, '#0f6b3c', '#f4f4ee', 0, 48, 192, 96); t('COPPER MESA 12', 96, 80, 19, '#fff'); t('PELICAN BAY 31', 96, 112, 19, '#fff'); }],
     bus: ['rect', 0.42, 0.5, (g, t) => { plate(g, '#f6f6f1', '#1d3f7a'); t('BUS', 96, 70, 56, '#1d3f7a'); t('STOP', 96, 128, 50, '#1d3f7a'); }],
+    // the round blue marker of the storm roads that lead off the beaches
+    evac: ['circle', 0.62, 0.62, (g, t) => { disc(g, '#14539a', '#f4f4ee', 8); t('HURRICANE', 96, 46, 23, '#fff'); swirl(g, 96, 96, 30, '#fff'); t('EVACUATION', 96, 144, 20, '#fff'); t('ROUTE', 96, 167, 20, '#fff'); }],
+    beach: ['rect', 0.66, 0.66, (g, t) => { plate(g, '#6a4526', '#f4f0e4'); surf(g, 96, 62, '#f4f0e4'); t('BEACH', 96, 118, 40, '#fff'); t('ACCESS', 96, 156, 34, '#fff'); }],
+    turtle: ['diamond', 0.9, 0.9, (g) => { g.fillStyle = '#f2b61c'; g.fillRect(0, 0, 192, 192); poly(g, [[96, 8], [184, 96], [96, 184], [8, 96]], null, '#111', 6); walker(g, 96, 100); }],
   },
   europe: {
     speed: ['circle', 0.66, 0.66, (g, t) => { disc(g, '#fff', '#c3211a', 24); t('30', 96, 100, 80); }],
@@ -117,6 +121,8 @@ const SIGNS = {
     curve: ['rect', 0.6, 0.6, (g, t) => { plate(g, '#f2b61c', '#111'); t('急カーブ', 96, 68, 38, '#111', JP); t('速度落せ', 96, 126, 38, '#111', JP); }],
     bear: ['rect', 0.6, 0.6, (g, t) => { plate(g, '#f2d21c', '#111'); t('熊出没', 96, 66, 46, '#b3241c', JP); t('注意', 96, 130, 56, '#111', JP); }],
     bus: ['circle', 0.45, 0.45, (g, t) => { disc(g, '#f4f4ee', '#14529c', 16); t('バス停', 96, 100, 44, '#14529c', JP); }],
+    // how high the ground stands above the sea: on every few poles along a Japanese shore
+    sea: ['rect', 0.5, 0.62, (g, t) => { plate(g, '#1457a8', '#f4f4ee'); t('ここは', 96, 30, 28, '#fff', JP); t('海抜', 96, 68, 38, '#fff', JP); t('3.2m', 96, 118, 56, '#fff'); surf(g, 96, 160, '#fff'); }],
     street: ['rect', 1.0, 0.3, (g, t) => { plate(g, '#14529c', '#f4f4ee', 0, 66, 192, 60); t('海岸通り', 96, 90, 28, '#fff', JP); t('Kaigan-dori', 96, 116, 14, '#fff'); }],
   },
   iceland: {
@@ -130,6 +136,10 @@ const SIGNS = {
     noPark: ['circle', 0.56, 0.56, (g) => { disc(g, '#1c4f9c', '#c3211a', 20); slash(g, 96, 96, 80, '#c3211a', 18); }],
   },
 };
+
+// what stands by the road on each shore and out in the country: falling rocks only where there are cliffs
+const SHORE_SIGNS = { usa: ['speed', 'evac', 'beach', 'turtle', 'noPark'], europe: ['speed', 'warn', 'noPark'], japan: ['speed', 'sea', 'curve', 'noPark'], iceland: ['speed', 'warn', 'noPark'] };
+const OPEN_SIGNS = { usa: ['speed', 'warn'], europe: ['speed', 'warn'], japan: ['speed', 'warn', 'curve', 'bear'], iceland: ['speed', 'warn', 'bridge', 'gravel'] };
 
 function plate(g, fill, edge, x = 0, y = 0, w = 192, h = 192) {
   g.fillStyle = fill; g.fillRect(x, y, w, h);
@@ -153,6 +163,30 @@ function disc(g, fill, edge, width) {
 function triangle(g, fill, edge) {
   g.fillStyle = edge; g.fillRect(0, 0, 192, 192);
   poly(g, [[96, 36], [164, 170], [28, 170]], fill);
+}
+// a storm's eye with its two arms
+function swirl(g, x, y, r, colour) {
+  g.strokeStyle = colour; g.lineWidth = r * 0.24; g.lineCap = 'round';
+  for (const a of [0, Math.PI]) { g.beginPath(); g.arc(x + Math.cos(a) * r * 0.32, y + Math.sin(a) * r * 0.32, r * 0.66, a - 2.5, a + 0.35); g.stroke(); }
+  disc2(g, x, y, r * 0.2, colour);
+}
+function disc2(g, x, y, r, colour) { g.fillStyle = colour; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+// two lines of swell
+function surf(g, x, y, colour) {
+  g.strokeStyle = colour; g.lineWidth = 7; g.lineCap = 'round';
+  for (const dy of [-9, 9]) {
+    g.beginPath(); g.moveTo(x - 52, y + dy);
+    for (let i = 0; i < 4; i++) g.quadraticCurveTo(x - 39 + i * 26, y + dy - 14, x - 26 + i * 26, y + dy);
+    g.stroke();
+  }
+}
+// a person on a crossing
+function walker(g, x, y) {
+  disc2(g, x + 4, y - 44, 11, '#111');
+  g.strokeStyle = '#111'; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.lineWidth = 17; g.beginPath(); g.moveTo(x, y - 24); g.lineTo(x - 4, y + 6); g.stroke();
+  g.lineWidth = 12; g.beginPath(); g.moveTo(x - 4, y + 6); g.lineTo(x - 24, y + 42); g.moveTo(x - 4, y + 6); g.lineTo(x + 14, y + 22); g.lineTo(x + 18, y + 46); g.stroke();
+  g.lineWidth = 9; g.beginPath(); g.moveTo(x - 1, y - 20); g.lineTo(x - 22, y - 2); g.moveTo(x - 1, y - 20); g.lineTo(x + 20, y - 6); g.stroke();
 }
 function rocks(g) {
   poly(g, [[60, 162], [92, 96], [112, 128], [124, 114], [138, 162]], '#181818');
@@ -1058,7 +1092,7 @@ export class StreetProps {
       }
       // road signs on the landward side
       const s = s0 + 30;
-      if (k % 2 === 0 && isCoast(s)) signPost(b, facingTraffic(s, ours * 8.4, 1), id, [pick(Object.keys(SIGNS[id]).filter((n) => ['speed', 'warn', 'noPark', 'curve'].includes(n)))]);
+      if (k % 2 === 0 && isCoast(s)) signPost(b, facingTraffic(s, ours * 8.4, 1), id, [pick(SHORE_SIGNS[id])]);
       else if (k % 5 === 3 && isCoast(s)) guideSign(b, facingTraffic(s, ours * 9.6, 1), id);
     }
 
@@ -1076,7 +1110,7 @@ export class StreetProps {
         }
       }
       // a sign every now and then, in the language of the country
-      const signs = Object.keys(SIGNS[id]).filter((n) => !['street', 'street2', 'bus', 'guide', 'noPark'].includes(n));
+      const signs = OPEN_SIGNS[id];
       if (k % 2 === 0) signPost(b, facingTraffic(s0 + 22, ours * 9, 1), id, [pick(signs)]);
       else if (k % 2 === 1 && rnd() < 0.4) signPost(b, facingTraffic(s0 + 55, -ours * 9, -1), id, [pick(signs)]);
       if (k % 6 === 3) guideSign(b, facingTraffic(s0 + 60, ours * 10, 1), id);

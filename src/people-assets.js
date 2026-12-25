@@ -136,8 +136,54 @@ function paintPalette(g, x0, y0) {
   }
 }
 
+// Printed and woven cloth, in four tiles: a check, flowers, stripes, a weave. Red says how much of
+// the second colour a texel takes, green is the grain of the cloth; the wearer brings both colours.
+function paintPrints(g, x0, y0) {
+  let seed = 23;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const ink = (mix, grain = 244) => (g.fillStyle = `rgb(${Math.round(mix)},${grain},0)`);
+  const fill = (tile, x, y, w, h, mix, grain) => { ink(mix, grain); g.fillRect(x0 + tile * 256 + x, y0 + y, w, h); };
+  for (let t = 0; t < 4; t++) fill(t, 0, 0, 256, CELL_H, 0);
+  // check: broad bars with a thin line between, darkest where they cross
+  g.globalCompositeOperation = 'lighter';
+  for (let x = 0; x < 256; x += 32) { ink(120, 0); g.fillRect(x0 + x, y0, 11, CELL_H); ink(70, 0); g.fillRect(x0 + x + 20, y0, 2, CELL_H); }
+  for (let y = 0; y < CELL_H; y += 32) { ink(120, 0); g.fillRect(x0, y0 + y, 256, 11); ink(70, 0); g.fillRect(x0, y0 + y + 20, 256, 2); }
+  g.globalCompositeOperation = 'source-over';
+  // flowers: five petals and a few leaves, scattered
+  for (let y = 0; y < CELL_H - 40; y += 58) {
+    for (let x = 0; x < 256; x += 64) {
+      const cx = x0 + 256 + x + 24 + rnd() * 16 + ((y / 58) % 2 ? 22 : 0), cy = y0 + y + 26 + rnd() * 14, r = 8 + rnd() * 5, turn = rnd() * 6.3;
+      ink(235);
+      for (let k = 0; k < 5; k++) {
+        g.beginPath();
+        g.ellipse(cx + Math.cos(turn + k * 1.2566) * r, cy + Math.sin(turn + k * 1.2566) * r, r * 0.82, r * 0.55, turn + k * 1.2566, 0, 6.3);
+        g.fill();
+      }
+      ink(40); g.beginPath(); g.arc(cx, cy, r * 0.34, 0, 6.3); g.fill();
+      ink(105);
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(cx + (rnd() - 0.5) * 46, cy + (rnd() - 0.5) * 42, 8, 3, rnd() * 3.1, 0, 6.3); g.fill(); }
+    }
+  }
+  // stripes, round the body
+  for (let y = 4; y < CELL_H; y += 22) fill(2, 0, y, 256, 9, 255);
+  // weave: bands of many widths, with little diamonds in the widest
+  for (let y = 0; y < CELL_H;) {
+    const h = 6 + Math.floor(rnd() * 22), mix = [255, 0, 130, 200, 0][Math.floor(rnd() * 5)];
+    fill(3, 0, y, 256, h, mix);
+    if (h > 18) for (let x = 6; x < 250; x += 20) { ink(mix > 100 ? 20 : 230); g.save(); g.translate(x0 + 768 + x, y0 + y + h / 2); g.rotate(Math.PI / 4); g.fillRect(-4, -4, 8, 8); g.restore(); }
+    y += h + 2;
+  }
+  for (let i = 0; i < 9000; i++) { // grain
+    ink(0, 190 + Math.floor(rnd() * 66));
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = `rgb(255,${190 + Math.floor(rnd() * 66)},255)`;
+    g.fillRect(x0 + rnd() * 1021, y0 + rnd() * (CELL_H - 3), 3, 2);
+    g.globalCompositeOperation = 'source-over';
+  }
+}
+
 async function atlasTexture(avatars) {
-  const rows = Math.ceil((avatars.length + 1) / COLS);
+  const rows = Math.ceil((avatars.length + 2) / COLS);
   const canvas = document.createElement('canvas');
   canvas.width = COLS * CELL_W;
   canvas.height = rows * CELL_H;
@@ -146,6 +192,7 @@ async function atlasTexture(avatars) {
   images.forEach((img, i) => g.drawImage(img, (i % COLS) * CELL_W, Math.floor(i / COLS) * CELL_H));
   const last = avatars.length;
   paintPalette(g, (last % COLS) * CELL_W, Math.floor(last / COLS) * CELL_H);
+  paintPrints(g, ((last + 1) % COLS) * CELL_W, Math.floor((last + 1) / COLS) * CELL_H);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.flipY = false;
@@ -543,27 +590,29 @@ function avatarGeometry(people, avatar, cell, rows) {
 
 /* ---------- props ---------- */
 const TEX = { plain: 0, wood: 1, cloth: 2, wicker: 3 };
-const FIXED = 4, TINT = 5, LAMP = 6, TINT2 = 7;
+const FIXED = 4, TINT = 5, LAMP = 6, TINT2 = 7, PRINT = 8;
 
 function propBuilder(palette, rows) {
   const color = new THREE.Color();
   // turn a three primitive into the shared layout
-  const part = (geo, hex, { slot = SLOT.STATIC, code = FIXED, tex = 'plain' } = {}) => {
+  const part = (geo, hex, { slot = SLOT.STATIC, code = FIXED, tex = 'plain', print } = {}) => {
     const g = geo.index ? geo : geo.setIndex([...Array(geo.attributes.position.count).keys()]);
     const p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv;
     // linear colour, stored as its square root so dark shades keep their steps
     color.set(hex);
     const lin = [color.r, color.g, color.b].map((c) => Math.round(Math.sqrt(Math.min(1, c)) * 255));
-    const cx = (palette % COLS) / COLS, cy = Math.floor(palette / COLS) / rows;
+    const cell = print === undefined ? palette : palette + 1;
+    const cx = (cell % COLS) / COLS, cy = Math.floor(cell / COLS) / rows;
+    const tile = print === undefined ? TEX[tex] : print;
     return packed(p.count, (i, out) => {
       out.position.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
       out.normal.set([n.getX(i), n.getY(i), n.getZ(i)], i * 3);
       const u = t ? t.getX(i) % 1.0001 : 0.5, v = t ? t.getY(i) % 1.0001 : 0.5;
-      out.uv[i * 2] = cx + ((TEX[tex] + 0.04 + Math.abs(u) * 0.92) * 0.25) / COLS;
+      out.uv[i * 2] = cx + ((tile + 0.04 + Math.abs(u) * 0.92) * 0.25) / COLS;
       out.uv[i * 2 + 1] = cy + (0.02 + Math.abs(v) * 0.96) / rows;
       out.bones[i * 4] = slot;
       out.weights[i * 4] = 255;
-      out.paint.set([...lin, code], i * 4);
+      out.paint.set([...lin, print === undefined ? code : PRINT], i * 4);
     }, g.index.array);
   };
   return part;
@@ -936,7 +985,8 @@ function makeMaterial(atlas, pose, rows) {
         int code = int(vCode + .5);
         vec4 texel = texture2D(map, vMapUv);
         vec2 corner = floor(vMapUv / uCell) * uCell, inner = (vMapUv - corner) / uCell;
-        vec3 tan_ = mix(vec3(1.), vec3(.74, .6, .5), vSkin);
+        // 0..1 tans, 1..2 goes on to a deep brown without turning orange
+        vec3 tan_ = mix(vec3(1.), vec3(.74, .6, .5), min(vSkin, 1.)) * (1. - .56 * clamp(vSkin - 1., 0., 1.));
         if (code == 0) texel.rgb *= tan_;
         if (code == 1 || code == 2) {
           // cloth (not skin) takes this person's own shade
@@ -946,10 +996,11 @@ function makeMaterial(atlas, pose, rows) {
           texel.a = pow(texture2D(map, corner + (inner + vec2(.25, 0.)) * uCell).g, .3); // thin strands stay visible
         }
         diffuseColor *= texel;
-        if (code >= 4) diffuseColor.rgb *= vPaint * (code == 5 ? vTop : code == 7 ? vBottom : vec3(1.));
+        if (code == 8) diffuseColor.rgb = mix(vTop, vBottom, texel.r) * texel.g * vPaint; // printed cloth
+        else if (code >= 4) diffuseColor.rgb *= vPaint * (code == 5 ? vTop : code == 7 ? vBottom : vec3(1.));
         diffuseColor.rgb *= 1. - .22 * uWet;`)
       .replace('#include <roughnessmap_fragment>', `
-        float roughnessFactor = code >= 4 ? .62 : code == 3 ? .6 : .84;
+        float roughnessFactor = code >= 4 && code != 8 ? .62 : code == 3 ? .6 : .84;
         roughnessFactor = mix(roughnessFactor, .42, uWet * .7);`)
       .replace('#include <emissivemap_fragment>', `
         // shop windows and street lamps spill warm light over people after dark
@@ -958,7 +1009,7 @@ function makeMaterial(atlas, pose, rows) {
       .replace('#include <lights_physical_fragment>', `
         {
           float up = smoothstep(.55, .95, inverseTransformDirection(normal, viewMatrix).y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9), uSnow * up * (code >= 4 ? .75 : .2));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9), uSnow * up * (code >= 4 && code != 8 ? .75 : .2));
         }
         #include <lights_physical_fragment>`);
   };

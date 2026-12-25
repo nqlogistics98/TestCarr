@@ -126,7 +126,7 @@ const soft = maps(); // small copies for reflections and the sea
 // Current, continuously interpolated sky state.
 export const sky = {
   sunDir: uniforms.uSunDir.value, fog: uniforms.uFog.value, light: new THREE.Color(), water: C('#000000'),
-  lightI: 0, envI: 1, hemiI: 0, night: 0, exposure: 1,
+  lightI: 0, envI: 1, hemiI: 0, night: 0, exposure: 1, cover: 0,
 };
 
 /* ---------- colour ---------- */
@@ -407,6 +407,7 @@ export function updateSky(dt = 0, state = {}, flash = 0) {
   uniforms.uExposure.value = sky.exposure;
   uniforms.uCap.value = rrt((SKY_PEAK * sky.exposure) / 0.6);
   uniforms.uSunCol.value.copy(sky.light);
+  sky.cover = state.cover ?? 0; // snow lying on the land: the far hills whiten with it
   uniforms.uHaze.value = haze;
   uniforms.uMist.value = mist;
   uniforms.uSand.value = sand;

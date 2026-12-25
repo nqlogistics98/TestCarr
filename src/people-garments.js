@@ -1,10 +1,13 @@
 // Local dress, cut to each body: skirts, sarongs, the panels of an áo dài, a sari's drape, monks'
-// robes, rain ponchos. Built from the avatar's own bind-pose surface, so they fit and move with it.
+// robes, long gowns, woven shawls, printed cloth, rain ponchos. Built from the avatar's own
+// bind-pose surface, so they fit and move with it.
 import * as THREE from 'three';
 
 const PELVIS = 1, SPINE = 2, SPINE1 = 3, SPINE2 = 4, NECK = 5, LCLAV = 7, LUP = 8, LFORE = 9, RCLAV = 11, RUP = 12, RFORE = 13;
 const LTHIGH = 15, LCALF = 16, RTHIGH = 18, RCALF = 19, STATIC = 31;
-const TINT = 5, TINT2 = 7, COLS = 4;
+const TINT = 5, TINT2 = 7, PRINT = 8, COLS = 4;
+// tiles of the print cell (people-assets.js paints them): a check, flowers, stripes, a weave
+export const PRINTS = { check: 0, flowers: 1, stripes: 2, weave: 3 };
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 export function garments(wear, avatar, lods, palette, rows) {
@@ -13,6 +16,7 @@ export function garments(wear, avatar, lods, palette, rows) {
   const bp = avatar.bindWorld.map((b) => b.slice(0, 3));
   const hipY = bp[LTHIGH][1], kneeY = bp[LCALF][1], ankleY = bp[17][1], neckY = bp[NECK][1];
   const cx0 = (palette % COLS) / COLS, cy0 = Math.floor(palette / COLS) / rows;
+  const cx1 = ((palette + 1) % COLS) / COLS, cy1 = Math.floor((palette + 1) / COLS) / rows; // the print cell
 
   // the body as plain arrays, without the two stretch points at the end
   const bodies = lods.map((g) => {
@@ -46,15 +50,17 @@ export function garments(wear, avatar, lods, palette, rows) {
   /* ---------- a small mesh being put together ---------- */
   const mesh = () => {
     const pos = [], nor = [], uv = [], bones = [], weights = [], paint = [], index = [];
-    const vertex = (p, n, skin, code, u, v) => {
+    // plain cloth repeats its grain; a print (a tile number) is stretched once over u, v in 0..1
+    const vertex = (p, n, skin, code, u, v, print) => {
       pos.push(...p); nor.push(...n);
-      uv.push(cx0 + ((2 + 0.04 + (u - Math.floor(u)) * 0.92) * 0.25) / COLS, cy0 + (0.02 + (v - Math.floor(v)) * 0.96) / rows);
+      if (print === undefined) uv.push(cx0 + ((2 + 0.04 + (u - Math.floor(u)) * 0.92) * 0.25) / COLS, cy0 + (0.02 + (v - Math.floor(v)) * 0.96) / rows);
+      else uv.push(cx1 + ((print + 0.015 + clamp01(u) * 0.97) * 0.25) / COLS, cy1 + (0.01 + clamp01(v) * 0.98) / rows);
       const list = skin.filter((s) => s[1] > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 4);
       const sum = list.reduce((t, s) => t + s[1], 0);
       const b = [0, 0, 0, 0], w = [0, 0, 0, 0];
       list.forEach(([bone, share], i) => { b[i] = bone; w[i] = Math.round((share / sum) * 255); });
       w[0] += 255 - w.reduce((a, c) => a + c, 0);
-      bones.push(...b); weights.push(...w); paint.push(255, 255, 255, code);
+      bones.push(...b); weights.push(...w); paint.push(255, 255, 255, print === undefined ? code : PRINT);
       return pos.length / 3 - 1;
     };
     const geometry = () => {
@@ -72,14 +78,16 @@ export function garments(wear, avatar, lods, palette, rows) {
   };
 
   // the body's own surface, lifted a little and dyed: shirts, tunics, uniform dress
-  const shell = (m, lod, keep, code, off, skirtFrom = -1) => {
+  const shell = (m, lod, keep, code, off, print) => {
     const { v, index } = bodies[lod];
     const map = new Map();
     const take = (i) => {
       let at = map.get(i);
       if (at === undefined) {
         const q = v[i];
-        at = m.vertex(q.p.map((c, k) => c + q.n[k] * off), q.n, q.bones.map((b, k) => [b, q.weights[k] / 255]), code, q.p[0] * 3, q.p[1] * 3);
+        const out = typeof off === 'function' ? off(q) : off;
+        const u = print === undefined ? q.p[0] * 3 : q.p[0] + q.p[2] * 0.6 + 0.5, w = print === undefined ? q.p[1] * 3 : (neckY + 0.06 - q.p[1]) / 1.6;
+        at = m.vertex(q.p.map((c, k) => c + q.n[k] * out), q.n, q.bones.map((b, k) => [b, q.weights[k] / 255]), code, u, w, print);
         map.set(i, at);
       }
       return at;
@@ -102,9 +110,9 @@ export function garments(wear, avatar, lods, palette, rows) {
   };
 
   // a skirt hung from `from` down to `to`
-  const skirt = (m, lod, { from, to, pad = 0.018, flare = 0, pleats = 0, code = TINT2, split = false }) => {
+  const skirt = (m, lod, { from, to, pad = 0.018, flare = 0, pleats = 0, code = TINT2, split = false, print, bands = [] }) => {
     const around = [20, 12, 8][lod], down = [10, 6, 3][lod];
-    const rings = [];
+    const rings = [], shape = [];
     let rxMin = 0, rzMin = 0;
     for (let j = 0; j <= down; j++) {
       const f = j / down, y = from + (to - from) * f;
@@ -118,9 +126,25 @@ export function garments(wear, avatar, lods, palette, rows) {
         const ripple = 1 + pleats * f * Math.sin(a * 9);
         const x = Math.sin(a) * rx * ripple, z = cz + Math.cos(a) * rz * ripple;
         const skin = legSkin(x * (split ? 3 : 1), y, from);
-        ring.push(m.vertex([x, y, z], [Math.sin(a), 0.1, Math.cos(a)], skin, code, (i / around) * 6, y * 3));
+        ring.push(m.vertex([x, y, z], [Math.sin(a), 0.1, Math.cos(a)], skin, code, print === undefined ? (i / around) * 6 : i / around, print === undefined ? y * 3 : (from - y) / 1.6, print));
       }
       rings.push(ring);
+      shape.push({ y, rx, rz, cz });
+    }
+    // hems and stripes in a second colour, laid just over the cloth
+    for (const [top, bottom, colour] of bands) {
+      const at = (y) => {
+        let j = 0;
+        while (j < shape.length - 2 && shape[j + 1].y > y) j++;
+        const a = shape[j], b = shape[j + 1], t = clamp01((a.y - y) / (a.y - b.y || 1));
+        return { y, rx: a.rx + (b.rx - a.rx) * t + 0.006, rz: a.rz + (b.rz - a.rz) * t + 0.006, cz: a.cz + (b.cz - a.cz) * t };
+      };
+      const two = [at(top), at(bottom)].map((r) => Array.from({ length: around + 1 }, (_, i) => {
+        const a = (i / around) * Math.PI * 2, f = (from - r.y) / (from - to), ripple = 1 + pleats * f * Math.sin(a * 9);
+        const x = Math.sin(a) * r.rx * ripple;
+        return m.vertex([x, r.y, r.cz + Math.cos(a) * r.rz * ripple], [Math.sin(a), 0.1, Math.cos(a)], legSkin(x * (split ? 3 : 1), r.y, from), colour, (i / around) * 6, r.y * 3);
+      }));
+      for (let i = 0; i < around; i++) m.index.push(two[0][i], two[1][i], two[0][i + 1], two[0][i + 1], two[1][i], two[1][i + 1]);
     }
     for (let j = 0; j < down; j++) {
       for (let i = 0; i < around; i++) {
@@ -166,7 +190,7 @@ export function garments(wear, avatar, lods, palette, rows) {
     return best.bones.map((b, k) => [b, best.weights[k] / 255]);
   };
   // a length of cloth over the left shoulder: from the right hip in front, down the back behind
-  const drape = (m, { code = TINT2, width = 0.15, tail = 0.45 }) => {
+  const drape = (m, { code = TINT2, width = 0.15, tail = 0.45, print }) => {
     const shoulder = neckY - 0.045;
     const path = [];
     for (let i = 0; i <= 5; i++) {
@@ -184,7 +208,7 @@ export function garments(wear, avatar, lods, palette, rows) {
       const wide = width * (i < 2 || i > 9 ? 1.2 : i === 6 ? 0.75 : 1);
       const skin = p[1] < hipY ? legSkin(p[0], p[1], hipY) : nearest(p);
       const n = i === 6 ? [0, 1, 0] : [0, 0, i < 6 ? 1 : -1];
-      const pair = [-0.5, 0.5].map((s) => m.vertex([p[0] + s * wide, p[1] - s * wide * (i < 6 ? 0.5 : 0), p[2] - Math.abs(s) * 0.012], n, skin, code, s + 0.5, i * 0.3));
+      const pair = [-0.5, 0.5].map((s) => m.vertex([p[0] + s * wide, p[1] - s * wide * (i < 6 ? 0.5 : 0), p[2] - Math.abs(s) * 0.012], n, skin, code, print === undefined ? s + 0.5 : (s + 0.5) * 0.3, print === undefined ? i * 0.3 : i / path.length, print));
       if (prev) m.index.push(prev[0], prev[1], pair[0], prev[1], pair[1], pair[0]); // outwards, up the front and down the back
       prev = pair;
     });
@@ -196,9 +220,76 @@ export function garments(wear, avatar, lods, palette, rows) {
   const waist = hipY + 0.12;
 
   // legs under long cloth are dyed to match, so a knee coming through a stride does not show
-  const under = (m, l, code = TINT2) => shell(m, l, lower, code, 0.006);
+  // only up close: further off a knee through a skirt is smaller than a pixel
+  const under = (m, l, code = TINT2) => { if (!l) shell(m, l, lower, code, 0.006); };
+  const trunk = (q) => upper(q) && ![LUP, LFORE, RUP, RFORE].includes(q.dom);
+  const chest = bp[SPINE2][1] + 0.05;
+  // baggy trousers: full round the thigh, gathered at the ankle
+  const bag = (q) => 0.008 + 0.055 * Math.max(0, Math.sin(Math.PI * clamp01((hipY + 0.1 - q.p[1]) / (hipY + 0.1 - ankleY - 0.08))));
+
+  // a cloak round the shoulders: from the neck down to `to`, open at the front if asked
+  const cape = (m, l, { to, code = TINT, print, open = 0, wide = 1 }) => {
+    const around = [18, 12, 8][l], down = [5, 3, 2][l];
+    const rings = [];
+    for (let j = 0; j <= down; j++) {
+      const f = j / down, y = neckY + 0.02 - (neckY + 0.02 - to) * f;
+      const spread = Math.min(1, f * 3.2);
+      const rx = 0.08 + (0.19 * spread + 0.04 * f) * wide, rz = 0.072 + (0.085 * spread + 0.06 * f) * wide;
+      const ring = [];
+      for (let i = 0; i <= around; i++) {
+        const a = open + (i / around) * (Math.PI * 2 - open * 2), fold = 1 + 0.05 * f * Math.sin(a * 7);
+        const up = clamp01((y - hipY) / (bp[SPINE2][1] - hipY));
+        const skin = [[PELVIS, 1 - up], [up > 0.5 ? SPINE2 : SPINE1, up]];
+        ring.push(m.vertex([Math.sin(a) * rx * fold, y, Math.cos(a) * rz * fold - 0.006], [Math.sin(a), 0.45, Math.cos(a)], skin, code, print === undefined ? (i / around) * 5 : i / around, print === undefined ? y * 2 : f * 0.45, print));
+      }
+      rings.push(ring);
+    }
+    for (let j = 0; j < down; j++) for (let i = 0; i < around; i++) {
+      const a = rings[j][i], b = rings[j][i + 1], c = rings[j + 1][i], d = rings[j + 1][i + 1];
+      m.index.push(a, c, b, b, c, d);
+    }
+  };
 
   const CUTS = {
+    // djellaba, galabeya, thobe, kandura, abaya: one long garment with sleeves
+    gown: (m, l) => { shell(m, l, upper, TINT, 0.012); under(m, l, TINT); skirt(m, l, { from: waist, to: ankleY + 0.045, pad: 0.026, flare: 0.05, code: TINT }); },
+    shirt: (m, l) => shell(m, l, upper, TINT, 0.01),
+    suit: (m, l) => { shell(m, l, upper, TINT, 0.009); shell(m, l, lower, TINT2, 0.007); },
+    vest: (m, l) => shell(m, l, trunk, TINT2, 0.019),
+    stripes: (m, l) => shell(m, l, upper, PRINT, 0.009, PRINTS.stripes),
+    check: (m, l) => shell(m, l, upper, PRINT, 0.009, PRINTS.check),
+    aloha: (m, l) => shell(m, l, upper, PRINT, 0.009, PRINTS.flowers),
+    pyjama: (m, l) => { shell(m, l, upper, PRINT, 0.009, PRINTS.flowers); shell(m, l, lower, PRINT, 0.008, PRINTS.flowers); },
+    // Polynesian pareu tied above the breast, and the shorter wrap men tie at the waist
+    pareo: (m, l) => { shell(m, l, (q) => upper(q) && q.p[1] < chest && ![LUP, LFORE, RUP, RFORE].includes(q.dom), PRINT, 0.012, PRINTS.flowers); skirt(m, l, { from: waist, to: kneeY - 0.09, pad: 0.024, flare: 0.03, print: PRINTS.flowers }); },
+    lavalava: (m, l) => skirt(m, l, { from: waist - 0.03, to: kneeY - 0.2, pad: 0.022, print: PRINTS.flowers }),
+    // a sleeveless summer dress to mid-calf, plain or printed
+    dress: (m, l) => { shell(m, l, (q) => upper(q) && ![LFORE, RFORE].includes(q.dom), TINT, 0.01); skirt(m, l, { from: waist, to: ankleY + 0.17, pad: 0.022, flare: 0.07, code: TINT }); },
+    frock: (m, l) => { shell(m, l, (q) => upper(q) && ![LFORE, RFORE].includes(q.dom), PRINT, 0.01, PRINTS.flowers); skirt(m, l, { from: waist, to: ankleY + 0.17, pad: 0.022, flare: 0.07, print: PRINTS.flowers }); },
+    // the Maasai shuka: checked cloths wrapped round the waist and thrown over the shoulder
+    shuka: (m, l) => { skirt(m, l, { from: waist, to: kneeY - 0.24, pad: 0.036, flare: 0.04, print: PRINTS.check }); shell(m, l, trunk, PRINT, 0.02, PRINTS.check); cape(m, l, { to: bp[SPINE1][1] - 0.02, print: PRINTS.check, open: 0.55, wide: 1.05 }); },
+    // Andean: the wide gathered pollera with its bands, the woven lliclla on the shoulders
+    pollera: (m, l) => skirt(m, l, { from: waist, to: kneeY - 0.14, pad: 0.03, flare: 0.085, pleats: 0.06, bands: [[kneeY - 0.02, kneeY - 0.06, TINT], [kneeY - 0.09, kneeY - 0.11, TINT]] }),
+    lliclla: (m, l) => cape(m, l, { to: bp[SPINE1][1] + 0.04, print: PRINTS.weave, open: 0.3 }),
+    ruana: (m, l) => cape(m, l, { to: hipY - 0.03, print: PRINTS.weave, wide: 1.12 }),
+    shawl: (m, l) => cape(m, l, { to: bp[SPINE1][1] + 0.06, open: 0.35 }),
+    apron: (m, l) => {
+      const down = [6, 4, 2][l];
+      let last = null, reach = 0;
+      for (let j = 0; j <= down; j++) {
+        const f = j / down, y = waist - 0.02 + (kneeY - 0.08 - waist) * f, e = slice(legged, y);
+        reach = Math.max(reach * 0.98, e.z1 + 0.034);
+        const row = [-0.5, -0.17, 0.17, 0.5].map((x) => m.vertex([x * (0.27 + 0.05 * f), y, reach - x * x * 0.11], [x, 0, 1], legSkin(x * 0.2, y, waist), TINT2, x + 0.5, y * 3));
+        if (last) for (let i = 0; i < 3; i++) m.index.push(last[i], row[i], last[i + 1], last[i + 1], row[i], row[i + 1]);
+        last = row;
+      }
+    },
+    // white kebaya blouse, batik sarong, a sash at the waist
+    kebaya: (m, l) => { shell(m, l, upper, TINT, 0.009); under(m, l); skirt(m, l, { from: waist, to: ankleY + 0.06, pad: 0.026, bands: [[waist, waist - 0.075, TINT]] }); },
+    // South Indian white dhoti with its gold kara, and the kasavu sari
+    mundu: (m, l) => { under(m, l); skirt(m, l, { from: waist, to: ankleY + 0.05, pad: 0.024, bands: [[ankleY + 0.11, ankleY + 0.065, TINT]] }); },
+    lehenga: (m, l) => { shell(m, l, upper, TINT, 0.008); skirt(m, l, { from: waist, to: ankleY + 0.03, flare: 0.15, pleats: 0.045, bands: [[ankleY + 0.14, ankleY + 0.045, TINT]] }); if (l < 2) drape(m, { code: TINT, width: 0.19, tail: 0.3 }); },
+    salwar: (m, l) => shell(m, l, lower, TINT2, bag),
     sarong: (m, l) => { under(m, l); skirt(m, l, { from: waist, to: ankleY + 0.07, pad: 0.024 }); },
     skirt: (m, l) => skirt(m, l, { from: waist, to: kneeY - 0.03, flare: 0.04 }),
     chima: (m, l) => { under(m, l); skirt(m, l, { from: bp[SPINE2][1] + 0.02, to: ankleY + 0.02, flare: 0.15, pleats: 0.045 }); shell(m, l, upper, TINT, 0.008); },
@@ -206,7 +297,7 @@ export function garments(wear, avatar, lods, palette, rows) {
     tunic: (m, l) => { shell(m, l, upper, TINT, 0.009); under(m, l); skirt(m, l, { from: waist, to: kneeY - 0.02, pad: 0.028, flare: 0.025, code: TINT }); },
     dyed: (m, l) => { shell(m, l, upper, TINT, 0.008); shell(m, l, lower, TINT2, 0.007); },
     robe: (m, l) => { shell(m, l, upper, TINT, 0.012); under(m, l, TINT); skirt(m, l, { from: waist, to: ankleY + 0.09, pad: 0.032, flare: 0.03, code: TINT }); if (l < 2) drape(m, { code: TINT2, width: 0.17, tail: 0.1 }); },
-    sari: (m, l) => { shell(m, l, upper, TINT, 0.008); under(m, l); skirt(m, l, { from: waist, to: ankleY + 0.03, pad: 0.028, flare: 0.05, pleats: 0.03 }); if (l < 2) drape(m, { width: 0.2 }); },
+    sari: (m, l) => { shell(m, l, upper, TINT, 0.008); under(m, l); skirt(m, l, { from: waist, to: ankleY + 0.03, pad: 0.028, flare: 0.05, pleats: 0.03, bands: [[ankleY + 0.1, ankleY + 0.04, TINT]] }); if (l < 2) drape(m, { width: 0.2 }); },
     poncho: (m, l) => {
       const around = [18, 12, 8][l], down = [6, 4, 2][l];
       const rings = [];
