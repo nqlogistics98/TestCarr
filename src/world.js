@@ -9,7 +9,7 @@ import { parkingBay } from './parking.js';
 import { initStructures } from './structures.js';
 import { weatherize } from './weather.js';
 import { Forest, plantMaterial, swayByHeight } from './vegetation.js';
-import { groundMaterial } from './ground.js';
+import { groundMaterial, setGroundDetail } from './ground.js';
 import { Terrain, columns } from './ground-terrain.js';
 import { coverChunk } from './ground-cover.js';
 
@@ -290,8 +290,13 @@ function buildChunk(k) {
   const walk = INLAND_WALK[id];
   const nearBay = (s, d) => (Math.abs(d) < 13 && (lift(s) > 0.15 || parkingBay(s, Math.sign(d), 0.5)))
     || (biomeAt(s)[0] > 0.5 && ((d < -8 && d > -12.7) || (walk && d > walk[0] - 0.3 && d < walk[1] + 0.3)));
-  const cover = coverChunk({ terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: nearBay, lift, rockMaterial: M.rock });
-  group.add(...cover.meshes);
+  const solids = [];
+  for (const [name, items] of Object.entries(lists)) {
+    const geometry = G[name]?.[0];
+    if (geometry && !/^(grass|fern)/.test(name)) for (const it of items) solids.push({ geometry, matrix: it.m });
+  }
+  const cover = coverChunk({ terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: nearBay, lift, rockMaterial: M.rock, solids });
+  group.add(...cover.meshes, ...cover.far);
   detail.push(...cover.meshes);
   owned.push(...cover.owned);
 
@@ -386,6 +391,7 @@ export class World {
     }
     // nothing to build this frame: get the ground of the next chunk ready bit by bit
     if (budget > 0) (route ? route.terrain : terrain).prepare(last + 1);
+    setGroundDetail(quality.level);
     for (const [k, c] of this.chunks) {
       c.group.position.z = -(k * CHUNK - origin);
       const near = this.details && k - here <= Math.min(DETAIL_AHEAD, quality.detailChunks) && here - k <= 1;
@@ -394,9 +400,10 @@ export class World {
           m.geometry = near ? m.userData.near : m.userData.lod;
           continue;
         }
-        m.visible = near;
-        // thin the grass out towards the edge of its range
-        m.count = k - here > 2 ? Math.ceil(m.instanceMatrix.count * 0.6) : m.instanceMatrix.count;
+        m.visible = near && k - here <= (m.userData.reach ?? DETAIL_AHEAD); // small things end sooner
+        // thin the grass out towards the edge of its range (and on machines that are struggling)
+        const share = (k - here > 2 ? 0.6 : 1) * (m.name.startsWith('ground-') ? quality.vegetation : 1);
+        m.count = Math.ceil(m.instanceMatrix.count * share);
       }
       const sharp = k - here <= 1 && here - k <= 1;
       c.rocks.forEach((m, i) => { m.visible = i % 2 ? !sharp : sharp; });

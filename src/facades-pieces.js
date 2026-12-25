@@ -258,6 +258,41 @@ const PIECES = {
   },
 };
 
+/* ---------- the town beyond: a few dozen triangles a house (same widths as WIDTH in facades-street.js) ---------- */
+// openings as flat panes on the front and one window on each end
+function panes(b, w, d, floors, fh, fill) {
+  for (let j = 0; j < floors; j++) {
+    const y = 0.9 + j * fh;
+    for (const x of j % 2 ? [-0.24, 0.2] : [-0.2, 0.27]) front(b, x * w - 0.45, y, x * w + 0.45, y + 1.25, d / 2 + 0.02, fill);
+    for (const s of [-1, 1]) flank(b, s * (w / 2 + 0.02), (j % 2) - 1.1, (j % 2) - 0.4, y + 0.1, y + 1.15, s, fill);
+  }
+}
+const TOWN = {
+  viet: { w: 5, floors: 3, fh: 3.1, wall: 'plaster', fill: 'window' },
+  tin: { w: 5.4, floors: 2, fh: 3, wall: 'plaster', fill: 'window', roof: 'metal', rise: 1.3 },
+  tile: { w: 6.4, floors: 2, fh: 2.8, wall: 'plaster', fill: 'shutters', roof: 'tile', rise: 2 },
+  slate: { w: 6.2, floors: 3, fh: 2.6, wall: 'brick', fill: 'window', roof: 'darktile', rise: 1.9, pots: true },
+  grey: { w: 7, floors: 2, fh: 2.9, wall: 'brick', fill: 'window', roof: 'darktile', rise: 2 },
+  flat: { w: 6, floors: 2, fh: 2.9, wall: 'plaster', fill: 'shutters' },
+};
+for (const [kind, o] of Object.entries(TOWN)) {
+  PIECES[`town_${kind}`] = (b) => {
+    const { w, floors, fh } = o, d = 6, top = floors * fh + 0.3, wall = `${o.wall}#ffffff`;
+    walls(b, w, d, -4, top, wall);
+    panes(b, w, d, floors, fh, o.fill);
+    if (o.roof) {
+      gable(b, w, d, top, o.rise, `${o.roof}${R}`, wall, 0.3);
+      if (o.pots) for (const x of [-w / 2 + 0.3, w / 2 - 0.3]) b.box(x - 0.18, top + 0.4, -0.7, x + 0.18, top + o.rise + 0.6, 0.7, 'brick#c8a89a');
+    } else {
+      deck(b, w, d, top, 'concrete#9a9284');
+      // the parapet as four upright faces
+      walls(b, w, d, top, top + 0.7, wall);
+      // and the room that holds the stair
+      b.box(w * 0.08, top, -2.6, w * 0.42, top + 2.3, -0.4, wall);
+    }
+  };
+}
+
 const made = new WeakMap(); // kit -> name -> arrays
 const NEAR = (c, v) => Math.abs(c - v) < 0.0025;
 

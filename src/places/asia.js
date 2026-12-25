@@ -445,7 +445,7 @@ function brackets(b, x0, x1, y, z, { step = 0.9, wood = 'wood#2f5a6a', cap = 'wo
 // A limestone tower: steep, bumpy, forested wherever anything can root, with pale bare cliffs.
 // tones in soft patches, never one-per-quad checkers
 const patchTone = (list, p, k, o) => list[Math.min(list.length - 1, (clamp01((noise(p.x * k + p.z * k * 0.6 + o, p.y * k + p.z * k * 0.4) - 0.5) * 2.1 + 0.5) * list.length) | 0)];
-function karst(b, rnd, { r = 34, h = 80, seg = 34, rings = 18, tufts = 260, blunt = 0.62, lean = 0.12, veg = ['#46682c', '#4f7430', '#3f5f28', '#587a32'], rock = ['#a8aa9e', '#959a8e', '#bab8a8', '#868c80'], tuft = 1 } = {}) {
+function karst(b, rnd, { r = 34, h = 80, seg = 34, rings = 18, tufts = 260, blunt = 0.62, lean = 0.12, veg = ['#587e36', '#4f7430', '#4a6e2e', '#587a32'], rock = ['#a8aa9e', '#959a8e', '#bab8a8', '#868c80'], tuft = 1 } = {}) {
   const sx = rnd() * 90, sz = rnd() * 90, la = rnd() * TAU;
   const grid = [];
   for (let j = 0; j <= rings; j++) {
@@ -474,7 +474,7 @@ function karst(b, rnd, { r = 34, h = 80, seg = 34, rings = 18, tufts = 260, blun
       const p = G(i, j), q = G(i + 1, j), s = G(i + 1, j + 1), t = G(i, j + 1);
       const up = (N(i, j).y + N(i + 1, j + 1).y) / 2;
       // pale limestone shows in tall ragged streaks where the face is too steep for trees
-      const streak = (c) => up < 0.42 && j > 1 && fbm(sx + c.x * 0.11 + c.z * 0.07, sz + c.z * 0.11 - c.x * 0.05 + c.y * 0.012) > 0.02;
+      const streak = (c) => up < 0.4 && j > 1 && fbm(sx + c.x * 0.11 + c.z * 0.07, sz + c.z * 0.11 - c.x * 0.05 + c.y * 0.012) > 0.13;
       // photographed rock everywhere; where shrubs cling it is mossed over, all of one dark green
       const mat = (c) => (streak(c) ? `rock${patchTone(rock, c, 0.09, 3 + sx)}` : `rock${veg[0]}`);
       const c0 = V().add(p).add(s).add(q).divideScalar(3), c1 = V().add(p).add(t).add(s).divideScalar(3), bare = streak(c0) || streak(c1), patch = fbm(sx + c0.x * 0.2, sz + c0.y * 0.2);
@@ -487,8 +487,10 @@ function karst(b, rnd, { r = 34, h = 80, seg = 34, rings = 18, tufts = 260, blun
   const size = (h + r) * 0.019 * tuft;
   for (let k = 0; k < Math.round(tufts * 0.72) && vegAt.length; k++) {
     const [p, n] = vegAt[(rnd() * vegAt.length) | 0];
-    const c = p.clone().addScaledVector(n, size * 0.2).add(V((rnd() - 0.5) * size, (rnd() - 0.5) * size, (rnd() - 0.5) * size));
-    sprout(b, c.x, c.y - size * 0.55, c.z, size * (1.5 + rnd() * 1.3), rnd() < 0.7 ? 'camphor' : 'bush', { lod: 4, w: 1.15 });
+    const c = p.clone().addScaledVector(n, size * 0.1).add(V((rnd() - 0.5) * size * 1.4, (rnd() - 0.5) * size * 1.4, (rnd() - 0.5) * size * 1.4));
+    // mostly scrub that hugs the face and knits together, with a tree crown standing out here and there
+    const tree = rnd() < 0.2;
+    sprout(b, c.x, c.y - size * (tree ? 0.8 : 0.6), c.z, size * (tree ? 1.7 + rnd() * 0.8 : 1.05 + rnd() * 0.75), tree ? 'camphor' : 'bush', { lod: 4, w: tree ? 1.2 : 1.55 });
   }
 }
 // a height field of karst towers for the far horizon
@@ -1665,7 +1667,7 @@ function glMoonHill(b, rnd) {
     const z = D * Math.sqrt(Math.max(0, 1 - ex * ex)) * Math.pow(Math.max(0, 1 - t * t * t), 0.6) * (1 + 0.32 * fbm(x / 21 + side * 5, y / 17) + 0.16 * fbm(x / 8, y / 8 + side * 9));
     return { p: V(x, y, side * Math.max(z, edge ? 5 : 0.2)), in: r < rim * 0.999 };
   };
-  const veg = ['#46682c', '#4f7430', '#3f5f28', '#587a32'], rock = ['#b0b0a2', '#9ca094', '#c0bcac', '#8a8e82'];
+  const veg = ['#587e36', '#4f7430', '#4a6e2e', '#587a32'], rock = ['#b0b0a2', '#9ca094', '#c0bcac', '#8a8e82'];
   const spots = [];
   for (const side of [-1, 1]) {
     const grid = Array.from({ length: nx + 1 }, (_, i) => Array.from({ length: ny + 1 }, (_, j) => sample(i, j, side)));

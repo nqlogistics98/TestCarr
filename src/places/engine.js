@@ -538,11 +538,22 @@ export class Route {
   cover(f) {
     const def = this.def;
     const flora = def.country === 'Iceland' ? 'iceland' : SOUTHERN.includes(def.country) ? 'mediterranean' : def.continent;
-    const { meshes, owned } = coverChunk({
+    // what already stands here, so that no bush grows through a house or a wall
+    const solids = [];
+    for (const [name, items] of Object.entries(f.lists)) {
+      const part = this.part(name);
+      if (part?.geometry && !part.detail) for (const it of items) solids.push({ geometry: part.geometry, matrix: it.m });
+    }
+    for (const o of f.group.children) {
+      if (!o.isMesh || o.userData.road || o.geometry.getAttribute('aW0')) continue;
+      o.updateMatrix();
+      solids.push({ geometry: o.geometry, matrix: o.matrix });
+    }
+    const { meshes, far, owned } = coverChunk({
       terrain: this.terrain, k: f.k, s0: f.s0, length: CHUNK, flora, skip: (s, d) => !f.free(s, d, 0.3),
-      rockMaterial: this.lib.M.rock,
+      rockMaterial: this.lib.M.rock, solids,
     });
-    for (const m of meshes) f.group.add(m);
+    for (const m of [...meshes, ...far]) f.group.add(m);
     f.detail.push(...meshes);
     f.owned.push(...owned);
   }

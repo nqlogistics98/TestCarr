@@ -322,6 +322,7 @@ function plantTree(f, species, x, y, z, height, opts) {
   if (!forest) return;
   const t = forest.plant(species, x, y, z, height, opts);
   const v = t.variant;
+  if (!v.lods?.[1] || !v.buckets?.[1]) return; // the forest was rebuilt differently: leave the tree out
   const frames = (f.trees ||= new Map());
   let meshes = frames.get(v);
   if (!meshes) {
@@ -656,16 +657,17 @@ function lemonTree(b, soup, rnd, { h = 2.9, lite = false } = {}) {
   }
 }
 // pergola di limoni: chestnut poles, a flat roof of branches, black shade net, lemons hanging under it
-function lemonPergola(b, soup, rnd) {
+function lemonPergola(b, soup, rnd, far = false) {
   for (const x of [-3, -1, 1, 3]) for (const z of [-2, 2]) b.cyl(x, -2.2, z, 0.075, 0.06, 4.8, 'wood#7a6248', { seg: 6 });
   for (const z of [-2, 0, 2]) b.beam(V(-3.4, 2.55, z), V(3.4, 2.55, z), 0.09, 'wood#6a5440');
   for (const x of [-3, -1, 1, 3]) b.beam(V(x, 2.62, -2.4), V(x, 2.62, 2.4), 0.08, 'wood#6a5440');
-  for (let i = 0; i < 54; i++) {
+  // from a distance: the same roof of leaves in fewer, bigger pieces, without single lemons
+  for (let i = 0; i < (far ? 16 : 46); i++) {
     const x = -3.2 + rnd() * 6.4, z = -2.2 + rnd() * 4.4;
-    card(soup, LEAF.citrus, V(x, 2.66 + rnd() * 0.3, z), 1.3, 1.3, col(i % 3 ? '#3f6a24' : '#56862c'), V(x, 1.6, z), rnd() * TAU, -1.35 + rnd() * 0.4);
+    card(soup, LEAF.citrus, V(x, 2.66 + rnd() * 0.3, z), far ? 2.4 : 1.4, far ? 2.4 : 1.4, col(i % 3 ? '#3f6a24' : '#56862c'), V(x, 1.6, z), rnd() * TAU, -1.35 + rnd() * 0.4);
   }
   for (let i = 0; i < 16; i++) card(soup, LEAF.citrus, V(-3.2 + i * 0.42, 2.35 - rnd() * 0.25, 2.25), 0.8, 0.8, col('#4a7826'), V(0, 3.2, 0), rnd() - 0.5);
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < (far ? 0 : 28); i++) {
     const x = -3 + rnd() * 6, z = -2 + rnd() * 4.3, y = 1.9 + rnd() * 0.5;
     b.dome(x, y, z, 0.085, { l: 'paint', c: '#f7d21e', glow: 0.05 }, { seg: 5, steps: 2, h: 0.12 });
     b.lathe(x, y, z, [[0.001, -0.08], [0.085, 0]], 'paint#eec318', { seg: 5 });
@@ -884,7 +886,7 @@ function amInit(assets, kit) {
   // planting
   for (let i = 0; i < 3; i++) T.stone(`crag${i}`, (s, rnd) => { crag(s, rnd, 0, 0.4, 0, 2.4 + i * 0.7, 2.6 + i, 2, '#958870', { veg: 0.5, detail: 4 }); crag(s, rnd, 1.6, -0.6, 0.8, 1.4, 1.8, 1.3, '#877a63', { veg: 0.4, detail: 3 }); });
   T.green('lemon', (b, s) => lemonTree(b, s, kit.rng(51)), (b, s) => lemonTree(b, s, kit.rng(51), { lite: true }));
-  T.green('pergola', (b, s) => lemonPergola(b, s, kit.rng(52)));
+  T.green('pergola', (b, s) => lemonPergola(b, s, kit.rng(52)), (b, s) => lemonPergola(b, s, kit.rng(52), true));
   T.make('agave', (b) => agave(b, kit.rng(53)));
   T.make('fico', (b) => opuntia(b, kit.rng(54)));
   T.leaves('ginestra', (s, rnd) => { mass(s, rnd, { y: 0.5, rx: 0.75, ry: 0.55, rz: 0.75, n: 9, size: 0.75, cell: LEAF.needle, colours: ['#5a7a32'] }); mass(s, rnd, { y: 0.85, rx: 0.65, ry: 0.4, rz: 0.65, n: 9, size: 0.55, cell: LEAF.bract, colours: ['#f4c818', '#f8d832'] }); });
@@ -960,7 +962,7 @@ function amInit(assets, kit) {
         const d = half + 8.6 + row * 8.5;
         if (!f.free(s, d, 2.5)) continue;
         if (hash(i * 1.3 + row * 7.7) < (row < 3 ? 0.72 : 0.45)) f.put('am_pergola', s, d, { y: f.groundY(s, d + 1.2), rot: f.heading(s) + Math.PI / 2 + Math.PI });
-        else for (let k = -1; k <= 1; k++) f.put('am_lemon', s + k * 2.4, d + f.rnd() - 0.5, { rot: f.rnd() * 6, scale: 0.85 + f.rnd() * 0.35 });
+        else for (const k of [-0.75, 0.75]) f.put('am_lemon', s + k * 2.4, d + f.rnd() - 0.5, { rot: f.rnd() * 6, scale: 0.85 + f.rnd() * 0.35 });
       }
       // the drystone faces of the terraces
     });
@@ -992,7 +994,7 @@ function amInit(assets, kit) {
         const colour = AM_PASTEL[(hash(i * 17.9 + row * 2.3) * AM_PASTEL.length) | 0];
         const near = dist < 13;
         if (near && side > 0 && i % 4 === 0 && id !== 'amalfi') f.put(`am_shop${SHOPS[(i / 4) % 4 | 0]}`, q, d, { face: 'road', y: f.roadY(q) - 0.2 });
-        else if (dist < (id === 'positano' ? 21 : 34) || (id === 'amalfi' && row === 0)) f.put(`am_h${(hash(i * 5.5 + row * 1.7) * 4) | 0}`, q, d, { face: 'road', color: colour, sink: 0.6, scale: [1, 0.92 + hash(i + row) * 0.2, 1] });
+        else if (dist < (id === 'positano' ? 21 : 34) || (id === 'amalfi' && row === 0)) f.put(`am_h${[[0, 1], [2, 3], [0, 2], [1, 3]][Math.abs(f.k) % 4][(hash(i * 5.5 + row * 1.7) * 2) | 0]}`, q, d, { face: 'road', color: colour, sink: 0.6, scale: [1, 0.92 + hash(i + row) * 0.2, 1] });
         else f.put(`am_f${(hash(i * 5.5 + row * 1.7) * 3) | 0}`, q, d, { face: 'road', color: colour, sink: 0.4, scale: 0.9 + hash(i + row * 3) * 0.3 });
         if (hash(i * 2.1 + row * 8) < 0.12) f.put('am_bouga', q + 2, d - side * 3.8, { face: 'road', y: f.groundY(q, d) + 3.2 });
       });
@@ -1957,7 +1959,7 @@ const SN_BLUE = '#1c56a8';
 let ROUNDED = null;
 // a whitewashed block with soft edges
 function soft(b, x0, y0, z0, x1, y1, z1, mat, r = 0.32) {
-  const g = new RoundedBoxGeometry(x1 - x0, y1 - y0, z1 - z0, 2, Math.min(r, (x1 - x0) / 3, (y1 - y0) / 3, (z1 - z0) / 3));
+  const g = new RoundedBoxGeometry(x1 - x0, y1 - y0, z1 - z0, 1, Math.min(r, (x1 - x0) / 3, (y1 - y0) / 3, (z1 - z0) / 3));
   b.mesh(g, mat, new THREE.Matrix4().makeTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
   g.dispose();
 }
@@ -2144,7 +2146,7 @@ function snInit(assets, kit) {
     four: boardIt('ΦΟΥΡΝΟΣ', { w: 1.8 }), art: boardIt('ΚΕΡΑΜΙΚΑ · ΤΕΧΝΗ', { w: 2.6 }), fava: boardIt('ΦΑΒΑ · ΝΤΟΜΑΤΑΚΙΑ', { bg: '#f4e4b8', fg: '#8a2a1a', w: 2.6 }),
     bib: boardIt('ΒΙΒΛΙΟΠΩΛΕΙΟ', { bg: '#1c3a6a', fg: '#f4ead0', w: 2.4 }),
   };
-  for (let v = 0; v < 5; v++) T.green(`h${v}`, (b, s) => cycladic(b, s, kit.rng(20 + v), v));
+  for (let v = 0; v < 5; v++) T.green(`h${v}`, (b, s) => cycladic(b, s, kit.rng(20 + v), v), (b) => cycladicFar(b, v === 4 ? 2 : v % 3));
   for (let v = 0; v < 3; v++) T.make(`f${v}`, (b) => cycladicFar(b, v));
   T.green('church0', (b, s) => blueChurch(b, s, kit.rng(31), 0));
   T.green('church1', (b, s) => blueChurch(b, s, kit.rng(32), 1));
@@ -2251,9 +2253,9 @@ function snInit(assets, kit) {
         const face = 'road';
         // below the rim the roofs stay under the road, so the sea is never shut out
         const low = side < 0 && id === 'imerovigli' ? { y: Math.min(f.groundY(q, d) - 0.2, f.roadY(q) - (dist < 15 ? 4.4 : 8)) } : { sink: dist < 20 ? 0.15 : 0.2 };
-        if (dist < 20) f.put(`sn_h${(hash(i * 5.5 + row * 1.3) * 5) | 0}`, q, d, { face, rot: turn, color: colour, ...low });
+        if (dist < 20) f.put(`sn_h${[[0, 1, 3], [2, 4, 0], [1, 3, 4]][Math.abs(f.k) % 3][(hash(i * 5.5 + row * 1.3) * 3) | 0]}`, q, d, { face, rot: turn, color: colour, ...low });
         else f.put(`sn_f${(hash(i * 5.5 + row * 1.3) * 3) | 0}`, q, d, { face, rot: turn, color: colour, ...low });
-        if (hash(i * 2.7 + row) < 0.07) f.put(`sn_cat${Math.abs(i) % 3}`, q + 1.6, d - side * 2.9, { y: f.groundY(q, d) + 0.95, rot: hash(i) * 6 });
+        if (hash(i * 2.7 + row) < 0.07) f.put(`sn_cat${Math.abs(f.k) % 3}`, q + 1.6, d - side * 2.9, { y: f.groundY(q, d) + 0.95, rot: hash(i) * 6 });
       });
       if (VILLAGE.has(id) && i % 3 === 0 && f.free(s, half + 3.2, 1)) f.put(i % 2 ? 'sn_oleander' : 'sn_lamp', s, half + (i % 2 ? 3.0 : 1.6), { y: f.roadY(s) - 0.15, scale: i % 2 ? 0.8 : 1 });
     });
@@ -2520,12 +2522,12 @@ const pvTown = (s, a, ry) => ry - 0.35 + smooth(24, 120, a) * 4 * fbm(s / 90, a 
 
 function lavenderRow(soup, rnd, { lite = false } = {}) {
   const tint = ['#ffffff', '#f0e4ff', '#dcd0ff', '#fff0ff'];
-  const n = lite ? 5 : 11;
+  const n = lite ? 5 : 9;
   for (let i = 0; i < n; i++) {
     const x = -3 + (i + 0.5) * (6 / n) + (rnd() - 0.5) * 0.12, h = 0.58 + rnd() * 0.16, c = col(tint[(rnd() * 4) | 0]);
     if (lite) cross(soup, LEAF.lavender, x, 0, 1.5, h, c, { n: 2, yaw: 0.6 + rnd() * 0.4 });
     else {
-      cross(soup, LEAF.lavender, x, (rnd() - 0.5) * 0.1, 0.92, h, c, { n: 3, yaw: rnd() * 3 });
+      cross(soup, LEAF.lavender, x, (rnd() - 0.5) * 0.1, 1.05, h, c, { n: 2, yaw: rnd() * 3 });
       // the rounded shoulders of the clump
       for (const s of [-1, 1]) card(soup, LEAF.lavender, V(x, h * 0.34, s * 0.24), 0.7, h * 0.8, c, V(x, -0.2, 0), s > 0 ? 0 : Math.PI, -0.65, (rnd() - 0.5) * 0.4);
     }
@@ -2775,7 +2777,7 @@ function pvInit(assets, kit) {
       for (const side of [-1, 1]) {
         if (id === 'retour' && side > 0) continue;
         if (along(s, side) || gap(s, side)) continue;
-        for (let k = 0; k < 7; k++) {
+        for (let k = 0; k < 6; k++) {
           const d = side * (half + 6 + k * 6);
           if (f.free(s, d, 1)) f.put(k % 2 ? 'pv_lav2' : 'pv_lav', s, d, { rot: f.heading(s), sink: 0.05 });
         }
@@ -2788,7 +2790,7 @@ function pvInit(assets, kit) {
       for (const side of [-1, 1]) {
         if (id === 'retour' && side > 0) continue;
         if (!along(s, side) || gap(s, side)) continue;
-        for (let k = 0; k < 24; k++) {
+        for (let k = 0; k < 20; k++) {
           const d = side * (half + 3.3 + k * 1.75);
           if (f.free(s, d, 1)) f.put(k % 2 ? 'pv_lav2' : 'pv_lav', s, d, { rot: Math.PI / 2 + f.heading(s), sink: 0.05 });
         }
@@ -2800,7 +2802,7 @@ function pvInit(assets, kit) {
       for (const side of [-1, 1]) {
         if (id === 'retour' && side > 0) continue;
         for (let k = 0; k < 5; k++) {
-          const d = side * (half + 50 + k * 12);
+          const d = side * (half + 44 + k * 12);
           if (hash(block(s, side) * 3.1 + Math.floor(k / 2) * 5 + side) < 0.72 && f.free(s, d, 5)) f.put('pv_lavfar', s, d, { rot: (along(s, side) ? Math.PI / 2 : 0) + f.heading(s), sink: 0.08 });
         }
       }
@@ -3421,7 +3423,7 @@ function lxInit(assets, kit) {
   T.make('statue', equestrian);
   T.make('se', seCathedral);
   T.make('pantheon', pantheon);
-  [0, 1, 2, 3, 4].forEach((v) => T.green(`h${v}`, (b, s) => lxHouse(b, s, kit.rng(100 + v), v, null)));
+  [0, 1, 2, 3, 4].forEach((v) => T.green(`h${v}`, (b, s) => lxHouse(b, s, kit.rng(100 + v), v, null), (b) => farHouse(b, kit.rng(100 + v), { w: [6.4, 7.2, 6, 7.6, 6.8][v], d: 7, floors: [4, 3, 3, 3, 4][v], fh: 2.85, wall: ['mosaic#a9c4ea', 'plaster#f2b84e', 'mosaic#a8d0b4', 'plaster#e98a78', 'plaster#f4ead4'][v], roof: 'tile', roofMat: LX_ROOF })));
   ['nata', 'tasca', 'cons', 'azu', 'merc', 'fado'].forEach((n, i) => T.green(`shop${i}`, (b, s) => {
     const rnd = kit.rng(110 + i);
     lxHouse(b, s, rnd, [4, 3, 1, 0, 2, 3][i], signs[n]);
@@ -3503,11 +3505,14 @@ function lxInit(assets, kit) {
         }
         // the black waves of the Portuguese pavement
         if (seg.pavement) for (const side of [-1, 1]) {
-          const mid = side * (half + seg.pavement * 0.52);
-          for (let k = 0; k < 2; k++) {
-            const w = (q) => Math.sin((q / 3.6) * TAU + k * Math.PI) * 0.48 + (k - 0.5) * 0.55;
+          // light limestone setts with dark bands that ripple together, the "open sea" pattern
+          const d0 = half + 0.3, wide = seg.pavement - 0.4, mid = side * (d0 + wide / 2);
+          b.quad(Q(s, mid - wide / 2, 0.112), Q(s, mid + wide / 2, 0.112), Q(s + 2, mid + wide / 2, 0.112), Q(s + 2, mid - wide / 2, 0.112), 'paving#efe8d6', { double: true });
+          const n = Math.max(2, Math.floor(wide / 0.7));
+          for (let k = 0; k < n; k++) {
+            const w = (q) => mid - wide / 2 + (k + 0.5) * wide / n + Math.sin((q / 4) * TAU) * 0.22;
             for (const [a, c] of [[s, s + 0.5], [s + 0.5, s + 1], [s + 1, s + 1.5], [s + 1.5, s + 2]])
-              b.quad(Q(a, mid + w(a) - 0.17, 0.125), Q(a, mid + w(a) + 0.17, 0.125), Q(c, mid + w(c) + 0.17, 0.125), Q(c, mid + w(c) - 0.17, 0.125), 'paving#3a3a40', { double: true });
+              b.quad(Q(a, w(a) - 0.13, 0.124), Q(a, w(a) + 0.13, 0.124), Q(c, w(c) + 0.13, 0.124), Q(c, w(c) - 0.13, 0.124), 'paving#6a6a74', { double: true });
           }
         }
         // the quay's edge and its bollards

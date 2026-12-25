@@ -11,4 +11,6 @@ export const PLANTS = [
   'grass_medium_01', 'grass_medium_02', 'grass_bermuda_01', 'weed_plant_02', 'dandelion_01', 'nettle_plant',
   'periwinkle_plant', 'celandine_01', 'flower_gazania', 'flower_heliophila', 'flower_empodium', 'flower_ursinia',
   'shrub_sorrel_01', 'namaqualand_stones_01',
+  // bushes of the middle distance
+  'shrub_01', 'shrub_02', 'shrub_03', 'shrub_04', 'wild_rooibos_bush',
 ];

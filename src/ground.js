@@ -229,7 +229,11 @@ async function stack(urls, size, srgb) {
 const toByte = (l) => Math.round(255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * Math.pow(l, 1 / 2.4) - 0.055));
 const uniforms = {
   uGC: { value: null }, uGN: { value: null }, uGNoise: { value: null },
+  uGNear: { value: 110 }, // metres up to which the tiles are sampled twice over
 };
+// weaker machines (perf.js quality level 0..3) pay for the fine sampling only close to the car
+export let detail = 3;
+export function setGroundDetail(level) { detail = level; uniforms.uGNear.value = [18, 35, 70, 110][level] ?? 110; }
 let loading = null;
 export function loadGround() {
   return loading ||= Promise.all([stack(FILES.map((f) => f[1]), 768, true), stack(FILES.map((f) => f[2]), 512, false)])
@@ -254,12 +258,14 @@ const FRAG_PARS = /* glsl */`
   precision highp sampler2DArray;
   uniform sampler2DArray uGC, uGN;
   uniform sampler2D uGNoise;
+  uniform float uGNear;
   centroid varying vec4 vW0, vW1, vW2, vGnd, vStone; centroid varying vec3 vTint, vWN; centroid varying float vWarm, vWY;
 
   // metres covered by one repeat (all divide 720, the period of the coordinate along the road)
   const float G_TILE[12] = float[12](2.5, 3.2, 3.0, 3.6, 3.0, 3.6, 4.0, 9.0, 12.0, 6.0, 3.0, 45.0);
   const float G_ROUGH[12] = float[12](.9, .93, .94, .92, .95, .9, .94, .84, .84, .6, .8, .95);
   const float G_BUMP[12] = float[12](1.1, 1.1, 1.0, 1.0, 1.1, 1.2, .8, 1.3, 1.2, .7, .7, 1.6);
+  const float G_LUM[12] = float[12](${FILES.map(([n]) => Math.max(0.01, lum(means[n])).toFixed(4)).join(', ')});
   vec3 gNormalW; float gRough;
 
   // two shifted copies of a tile, chosen by slow noise, so that no repeat can be seen
@@ -285,7 +291,7 @@ const FRAG_MAIN = /* glsl */`
   {
     vec3 N = normalize(vWN);
     float dist = length(vViewPosition);
-    bool near = dist < 110.;
+    bool near = dist < uGNear;
     vec2 P = vGnd.xy; // metres: across the world, along the road
     vec2 Px = dFdx(P), Py = dFdy(P);
     float Yx = dFdx(vWY), Yy = dFdy(vWY);
@@ -314,7 +320,7 @@ const FRAG_MAIN = /* glsl */`
     float scree = vStone.a * (1. - smoothstep(.76, .9, ny)) * (1. - steep) * smoothstep(.42, .7, nA.b * .4 + nB.g * .6) * (1. - w[11]);
     // bare knuckles of rock show on the open slopes, and stones run down from them in streaks
     float tilt = vStone.a * (1. - w[11]) * smoothstep(.04, .16, 1. - N.y);
-    float knob = tilt * smoothstep(.63, .72, texture2D(uGNoise, P / 144. + .63).r * .65 + nA.b * .2 + nF * .15);
+    float knob = tilt * smoothstep(.63 - .06 * vWarm, .72, texture2D(uGNoise, P / 144. + .63).r * .65 + nA.b * .2 + nF * .15);
     float run = tilt * smoothstep(.64, .76, texture2D(uGNoise, vec2(P.y / 90., P.x / 360.) + .31).r * .8 + nF * .2);
     steep = max(steep, knob * .92);
     scree = max(scree, run * (1. - steep) * .8);
@@ -387,6 +393,15 @@ const FRAG_MAIN = /* glsl */`
         vec2 q = (nh.xy * 2. - 1.) * G_BUMP[L];
         dn = vec3(q.x, 0., -q.y); height = nh.z;
       }
+      // the same scan read several times larger, so that its grain is still there when the fine one has
+      // blurred away into flat paint
+      float coarse = smoothstep(22., 90., dist) * (1. - .5 * smoothstep(260., 500., dist));
+      if (coarse > .01 && !stone && L != 10 && share > .25) {
+        vec2 uv = P / (tile * 7.) + .37;
+        vec3 big = textureGrad(uGC, vec3(uv, layer), Px / (tile * 7.), Py / (tile * 7.)).rgb;
+        float light = dot(big, vec3(.21, .72, .07)) / G_LUM[L];
+        alb *= mix(1., clamp(light, .45, 1.7), coarse * (L == 9 ? .25 : .75));
+      }
       // (fresh grass stays fresher than its surroundings)
       vec3 tint = stone ? vStone.rgb : L == 9 ? vec3(1.) : L == 11 ? mix(vec3(1.), vTint, .2) : L == 0 ? mix(vTint, vec3(1.), .4) : vTint;
       if (L == 5 || L == 6) tint = mix(tint, mix(vec3(1.), vStone.rgb, .45), max(verge, scree * .8));
@@ -415,6 +430,16 @@ const FRAG_MAIN = /* glsl */`
       alb *= mix(vec3(1.), mix(vec3(.72, .74, .66), vec3(1.18, 1.13, 1.04), smoothstep(.3, .7, nB.r * .5 + nA.g * .5)), stain * .8);
     }
 
+    // a rock face is bedded and stained, not one grey sheet
+    float bare = clamp(w[7] + w[8], 0., 1.) * smoothstep(.06, .3, 1. - N.y);
+    if (bare > .01) {
+      float bed = vWY * 1.35 + nB.r * 7. + nA.g * 3.5 + nF * 1.5;
+      float crack = smoothstep(.72, .97, sin(bed)) * smoothstep(.35, .6, nA.b + nF * .4);
+      alb *= 1. - bare * crack * .42 * (1. - smoothstep(120., 300., dist));
+      alb *= 1. + bare * (smoothstep(.3, .7, texture2D(uGNoise, vec2(P.y, vWY * 3.) / 60. + .31).r) - .5) * .55;
+      alb *= mix(vec3(1.), vec3(1.16, .97, .76), bare * smoothstep(.5, .68, texture2D(uGNoise, vec2(P.y, vWY * 1.6) / 96. + .77).g));
+    }
+
     // broad changes of light and colour, the way real land is never one shade
     float plants = 0.; for (int i = 0; i < 4; i++) plants += w[i];
     alb *= .7 + .6 * (nB.r * .55 + nC.g * .45);
@@ -429,14 +454,38 @@ const FRAG_MAIN = /* glsl */`
       alb *= 1. + (m.z - .5) * relief * .45;
     }
     // dry hills are freckled with thorn scrub, thickest in the gullies
-    float parched = vWarm * slant * smoothstep(30., 70., dist) * (1. - steep);
+    float parched = vWarm * smoothstep(30., 75., dist) * (1. - steep) * (.45 + .55 * slant) * step(.0001, vStone.a);
     if (parched > .01) {
-      float bush = smoothstep(.7, .82, texture2D(uGNoise, P / 135. + .83).b * .75 + nF * .25);
-      alb *= mix(vec3(1.), vec3(.42, .5, .36), bush * min(1., parched * 1.6));
+      float bush = smoothstep(.66, .8, texture2D(uGNoise, P / 135. + .83).b * .72 + nF * .28);
+      alb *= mix(vec3(1.), vec3(.55, .6, .46), bush * min(1., parched));
+    }
+    // green and tawny hills are never one colour either: heather and bracken in broad stands, and the dark
+    // dots of tussocks and low bushes over them
+    float grown = (w[0] * .5 + w[1] + w[2] * .8 + w[3] * .6) * (1. - vWarm) * (1. - steep);
+    if (grown > .01) {
+      float stand = smoothstep(.52, .62, texture2D(uGNoise, P / 180. + .47).g * .6 + nF * .15 + nA.b * .25);
+      alb *= mix(vec3(1.), vec3(.74, .62, .56), stand * grown * .75 * smoothstep(8., 40., dist));
+      float clod = smoothstep(.6, .74, texture2D(uGNoise, P / 96. + .27).r * .65 + nF * .35);
+      alb *= mix(vec3(1.), vec3(.55, .62, .5), clod * grown * smoothstep(40., 110., dist));
     }
     // tussocks and hollows, still read where the single plants are too far off to draw
     float tuft = texture2D(uGNoise, P / 90. + .19).b - .5;
     alb *= 1. + tuft * plants * .55 * smoothstep(14., 45., dist);
+    // turf grows in clumps: fresh and tired patches a few steps across, with shade between the tufts
+    float turf = (w[0] + w[1] * .7) * (1. - smoothstep(60., 200., dist)) * (1. - steep);
+    if (turf > .05) {
+      float clump = texture2D(uGNoise, P / 24. + .71).r;
+      alb *= 1. + (smoothstep(.32, .68, clump) - .5) * .5 * turf;
+      alb *= mix(vec3(1.), vec3(1.3, 1.14, .72), smoothstep(.56, .7, texture2D(uGNoise, P / 60. + .05).g * .6 + nF * .4) * turf * .8);
+    }
+    // open sand is not one sheet: darker pans of gravel, and pale streaks that the wind has laid down
+    float flats = w[6] * smoothstep(.9, .98, N.y);
+    if (flats > .05) {
+      float pan = smoothstep(.52, .66, texture2D(uGNoise, P / 70. + .91).r * .7 + nF * .3);
+      alb *= mix(vec3(1.), vec3(.72, .68, .66), pan * flats);
+      float drift = smoothstep(.45, .72, texture2D(uGNoise, vec2(P.x / 16., P.y / 140.) + .33).g);
+      alb *= mix(vec3(1.), vec3(1.2, 1.15, 1.06), drift * flats * .75);
+    }
     // canyon walls keep their beds
     alb *= 1. + .2 * vWarm * steep * sin(vWY * .83 + nB.r * 3.) * sin(vWY * .29 + 1.3);
     // a distant slope still has grain

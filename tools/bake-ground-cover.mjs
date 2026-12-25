@@ -9,7 +9,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 const root = new URL('../', import.meta.url).pathname;
 const models = `${root}.cache/ground/models/`, out = `${root}assets/ground/`;
 const io = new NodeIO();
-const CELL = 256, COLS = 6, ROWS = 4, SS = 3;
+const CELL = 256, COLS = 6, ROWS = 6, SS = 3;
 
 const texture = async (file, size) => {
   const { data, info } = await sharp(file).resize(size, size).removeAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -44,6 +44,40 @@ function triangles(doc, name, yaw) {
   }
   return tris;
 }
+
+// several stems set out in a dome, the outer ones leaning outwards
+function clump(plants, n, radius, lean, seed) {
+  return (doc) => {
+    let x = seed * 71.3;
+    const rnd = () => { x = Math.sin(x * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); };
+    const out = [];
+    const stems = plants.map((name) => triangles(doc, name, 0));
+    const tall = Math.max(...stems.map((tris) => Math.max(...tris.flat().map((v) => v[1]))));
+    for (let i = 0; i < n; i++) {
+      const tris = stems[i % stems.length];
+      const at = Math.sqrt((i + 0.5) / n), round = i * 2.4 + rnd() * 0.6, turn = rnd() * 6.3;
+      const tilt = at * lean, size = (1 - 0.35 * at * at) * (0.7 + 0.45 * rnd());
+      const c = Math.cos(turn), s = Math.sin(turn), ct = Math.cos(tilt), st = Math.sin(tilt);
+      const rx = Math.cos(round), rz = Math.sin(round);
+      // (the middle of a plant is taken to be that of its foot)
+      const foot = tris.flat().filter((v) => v[1] < tall * 0.08);
+      const mx = foot.reduce((a, v) => a + v[0], 0) / Math.max(1, foot.length), mz = foot.reduce((a, v) => a + v[2], 0) / Math.max(1, foot.length);
+      for (const tri of tris) {
+        out.push(tri.map(([px, py, pz, u, v]) => {
+          const X = ((px - mx) * c + (pz - mz) * s) * size, Z = ((pz - mz) * c - (px - mx) * s) * size, Y = py * size;
+          const along = X * rx + Z * rz, lifted = along * ct + Y * st, high = Y * ct - along * st * 0.5;
+          return [X + (lifted - along) * rx + rx * at * radius * tall, high, Z + (lifted - along) * rz + rz * at * radius * tall, u, v];
+        }));
+      }
+    }
+    return out;
+  };
+}
+const toned = (r, g, b) => (cell) => {
+  const px = Buffer.from(cell);
+  for (let i = 0; i < px.length; i += 4) { px[i] *= r; px[i + 1] *= g; px[i + 2] *= b; }
+  return px;
+};
 
 // Side view from a little above, the plant standing on the bottom edge of the cell.
 function render({ color, alpha }, tris, pitch) {
@@ -174,8 +208,21 @@ const CARDS = [
   ['weed4', 'dandelion_01', 'dandelion_01_a', 0.6, 0.45], ['weed5', 'grass_medium_01', 'grass_medium_01_small_a', 0, 0.3],
   // flowers
   ['yellow', 'celandine_01', 'celandine_01_c', 0.4, 0.5], ['orange', 'flower_ursinia', 'flower_ursinia_a', 1.4, 0.55],
-  ['purple', 'flower_heliophila', 'flower_heliophila_medium', 0.2, 0.3, (c) => petals(c, [142, 104, 208])], ['white', 'flower_ursinia', 'flower_ursinia_b', 0.2, 0.55, (c) => petals(c, [232, 232, 224])],
-  ['red', 'flower_empodium', 'flower_empodium_a', 1.1, 0.45, (c) => petals(c, [214, 44, 26])], ['pink', 'flower_empodium', 'flower_empodium_c', 2.3, 0.45, (c) => petals(c, [224, 118, 168])],
+  ['purple', 'flower_heliophila', 'flower_heliophila_medium', 0.2, 0.3, (c) => petals(c, [124, 98, 148])], ['white', 'flower_ursinia', 'flower_ursinia_b', 0.2, 0.55, (c) => petals(c, [206, 204, 192])],
+  ['red', 'flower_empodium', 'flower_empodium_a', 1.1, 0.45, (c) => petals(c, [178, 48, 32])], ['pink', 'flower_empodium', 'flower_empodium_c', 2.3, 0.45, (c) => petals(c, [186, 118, 148])],
+  // bushes of the middle distance, each a dome of many stems: green ...
+  ['bush0', 'shrub_02', clump(['shrub_02_a', 'shrub_02_b', 'shrub_02_c'], 26, 0.55, 0.7, 1), 0, 0.14, toned(0.82, 0.92, 0.72)],
+  ['bush1', 'shrub_02', clump(['shrub_02_c', 'shrub_02_d'], 34, 0.8, 0.8, 2), 0, 0.14, toned(0.72, 0.84, 0.7)],
+  ['bush2', 'shrub_04', clump(['shrub_04'], 18, 2.2, 0.5, 3), 0, 0.3, toned(0.8, 0.9, 0.74)],
+  ['bush3', 'shrub_03', clump(['shrub_03_a', 'shrub_03_b'], 30, 0.8, 0.75, 4), 0, 0.2, toned(0.74, 0.8, 0.66)],
+  ['bush4', 'wild_rooibos_bush', clump(['wild_rooibos_bush_a', 'wild_rooibos_bush_b', 'wild_rooibos_bush_c'], 9, 0.55, 0.45, 5), 0, 0.14, toned(0.62, 0.82, 0.7)],
+  ['bush5', 'wild_rooibos_bush', clump(['wild_rooibos_bush_b', 'wild_rooibos_bush_c'], 6, 0.9, 0.35, 6), 0, 0.14, toned(0.68, 0.86, 0.68)],
+  // ... and dry country's
+  ['scrub0', 'wild_rooibos_bush', 'wild_rooibos_bush_a', 0.4, 0.14], ['scrub1', 'wild_rooibos_bush', clump(['wild_rooibos_bush_b', 'wild_rooibos_bush_c'], 5, 0.5, 0.4, 7), 0, 0.14],
+  ['scrub2', 'wild_rooibos_bush', clump(['wild_rooibos_bush_a', 'wild_rooibos_bush_c'], 4, 0.8, 0.5, 8), 0, 0.14],
+  ['thorn0', 'shrub_02', clump(['shrub_02_b', 'shrub_02_d'], 11, 0.6, 0.9, 9), 0, 0.14, toned(0.66, 0.62, 0.52)],
+  ['thorn1', 'shrub_03', clump(['shrub_03_c', 'shrub_03_d'], 14, 0.6, 0.9, 10), 0, 0.2, toned(0.72, 0.66, 0.5)],
+  ['thorn2', 'wild_rooibos_bush', clump(['wild_rooibos_bush_a', 'wild_rooibos_bush_b'], 7, 0.7, 0.7, 11), 0, 0.14, toned(0.72, 0.68, 0.64)],
 ];
 
 const cache = new Map();
@@ -183,7 +230,7 @@ const atlas = Buffer.alloc(CELL * COLS * CELL * ROWS * 4), meta = {};
 for (const [i, [name, model, plant, yaw, pitch, change]] of CARDS.entries()) {
   if (!cache.has(model)) cache.set(model, await load(model));
   const m = cache.get(model);
-  const r = render(m, triangles(m.doc, plant, yaw), pitch);
+  const r = render(m, typeof plant === 'function' ? plant(m.doc) : triangles(m.doc, plant, yaw), pitch);
   const px = bleed(change ? change(r.cell) : r.cell);
   // (bleed keeps the alpha of the render)
   const col = i % COLS, row = Math.floor(i / COLS);

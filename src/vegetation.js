@@ -795,7 +795,9 @@ function palm(seed, lod, st = {}) {
     const len = rnd.range(short, long) * lerp(0.78, 1.06, clamp01(age * 2.2));
     const droop = lerp(stiff, limp, age) + j(0.1);
     const young = 1 - age;
-    frond('palm', yaw, pitch, len, droop, shade(rnd, [1.0 + young * 0.35 + (age > 0.85 ? 0.45 : 0), 1.02 + young * 0.3, 0.9]), head, 2.2, len * (lod ? 0.19 : 0.155));
+    // stemless palms throw their fronds up from a wide, drowned foot, not from one point in the air
+    const from = st.foot ? head.clone().add(V(Math.cos(yaw) * rnd.range(0.02, st.foot), -rnd.range(0.05, 0.13), Math.sin(yaw) * rnd.range(0.02, st.foot))) : head;
+    frond('palm', yaw, pitch, len, droop, shade(rnd, [1.0 + young * 0.35 + (age > 0.85 ? 0.45 : 0), 1.02 + young * 0.3, 0.9]), from, 2.2, len * (lod ? 0.19 : 0.155) * (st.wide ?? 1));
   }
   const dead = st.dead === 0 ? 0 : lod ? 5 : 11;
   for (let i = 0; i < dead; i++) {
@@ -948,7 +950,8 @@ function willow(seed, lod) {
     const top = V(cx * r1, rnd.range(0.76, 0.96), cz * r1), end = V(cx * r2, top.y - rnd.range(0.06, 0.2), cz * r2);
     const path = curve3(start, start.clone().lerp(top, 0.5).add(V(0, 0.08, 0)), top, end);
     const phase = rnd();
-    limb(wood, path, (t) => 0.019 * (1 - t) + 0.0028, lod ? 4 : 7, lod ? 4 : 10, { tint: bark, swing: 0.4, phase });
+    // thin boughs, so that none shows as a black arc against the sky
+    limb(wood, path, (t) => 0.016 * (1 - t) ** 1.4 + 0.0016, lod ? 4 : 7, lod ? 4 : 10, { tint: bark, swing: 0.4, phase });
     const hang = lod ? 9 : 30;
     for (let k = 0; k < hang; k++) {
       const at = path.getPointAt(0.34 + ((k + rnd()) / hang) * 0.66).add(V(j(0.045), j(0.02), j(0.045)));
@@ -958,11 +961,11 @@ function willow(seed, lod) {
         face: V(cx + j(0.9), j(0.3), cz + j(0.9)), roll: j(0.7), volume, tint: shade(rnd, [1, 1.05, 0.9], 0.12), swing: 1.7, flutter: 1.7, phase: phase + rnd() * 0.2, rows: lod ? 1 : 3,
       });
     }
-    // short sprigs fill the dome above the curtains
-    for (let k = 0; k < (lod ? 2 : 7); k++) {
-      const at = path.getPointAt(rnd.range(0.4, 1));
-      const d = V(cx + j(1), rnd.range(0.2, 1), cz + j(1)).normalize(), len = rnd.range(0.1, 0.17) * (lod ? 1.5 : 1);
-      card(leaves, 'willow', at, d, len, len * 0.7, { face: V(j(1), 1, j(1)), droop: 0.8, volume, tint: shade(rnd, [1.05, 1.1, 0.92], 0.12), swing: 0.8, phase, rows: lod ? 1 : 2 });
+    // short sprigs fill the dome above the curtains and clothe the tops of the boughs
+    for (let k = 0; k < (lod ? 5 : 17); k++) {
+      const at = path.getPointAt(0.3 + ((k + rnd()) / (lod ? 5 : 17)) * 0.7);
+      const d = V(cx * 0.6 + j(1), rnd.range(-0.1, 1), cz * 0.6 + j(1)).normalize(), len = rnd.range(0.13, 0.22) * (lod ? 1.4 : 1);
+      card(leaves, 'willow', at.addScaledVector(d, -len * 0.3), d, len, len * 0.7, { face: V(j(1), 1, j(1)), droop: 0.8, volume, tint: shade(rnd, [1.05, 1.1, 0.92], 0.12), swing: 0.8, phase, rows: lod ? 1 : 2 });
     }
   }
   return { wood, leaves };
@@ -1159,9 +1162,9 @@ const LEAFY = {
     { fork: 0.22, spread: 0.66, crown: 0.64, high: 0.31, limbs: 8, cell: ['pipal', 'broad_b'], cards: 440, size: 0.14, tint: [1.05, 1.16, 0.92], trunkR: 0.065, twisty: 0.06, bark: [1.4, 1.3, 1.12], extra: aerialRoots },
   ],
   acacia: [
-    { fork: 0.34, spread: 0.55, crown: 0.74, high: 0.2, limbs: 5, cell: ['acacia'], cards: 240, size: 0.21, tint: [1.2, 1.2, 1.08], trunkR: 0.036, twisty: 0.09, squash: 0.5, lay: 0.3, core: 0.6 },
-    { fork: 0.26, spread: 0.5, crown: 0.68, high: 0.27, limbs: 6, cell: ['acacia'], cards: 270, size: 0.2, tint: [1.3, 1.28, 1], trunkR: 0.04, twisty: 0.1, squash: 0.6, core: 0.55 },
-    { fork: 0.18, spread: 0.46, crown: 0.64, high: 0.3, limbs: 6, cell: ['acacia', 'olive'], cards: 270, size: 0.17, tint: [1.2, 1.24, 0.92], trunkR: 0.042, twisty: 0.08, core: 0.5 },
+    { fork: 0.34, spread: 0.55, crown: 0.74, high: 0.2, limbs: 5, cell: ['acacia'], cards: 390, size: 0.22, tint: [1.2, 1.2, 1.08], trunkR: 0.036, twisty: 0.09, squash: 0.5, lay: 0.3, core: 0.6 },
+    { fork: 0.26, spread: 0.5, crown: 0.68, high: 0.27, limbs: 6, cell: ['acacia'], cards: 420, size: 0.21, tint: [1.3, 1.28, 1], trunkR: 0.04, twisty: 0.1, squash: 0.6, core: 0.55 },
+    { fork: 0.18, spread: 0.46, crown: 0.64, high: 0.3, limbs: 6, cell: ['acacia', 'olive'], cards: 400, size: 0.18, tint: [1.2, 1.24, 0.92], trunkR: 0.042, twisty: 0.08, core: 0.5 },
   ],
   lemon: [
     { fork: 0.2, spread: 0.42, crown: 0.62, high: 0.35, limbs: 6, cell: ['lemon'], cards: 125, size: 0.22, tint: [1.05, 1.08, 1], trunkR: 0.032, core: 0.55 },
@@ -1187,6 +1190,9 @@ const LEAFY = {
     { fork: 0.22, spread: 0.55, crown: 0.6, high: 0.32, limbs: 6, cell: ['broad_b', 'broad_a'], cards: 260, size: 0.17, tint: [0.86, 1.02, 0.74], trunkR: 0.03, extra: stiltRoots },
     { fork: 0.18, spread: 0.6, crown: 0.54, high: 0.34, limbs: 7, cell: ['broad_b', 'bush'], cards: 280, size: 0.17, tint: [0.92, 1.1, 0.8], trunkR: 0.03, extra: stiltRoots },
   ],
+  // Utah juniper: a short, twisted, shaggy trunk under a dense, dark, grey-green head
+  juniper: [[0.08, 0.42, 0.52, 0.42], [0.12, 0.34, 0.54, 0.44], [0.06, 0.48, 0.46, 0.38]].map(([fork, spread, crown, high], i) => (
+    { fork, spread, crown, high, limbs: 6 + (i % 2), cell: ['cypress'], cards: 390, size: 0.15, tint: [1.08, 1.1, 1.02], trunkR: 0.058, twisty: 0.1, core: 0.5 })),
   persimmon: [0, 1].map((i) => ({ fork: 0.2 + i * 0.05, spread: 0.46, crown: 0.62, high: 0.3, limbs: 6 - i, cell: ['maple_gold'], cards: 40 + i * 30, size: 0.14, tint: [1.2, 0.66, 0.4], trunkR: 0.032, twisty: 0.085, bark: [0.085, 0.062, 0.045], extra: persimmonFruit })),
 };
 const leafy = (name, bark = 'broad') => [bark, LEAFY[name].map((style, i) => (lod) => broadleaf(200 + name.length * 31 + i * 7, lod, style))];
@@ -1197,6 +1203,7 @@ const LATER = {
   maple: leafy('maple'),
   birch: leafy('birch', 'birch'),
   persimmon: leafy('persimmon', 'smooth'),
+  juniper: leafy('juniper', 'pine'),
   mangrove: leafy('mangrove'),
   blossom: leafy('blossom'),
   jacaranda: leafy('jacaranda'),
@@ -1212,7 +1219,7 @@ const LATER = {
   banana: ['smooth', [2, 9].map((s) => (lod) => banana(s, lod))],
   areca: ['palm', [4, 19].map((s) => (lod) => palm(s, lod, { high: 0.86, lean: [0, 0.035], girth: 0.6, shaft: 0.11, fronds: 0.4, pitch: [1.3, 0], len: [0.2, 0.28], droop: [0.25, 0.62], dead: 0, nuts: 12, bark: [1.5, 1.55, 1.3] }))],
   treefern: ['palm', [8, 21].map((s) => (lod) => palm(s, lod, { high: 0.6, girth: 1.5, shaft: 0, bark: [0.75, 0.55, 0.4], fronds: 0.5, pitch: [1.05, 0.08], len: [0.32, 0.46], droop: [0.35, 0.72], dead: 0, nuts: 0 }))],
-  nypa: ['palm', [6, 17].map((s) => (lod) => palm(s, lod, { high: 0.02, lean: [0, 0.02], girth: 0, shaft: 0, fronds: 0.55, pitch: [1.45, 0.72], len: [0.62, 0.96], droop: [0.08, 0.32], dead: 0, nuts: 0 }))],
+  nypa: ['palm', [6, 17, 25].map((s) => (lod) => palm(s, lod, { high: 0.02, lean: [0, 0.02], girth: 0, shaft: 0, fronds: 1.05, foot: 0.24, wide: 1.2, pitch: [1.45, 0.34], len: [0.56, 0.95], droop: [0.1, 0.46], dead: 0, nuts: 0 }))],
   redpine: ['pine', [7, 23].map((s) => (lod) => pine(s, lod, { lean: 0.17, from: 0.5, spread: 0.95, bark: [1.7, 1.02, 0.68] }))],
   dalatpine: ['pine', [9, 31, 44].map((s) => (lod) => pine(s, lod, { lean: 0.035, from: 0.5, spread: 0.66, slim: 0.72, bark: [1.3, 0.95, 0.72], tint: [1.08, 1.14, 0.95] }))],
   azalea: ['broad', ['bract', 'daisy', 'yellow', 'poppy', 'lupine'].map((cell, i) => (lod) => flowerBush(70 + i, lod, cell))],
@@ -1438,6 +1445,8 @@ const ADOPT = {
   // dry desert tufts
   jp_dry: { clump: 'tussock', tint: '#c4b498' }, cp_dry: { clump: 'tussock', tint: '#c8bc9c' }, wr_tuft: { clump: 'tussock', tint: '#d0b890' }, du_tuft: { clump: 'tussock', tint: '#d4c094' },
   ts_rose: { species: 'azalea', group: 'red' }, cp_vine: { species: 'autumnbush' },
+  // the desert scrub of the built-in scenes (needs world.js to name its meshes)
+  st_juniper0: { species: 'juniper' }, st_juniper1: { species: 'juniper' }, st_juniper2: { species: 'juniper' }, st_pear: { species: 'prickly' },
   // flower and rice tufts that were loose triangles
   ag_mustard: { clump: 'yellow', w: 0.62 }, ag_marigold: { clump: 'yellow', tint: '#ffaa48', w: 0.55 }, np_marigold: { clump: 'yellow', tint: '#ffaa48', w: 0.62 },
   kl_rice: { clump: 'rice', tint: '#f2ffd4', w: 0.62 }, np_rice: { clump: 'rice', tint: '#ffe890', w: 0.62 },
@@ -1459,12 +1468,14 @@ const CROPS = {
   eut_bed: { crop: 'bed' }, eut_bedfar: { crop: 'bedfar' },
   eut_bloom0: { crop: 'bloom', colour: '#d8141f' }, eut_bloom1: { crop: 'bloom', colour: '#ffc800', seed: 2 }, eut_bloom2: { crop: 'bloom', colour: '#ee5f96', seed: 3 },
   enh_heather: { crop: 'heather' },
+  // creepers and flowers tumbling over walls: photographed leaves through the same space
+  am_ivy: { crop: 'tumble', cells: ['bush', 'broad_b'], colour: '#cfe0b0' }, am_bouga: { crop: 'tumble', cells: ['bract', 'bract', 'bract', 'bush'] },
 };
 
 // One part's worth of plants. `far` is the lighter patch that takes over further off.
-function cropGeometry({ crop, size, seed = 1, colour }, far) {
+function cropGeometry({ crop, size, seed = 1, colour, cells }, far, box) {
   const b = new Builder(), dye = [], rnd = random(seed * 31 + crop.length);
-  const own = colour && new THREE.Color(colour);
+  const own = !cells && colour && new THREE.Color(colour);
   // a card standing (or, for `flat`, lying) at x, z; returns nothing, fills the builder
   const add = (cell, x, z, h, w, yaw, { y = -0.05, dyed = 0, tint = [1, 1, 1], flat = false, lean = 0.08, give = 1 } = {}) => {
     const first = b.p.length / 3, phase = rnd();
@@ -1490,9 +1501,9 @@ function cropGeometry({ crop, size, seed = 1, colour }, far) {
   const face = Math.PI / 2; // local +z
   if (crop === 'sun') {
     grid(far ? 2 : 3, far ? 3 : 4, 2.4, 2.4, 0.22, (x, z) => {
-      const h = rnd.range(1.3, 1.75), cell = rnd() < 0.3 ? 'sunflower_b' : 'sunflower', yaw = face + rnd.range(-0.45, 0.45);
-      add(cell, x, z, h, h * (far ? 0.66 : 0.5), yaw, { give: 0.5, tint: shade(rnd, [1, 1, 1], 0.08) });
-      if (!far) add(cell, x + rnd.range(-0.2, 0.2), z + rnd.range(-0.2, 0.2), h * 0.88, h * 0.44, yaw + Math.PI / 2, { give: 0.5, tint: shade(rnd, [0.92, 0.96, 0.9], 0.08) });
+      const h = rnd.range(1.18, 1.8), cell = rnd() < 0.3 ? 'sunflower_b' : 'sunflower', yaw = face + rnd.range(-0.45, 0.45);
+      add(cell, x, z, h, h * (far ? 0.66 : 0.5), yaw, { give: 0.5, tint: shade(rnd, [0.96, 0.86, 0.66], 0.1) });
+      if (!far) add(cell, x + rnd.range(-0.2, 0.2), z + rnd.range(-0.2, 0.2), h * 0.88, h * 0.44, yaw + Math.PI / 2, { give: 0.5, tint: shade(rnd, [0.84, 0.82, 0.62], 0.1) });
     });
   } else if (crop === 'lav') {
     const n = far ? 7 : 12;
@@ -1526,21 +1537,33 @@ function cropGeometry({ crop, size, seed = 1, colour }, far) {
   } else if (crop === 'bed' || crop === 'bedfar' || crop === 'bloom') {
     const bed = crop !== 'bloom', light = far || crop === 'bedfar';
     // the cups take the planting's colour (or their own); leaves and stems stay green
-    const head = own ? [own.r * 1.5, own.g * 1.5, own.b * 1.5] : [1.35, 1.35, 1.35], dyed = own ? 0 : 1;
-    const clump = (x, z, cards) => {
-      const h = rnd.range(0.44, 0.52), yaw = rnd.range(0, 3.14);
-      for (let k = 0; k < cards; k++) {
-        add('tulip_leaf', x, z, h, h * 0.75, yaw + k * 1.57, { lean: 0.03 });
-        add('tulip_head', x, z, h, h * 0.75, yaw + k * 1.57, { tint: shade(rnd, head, 0.08), dyed, lean: 0.03 });
-      }
+    // (beds are laid a hand's depth below the verge: the plants stand up out of that)
+    const head = own ? [own.r * 1.6, own.g * 1.6, own.b * 1.6] : [1.6, 1.6, 1.6], dyed = own ? 0 : 1;
+    const clump = (x, z, w, yaw, h = rnd.range(0.58, 0.68)) => {
+      add('tulip_leaf', x, z, h, w, yaw, { y: 0.02, lean: 0.03 });
+      add('tulip_head', x, z, h, w, yaw, { y: 0.02, tint: shade(rnd, head, 0.08), dyed, lean: 0.03 });
     };
-    if (!bed) grid(3, 3, 1.5, 1.5, 0.14, (x, z) => clump(x, z, 1));
+    if (!bed) grid(3, 3, 1.5, 1.5, 0.14, (x, z) => clump(x, z, 0.5, rnd.range(0, 3.14), rnd.range(0.44, 0.54)));
     else {
       // the mass of bloom: heads packed close, seen from above between the standing flowers
-      grid(2, light ? 3 : 6, 2.1, 7.9, 0, (x, z) => add('tulip_top', x, z, light ? 2.66 : 1.34, 1.1, 0, { y: light ? 0.35 : 0.33, flat: true, dyed, tint: shade(rnd, head, 0.05) }));
-      if (light) grid(2, 5, 2.0, 7.8, 0.12, (x, z, i) => { add('tulip_leaf', x + (i ? 0.1 : -0.1), z, 0.46, 0.9, rnd.range(-0.3, 0.3)); add('tulip_head', x + (i ? 0.1 : -0.1), z, 0.46, 0.9, rnd.range(-0.3, 0.3), { dyed, tint: head }); });
-      else grid(4, 15, 2.1, 7.8, 0.14, (x, z) => clump(x, z, 1));
+      grid(2, light ? 3 : 6, 2.1, 7.9, 0, (x, z) => add('tulip_top', x, z, light ? 2.66 : 1.34, 1.1, 0, { y: light ? 0.5 : 0.42, flat: true, dyed, tint: shade(rnd, head, 0.05) }));
+      // across and along by turns, so that the bed is full from the road and from along it
+      if (light) grid(2, 6, 1.7, 7.8, 0.1, (x, z, i, j) => clump(x, z, 1.05, (i + j) % 2 ? face + rnd.range(-0.4, 0.4) : rnd.range(-0.4, 0.4)));
+      else grid(4, 14, 2.1, 7.8, 0.12, (x, z, i, j) => clump(x, z, 0.6, (i + j) % 2 ? face + rnd.range(-0.5, 0.5) : rnd.range(-0.5, 0.5)));
     }
+  } else if (crop === 'tumble') {
+    // fill the space of the pack's own curtain with sprays that point outwards and down
+    const wide = box.max.x - box.min.x, high = box.max.y - box.min.y, deep = Math.max(0.3, box.max.z - box.min.z);
+    const s = Math.min(0.85, Math.max(0.45, high * 0.29)), n = Math.min(far ? 20 : 80, Math.round(((wide * high) / (s * s)) * (far ? 2 : 6.5)) + 8);
+    for (let i = 0; i < n; i++) {
+      const u = (i * 0.618034 + rnd() * 0.12) % 1, v = (i + rnd()) / n;
+      const x = box.min.x + u * wide, top = box.min.y + v * high, z = box.min.z + deep * (0.2 + 0.7 * rnd());
+      const cell = cells[(rnd() * cells.length) | 0], len = s * rnd.range(0.75, 1.2) * (far ? 1.4 : 1);
+      card(b, cell, V(x, Math.min(box.max.y, top + len * 0.3), z), V(rnd.range(-0.5, 0.5), -1, rnd.range(-0.25, 0.45)), len, len, {
+        face: V(rnd.range(-0.6, 0.6), rnd.range(0.1, 0.7), 1), rows: 1, roll: rnd.range(-0.4, 0.4), tint: shade(rnd, [1, 1, 1], 0.14).map((t) => t * lerp(0.72, 1.08, v)),
+      });
+    }
+    for (let i = 0; i < b.p.length / 3; i++) { b.n.splice(i * 3, 3, 0, 0.8, 0.6); b.s.splice(i * 4, 4, 0.02, 0, 0.5, hash(i >> 2)); }
   } else if (crop === 'heather') {
     for (let i = 0; i < (far ? 3 : 5); i++) {
       const a = i * 2.4, r = i ? rnd.range(0.2, 0.5) : 0, h = rnd.range(0.26, 0.4);
@@ -1588,7 +1611,7 @@ function clinging(geometry) {
     total += area * green;
     faces.push([ia, ib, ic, total]);
   }
-  const list = [], count = Math.min(170, Math.floor(total / 7)), r = random(faces.length);
+  const list = [], count = Math.min(300, Math.floor(total / 3)), r = random(faces.length);
   for (let k = 0; k < count; k++) {
     const want = r() * total;
     let lo = 0, hi = faces.length - 1;
@@ -1598,7 +1621,7 @@ function clinging(geometry) {
     if (u + v > 1) { u = 1 - u; v = 1 - v; }
     a.fromBufferAttribute(p, ia); b.fromBufferAttribute(p, ib).sub(a); c.fromBufferAttribute(p, ic).sub(a);
     const kind = r();
-    list.push({ at: a.clone().addScaledVector(b, u).addScaledVector(c, v).add(V(0, -0.35, 0)), h: r.range(1.4, 3.8), species: kind < 0.45 ? 'camphor' : kind < 0.85 ? 'bush' : 'tamarind', fixed: true, lod: 2.5 });
+    list.push({ at: a.clone().addScaledVector(b, u).addScaledVector(c, v).add(V(0, -0.45, 0)), h: kind < 0.2 ? r.range(2, 3.8) : r.range(1.1, 2.4), species: kind < 0.2 ? 'camphor' : kind < 0.92 ? 'bush' : 'tamarind', w: kind < 0.2 ? 1.15 : 1.5, fixed: true, lod: 2.5 });
   }
   return list;
 }
@@ -1699,6 +1722,10 @@ export class Forest {
     const lit = this.crop.onBeforeCompile;
     this.crop.onBeforeCompile = (sh) => {
       lit(sh);
+      // the cards are all lit as ground cover, which would let snow bury a whole field: only dust it
+      sh.fragmentShader = sh.fragmentShader.replace('.34 + (clump - .5) * 1.7 + dot(normal, up) * .36', '.3 + (clump - .5) * 1.8')
+        // their normals point straight up, which leaves no sideways direction to lean towards
+        .replace('normalize(normal - up * dot(normal, up) + 1e-4)', 'normalize(vViewPosition - up * dot(vViewPosition, up) + 1e-4)');
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float aDye;')
         .replace('#include <color_vertex>', `#include <color_vertex>
@@ -2077,7 +2104,13 @@ export class Forest {
     let made = this.sown.get(mesh.name);
     if (!made) {
       const build = (far, original) => {
-        const cards = cropGeometry(spec, far);
+        original.computeBoundingBox();
+        const cards = cropGeometry(spec, far, original.boundingBox);
+        // the pack's colours tint its own painted leaves; ours carry theirs
+        if (spec.cells && spec.colour) {
+          const tint = new THREE.Color(spec.colour), c = cards.attributes.color.array;
+          for (let i = 0; i < c.length; i += 3) { c[i] *= tint.r; c[i + 1] *= tint.g; c[i + 2] *= tint.b; }
+        }
         if (!posts) { cards.computeBoundingSphere(); cards.computeBoundingBox(); return cards; }
         return withPosts(original, cards);
       };

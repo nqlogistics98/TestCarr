@@ -19,3 +19,4 @@
 - Naerøyfjord verge: identical round dark boulders in an evenly spaced row.
 - Lisboa: the calçada wave pattern reads as thick black zigzags lying on the pavement; the 25 de Abril bridge shows as two bare stone columns (it is a red steel suspension bridge).
 - Places of the second screenshot batch (pt-lisboa .. ae-dubai) log "computeBoundingSphere(): Computed radius is NaN" three times: find the pack geometry with NaN positions.
+- Optimisation: startup to 'ready' takes about 32 s in software rendering while parsing the 42 MB file takes 1 s. Load and prepare only what the current place needs (people casts, sign atlases, vehicles, skies), so more content does not slow the start.

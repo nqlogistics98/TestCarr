@@ -42,7 +42,7 @@ const BACKS = {
   oldTown: { kinds: ['backOld'], walls: ['#d8a53c', '#c8953a', '#e0b455', '#bd8a32'], roofs: ['#8d877c', '#a09888', '#776c60', '#94705c'] },
   greyTile: { kinds: ['backGrey'], walls: ['#a86050', '#8c8884', '#b07868', '#988c80'], roofs: ['#6c6e70', '#55585c', '#7c7a74'] },
   hanok: { kinds: ['backHanok'], walls: ['#ece6d8', '#e0d8c4', '#d8d4cc'], roofs: ['#5c6064', '#4c5054', '#6c6e70'] },
-  brit: { kinds: ['backBrick'], walls: ['#b0705a', '#c8a478', '#9c6450', '#d0bc98', '#a88470'], roofs: ['#54585e', '#646870', '#4c4a4c'] },
+  brit: { kinds: ['backBrick'], walls: ['#b0705a', '#c8a478', '#9c6450', '#d0bc98', '#a88470'], roofs: ['#c4cad6', '#dcdce0', '#b4b0ac', '#e8a890'] },
   med: { kinds: ['backMed'], walls: ['#ecd8a8', '#e8b890', '#f0e8d4', '#d8a080', '#e8c880'], roofs: ['#b85c38', '#c87048', '#a85030', '#c08060'] },
   dutch: { kinds: ['backDutch'], walls: ['#a86050', '#8c4c40', '#b88060', '#70544c', '#c8b090'], roofs: ['#b05c3c', '#54585e', '#8c4838'] },
   arab: { kinds: ['backFlat'], walls: ['#d8bc90', '#cca878', '#e8d4ac', '#c8a080', '#e4dcc8'], roofs: ['#ffffff'] },
@@ -52,48 +52,52 @@ const BACKS = {
   balat: { kinds: ['backTile', 'backBrick'], walls: ['#e88868', '#e8c060', '#90b8a0', '#c87890', '#e8e0d0', '#80a0c0'], roofs: ['#b85c38', '#a85038', '#c07050'] },
   thai: { kinds: ['backViet', 'backTin'], walls: ['#e4dccc', '#c8d4d0', '#e8c8b0', '#d8d8d0', '#bcc8b4'], roofs: ['#8a9094', '#a84a38', '#4a6c90'] },
   singapore: { kinds: ['backTile'], walls: WHITEWASH, roofs: ['#b85c38', '#a85038', '#94503c'] },
+  havana: { kinds: ['backFlat'], walls: ['#e8c890', '#9cc4c0', '#e0a898', '#c8d8b0', '#ece4d0', '#a8bcd4'], roofs: ['#ffffff'] },
 };
 
 // set: how far a front may stand back; k: height spread; paint: repaint strength; storey: a floor more or less
-const house = (o) => ({ set: 0, k: [0.96, 1.05], paint: 0.6, mirror: true, storey: false, roof: null, flanks: false, back: null, chance: 0.75, cables: 0, pipe: '#8a8e90', ...o });
+// row: attached in life (no slot of sky between two of them); town: how far behind the street it goes on (m)
+const house = (o) => ({ row: false, town: 0, set: 0, k: [0.96, 1.05], paint: 0.6, mirror: true, storey: false, roof: null, flanks: false, back: null, chance: 0.75, cables: 0, pipe: '#8a8e90', ...o });
 const STYLES = [
-  [/^(sg|hl|dn|hv)_house\d/, house({ set: 0.8, k: [0.93, 1.09], paint: 0.8, storey: true, roof: 'viet', flanks: 'viet', back: 'viet', cables: 0.35 })],
-  [/^dl_house\d/, house({ set: 0.7, k: [0.94, 1.08], paint: 0.8, storey: true, roof: 'viet', flanks: 'viet', back: 'vietTile', cables: 0.2 })],
-  [/^sp_hotel\d/, house({ set: 0.6, k: [0.93, 1.1], paint: 0.8, storey: true, roof: 'viet', flanks: 'viet', back: 'vietTile', chance: 0.6, cables: 0.3 })],
-  [/^vn1_house\d/, house({ k: [0.95, 1.06], paint: 0.15, back: 'oldTown', chance: 0.55, flanks: 'old', pipe: '#6a5a48' })],
+  [/^(sg|hl|dn|hv)_house\d/, house({ row: true, town: 100, set: 0.8, k: [0.93, 1.09], paint: 0.8, storey: true, roof: 'viet', flanks: 'viet', back: 'viet', cables: 0.35 })],
+  [/^dl_house\d/, house({ row: true, town: 70, set: 0.7, k: [0.94, 1.08], paint: 0.8, storey: true, roof: 'viet', flanks: 'viet', back: 'vietTile', cables: 0.2 })],
+  [/^sp_hotel\d/, house({ row: true, town: 40, set: 0.6, k: [0.93, 1.1], paint: 0.8, storey: true, roof: 'viet', flanks: 'viet', back: 'vietTile', chance: 0.6, cables: 0.3 })],
+  [/^vn1_house\d/, house({ k: [0.93, 1.09], paint: -0.9, row: true, town: 55, back: 'oldTown', chance: 0.55, flanks: 'old', pipe: '#6a5a48' })],
   [/^vn1_village\d/, house({ paint: 0.4, set: 0.4 })],
   [/^sg_colonial\d/, house({ k: [0.99, 1.02], paint: 0.2, mirror: false, back: 'viet', chance: 0.5 })],
   [/^(dl|sp)_villa\d/, house({ set: 0.5, paint: 0.6, roof: 'chimney' })],
-  [/^sh_(shop|lane)\d/, house({ k: [0.97, 1.04], paint: 0.35, back: 'greyTile', flanks: 'brick', pipe: '#3a3c40' })],
+  [/^sh_(shop|lane)\d/, house({ row: true, town: 100, k: [0.97, 1.04], paint: 0.35, back: 'greyTile', flanks: 'brick', pipe: '#3a3c40' })],
   [/^se_hanok/, house({ set: 0.3, k: [0.96, 1.07], paint: 0.25, back: null })],
-  [/^sg_shop\d/, house({ k: [0.97, 1.05], paint: 0.4, roof: 'sg', back: 'singapore', flanks: 'render', cables: 0 })],
-  [/^bk_shop\d/, house({ set: 0.6, k: [0.93, 1.09], paint: 0.8, storey: true, roof: 'thai', flanks: 'viet', back: 'thai', cables: 0.6 })],
-  [/^kb_shop\d/, house({ set: 0.6, k: [0.93, 1.09], paint: 0.8, roof: 'thai', flanks: 'viet', back: 'thai', chance: 0.4, cables: 0.4 })],
-  [/^(gl_shop|gl_house|gw_house)/, house({ set: 0.4, paint: 0.35, back: 'greyTile', chance: 0.4, flanks: 'render' })],
-  [/^enl_(pastel|terrace|shop)\d?/, house({ k: [0.95, 1.07], paint: 0.25, roof: 'brit', back: 'brit', flanks: 'brick', pipe: '#1c1e20' })],
+  [/^sg_shop\d/, house({ row: true, town: 70, k: [0.97, 1.05], paint: 0.4, roof: 'sg', back: 'singapore', flanks: 'render', cables: 0 })],
+  [/^bk_shop\d/, house({ row: true, town: 100, set: 0.6, k: [0.93, 1.09], paint: 0.8, storey: true, roof: 'thai', flanks: 'viet', back: 'thai', cables: 0.6 })],
+  [/^kb_shop\d/, house({ row: true, town: 40, set: 0.6, k: [0.93, 1.09], paint: 0.8, roof: 'thai', flanks: 'viet', back: 'thai', chance: 0.4, cables: 0.4 })],
+  [/^(gl_shop|gl_house|gw_house)/, house({ row: true, town: 40, set: 0.4, paint: 0.35, back: 'greyTile', chance: 0.4, flanks: 'render' })],
+  [/^enl_(pastel|terrace|shop)\d?/, house({ row: true, town: 110, k: [0.95, 1.07], paint: 0.25, roof: 'brit', back: 'brit', flanks: 'brick', pipe: '#1c1e20' })],
   [/^enh_(cottage|house)/, house({ set: 0.6, paint: 0.3, roof: 'chimneyStone' })],
-  [/^ecz_(house|low)\d?/, house({ k: [0.95, 1.07], paint: 0.3, roof: 'chimney', back: 'med', chance: 0.6, pipe: '#3a3c40' })],
+  [/^ecz_(house|low)\d?/, house({ row: true, town: 80, k: [0.95, 1.07], paint: 0.3, roof: 'chimney', back: 'med', chance: 0.6, pipe: '#3a3c40' })],
   [/^eno_(white|red|red2|ochre|barn)$/, house({ k: [0.95, 1.06], paint: 0.15 })],
   [/^ech_chalet\d/, house({ k: [0.94, 1.07], paint: 0, roof: 'chimneyStone' })],
-  [/^eut_house\d/, house({ k: [0.95, 1.08], paint: 0.45, roof: 'chimney', back: 'dutch', chance: 0.6, pipe: '#2a2c2e' })],
-  [/^ts_(casa|borgo)\d/, house({ set: 0.35, k: [0.94, 1.08], paint: 0.5, roof: 'med', back: 'med', flanks: 'render', pipe: '#7a5a44' })],
-  [/^pv_(house|shop)\d/, house({ set: 0.35, k: [0.94, 1.08], paint: 0.5, roof: 'med', back: 'med', flanks: 'render', chance: 0.4, pipe: '#7a5a44' })],
-  [/^dm_(h|shop)\d/, house({ set: 0.3, k: [0.94, 1.07], paint: 0.2, roof: 'med', back: 'med', chance: 0.45, flanks: 'render', pipe: '#7a6a5a' })],
-  [/^bc_(e|shop)\d/, house({ k: [0.97, 1.03], paint: 0.25, roof: 'balat', pipe: '#3a3c40' })],
-  [/^bc_g\d/, house({ k: [0.93, 1.08], paint: 0.45, roof: 'balat', back: 'med', chance: 0.4, flanks: 'render', pipe: '#5a5c60' })],
-  [/^lx_h\d/, house({ set: 0.3, k: [0.94, 1.08], paint: 0.3, roof: 'med', flanks: 'render', pipe: '#6a4c3c' })],
+  [/^eut_house\d/, house({ row: true, town: 60, k: [0.95, 1.08], paint: 0.45, roof: 'chimney', back: 'dutch', chance: 0.6, pipe: '#2a2c2e' })],
+  [/^ts_(casa|borgo)\d/, house({ row: true, set: 0.35, k: [0.94, 1.08], paint: 0.5, roof: 'med', back: 'med', flanks: 'render', pipe: '#7a5a44' })],
+  [/^pv_(house|shop)\d/, house({ row: true, set: 0.35, k: [0.94, 1.08], paint: 0.5, roof: 'med', back: 'med', flanks: 'render', chance: 0.4, pipe: '#7a5a44' })],
+  [/^dm_(h|shop)\d/, house({ row: true, set: 0.3, k: [0.94, 1.07], paint: 0.2, roof: 'med', back: 'med', chance: 0.45, flanks: 'render', pipe: '#7a6a5a' })],
+  [/^bc_(e|shop)\d/, house({ row: true, town: 100, k: [0.97, 1.03], paint: 0.25, roof: 'balat', pipe: '#3a3c40' })],
+  [/^bc_g\d/, house({ row: true, town: 80, k: [0.93, 1.08], paint: 0.45, roof: 'balat', back: 'med', chance: 0.4, flanks: 'render', pipe: '#5a5c60' })],
+  [/^lx_h\d/, house({ row: true, town: 80, set: 0.3, k: [0.94, 1.08], paint: 0.3, roof: 'med', flanks: 'render', pipe: '#6a4c3c' })],
   // the cliff towns: pots, cats and vines are placed against these walls, so they are not mirrored
   [/^am_(h|shop)\d/, house({ k: [0.96, 1.05], paint: 0.2, roof: 'med', mirror: false })],
   [/^sn_h\d/, house({ k: [0.97, 1.04], paint: 0, mirror: false })],
-  [/^ag_haveli\d/, house({ k: [0.93, 1.1], paint: 0.6, roof: 'india', back: 'india', flanks: 'render', cables: 0.5 })],
-  [/^jp_shop\d/, house({ k: [0.95, 1.08], paint: 0.2, roof: 'india', back: 'jaipur', cables: 0.3 })],
-  [/^is_(balat|yali)\d/, house({ set: 0.3, k: [0.93, 1.09], paint: 0.6, storey: true, roof: 'balat', back: 'balat', flanks: 'render', cables: 0.3, pipe: '#4a4c50' })],
-  [/^np_shop\d/, house({ set: 0.6, k: [0.93, 1.1], paint: 0.8, storey: true, roof: 'nepal', flanks: 'viet', back: 'nepal', cables: 0.6 })],
+  [/^ag_haveli\d/, house({ row: true, town: 70, k: [0.93, 1.1], paint: 0.6, roof: 'india', back: 'india', flanks: 'render', cables: 0.5 })],
+  [/^jp_shop\d/, house({ row: true, town: 90, k: [0.95, 1.08], paint: 0.2, roof: 'india', back: 'jaipur', cables: 0.3 })],
+  // Havana: walls shared all along the block, flat roofs with tanks and washing
+  [/^hv_(mal|vj)\d/, house({ row: true, town: 80, k: [0.95, 1.08], paint: 0.35, roof: 'india', back: 'havana', flanks: 'render', cables: 0.3 })],
+  [/^is_(balat|yali)\d/, house({ row: true, town: 100, set: 0.3, k: [0.93, 1.09], paint: 0.6, storey: true, roof: 'balat', back: 'balat', flanks: 'render', cables: 0.3, pipe: '#4a4c50' })],
+  [/^np_shop\d/, house({ row: true, town: 45, set: 0.6, k: [0.93, 1.1], paint: 0.8, storey: true, roof: 'nepal', flanks: 'viet', back: 'nepal', cables: 0.6 })],
   [/^np_house\d/, house({ set: 0.4, paint: 0.5 })],
   [/^cp_house\d/, house({ set: 0.5, paint: 0.2, roof: 'stone', back: 'arab', chance: 0.4 })],
   [/^wr_house\d/, house({ set: 0.5, paint: 0.4, roof: 'arab' })],
-  [/^du_house\d/, house({ set: 0.5, k: [0.93, 1.1], paint: 0.35, roof: 'arab', back: 'arab' })],
-  [/^du_souk\d/, house({ paint: 0.3, mirror: false, back: 'arab', chance: 0.6 })],
+  [/^du_house\d/, house({ town: 50, set: 0.5, k: [0.93, 1.1], paint: 0.35, roof: 'arab', back: 'arab' })],
+  [/^du_souk\d/, house({ row: true, town: 60, paint: 0.3, mirror: false, back: 'arab', chance: 0.6 })],
   [/^kl_house\d/, house({ set: 0.5, paint: 0.4 })],
 ];
 const styles = new Map();
@@ -111,6 +115,7 @@ const rand = (x, y) => {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 };
 const pick = (r, list) => list[(r() * list.length) | 0];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const colours = new Map();
 const tone = (hex) => colours.get(hex) || colours.set(hex, new THREE.Color(hex)).get(hex);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -129,7 +134,7 @@ function paintable(geometry, strength) {
   for (let i = 0; i < fex.count; i++) {
     out[i * 3] = fex.array[i * 2]; out[i * 3 + 1] = fex.array[i * 2 + 1];
     const name = NAMES[Math.floor(s[i * 4] + 0.5)];
-    if (i < (geometry.userData.signStart ?? fex.count) && (name === 'plaster' || name === 'concrete' || name === 'brick' || name === 'stone')) out[i * 3 + 2] = strength * (name === 'plaster' ? 1 : 0.4);
+    if (i < (geometry.userData.signStart ?? fex.count) && (name === 'plaster' || name === 'concrete' || name === 'brick' || name === 'stone' || name === 'shutters')) out[i * 3 + 2] = strength * (name === 'plaster' || name === 'shutters' ? 1 : 0.4);
   }
   geometry.setAttribute('fex', new THREE.BufferAttribute(out, 3));
 }
@@ -154,6 +159,114 @@ function twin(route, name, style, part, info) {
   t.mirrored = style.mirror;
   route.parts[key] = t;
   return t;
+}
+
+/* ================================ closing the rows ================================ */
+// The packs set attached houses out with slots of sky between them, sometimes whole bare plots (a house
+// every ten metres in Saigon). Small slots are built into the two neighbours; a plot gets a house of its
+// own, one of those already in the chunk, as wide as the plot.
+const WIDEST = 1.3; // how far a front may be stretched
+const scaleOf = (e, i) => Math.hypot(e[i], e[i + 1], e[i + 2]);
+function span(h) { // where the front stands along the road
+  const e = h.item.m.elements, dir = -e[2] > 0 ? 1 : -1, sx = scaleOf(e, 0);
+  const a = h.s + dir * h.info.x0 * sx, b = h.s + dir * h.info.x1 * sx;
+  h.dir = dir; h.sx = sx; h.lo = Math.min(a, b); h.hi = Math.max(a, b); h.growLo = 0; h.growHi = 0;
+}
+const grow = (h, key, by) => { h[key] += Math.max(0, Math.min(by, (h.hi - h.lo) * (WIDEST - 1) - h.growLo - h.growHi)); };
+
+// rows of houses: same side of the road, much the same distance from it
+function rowsOf(houses) {
+  const rows = [];
+  houses.sort((a, b) => a.side - b.side || Math.abs(a.d) - Math.abs(b.d));
+  let row = null;
+  for (const h of houses) {
+    const d = Math.abs(h.d);
+    if (!row || row.side !== h.side || d - row.last > 3.2) rows.push(row = { side: h.side, id: rows.length, list: [] });
+    row.list.push(h);
+    row.last = d;
+    h.row = row.id;
+  }
+  for (const q of rows) q.list.sort((a, b) => a.s - b.s);
+  return rows;
+}
+
+// may a house stand here?
+function plot(f, s, d, half) {
+  const seg = f.segmentAt(s);
+  if (seg?.bridge) return false;
+  for (const e of f.route.events || []) {
+    if (!e.clear || s + half < e.at - 4 || s - half > e.at + e.span + 4) continue;
+    for (const [d0, d1] of Array.isArray(e.clear[0]) ? e.clear : [e.clear]) if (d > Math.min(d0, d1) - 3 && d < Math.max(d0, d1) + 3) return false;
+  }
+  return true;
+}
+
+function closeRows(f, houses, taken) {
+  const rows = rowsOf(houses);
+  const ends = f.route.streetEnds || (f.route.streetEnds = new Map());
+  const before = ends.get(f.k - 1), mine = [];
+  const added = [];
+  for (const row of rows) {
+    const list = row.list.filter((h) => h.style.row);
+    if (!list.length) continue;
+    list.forEach(span);
+    const d = list.reduce((a, h) => a + h.d, 0) / list.length;
+    // the last house of the chunk behind, so that no slot is left where two chunks meet
+    const prev = before?.find((q) => q.side === row.side && Math.abs(q.d - d) < 3.2);
+    if (prev && list[0].lo - prev.hi < 16) list.unshift({ ghost: true, hi: prev.hi, lo: prev.hi - 5, s: prev.hi - 2.5, d, name: prev.name, style: prev.style });
+    for (let i = 0; i + 1 < list.length; i++) {
+      const a = list[i], b = list[i + 1], g = b.lo - a.hi;
+      if (g < 0.04 || g > 16 || f.segmentAt(a.s)?.id !== f.segmentAt(b.s)?.id) continue;
+      const wa = a.hi - a.lo, wb = b.hi - b.lo, w = (wa + wb) / 2;
+      if (g <= Math.min(2.8, w * 0.55)) {
+        if (a.ghost) grow(b, 'growLo', g + 0.02);
+        else { grow(a, 'growHi', g / 2 + 0.01); grow(b, 'growLo', g / 2 + 0.01); }
+        continue;
+      }
+      const r = rand(a.hi, d);
+      if (r() < 0.05) continue; // an alley
+      // as many houses as the plot takes; what they cannot fill the neighbours are built out to meet
+      const n = Math.max(1, Math.round(g / (w * 1.05)));
+      let edge = a.hi;
+      for (let j = 0; j < n; j++) {
+        const left = (b.lo - edge) / (n - j), s = edge + left / 2, at = b.d;
+        const taboo = [a.name, b.name, added.at(-1)?.name];
+        let pool = houses.filter((q) => q.style === b.style);
+        const other = pool.filter((q) => !taboo.includes(q.name));
+        if (other.length) pool = other;
+        const q = pick(r, pool), natural = (q.info.x1 - q.info.x0) * scaleOf(q.item.m.elements, 0);
+        const width = clamp(left, natural * 0.68, natural * 1.4), lo = s - width / 2, hi = s + width / 2;
+        edge += left;
+        if (width > left + 1 || !plot(f, s, at, width / 2) || !f.free(s, at, 0)) continue;
+        const y = f.groundY(s, at);
+        if (y < f.level + 0.2 || Math.abs(y - f.roadY(s)) > 3) continue;
+        const m = b.item.m.clone();
+        m.elements[12] = f.roadX(s) + at;
+        m.elements[13] += f.roadY(s) - f.roadY(b.s);
+        m.elements[14] = f.zero - s;
+        const h = { name: q.name, item: { m, color: q.item.color }, style: q.style, part: q.part, info: q.info, s, d: at, side: row.side, row: row.id };
+        span(h);
+        h.growLo = h.lo - lo + 0.01; h.growHi = hi - h.hi + 0.01;
+        if (clash(taken, FOOT(m, q.info.x0, q.info.x1, q.info.z0, q.info.z1))) continue;
+        if (width < left - 0.04) { // the slot that is over goes to whoever stands beside it
+          const half = (left - width) / 2;
+          if (j === 0 && !a.ghost) grow(a, 'growHi', half + 0.01); else h.growLo += half;
+          if (j === n - 1) grow(b, 'growLo', half + 0.01); else h.growHi += half;
+        }
+        f.reserve(lo, hi, at - 4.5, at + 4.5);
+        added.push(h);
+      }
+    }
+    const last = list[list.length - 1];
+    if (!last.ghost) {
+      mine.push({ side: row.side, d, hi: last.hi + last.growHi, name: last.name, style: last.style });
+      // keep the planting out of what the next chunk will close
+      if (list.length > 2 && f.s0 + f.length - last.hi > 0.5) f.reserve(last.hi, f.s0 + f.length, d - 3, d + 3);
+    }
+  }
+  ends.set(f.k, mine);
+  if (ends.size > 40) ends.delete(ends.keys().next().value);
+  houses.push(...added);
 }
 
 /* ================================ dressing ================================ */
@@ -290,40 +403,93 @@ const FOOT = (m, x0, x1, z0, z1) => {
 };
 const clash = (boxes, b) => boxes.some((a) => b[0] < a[1] - 0.25 && b[1] > a[0] + 0.25 && b[2] < a[3] - 0.25 && b[3] > a[2] + 0.25);
 
+// how wide each back house is drawn
+const TOWNS = { backViet: 'viet', backTin: 'tin', backTile: 'tile', backOld: 'tile', backGrey: 'grey', backHanok: 'grey', backBrick: 'slate', backMed: 'tile', backDutch: 'grey', backFlat: 'flat', backIndia: 'flat' };
+const WIDTH = { town_viet: 5, town_tin: 5.4, town_tile: 6.4, town_slate: 6.2, town_grey: 7, town_flat: 6, backViet: 4.6, backTin: 5.2, backTile: 6.4, backOld: 6.6, backGrey: 7, backHanok: 6.6, backBrick: 6, backMed: 6.2, backDutch: 5, backFlat: 6.2, backIndia: 5.4 };
+
+// stands a house of the back on the ground at (s, d) if there is room and footing for it
+function stand(f, far, taken, { s, d, yaw, sx, sy, name, set, r, street }) {
+  if (Math.abs(d) < f.half + 3.5 || !f.free(s, d, 0.4) || !plot(f, s, d, 3)) return null;
+  const px = f.roadX(s) + d;
+  const m = new THREE.Matrix4().makeRotationY(yaw).scale(S3.set(sx, sy, 1)).setPosition(px, 0, f.zero - s);
+  const half = WIDTH[name] / 2;
+  const box = FOOT(m, -half, half, -3, 3);
+  if (clash(taken, box)) return null;
+  let low = 1e9, high = -1e9;
+  for (const [ds, dd] of [[0, 0], [-2.5, -2.5], [2.5, 2.5], [-2.5, 2.5], [2.5, -2.5]]) {
+    const y = f.groundY(s + ds, d + dd);
+    low = Math.min(low, y); high = Math.max(high, y);
+  }
+  if (low < f.level + 0.25 || high - low > 3.5 || Math.abs(low - street) > 9) return null;
+  m.elements[13] = low - 0.1;
+  taken.push(box);
+  far.push({ piece: piece(f.kit, name), m, wall: tone(pick(r, set.walls)), roof: tone(pick(r, set.roofs)), cell: (r() * 400) | 0 });
+  return m;
+}
+
 // plain houses behind the street front: what shows over and between the roofs
 function secondRow(f, h, far, taken, r) {
   const set = BACKS[h.style.back];
-  if (!set || r() > h.style.chance) return 0;
-  const { base, kit } = h, e = base.elements;
-  const yaw = Math.atan2(e[8], e[10]);
-  let depth = h.z0;
-  let built = 0;
+  if (!set || r() > Math.min(0.95, h.style.chance + (h.style.town ? 0.3 : 0))) return 0;
+  const e = h.base.elements, yaw = Math.atan2(e[8], e[10]);
+  let depth = h.z0, built = 0;
   for (let row = 0; row < 2; row++) {
-    if (row && r() > 0.45) break;
-    const kind = pick(r, set.kinds), q = piece(kit, kind);
-    const sx = 0.82 + r() * 0.35, sy = (row ? 1.02 : 0.82) + r() * 0.34;
-    const gap = row ? 1.5 + r() * 4 : 0.5 + r() * 2.2;
-    const z = depth - gap - 3.2;
-    const x = (h.x0 + h.x1) / 2 + (r() - 0.5) * 2.4;
-    const px = e[0] * x + e[8] * z + e[12], pz = e[2] * x + e[10] * z + e[14];
-    const s = f.zero - pz, d = px - f.roadX(s);
-    if (Math.abs(d) < f.half + 3.5 || !f.free(s, d, 1)) break;
-    const m = new THREE.Matrix4().makeRotationY(yaw + (r() - 0.5) * 0.12).scale(S3.set(sx, sy, 1)).setPosition(px, 0, pz);
-    const box = FOOT(m, -3.1, 3.1, -3, 3);
-    if (clash(taken, box)) break;
-    let low = 1e9, high = -1e9;
-    for (const [ds, dd] of [[0, 0], [-2.5, -2.5], [2.5, 2.5], [-2.5, 2.5], [2.5, -2.5]]) {
-      const y = f.groundY(s + ds, d + dd);
-      low = Math.min(low, y); high = Math.max(high, y);
+    if (row && r() > (h.style.town ? 0.8 : 0.45)) break;
+    let name = pick(r, set.kinds);
+    if (row) name = `town_${TOWNS[name]}`; // hardly more than its roof shows
+    const wp = WIDTH[name];
+    const gap = row ? 1 + r() * 2.5 : 0.4 + r() * 1.2, z = depth - gap - 3.2;
+    // where the front is wide, two stand side by side; in a town they touch as the fronts do
+    const n = Math.max(1, Math.round(h.wide / wp));
+    for (let i = 0; i < n; i++) {
+      const x = h.x0 + ((i + 0.5) * (h.x1 - h.x0)) / n + (row ? (r() - 0.5) * 1.6 : 0);
+      const sx = clamp((h.wide / n / wp) * (h.style.town ? 0.98 + r() * 0.05 : 0.85 + r() * 0.2), 0.72, 1.6);
+      const sy = (row ? 0.98 : 0.8) + r() * 0.36;
+      const px = e[0] * x + e[8] * z + e[12], pz = e[2] * x + e[10] * z + e[14];
+      const s = f.zero - pz, d = px - f.roadX(s);
+      const m = stand(f, far, taken, { s, d, yaw: yaw + (r() - 0.5) * 0.08, sx, sy, name, set, r, street: e[13] });
+      if (!m) continue;
+      f.reserve(s - (wp * sx) / 2, s + (wp * sx) / 2, d - 3.2, d + 3.2);
+      if (r() < 0.35 && h.style.roof === 'viet') far.push({ piece: piece(f.kit, 'tankSteel'), m: local(m, (r() - 0.5) * 2, name === 'backViet' ? 9.6 : 6.45, -1) });
+      built++;
     }
-    if (low < f.level + 0.25 || high - low > 3.5 || Math.abs(low - e[13]) > 7) break;
-    m.elements[13] = low - 0.1;
-    taken.push(box);
-    far.push({ piece: q, m, wall: tone(pick(r, set.walls)), roof: tone(pick(r, set.roofs)), cell: (r() * 400) | 0 });
-    f.reserve(s - 3.2, s + 3.2, d - 3.2, d + 3.2);
-    if (r() < 0.35 && h.style.roof === 'viet') far.push({ piece: piece(kit, 'tankSteel'), m: local(m, (r() - 0.5) * 2, 6.45 + (kind === 'backViet' ? 3.2 : 0), -1) });
     depth = z - 3;
-    built++;
+  }
+  return built;
+}
+
+// beyond that: roofs and upper windows as far as the town goes, or the city would end at its own back doors
+const TOWN_TOP = { town_viet: 9.6, town_flat: 6.1 };
+const GREY = new THREE.Color('#aca89e'), dusted = new Map();
+const dusty = (c) => dusted.get(c) || dusted.set(c, c.clone().lerp(GREY, 0.38)).get(c);
+function townBehind(f, houses, far, taken) {
+  let built = 0;
+  for (const side of [-1, 1]) {
+    const own = houses.filter((h) => h.side === side && h.style.town && BACKS[h.style.back]);
+    // only behind a street that really is built up
+    if (own.reduce((a, h) => a + h.wide, 0) < f.length * 0.45) continue;
+    const { style, base } = own[0], set = BACKS[style.back], street = base.elements[13];
+    const front = own.reduce((a, h) => a + Math.abs(h.d), 0) / own.length;
+    const r = rand(f.s0 + 0.5, side * 71);
+    for (let off = 25, row = 0; off < style.town; off += 11 + row * 2.2, row++) {
+      for (let at = (row % 2) * 4; at < f.length - 1; at += 8.2) {
+        if (r() < 0.14) continue; // yards, lanes and gaps
+        const kind = style.back === 'viet' && r() < 0.3 ? 'backTin' : pick(r, set.kinds);
+        const name = `town_${TOWNS[kind]}`, s = f.s0 + at + r() * 2.4, d = side * (front + off + (r() - 0.5) * 7);
+        const sx = 0.85 + r() * 0.45, sy = 0.7 + r() * r() * (style.back === 'viet' || style.back === 'brit' ? 0.9 : 0.6);
+        const yaw = (side > 0 ? -Math.PI / 2 : Math.PI / 2) + (r() < 0.25 ? Math.PI / 2 : 0) + (r() - 0.5) * 0.16;
+        const m = stand(f, far, taken, { s, d, yaw, sx, sy, name, set, r, street });
+        if (!m) continue;
+        // sun and rain take the colour out of what nobody repaints for the street
+        const last = far[far.length - 1];
+        last.wall = dusty(last.wall);
+        if ((style.roof === 'viet' || style.roof === 'india') && (name === 'town_viet' || name === 'town_flat') && r() < 0.3) {
+          far.push({ piece: piece(f.kit, 'tankSteel'), m: local(m, (r() - 0.5) * 2, TOWN_TOP[name], -0.5 - r()) });
+        }
+        f.reserve(s - 3, s + 3, d - 3, d + 3);
+        built++;
+      }
+    }
   }
   return built;
 }
@@ -347,11 +513,12 @@ export function dressStreet(f) {
     if (part.lod) paintable(part.lod, style.paint);
     for (const item of items) {
       const e = item.m.elements, s = f.zero - e[14], d = e[12] - f.roadX(s);
-      houses.push({ name, item, style, part, info, s, d, side: d < 0 ? -1 : 1, row: Math.round(Math.abs(d) / 7) });
+      houses.push({ name, item, style, part, info, s, d, side: d < 0 ? -1 : 1, row: 0 });
     }
     f.lists[name] = [];
   }
   if (!houses.length) return;
+  closeRows(f, houses, taken);
   houses.sort((a, b) => a.side - b.side || a.row - b.row || a.s - b.s);
 
   const count = new Map();
@@ -373,8 +540,17 @@ export function dressStreet(f) {
     h.k = k;
     h.set = style.set && r() < 0.6 ? r() * style.set : 0;
     const base = h.base = local(h.item.m, 0, 0, -h.set, 0, 1, k, 1);
-    h.item.m = base;
     h.x0 = flip ? -info.x1 : info.x0; h.x1 = flip ? -info.x0 : info.x1;
+    let house = base;
+    if (h.growLo || h.growHi) {
+      // the walls go from here to here along the street; the build may be mirrored, the plot is not
+      const a = (h.dir * (h.lo - h.growLo - h.s)) / h.sx, b = (h.dir * (h.hi + h.growHi - h.s)) / h.sx;
+      const sx = Math.abs(b - a) / (h.x1 - h.x0), tx = Math.min(a, b) - h.x0 * sx;
+      house = local(base, tx, 0, 0, 0, sx, 1, 1);
+      h.x0 = Math.min(a, b); h.x1 = Math.max(a, b);
+    }
+    h.item.m = house;
+    if (h.growLo || h.growHi) h.s += (h.growHi - h.growLo) / 2;
     h.z0 = info.z0; h.z1 = info.z1; h.sideZ = info.side;
     h.top = info.H + rise; h.deck = info.deck + rise; h.ridge = info.ridge + rise; h.pitched = info.pitched;
     h.kit = kit;
@@ -417,6 +593,7 @@ export function dressStreet(f) {
   }
   let behind = 0;
   for (const h of houses) behind += secondRow(f, h, far, taken, h.r);
+  behind += townBehind(f, houses, far, taken);
   for (const [name, list] of Object.entries(f.lists)) if (!list.length) delete f.lists[name];
 
   const opts = { tiles: TILES, fitted: FITTED };
@@ -427,6 +604,9 @@ export function dressStreet(f) {
     const mesh = new THREE.InstancedMesh(geometry, kit.material, 1);
     mesh.setMatrixAt(0, M.identity());
     mesh.computeBoundingSphere();
+    // it spans the chunk, so it says nothing about where ground cover may not grow (ground-cover.js
+    // skips what is this wide; the plots are reserved above)
+    geometry.boundingBox = new THREE.Box3(new THREE.Vector3(-1e3, -10, -1e3), new THREE.Vector3(1e3, 100, 1e3));
     mesh.name = name;
     mesh.receiveShadow = true;
     mesh.castShadow = !close;

@@ -2850,8 +2850,9 @@ export function initStructures(assets) {
         for (const [row, chance, gap] of [[18.5, 0.85, 11.5], [31, 0.6, 12], [48, 0.4, 14]]) {
           for (let s = s0 + 4 + (row % 5); s < s0 + 80; s += gap) {
             if (rnd() < city * chance) {
-              const sj = s + rnd() * 1.5, d = side * (row + rnd() * 1.5);
-              put(`st_isle${rnd() < 0.07 ? 4 + Math.floor(rnd() * 2) : Math.floor(rnd() * 4)}`, sj, d, { y: ctx.roadY(sj) - 0.3, rot: facing(ctx, sj, side) + (row > 20 ? (rnd() - 0.5) * 0.7 : 0), color: C(pick(walls, rnd())) });
+              // each on its own plot: some stand back behind a yard, none quite square to the street
+              const sj = s + rnd() * 1.5, d = side * (row + rnd() * (row > 20 ? 1.5 : rnd() < 0.4 ? 4 : 1.2));
+              put(`st_isle${rnd() < 0.07 ? 4 + Math.floor(rnd() * 2) : Math.floor(rnd() * 4)}`, sj, d, { y: ctx.roadY(sj) - 0.3, rot: facing(ctx, sj, side) + (rnd() - 0.5) * (row > 20 ? 0.7 : 0.14), scale: [1, 0.92 + rnd() * 0.18, 1], color: C(pick(walls, rnd())) });
             }
           }
         }

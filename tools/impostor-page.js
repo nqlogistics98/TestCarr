@@ -1106,7 +1106,7 @@ function wheatTuft(s) {
 function tulipClump(s, part) {
   seed = s;
   const green = [], cups = [];
-  const plants = Array.from({ length: 6 }, (_, i) => ({ x: -0.34 + i * 0.136 + range(-0.04, 0.04), h: range(1.15, 1.7), z: range(-0.14, 0.14), lean: range(-0.07, 0.07), spin: range(0, 6.3) }));
+  const plants = Array.from({ length: 6 }, (_, i) => ({ x: -0.34 + i * 0.136 + range(-0.04, 0.04), h: range(1.12, 1.62), z: range(-0.14, 0.14), lean: range(-0.07, 0.07), spin: range(0, 6.3) }));
   for (const q of plants) {
     const top = V(q.x + q.lean, -1 + q.h, q.z);
     const c = twig([V(q.x, -1, q.z), V(q.x + q.lean * 0.3, -1 + q.h * 0.55, q.z), top], 0.013, 0.01, tint(0.24, 0.45, 0.34), 5);
@@ -1120,15 +1120,15 @@ function tulipClump(s, part) {
     }
     for (let k = 0; k < 6; k++) {
       const a = q.spin + (k / 6) * Math.PI * 2, shade = k % 2 ? 0.86 : 0.7;
-      const g = petal(0.23, 0.13, tint(0, 0, shade * 0.66), tint(0, 0, shade));
+      const g = petal(0.34, 0.2, tint(0, 0, shade * 0.66), tint(0, 0, shade));
       // petals stand up round the axis of the flower, curving in at the tips
       const p = g.attributes.position;
       let low = Infinity, high = -Infinity;
       for (let i = 0; i < p.count; i++) { low = Math.min(low, p.getY(i)); high = Math.max(high, p.getY(i)); }
       for (let i = 0; i < p.count; i++) {
-        const t = (p.getY(i) - low) / (high - low), r = 0.058 * Math.sin(Math.PI * (0.16 + t * 0.66));
+        const t = (p.getY(i) - low) / (high - low), r = 0.092 * Math.sin(Math.PI * (0.16 + t * 0.66));
         const side = p.getX(i) * Math.sin(Math.PI * (0.1 + t * 0.8));
-        p.setXYZ(i, top.x + Math.cos(a) * r - Math.sin(a) * side, top.y - 0.02 + t * 0.22, top.z + Math.sin(a) * r + Math.cos(a) * side);
+        p.setXYZ(i, top.x + Math.cos(a) * r - Math.sin(a) * side, top.y - 0.03 + t * 0.3, top.z + Math.sin(a) * r + Math.cos(a) * side);
       }
       g.computeVertexNormals();
       cups.push(g);

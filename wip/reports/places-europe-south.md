@@ -4,15 +4,21 @@
 Pack: `src/places/europe-south.js`. It is assembled from the parts in the session scratchpad (`place-europe-south/parts/*.js`, `assemble.sh`, `view.cjs`); edit the pack file directly if the scratchpad is gone.
 
 ## Status
-| id | state |
-|---|---|
-| it-amalfi | check ok, rendered day / sunset / night, saved |
-| it-toscana | check ok, rendered sunset / day, saved |
-| gr-santorini | check ok, rendered sunset / day (chase, drone), saved |
-| fr-provence | check ok, rendered sunset / day, saved |
-| pt-lisboa | check ok, rendered sunset / day / drone, saved |
-| hr-dalmacija | check ok, rendering |
-| es-barcelona | check ok, rendering |
+All seven are in the pack; `check.mjs` passes for each and each was opened on the current source with no console errors.
+| id | name | rendered |
+|---|---|---|
+| it-amalfi | Amalfi · Positano | day, sunset, night |
+| it-toscana | Toscana · Val d’Orcia | day, sunset |
+| gr-santorini | Santorini | day, sunset, night, drone |
+| fr-provence | Provence · Valensole | day, sunset, night |
+| pt-lisboa | Lisboa · Sông Tejo | day, sunset, night, drone |
+| hr-dalmacija | Bờ biển Dalmatia | day, sunset, drone |
+| es-barcelona | Barcelona | day, sunset |
+
+`plantTree()` (in the pack) draws the trees of set pieces from the forest's mid-distance models, because the engine only hands verge-rule plants to the forest. It reads `variant.lods` / `variant.buckets` of `src/vegetation.js`; an engine call for event trees would be the cleaner way.
+
+## Measured (software WebGL, 640x360, stats include the host cars)
+Spot checks: 330-600 draw calls, 0.6-1.5 M triangles. Over budget: it-amalfi lemon terraces (s 2300) about 1.85 M triangles before the last trim of the lemon trees (pergolas 340k, lemon trees 250k, hero car 245k).
 
 ## People (for whoever adds them; see people.md)
 Each place object also carries `people.dress` and `people.activities`.
@@ -45,4 +51,9 @@ Vienna style everywhere; shop boards are already drawn in the pack.
 - Reference photographs never arrived, so nothing was compared against photos.
 - Draw calls and triangle counts were not examined numerically.
 - amalfi: cathedral stair side reads as a plain block from the chase camera; crags a little faceted.
+- toscana: hills gentle and flat-looking; the town gate is blocky.
+- dalmacija: karst rocks still somewhat faceted; the walled old town is small and far to the left.
+- barcelona: ground-floor shop fronts repeat; the basilica stands on a bare, open plot; park lodges are simple; the old-quarter street is dark in daytime.
+- provence: the perched village is only seen from far away.
+- it-venezia (lagoon causeway) was not built.
 - santorini: cliff strata read mostly from drone or boat distance, little from the chase camera.

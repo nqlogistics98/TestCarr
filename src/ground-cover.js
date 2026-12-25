@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { wind } from './vegetation.js';
 import { noise, smooth, rng } from './places/terrain.js';
-import { SURF } from './ground.js';
+import { SURF, detail } from './ground.js';
 import atlasUrl from '../assets/ground/cover.webp';
 import atlas from '../assets/ground/cover.json';
 import stonesGlb from '../assets/ground/stones.glb';
@@ -18,12 +18,18 @@ const FLOWERS = {
   'north-america': ['yellow', 'orange', 'white'], 'south-america': ['purple', 'orange', 'yellow'],
   africa: ['orange', 'yellow', 'orange'], oceania: ['yellow', 'white', 'purple'], iceland: ['purple', 'purple', 'white'],
 };
-const GREEN = ['grass0', 'grass1', 'grass2', 'grass3', 'grass4', 'grass0', 'grass1'];
+const GREEN = ['grass0', 'grass1', 'grass4', 'grass0', 'grass1', 'grass4', 'grass2']; // (2 and 3 are pale)
 const TALL = ['tall0', 'tall1', 'tall2'];
 const STRAW = ['straw0', 'straw1', 'straw2', 'straw3'];
 const WEEDS = ['weed0', 'weed1', 'weed4', 'weed5', 'weed0', 'weed4', 'weed2', 'weed3'];
 
-let cardGeo = null, cardMat = null, stones = [], stoneMat = null, boulder = null;
+// bushes and tussocks of the middle distance: bigger cards, sparser, seen much further off
+const BUSHES = ['bush0', 'bush1', 'bush0', 'bush1', 'bush4', 'bush5', 'bush2', 'bush3'];
+const DRY_BUSHES = ['scrub0', 'scrub1', 'scrub2', 'thorn2', 'scrub1', 'thorn0', 'thorn1'];
+const HEATH = ['scrub1', 'scrub2', 'thorn2']; // low and brown, where nothing taller lasts
+const SCRUB_END = 230; // metres at which the last of them has gone
+
+let cardGeo = null, cardMat = null, scrubMat = null, atlasMap = null, stones = [], stoneMat = null, boulder = null;
 
 // three upright cards crossed about one foot, their tops leaning out so that they are not lines from above
 function cards() {
@@ -49,19 +55,21 @@ function cards() {
   return g;
 }
 
-const fade = { value: new THREE.Vector2(42, 72) };
-function cardMaterial() {
-  const map = new THREE.TextureLoader().load(atlasUrl);
+const fade = { value: new THREE.Vector2(42, 72) }, farFade = { value: new THREE.Vector2(SCRUB_END - 60, SCRUB_END) };
+// shade: how much darker the foot of a card is than its crown (bushes are thick, tufts are not)
+function cardMaterial(range, shade = 0) {
+  const map = atlasMap ||= new THREE.TextureLoader().load(atlasUrl);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const m = new THREE.MeshStandardMaterial({
     map, side: THREE.DoubleSide, alphaTest: 0.34, alphaToCoverage: true, roughness: 0.92, envMapIntensity: 0.5,
   });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uFade: fade, uWindTime: wind.uWindTime, uWind: wind.uWind });
+    Object.assign(sh.uniforms, { uFade: range, uShade: { value: shade }, uWindTime: wind.uWindTime, uWind: wind.uWind });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aCell; uniform vec2 uFade; uniform float uWindTime, uWind;')
+      .replace('#include <common>', '#include <common>\nattribute float aCell; uniform vec2 uFade; uniform float uWindTime, uWind; varying float vUp;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>
+        vUp = vMapUv.y;
         vMapUv = vec2((mod(aCell, ${atlas.cols}.) + .01 + vMapUv.x * .98) / ${atlas.cols}.,
           1. - (floor(aCell / ${atlas.cols}.) + .99 - vMapUv.y * .98) / ${atlas.rows}.);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -73,15 +81,17 @@ function cardMaterial() {
           transformed.xz += vec2(sin(t), sin(t * 1.3 + 2.)) * uv.y * uv.y * (.025 + .14 * uWind); }
         #endif`);
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uShade; varying float vUp;')
       // thin blades would melt away in the smaller copies of the atlas
       .replace('#include <map_fragment>', `#include <map_fragment>
         { vec2 q = vMapUv * vec2(${atlas.cols * 256}., ${atlas.rows * 256}.);
           float lod = .5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))));
-          diffuseColor.a *= 1. + max(0., lod) * .3; }`)
+          diffuseColor.a *= 1. + max(0., lod) * .3; }
+        diffuseColor.rgb *= 1. - uShade * (1. - smoothstep(0., .85, vUp));`)
       // both faces are lit the same way
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => 'ground-cover-1';
+  m.customProgramCacheKey = () => 'ground-cover-2';
   return m;
 }
 
@@ -128,11 +138,136 @@ function instanced(geometry, material, items) {
   return mesh;
 }
 
+/* ---------- where buildings and walls stand ---------- */
+const box = new THREE.Box3(), inverse = new THREE.Matrix4(), at = new THREE.Vector3(), scale = new THREE.Vector3();
+// solids: [{ geometry, matrix }] in chunk coordinates. Returns (x, y, z) => is that spot taken?
+function footprints(solids) {
+  const list = [];
+  for (const { geometry, matrix } of solids) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const b = geometry.boundingBox;
+    scale.setFromMatrixScale(matrix);
+    const tall = (b.max.y - b.min.y) * scale.y;
+    if (tall < 0.6) continue;
+    const reach = Math.hypot(Math.max(-b.min.x, b.max.x) * scale.x, Math.max(-b.min.z, b.max.z) * scale.z) + 2;
+    if (reach > 60) continue; // something that spans the whole chunk says nothing about where
+    at.setFromMatrixPosition(matrix);
+    list.push({ x: at.x, z: at.z, reach, box: b, inv: matrix.clone().invert(), pad: 1.1 / Math.max(0.05, scale.x) });
+  }
+  return (x, y, z) => list.some((q) => {
+    if (Math.abs(x - q.x) > q.reach || Math.abs(z - q.z) > q.reach) return false;
+    at.set(x, y + 0.5, z).applyMatrix4(q.inv);
+    const b = q.box, p = q.pad;
+    return at.x > b.min.x - p && at.x < b.max.x + p && at.z > b.min.z - p && at.z < b.max.z + p;
+  });
+}
+
+// Bushes, heather and big tussocks from the verge to a couple of hundred metres out: what turns a smooth
+// painted slope into land with things growing on it. What grows follows the ground under it.
+function scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
+  const rnd = rng(k * 389 + 101), { half, offsets, step, level } = terrain;
+  const items = [], iceland = flora === 'iceland';
+  const stand = (s, d) => terrain.surfaceY(s, d) + (lift && Math.abs(d) > half ? lift(s) : 0);
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  // [from, to (metres from the road edge), spacing]
+  for (const [from, to, cell] of [[9, 44, 3.4], [44, 100, 5.2], [100, SCRUB_END - 10, 7.8]]) {
+    for (const side of [-1, 1]) {
+      for (let a = from; a < to; a += cell) {
+        for (let t = 0; t < length; t += cell) {
+          const s = s0 + t + rnd() * cell, out = half + a + rnd() * cell, d = side * out;
+          const roll = rnd(), kind = rnd();
+          let lo = 0, hi = offsets.length - 1;
+          while (lo < hi) { const m = (lo + hi + 1) >> 1; if (d >= offsets[m]) lo = m; else hi = m - 1; }
+          if (lo < offsets.length - 1 && d - offsets[lo] > offsets[lo + 1] - d) lo++;
+          const row = terrain.row(Math.round(s / step)), j = lo, w = j * 12;
+          const W = (name) => row.w[w + SURF[name]];
+          if (W('paving') > 0.05 || W('snow') > 0.35) continue;
+          const rockable = row.stone[j * 4 + 3];
+          const lush = W('grass'), rough = W('rough'), woods = W('forest'), dry = W('dry'), canopy = W('canopy');
+          const earth = W('soil') + W('stony') + W('sand') * rockable, rock = W('rock') + W('rock2');
+          const beach = W('sand') * (1 - rockable);
+          // growth comes in patches, with open ground between
+          const patch = noise(s / 37 + side * 11, out / 29) * 0.65 + noise(s / 11 + 5, out / 9 + side * 3) * 0.35;
+          const thick = smooth(0.44, 0.72, patch);
+          let bush = (0.07 + 0.93 * thick) * (lush * 0.45 + rough * 0.75 + woods * 1.2 + dry * 0.6 + earth * 0.7 + rock * 0.55) + canopy * 0.85;
+          let tuft = (0.3 + 0.7 * smooth(0.3, 0.65, patch)) * (lush * 0.3 + rough * 0.8 + dry * 0.9 + woods * 0.4 + earth * 0.45 + rock * 0.1) + beach * 0.05;
+          if (iceland) bush *= 0.25;
+          // mown and grazed ground close to the road
+          bush *= smooth(9, 22, a);
+          if (roll > bush + tuft) continue;
+          const isBush = roll < bush;
+          if (skip?.(s, d)) continue;
+          // flat terraces and fields made by hand are left to their crops
+          if (out < 160 && terrain.stepped(terrain.baseRow(Math.round(s / step)), j)) continue;
+          const y = stand(s, d);
+          if (y < level + 0.7) continue;
+          if (Math.abs(stand(s, d + 1.2) - y) > (isBush ? 2.6 : 1.9)) continue; // a sheer face holds nothing
+          const x = terrain.roadX(s) + d, z = -(s - s0);
+          if (a < 60 && taken(x, y, z)) continue;
+          const parched = dry + earth > lush + rough + woods + canopy;
+          const heath = iceland || (!parched && woods + canopy < 0.15 && noise(s / 53 + 7, out / 41) > 0.56);
+          let name, height, tone;
+          const tint = [row.tint[j * 3], row.tint[j * 3 + 1], row.tint[j * 3 + 2]];
+          const lum = Math.max(0.05, 0.3 * tint[0] + 0.6 * tint[1] + 0.1 * tint[2]);
+          const shade = 0.75 + rnd() * 0.4;
+          if (isBush) {
+            name = heath ? pick(HEATH) : parched ? pick(DRY_BUSHES) : pick(BUSHES);
+            height = heath ? 0.3 + kind * 0.45 : 0.55 + kind * kind * 1.7;
+            // (further off only the larger ones count: a small one would be less than a dot)
+            height *= a > 100 ? 1.9 : a > 44 ? 1.4 : 1;
+            if (canopy > 0.3) height = 2.6 + kind * 3.2;
+            tone = heath ? [0.95, 0.72, 0.7] : parched ? [0.95, 0.92, 0.85] : [0.9, 0.95, 0.85];
+          } else {
+            const straw = dry + earth * 0.7 > lush + rough * 0.6 || (rough > lush && rnd() < 0.12);
+            name = straw ? pick(STRAW) : pick(GREEN);
+            height = (0.22 + kind * 0.36) * (a > 44 ? 1.6 : 1);
+            tone = straw ? [0.55, 0.53, 0.5] : [0.62, 0.68, 0.56];
+          }
+          const c = atlas.cards[name];
+          const wide = Math.min(1.9, c.aspect) * (isBush ? 1 : 1.25);
+          items.push({
+            x, y: y - height * 0.1, z, rot: rnd() * 6.3, w: height * wide, h: height, cell: c.cell,
+            c: [0, 1, 2].map((i) => (1 + (Math.min(1.8, tint[i] / lum) - 1) * 0.45) * Math.min(1.2, Math.max(0.6, 1 + (lum - 1) * 0.5)) * tone[i] * shade),
+          });
+        }
+      }
+    }
+  }
+  // small shrubs that have rooted in the cracks of rock faces, right down to the road
+  for (const side of [-1, 1]) {
+    for (let a = 1.4; a < 46; a += 2.1) {
+      for (let t = 0; t < length; t += 2.1) {
+        const s = s0 + t + rnd() * 2.1, out = half + a + rnd() * 2.1, d = side * out, roll = rnd(), kind = rnd();
+        const grown = 0.09 + 0.4 * smooth(0.38, 0.7, noise(s / 13 + side * 3, out / 7 + 2));
+        if (iceland || roll > grown * 3) continue;
+        let j = 0;
+        while (j < offsets.length - 1 && offsets[j + 1] <= d) j++;
+        const row = terrain.row(Math.round(s / step)), w = j * 12;
+        if (row.stone[j * 4 + 3] < 0.6 || row.w[w + SURF.paving] > 0.05 || row.w[w + SURF.snow] > 0.2) continue;
+        if (row.w[w + SURF.rock] + row.w[w + SURF.rock2] < 0.45) continue;
+        if (skip?.(s, d)) continue;
+        const y = stand(s, d), rise = Math.abs(stand(s, d + side * 1.2) - y);
+        // (a steep face holds far more than the plan of it shows)
+        if (y < level + 0.8 || rise < 0.55 || roll > grown * Math.min(3, 0.6 + rise)) continue;
+        const name = row.warm[j] > 0.6 ? pick(DRY_BUSHES) : pick(BUSHES);
+        const c = atlas.cards[name], height = 0.45 + kind * kind * 1.3, shade = 0.7 + rnd() * 0.4;
+        items.push({
+          x: terrain.roadX(s) + d, y: y - height * 0.2, z: -(s - s0), rot: rnd() * 6.3, lean: (rnd() - 0.5) * 0.5,
+          w: height * Math.min(1.9, c.aspect), h: height, cell: c.cell, c: [shade * 0.92, shade * 0.96, shade * 0.8],
+        });
+      }
+    }
+  }
+  return shuffle(items, [1300, 2200, 3200, 4200][detail] ?? 4200, rnd);
+}
+
 // terrain: the chunk's ground (ground-terrain.js). skip(s, d): somewhere nothing may grow.
 // flora: continent or 'iceland'. Returns the meshes (all of them detail) and what to dispose of.
-export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = null, lift = null, rockMaterial = null }) {
+export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = null, lift = null, rockMaterial = null, solids = [] }) {
   cardGeo ||= cards();
-  cardMat ||= cardMaterial();
+  cardMat ||= cardMaterial(fade);
+  scrubMat ||= cardMaterial(farFade, 0.42);
+  const taken = footprints(solids);
   const rnd = rng(k * 613 + 29), { half, offsets, step, level } = terrain;
   const plants = [], rocks = [];
   const bloomers = FLOWERS[flora] || FLOWERS.europe;
@@ -189,7 +324,7 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
           // flowers come in drifts, weeds in patches, tall grass in tufts left unmown
           const drift = noise(s / 17 + side * 31, out / 7), species = Math.floor(noise(s / 41 + side * 5, out / 23) * bloomers.length * 1.3);
           let name, size = 1, own = 1;
-          if (drift > 0.69 && green > 0.4 && rnd() < (drift - 0.69) * 2.6) { name = bloomers[species % bloomers.length]; own = 0; size = 0.85; }
+          if (drift > 0.72 && green > 0.4 && rnd() < (drift - 0.72) * 2.2) { name = bloomers[species % bloomers.length]; own = 0; size = 0.75; }
           else if (straw > green && straw > 0.2) name = pick(STRAW);
           else if (green < 0.25) name = rnd() < 0.7 ? pick(STRAW) : pick(WEEDS);
           else if (noise(s / 9 + 71, out / 5 + side) > 0.68 && rnd() < 0.55) name = pick(WEEDS);
@@ -200,8 +335,8 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
           if (name.startsWith('weed')) h *= 0.8;
           if (!own) h = Math.min(h, 0.42);
           // tinted like the ground it grows from
-          const col = name.startsWith('straw') ? 0.55 : own ? 0.65 : 0;
-          const bright = shade * (name.startsWith('straw') ? 0.7 : own ? 1.3 : 0.75);
+          const col = name.startsWith('straw') ? 0.7 : own ? 0.65 : 0;
+          const bright = shade * (name.startsWith('straw') ? 0.54 : own ? 0.95 : 0.62);
           plants.push({
             x, y: y - h * 0.08, z, rot: rnd() * 6.3, w: h * c.aspect, h, cell: c.cell,
             c: [0, 1, 2].map((i) => (1 + (Math.min(1.9, tint[i] / lum) - 1) * col) * Math.min(1.25, Math.max(0.55, 1 + (lum - 1) * col)) * bright),
@@ -212,6 +347,33 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
   };
   scatter(half + 0.3, half + 13, 0.78, false);
   scatter(half + 13, half + 34, 1.9, true);
+
+  // the sward: a fuzz of very small tufts beside the road, so that the ground is not a flat picture
+  for (const side of detail > 1 ? [-1, 1] : []) {
+    for (let a = half + 0.35; a < half + 8; a += 0.56) {
+      for (let t = 0; t < length; t += 0.56) {
+        const s = s0 + t + rnd() * 0.56, out = a + rnd() * 0.56, d = side * out, roll = rnd();
+        const row = terrain.row(Math.round(s / step)), j = column(d), w = j * 12;
+        const W = (name) => row.w[w + SURF[name]];
+        if (W('paving') > 0.1 || W('canopy') > 0.3) continue;
+        const green = W('grass') + W('rough') * 0.9 + W('forest') * 0.4, straw = W('dry');
+        let p = (green + straw * 0.8 + W('soil') * 0.2) * (0.25 + 0.95 * smooth(0.25, 0.7, noise(s / 2.3 + side * 3, out / 1.7)));
+        if (row.verge[j] > 0.3 && out - half < 1.1 + noise(s / 6, side * 3) * 0.7) p *= 0.22;
+        if (roll > p * 0.85 || skip?.(s, d)) continue;
+        const y = stand(s, d);
+        if (y < level + 0.5) continue;
+        const c = card(straw > green ? pick(STRAW) : pick(GREEN));
+        const tint = [row.tint[j * 3], row.tint[j * 3 + 1], row.tint[j * 3 + 2]];
+        const lum = Math.max(0.05, 0.3 * tint[0] + 0.6 * tint[1] + 0.1 * tint[2]);
+        const h = 0.07 + rnd() * rnd() * 0.15, bright = (0.8 + rnd() * 0.4) * (straw > green ? 0.5 : 1.05);
+        plants.push({
+          x: terrain.roadX(s) + d, y: y - h * 0.18, z: -(s - s0), rot: rnd() * 6.3,
+          w: h * Math.min(1.8, c.aspect) * 1.4, h, cell: c.cell,
+          c: [0, 1, 2].map((i) => (1 + (Math.min(1.9, tint[i] / lum) - 1) * 0.7) * Math.min(1.25, Math.max(0.55, lum)) * bright),
+        });
+      }
+    }
+  }
 
   // boulders that have come down the slopes and lie where they stopped
   const boulders = [];
@@ -240,11 +402,12 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
 
   const meshes = [], owned = [];
   if (plants.length) {
-    shuffle(plants, 5200, rnd);
+    shuffle(plants, 9000, rnd);
     const geo = cardGeo.clone();
     const mesh = instanced(geo, cardMat, plants);
     geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(Float32Array.from(plants, (p) => p.cell), 1));
     mesh.name = 'ground-cover';
+    mesh.userData.reach = 1; // the cards have shrunk away by 72 m
     meshes.push(mesh);
     owned.push(geo, mesh);
   }
@@ -252,6 +415,7 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
     shuffle(rocks, 1400, rnd);
     const mesh = instanced(stones[((k % stones.length) + stones.length) % stones.length], stoneMat, rocks);
     mesh.name = 'ground-stones';
+    mesh.userData.reach = 1;
     meshes.push(mesh);
     owned.push(mesh);
   }
@@ -262,5 +426,23 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
     meshes.push(mesh);
     owned.push(mesh);
   }
-  return { meshes, owned };
+  // the middle distance. It stands in its own object that drops it once the whole chunk is out of range,
+  // so it is not part of the near detail above.
+  const far = [];
+  const scrub = scrubItems({ terrain, k, s0, length, flora, skip, lift, taken });
+  if (scrub.length) {
+    const geo = cardGeo.clone();
+    const mesh = instanced(geo, scrubMat, scrub);
+    geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(Float32Array.from(scrub, (p) => p.cell), 1));
+    mesh.name = 'ground-scrub';
+    const lod = new THREE.LOD();
+    lod.position.z = -length / 2;
+    mesh.position.z = length / 2;
+    mesh.updateMatrix();
+    lod.addLevel(mesh, 0);
+    lod.addLevel(new THREE.Object3D(), SCRUB_END + 130);
+    far.push(lod);
+    owned.push(geo, mesh);
+  }
+  return { meshes, far, owned };
 }

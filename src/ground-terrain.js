@@ -54,8 +54,10 @@ export class Terrain {
   relief(s, d, y, slope, scale) {
     const a = Math.abs(d), half = this.half;
     this.hollow = 0;
-    if (scale <= 0.01 || a <= half + 4) return 0;
-    let k = smooth(0.2, 0.72, slope) * scale * smooth(half + 4, half + 12, a);
+    if (scale <= 0.01 || a <= half + 1.5) return 0;
+    // (a rock face that rises from the verge is rough from its very foot)
+    const face = smooth(0.8, 1.6, slope);
+    let k = smooth(0.2, 0.72, slope) * scale * smooth(half + 4 - 2.5 * face, half + 12 - 6 * face, a);
     k *= smooth(this.level + 0.5, this.level + 1.8, y); // nothing moves at or under the water
     if (k <= 0) return 0;
     const side = d < 0 ? 3 : 8;
@@ -79,13 +81,15 @@ export class Terrain {
   }
 
   // Terraces (flat, riser, flat): made by hand, and often paved or walled over by the place, so they are
-  // left exactly as given.
+  // left exactly as given. A riser taller than a few metres is no terrace: it is a cliff with a flat top.
   stepped(heights, j) {
     const off = this.offsets;
-    let changes = 0, state = -1;
+    let changes = 0, state = -1, climb = 0;
     for (let c = Math.max(1, j - 5); c <= Math.min(off.length - 1, j + 5); c++) {
       if (Math.abs(off[c]) <= this.half || Math.abs(off[c - 1]) <= this.half) continue;
-      const slope = Math.abs(heights[c] - heights[c - 1]) / (off[c] - off[c - 1]);
+      const rise = heights[c] - heights[c - 1], slope = Math.abs(rise) / (off[c] - off[c - 1]);
+      climb = slope > 0.3 ? climb + rise : 0;
+      if (Math.abs(climb) > 6) return false;
       const now = slope < 0.08 ? 0 : slope > 0.3 ? 1 : -1;
       if (now < 0) continue;
       if (state >= 0 && now !== state) changes++;

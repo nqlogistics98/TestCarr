@@ -237,6 +237,13 @@ if (uFacReady > 0.5) {
           : pot < 7.0 ? vec3(1.12, 0.86, 0.84) : vec3(1.16, 1.15, 1.12);
         c *= mix(vec3(1.0), wash, fPaint);
       }
+      if (seed > 0.0 && fPaint < 0.0) { // one yellow, mixed by every owner and faded by every year
+        float pot = floor(fHash(bid + 11.0) * 7.0);
+        vec3 lime = pot < 1.0 ? vec3(1.04) : pot < 2.0 ? vec3(1.05, 0.78, 0.5) : pot < 3.0 ? vec3(0.66, 0.6, 0.5)
+          : pot < 4.0 ? vec3(1.1, 1.3, 1.9) : pot < 5.0 ? vec3(1.15, 1.55, 3.2) : pot < 6.0 ? vec3(0.62, 0.74, 0.7)
+          : vec3(1.05, 0.66, 0.5);
+        c *= mix(vec3(1.0), lime, -fPaint);
+      }
     } else if (kind == 2) { // roofs: odd tiles, moss, soot running down the slope
       c *= 0.78 + 0.45 * n1 + 0.16 * (n3 - 0.5);
       float moss = smoothstep(0.56, 0.78, fNoise(fLocal.xz * 0.8 + seed) * 0.7 + n3 * 0.3);
@@ -397,6 +404,12 @@ if (uFacReady > 0.5) {
       float solid = max(stile, rail);
       float f = fract(p.y / 0.085), far = clamp(fwidth(p.y / 0.085) * 1.6 - 0.3, 0.0, 1.0);
       vec3 paintC = uFacTone[lid] * base * (0.6 + 0.65 * grain);
+      if (seed > 0.0 && fPaint > 0.5) { // along a painted street each house has its own shutter paint too
+        float pot = floor(fHash(bid + 17.0) * 6.0);
+        float l = dot(paintC, vec3(0.3, 0.55, 0.15));
+        if (pot >= 2.0) paintC = l * (pot < 3.0 ? vec3(0.65, 0.95, 1.6) : pot < 4.0 ? vec3(1.6, 0.85, 0.55)
+          : pot < 5.0 ? vec3(1.5, 1.45, 1.3) * 1.3 : vec3(0.6, 1.2, 1.1));
+      }
       float chip = smoothstep(0.68, 0.78, fNoise(p * vec2(11.0, 4.0) + h1 * 9.0) * 0.7 + fNoise(p * 40.0) * 0.3);
       paintC = mix(paintC, vec3(0.16, 0.11, 0.07) * grain, chip * 0.8);
       paintC *= 0.86 + 0.28 * fNoise(p * 2.0 + h1 * 5.0);
