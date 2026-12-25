@@ -379,7 +379,17 @@ export class People {
 
   road() {
     const r = this.route;
-    return r ? { x: (s) => r.roadX(s), h: (s) => r.roadY(s), y: (s, d) => r.surfaceY(s, d) } : CLASSIC;
+    if (!r) return CLASSIC;
+    // on a bridge the walkway is the deck the route builds (6 cm above the road), not the river bed below
+    const y = (s, d) => {
+      const a = Math.abs(d);
+      if (a > r.half) {
+        const seg = r.segmentAt(s);
+        if (seg.bridge && a < r.half + (seg.pavement || 0) + 0.5) return r.roadY(s) + 0.06;
+      }
+      return r.surfaceY(s, d);
+    };
+    return { x: (s) => r.roadX(s), h: (s) => r.roadY(s), y };
   }
 
   reset() {

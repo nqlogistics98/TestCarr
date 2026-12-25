@@ -11,6 +11,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2;
 const pick = (rnd, list) => list[(rnd() * list.length) | 0];
 const rr = (rnd, a, b) => a + (b - a) * rnd();
+// a material that takes the instance's own colour: 'brick#b8806a' and the like
+const tinted = (m) => { const [l, c] = m.split('#'); return { l, c: c && `#${c}`, tint: true }; };
 
 /* ================================ shapes ================================ */
 // a tapered round limb between two points, smoothly shaded
@@ -103,12 +105,12 @@ function painted(geo, colour) {
   return geo;
 }
 // a weathered boulder: a ball pushed about by noise, flattened at the foot
-function boulder(seed, rx, ry, rz, { detail = 5, rough = 0.22, colour = '#8d8478', facets = 0 } = {}) {
-  const g = new THREE.IcosahedronGeometry(1, detail * 4);
+function boulder(seed, rx, ry, rz, { detail = 5, rough = 0.22, colour = '#8d8478', facets = 0, mesh = detail * 2 } = {}) {
+  const g = new THREE.IcosahedronGeometry(1, mesh);
   const p = g.attributes.position, q = V();
   for (let i = 0; i < p.count; i++) {
     q.fromBufferAttribute(p, i).normalize();
-    let k = 1 + rough * fbm(q.x * 1.6 + seed, q.z * 1.6 + q.y * 1.3) * 1.6 + rough * 0.45 * fbm(q.x * 5 + seed * 3, q.y * 5 - q.z * 4);
+    let k = 1 + rough * fbm(q.x * 1.6 + seed, q.z * 1.6 + q.y * 1.3) * 1.6 + rough * 0.45 * fbm(q.x * 5 + seed * 3, q.y * 5 - q.z * 4) + rough * 0.22 * fbm(q.x * 11 - seed, q.y * 13 + q.z * 10);
     if (facets) k += facets * (Math.floor(noise(q.x * 3 + seed, q.y * 3 + q.z * 2) * 4) / 4 - 0.5);
     let y = q.y * k;
     if (y < -0.45) y = -0.45 + (y + 0.45) * 0.3;
@@ -118,7 +120,10 @@ function boulder(seed, rx, ry, rz, { detail = 5, rough = 0.22, colour = '#8d8478
   const merged = mergeVertices(g);
   g.dispose();
   merged.computeVertexNormals();
-  return painted(merged, colour);
+  const out = painted(merged, colour);
+  // the same stone with far fewer corners, for the distance
+  if (mesh > 3) out.userData.lod = boulder(seed, rx, ry, rz, { detail, rough, colour, facets, mesh: 3 });
+  return out;
 }
 function mergeVertices(g) {
   const p = g.attributes.position, map = new Map(), pos = [], idx = [];
@@ -235,7 +240,9 @@ function partsFor(kit, pk) {
     mesh: (name, geometry, material, extra) => {
       geometry.computeBoundingSphere();
       geometry.computeBoundingBox();
-      parts[`${pk}_${name}`] = { geometry, material, ...extra };
+      const lod = !extra?.detail && geometry.userData.lod;
+      if (lod) { lod.computeBoundingSphere(); lod.computeBoundingBox(); }
+      parts[`${pk}_${name}`] = { geometry, material, ...(lod ? { lod } : {}), ...extra };
     },
     forest: (name, spec) => { parts[`${pk}_${name}`] = { geometry: standIn(spec), material: kit.material, castShadow: false }; },
     tuft: (name, spec) => { parts[`${pk}_${name}`] = { geometry: standIn(spec), material: kit.material, detail: true }; },
@@ -303,3 +310,41 @@ const boardMaker = (kit) => (text, { w = 2.6, h = 0.55, bg = '#7a1c14', fg = '#f
   const list = [].concat(text);
   return kit.sign({ w, h, lines: list.map((t, i) => ({ t, size: size ?? (list.length > 1 && i ? h * 0.24 : h * (list.length > 1 ? 0.44 : 0.56)), font: font || kit.fonts.serif })), bg, fg, border: border ? fg : undefined, lit, wear });
 };
+
+// a sheet of colour laid just over still water on the left of the road: `shore(s)` is where the water
+// begins, `bands` are [metres out, colour, opacity] from the shore into the deep
+function waterSheet(f, material, shore, bands, lift = 0.2) {
+  const rows = 20, n = bands.length, pos = [], col = [], idx = [], c = new THREE.Color();
+  for (let i = 0; i <= rows; i++) {
+    const s = f.s0 + (i / rows) * 80, edge = shore(s);
+    bands.forEach(([off, hex, a], j) => {
+      const d = -(edge + off + (j ? 2.4 * fbm(s / 23 + j, j * 3.1) : 0));
+      c.set(hex);
+      pos.push(f.roadX(s) + d, f.level + lift + j * 0.002, -(s - f.zero));
+      col.push(c.r, c.g, c.b, a);
+    });
+  }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < n - 1; j++) {
+    const a = i * n + j;
+    idx.push(a, a + n + 1, a + 1, a, a + n, a + n + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, material);
+  mesh.renderOrder = 2;
+  f.own(g);
+  f.group.add(mesh);
+}
+const sheetMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+
+// the sand falls evenly from the promenade to the water, so that all of it shows from the car
+const openBeach = (from, width) => (s, a, ry, level) => {
+  const start = from + 1.5 * fbm(s / 80);
+  if (a < start) return ry - 0.3;
+  if (a < start + width) return lerp(ry - 0.3, level + 0.15, (a - start) / width) + 0.25 * fbm(s / 9, a / 7) * smooth(start, start + 6, a);
+  return lerp(level + 0.15, level - 5, smooth(start + width, start + width + 34, a));
+};
+

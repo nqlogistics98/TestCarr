@@ -1,4 +1,3 @@
-
 /* ################################ CAIRO: al-Muizz street, the Citadel, the Nile and Giza ################################ */
 const CA_STONE = ['#d8b88a', '#c9a473', '#e2c79c', '#bd9a6c'];
 // pointed arch outline (four-centred), as [x, y] pairs from the right foot over to the left foot
@@ -162,50 +161,170 @@ function breadCart(b, rnd) {
     }
   }
 }
-// an unfinished apartment block of red brick in a concrete frame, dishes and rebar on the roof
-function redBlock(b, rnd, floors = 6, w = 12, d = 9) {
-  const fh = 3, H = floors * fh, conc = 'concrete#bfb4a2';
-  b.facade({ x0: -w / 2, x1: w / 2, y0: 0, z: d / 2, floors, fh, bays: 4, wall: 'brick#c87a56', win: 'window', ww: 0.5, wh: 0.55, frame: 'wood#6a5a48', cornice: false });
-  for (const s of [-1, 1]) b.quad(V(s * w / 2, 0, s * d / 2), V(s * w / 2, 0, -s * d / 2), V(s * w / 2, H, -s * d / 2), V(s * w / 2, H, s * d / 2), 'brick#bd7050');
-  b.quad(V(w / 2, 0, -d / 2), V(-w / 2, 0, -d / 2), V(-w / 2, H, -d / 2), V(w / 2, H, -d / 2), 'brick#bd7050');
-  for (let j = 1; j <= floors; j++) b.box(-w / 2 - 0.08, j * fh - 0.16, -d / 2 - 0.08, w / 2 + 0.08, j * fh + 0.06, d / 2 + 0.08, conc);
-  for (let i = 0; i <= 4; i++) { const x = -w / 2 + (i * w) / 4; b.box(x - 0.14, 0, d / 2 - 0.1, x + 0.14, H + 0.9, d / 2 + 0.05, conc); for (let k = 0; k < 4; k++) b.beam(V(x + rr(rnd, -0.1, 0.1), H + 0.85, d / 2), V(x + rr(rnd, -0.3, 0.3), H + 1.8, d / 2 + rr(rnd, -0.2, 0.2)), 0.025, 'metal#7a4a30'); }
-  for (let i = 0; i < 7; i++) {
-    const x = rr(rnd, -w / 2 + 1, w / 2 - 1), z = rr(rnd, -d / 2 + 1, d / 2 - 1);
-    b.beam(V(x, H, z), V(x, H + 0.9, z), 0.05, 'metal#8a8a88');
-    b.lathe(x, H + 0.9, z, [[0.02, 0], [0.32, 0.08], [0.52, 0.26]], 'metal#d8d8d4', { seg: 10 });
-  }
-  for (let i = 0; i < 9; i++) {
-    const x = rr(rnd, -w / 2 + 0.5, w / 2 - 1.2), y = fh * (1 + (rnd() * (floors - 1) | 0)) + 1.4;
-    b.beam(V(x, y, d / 2 + 0.35), V(x + 1.4, y, d / 2 + 0.35), 0.02, 'metal#555555');
-    for (let k = 0; k < 3; k++) b.quad(V(x + 0.08 + k * 0.45, y - rr(rnd, 0.5, 0.9), d / 2 + 0.36), V(x + 0.45 + k * 0.45, y - 0.55, d / 2 + 0.36), V(x + 0.45 + k * 0.45, y, d / 2 + 0.36), V(x + 0.08 + k * 0.45, y, d / 2 + 0.36), `fabric${pick(rnd, ['#e8e4da', '#3a5a8a', '#a83a2a', '#d8a83c', '#4a7a5a'])}`, { double: true });
-  }
-}
-// a pale downtown apartment house with balconies, shops below, as along the corniche
-function downtown(b, v, rnd) {
-  const floors = [8, 6, 7][v], w = [14, 11, 12][v], d = 9, fh = 3.1, H = 4 + (floors - 1) * fh;
-  const wall = ['plaster#e4d4b4', 'plaster#d8c8b0', 'plaster#eadfc8'][v];
-  b.facade({ x0: -w / 2, x1: w / 2, y0: 0, z: d / 2, floors: 1, fh: 4, bays: 4, wall: 'stone#c8ac84', win: 'shop', ww: 0.82, wh: 0.72, frame: 'wood#4a3a28', cornice: false });
-  b.facade({ x0: -w / 2, x1: w / 2, y0: 4, z: d / 2, floors: floors - 1, fh, bays: [5, 4, 5][v], wall, win: v === 1 ? 'shutters#7a8a78' : 'window', ww: 0.5, wh: 0.66, frame: 'wood#8a7458' });
-  for (let j = 0; j < floors - 1; j++) {
-    const y = 4 + j * fh + 0.1;
-    const spans = v === 0 ? [[-w / 2 + 0.3, -1.6], [1.6, w / 2 - 0.3]] : v === 1 ? [[-w / 2 + 0.6, w / 2 - 0.6]] : [[-w / 2 + 0.3, -w / 2 + 3.6], [-1.6, 1.6], [w / 2 - 3.6, w / 2 - 0.3]];
-    for (const [x0, x1] of spans) {
-      b.box(x0, y - 0.14, d / 2, x1, y, d / 2 + 0.95, wall, { bottom: true });
-      if (v === 2) b.box(x0, y, d / 2 + 0.83, x1, y + 0.95, d / 2 + 0.95, wall);
-      else b.railing(V(x0, y, d / 2 + 0.9), V(x1, y, d / 2 + 0.9), 1.0, 'metal#2a2a28', { gap: 0.3, post: 0.03 });
-      if (rnd() < 0.35) b.quad(V(x0 + 0.2, y + 0.3, d / 2 + 0.98), V(x0 + 1.3, y + 0.3, d / 2 + 0.98), V(x0 + 1.3, y + 1.0, d / 2 + 0.98), V(x0 + 0.2, y + 1.0, d / 2 + 0.98), `fabric${pick(rnd, ['#e8e4da', '#3a5a8a', '#a83a2a', '#d8a83c', '#4a7a5a'])}`, { double: true });
+// a side or back wall that nobody sees up close: flush panes, no reveals
+function flank(b, w, d, H, wall, rows, fh, y0 = 0) {
+  for (const s of [-1, 1]) {
+    b.quad(V(s * w / 2, 0, s * d / 2), V(s * w / 2, 0, -s * d / 2), V(s * w / 2, H, -s * d / 2), V(s * w / 2, H, s * d / 2), wall);
+    for (let j = 0; j < rows; j++) for (const z of [-d * 0.26, d * 0.2]) {
+      const y = y0 + j * fh + fh * 0.32, x = s * (w / 2 + 0.03);
+      b.quad(V(x, y, z + s * 0.55), V(x, y, z - s * 0.55), V(x, y + fh * 0.46, z - s * 0.55), V(x, y + fh * 0.46, z + s * 0.55), 'window');
     }
   }
-  for (const s of [-1, 1]) b.quad(V(s * w / 2, 0, s * d / 2), V(s * w / 2, 0, -s * d / 2), V(s * w / 2, H, -s * d / 2), V(s * w / 2, H, s * d / 2), wall);
-  b.quad(V(w / 2, 0, -d / 2), V(-w / 2, 0, -d / 2), V(-w / 2, H, -d / 2), V(w / 2, H, -d / 2), wall);
-  b.quad(V(-w / 2, H, d / 2), V(w / 2, H, d / 2), V(w / 2, H, -d / 2), V(-w / 2, H, -d / 2), 'concrete#b0a490');
-  b.box(-w / 2 - 0.2, H, -d / 2 - 0.2, w / 2 + 0.2, H + 0.55, -d / 2 + 0.1, wall);
-  b.box(-w / 2 - 0.2, H, d / 2 - 0.1, w / 2 + 0.2, H + 0.55, d / 2 + 0.3, wall);
-  for (let i = 0; i < 8; i++) {
-    const x = rr(rnd, -w / 2 + 1, w / 2 - 1), z = rr(rnd, -d / 2 + 1, d / 2 - 1);
-    b.beam(V(x, H, z), V(x, H + 1, z), 0.05, 'metal#8a8a88');
-    b.lathe(x, H + 1, z, [[0.02, 0], [0.32, 0.08], [0.52, 0.26]], 'metal#d8d8d4', { seg: 10 });
+}
+function ironBalcony(b, x0, x1, y, z, mat = 'lattice#62666a') {
+  b.quad(V(x0, y, z), V(x1, y, z), V(x1, y + 0.9, z), V(x0, y + 0.9, z), mat, { double: true });
+  b.box(x0, y + 0.9, z - 0.04, x1, y + 0.97, z + 0.04, 'metal#26282a');
+}
+function farBlock(b, w, d, H, wall, fh, trim) {
+  b.box(-w / 2, 0, -d / 2, w / 2, H, d / 2, wall);
+  for (let y = fh; y < H - 1; y += fh) {
+    b.box(-w / 2 - 0.1, y - 0.1, -d / 2 - 0.1, w / 2 + 0.1, y + 0.1, d / 2 + 0.1, trim);
+    for (let x = -w / 2 + 1; x < w / 2 - 1.4; x += 2.8) b.quad(V(x, y + 0.6, d / 2 + 0.03), V(x + 1.4, y + 0.6, d / 2 + 0.03), V(x + 1.4, y + 2.3, d / 2 + 0.03), V(x, y + 2.3, d / 2 + 0.03), 'window');
+  }
+  flank(b, w + 0.01, d, H - 0.1, wall, Math.floor(H / fh) - 1, fh, fh);
+}
+// the things every Cairo facade collects: air conditioners, washing, a dish or two
+function acUnit(b, x, y, z) { b.box(x, y, z, x + 0.82, y + 0.5, z + 0.3, 'paint#dcdcd4'); }
+function washing(b, rnd, x, y, z, n = 3) {
+  b.beam(V(x, y, z), V(x + n * 0.48, y, z), 0.02, 'metal#555555');
+  for (let k = 0; k < n; k++) b.quad(V(x + 0.05 + k * 0.48, y - rr(rnd, 0.5, 0.95), z + 0.02), V(x + 0.45 + k * 0.48, y - rr(rnd, 0.5, 0.95), z + 0.02), V(x + 0.45 + k * 0.48, y, z + 0.01), V(x + 0.05 + k * 0.48, y, z + 0.01), `fabric${pick(rnd, ['#e8e4da', '#3a5a8a', '#a83a2a', '#d8a83c', '#4a7a5a', '#c86888'])}`, { double: true });
+}
+function dish(b, x, y, z, turn) {
+  b.beam(V(x, y, z), V(x, y + 0.8, z), 0.05, 'metal#8a8a88');
+  b.at(x, y + 0.82, z, turn, () => { const g = new THREE.SphereGeometry(0.55, 12, 5, 0, TAU, 0, 0.9).rotateX(-2.2); b.mesh(g, 'metal#d8d8d4'); g.dispose(); });
+}
+function shopFronts(b, rnd, w, z, h, sign) {
+  // tall open shops under a concrete lintel: goods out on the pavement, a rolled shutter here and there
+  const n = Math.max(2, Math.round(w / 3.2));
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + (i * w) / n, x2 = x + w / n;
+    b.opening(x + 0.28, 0.1, x2 - 0.28, h - 0.75, z + 0.01, rnd() < 0.82 ? 'shop' : 'metal#8c9aa0', { wall: 'stone#c8ac84', depth: 0.5, sill: false });
+    b.quad(V(x, 0, z), V(x + 0.28, 0, z), V(x + 0.28, h, z), V(x, h, z), 'stone#c8ac84');
+    b.quad(V(x2 - 0.28, 0, z), V(x2, 0, z), V(x2, h, z), V(x2 - 0.28, h, z), 'stone#c8ac84');
+    b.quad(V(x + 0.28, h - 0.75, z), V(x2 - 0.28, h - 0.75, z), V(x2 - 0.28, h, z), V(x + 0.28, h, z), 'stone#c8ac84');
+    if (rnd() < 0.7) {
+      const c = pick(rnd, ['#a8382a', '#2a5a7a', '#c8922c', '#3a6a4a', '#e0d8c4']);
+      b.quad(V(x + 0.1, h - 1.25, z + 1.25), V(x2 - 0.1, h - 1.25, z + 1.25), V(x2 - 0.1, h - 0.7, z + 0.05), V(x + 0.1, h - 0.7, z + 0.05), `fabric${c}`, { double: true });
+    }
+    for (let k = 0; k < 4; k++) { const bx = x + 0.4 + rnd() * (w / n - 1); b.box(bx, 0, z + 0.3, bx + 0.45, rr(rnd, 0.3, 0.8), z + 0.75, pick(rnd, ['wood#a8844c', 'paint#c85a2a', 'paint#e8c84a', 'thatch#c8a45c', 'paint#4a7a9a'])); }
+  }
+  if (sign) b.sign(sign, rr(rnd, -w / 4, w / 4), h - 0.38, z + 0.06, { width: Math.min(sign.w, w * 0.6), back: false });
+}
+// a block of red brick in a concrete frame, as Cairo builds them: shops below, homes above, the top floor
+// left open for the next generation, rebar, water tanks and dishes on the roof
+function redBlock(b, rnd, floors = 6, w = 12, d = 9, sign) {
+  const fh = 3, H = floors * fh, conc = 'concrete#bfb4a2', brick = tinted('brick#c08468'), z = d / 2, bays = Math.round(w / 3);
+  shopFronts(b, rnd, w, z, fh + 0.4, sign);
+  b.facade({ x0: -w / 2, x1: w / 2, y0: fh + 0.4, z, floors: floors - 2, fh, bays, wall: brick, win: 'shutters#7a8a7a', ww: 0.46, wh: 0.56, frame: 'wood#e0d8c4', cornice: false });
+  b.facade({ x0: -w / 2, x1: w / 2, y0: fh + 0.4, z: z + 0.005, floors: 0, bays, wall: brick });
+  const top = fh + 0.4 + (floors - 2) * fh;
+  // the open top storey: posts, half-laid courses of brick
+  for (let i = 0; i <= bays; i++) { const x = -w / 2 + (i * w) / bays; b.box(x - 0.14, top, z - 0.18, x + 0.14, H + 0.3, z + 0.04, conc); for (let k = 0; k < 4; k++) b.beam(V(x + rr(rnd, -0.08, 0.08), H + 0.25, z - 0.08), V(x + rr(rnd, -0.3, 0.3), H + rr(rnd, 0.8, 1.4), z - 0.08 + rr(rnd, -0.2, 0.2)), 0.024, 'metal#7a4a30'); }
+  for (let i = 0; i < bays; i++) if (rnd() < 0.6) b.box(-w / 2 + (i * w) / bays + 0.14, top, z - 0.3, -w / 2 + ((i + 1) * w) / bays - 0.14, top + rr(rnd, 0.5, 1.8), z - 0.15, brick);
+  // flanks and back: plain brick with a few small windows
+  flank(b, w, d, H, tinted('brick#b87a60'), floors - 1, fh, fh * 0.5);
+  b.quad(V(w / 2, 0, -z), V(-w / 2, 0, -z), V(-w / 2, H, -z), V(w / 2, H, -z), tinted('brick#b87a60'));
+  for (let j = 1; j <= floors; j++) b.box(-w / 2 - 0.08, j * fh + 0.24, -z - 0.08, w / 2 + 0.08, j * fh + 0.46, z + 0.08, conc);
+  // balconies, washing, air conditioners
+  for (let j = 1; j < floors - 1; j++) for (let i = 0; i < bays; i++) {
+    const x = -w / 2 + (i * w) / bays, y = fh + 0.4 + (j - 1) * fh + 0.45, k = rnd();
+    if (k < 0.3) {
+      b.box(x + 0.25, y - 0.15, z, x + w / bays - 0.25, y, z + 0.9, conc, { bottom: true });
+      ironBalcony(b, x + 0.25, x + w / bays - 0.25, y, z + 0.86);
+      if (rnd() < 0.6) washing(b, rnd, x + 0.45, y + 0.9, z + 0.9);
+    } else if (k < 0.4) acUnit(b, x + 0.2, y + 0.15, z + 0.02);
+  }
+  for (let i = 0; i < 4; i++) dish(b, rr(rnd, -w / 2 + 1, w / 2 - 1), H + 0.46, rr(rnd, -z + 1, z - 1.5), rr(rnd, -0.5, 0.5));
+  for (let i = 0; i < 2; i++) { const x = rr(rnd, -w / 2 + 1.5, w / 2 - 1.5); b.cyl(x, H + 0.46, -z + 1.4, 0.7, 0.7, 1.3, i ? 'paint#e8e4da' : 'paint#3a4a5a', { seg: 10 }); }
+  b.box(-w / 2, H + 0.3, -z, w / 2, H + 0.46, z - 0.3, 'concrete#a89c88');
+}
+// a downtown apartment house of the old European quarter gone dusty: tall shutters, iron balconies,
+// cornices, shops below, as along the corniche
+function downtown(b, v, rnd, sign) {
+  const floors = [8, 6, 7][v], w = [14, 11, 12][v], d = 9, fh = 3.1, H = 4 + (floors - 1) * fh, z = d / 2;
+  const wall = tinted(['plaster#e8d6b0', 'plaster#dcc4a8', 'plaster#eee0c4'][v]), trim = 'stone#f0e4c8';
+  shopFronts(b, rnd, w, z, 4, sign);
+  const bays = [5, 4, 5][v], bw = w / bays;
+  b.facade({ x0: -w / 2, x1: w / 2, y0: 4, z, floors: floors - 1, fh, bays, wall, win: v === 1 ? 'shutters#7a8a70' : v === 2 ? 'shutters#8a6a4a' : 'window', ww: 0.46, wh: 0.72, frame: 'wood#d8ccb0', cornice: false });
+  flank(b, w, d, H, wall, floors - 1, fh, 4);
+  b.quad(V(w / 2, 0, -z), V(-w / 2, 0, -z), V(-w / 2, H, -z), V(w / 2, H, -z), wall);
+  // end pilasters, floor mouldings, hoods over the windows
+  for (const x of [-w / 2, w / 2 - 0.5]) b.box(x, 4, z, x + 0.5, H, z + 0.16, trim);
+  for (let j = 0; j < floors - 1; j++) {
+    const y = 4 + j * fh;
+    b.box(-w / 2 - 0.1, y - 0.12, z, w / 2 + 0.1, y + 0.1, z + 0.18, trim, { bottom: true });
+    for (let i = 0; i < bays; i++) {
+      const x = -w / 2 + (i + 0.5) * bw;
+      if (j % 2 === 0) b.box(x - bw * 0.3, y + fh * 0.86, z, x + bw * 0.3, y + fh * 0.93, z + 0.14, trim, { bottom: true });
+      if (rnd() < 0.05) acUnit(b, x - 0.4, y + 0.14, z + 0.03);
+    }
+    const spans = v === 0 ? [[-w / 2 + 0.6, -1.6], [1.6, w / 2 - 0.6]] : v === 1 ? [[-w / 2 + 0.8, w / 2 - 0.8]] : [[-w / 2 + 0.6, -w / 2 + 3.4], [-1.5, 1.5], [w / 2 - 3.4, w / 2 - 0.6]];
+    for (const [x0, x1] of spans) {
+      if (j % 3 === 2 && v !== 1) continue;
+      b.box(x0, y - 0.1, z, x1, y + 0.08, z + 0.85, trim, { bottom: true });
+      for (const x of [x0 + 0.15, x1 - 0.27]) b.beam(V(x, y - 0.55, z + 0.04), V(x, y - 0.12, z + 0.6), 0.12, trim);
+      ironBalcony(b, x0, x1, y + 0.08, z + 0.8);
+      if (rnd() < 0.25) washing(b, rnd, x0 + 0.2, y + 0.95, z + 0.84);
+    }
+  }
+  b.box(-w / 2 - 0.35, H, -z - 0.2, w / 2 + 0.35, H + 0.3, z + 0.45, trim, { bottom: true });
+  b.box(-w / 2 - 0.1, H + 0.3, -z, w / 2 + 0.1, H + 0.95, z + 0.1, wall);
+  for (let x = -w / 2 + 0.3; x < w / 2 - 0.3; x += 1.1) b.box(x, H - 0.22, z + 0.02, x + 0.3, H, z + 0.3, trim);
+  for (let i = 0; i < 4; i++) dish(b, rr(rnd, -w / 2 + 1, w / 2 - 1), H + 0.95, rr(rnd, -z + 1, z - 1.5), rr(rnd, -0.5, 0.5));
+  for (let i = 0; i < 2; i++) { const x = rr(rnd, -w / 2 + 2, w / 2 - 3); b.box(x, H + 0.3, -2.5, x + 2.2, H + 2.6, 0, 'plaster#c8b8a0'); }
+}
+// Bab al-Futuh, the Fatimid north gate at the head of al-Muizz: two round-fronted towers, a great arch
+// between them that the road runs through, and the old wall going off on either side
+function futuhGate(b) {
+  const stone = 'stone#c2a478', pale = 'stone#d4ba8c', dark = 'stone#9a7c56', W = 4.3;
+  const merlon = (x, y, z, w = 0.9) => prism(b, [[z - 0.35, y], [z - 0.35, y + 0.8], [z - 0.15, y + 1.15], [z + 0.15, y + 1.15], [z + 0.35, y + 0.8], [z + 0.35, y]], x - w / 2, x + w / 2, stone);
+  // the wall above the passage, pierced by the arch
+  const arch = [];
+  for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI; arch.push([Math.cos(a) * W, 3.7 + Math.sin(a) * W]); }
+  for (const [z0, z1] of [[1.4, 2.4], [-3.4, -2.4]]) wallWithHoles(b, [[-W, 3.7], [-W, 12.6], [W, 12.6], [W, 3.7], ...arch], [], z0, z1, stone);
+  for (let i = 0; i < 16; i++) { // the vault of the passage
+    const [ax, ay] = arch[i], [bx, by] = arch[i + 1];
+    b.quad(V(bx, by, 2.4), V(ax, ay, 2.4), V(ax, ay, -3.4), V(bx, by, -3.4), dark, { double: true });
+    b.quad(V(ax, ay, 2.43), V(bx, by, 2.43), V(bx * 1.14, 3.7 + (by - 3.7) * 1.14, 2.43), V(ax * 1.14, 3.7 + (ay - 3.7) * 1.14, 2.43), i % 2 ? pale : dark);
+  }
+  for (let x = -W + 0.7; x < W; x += 1.5) merlon(x, 12.6, 1.9, 1.0);
+  b.box(-W, 11.6, 2.4, W, 12.0, 2.7, pale);
+  for (let x = -3.2; x <= 3.2; x += 1.6) b.box(x - 0.45, 9.5, 2.4, x + 0.45, 10.9, 2.46, 'paint#2e2014');
+  for (const s of [-1, 1]) {
+    const cx = s * (W + 3.9);
+    // each tower: a square back and a round front
+    b.box(cx - 3.9, -0.8, -3.4, cx + 3.9, 15.4, 1.6, stone);
+    b.cyl(cx, -0.8, 1.6, 3.9, 3.9, 16.2, stone, { seg: 22, cap: true });
+    for (const y of [1.2, 9.2, 13.6]) b.cyl(cx, y, 1.6, 4.0, 4.0, 0.28, pale, { seg: 22, cap: false });
+    for (let k = 0; k < 9; k++) {
+      const a = -1.45 + (k / 8) * 2.9;
+      b.at(cx, 0, 1.6, a, () => { merlon(0, 15.4, 3.6, 0.95); });
+    }
+    for (const a of [-0.75, 0, 0.75]) b.at(cx, 0, 1.6, a, () => {
+      b.box(-0.35, 10.3, 3.86, 0.35, 11.9, 3.93, 'paint#2e2014');
+      for (let i = 0; i < 8; i++) { const t0 = (i / 8) * Math.PI, t1 = ((i + 1) / 8) * Math.PI; b.beam(V(Math.cos(t0) * 0.5, 11.9 + Math.sin(t0) * 0.5, 3.92), V(Math.cos(t1) * 0.5, 11.9 + Math.sin(t1) * 0.5, 3.92), 0.16, pale); }
+    });
+    // the curtain wall running on from the tower
+    b.box(s * (W + 7.8), -0.8, -2.4, s * (W + 24), 9.4, 0.4, stone);
+    for (let x = W + 8.4; x < W + 23.6; x += 1.6) merlon(s * x, 9.4, -0.6, 1.0);
+    for (let y = 1.4; y < 9; y += 1.6) b.box(Math.min(s * (W + 7.8), s * (W + 24)), y, 0.4, Math.max(s * (W + 7.8), s * (W + 24)), y + 0.06, 0.43, dark);
+  }
+}
+// a stool of sugar cane: jointed stalks and long leaves arching over from them
+function sugarCane(b, rnd, far) {
+  const leaf = () => pick(rnd, ['leaf#6a8a3c', 'leaf#7c9a44', 'leaf#5a7a34', 'leaf#97a452', 'leaf#b0a45c']);
+  for (let i = 0; i < (far ? 5 : 8); i++) {
+    const a = rnd() * TAU, k = rnd() * 0.55, x = Math.cos(a) * k, z = Math.sin(a) * k, h = rr(rnd, 1.9, 2.7), lean = V(x * 0.16, h, z * 0.16);
+    const top = V(x, 0, z).add(lean);
+    if (far) { b.blade(V(x - 0.22, 0, z), V(x + 0.22, 0, z), V(top.x, h + 0.45, top.z), leaf()); continue; }
+    b.blade(V(x - 0.024, 0, z), V(x + 0.024, 0, z), top, pick(rnd, ['wood#8a7a48', 'wood#7a5a50', 'wood#94905a']));
+    for (let j = 0; j < 5; j++) {
+      const u = 0.35 + j * 0.16, p = V(x, 0, z).addScaledVector(lean, u), q = rnd() * TAU, len = rr(rnd, 0.55, 1.0);
+      const mid = p.clone().add(V(Math.cos(q) * len * 0.5, len * 0.4, Math.sin(q) * len * 0.5)), tip = p.clone().add(V(Math.cos(q) * len, rr(rnd, -0.1, 0.25), Math.sin(q) * len));
+      const side = V(-Math.sin(q) * 0.035, 0, Math.cos(q) * 0.035), mat = leaf();
+      b.blade(p, mid.clone().add(side), mid.clone().sub(side), mat);
+      b.blade(mid.clone().add(side), tip, mid.clone().sub(side), mat);
+    }
   }
 }
 // the Mosque of Muhammad Ali on the walls of the Citadel
@@ -428,7 +547,7 @@ function camelRest() {
   rug(0.16, 0.24, '#1c4a9a', 0.028);
   rug(-0.16, -0.06, '#2a7a4a', 0.028);
   for (const z of [-0.45, 0.2]) extras.push(rigged(new THREE.CylinderGeometry(0.035, 0.045, 0.36, 8).translate(0, 1.5, z), '#6a3c1c'));
-  return beast(prims, extras, 0.035);
+  return beast(prims, extras, 0.048);
 }
 function hantour(b) {
   // the black horse carriage of Giza and the corniche, hood folded back (the horse is put beside it)
@@ -509,36 +628,109 @@ function pyramid(base, height, { seed = 1, cap = 0, granite = 0 } = {}) {
   g.computeVertexNormals();
   return g;
 }
-// the Great Sphinx, one unit = 10 m, facing +z
+// the Great Sphinx in metres, facing +z, floor of its quarry at y = 0 (the long forepaws are a part of their own)
 function sphinx() {
-  const c = '#c8a268', dk = '#9a7a4c';
-  const prims = [
-    { a: [0, 0.66, -2.3], b: [0, 0.74, 0.5], r: [0.64, 0.56], sx: 0.82, k: 0.22, c },
-    { a: [0, 0.78, 0.75], r: [0.62], sx: 0.86, k: 0.14, c },
-    { a: [0, 1.2, 0.85], b: [0, 1.6, 0.98], r: [0.36, 0.28], k: 0.07, c },
-    // the face
-    { a: [0, 1.82, 1.04], r: [0.34], sx: 0.86, k: 0.04, c },
-    { a: [0, 1.66, 1.2], r: [0.17], sx: 1.05, k: 0.05, c },
-    { a: [0, 1.93, 1.29], b: [0, 1.93, 1.29], r: [0.085], sx: 2.4, k: 0.025, c },
-    { a: [0.12, 1.86, 1.34], r: [0.04], sx: 1.5, k: 0.008, c: '#6a5030' }, { a: [-0.12, 1.86, 1.34], r: [0.04], sx: 1.5, k: 0.008, c: '#6a5030' },
-    { a: [0, 1.67, 1.37], b: [0, 1.67, 1.37], r: [0.032], sx: 2.8, k: 0.012, c: dk },
-    { a: [0, 1.81, 1.34], b: [0, 1.76, 1.37], r: [0.045, 0.05], k: 0.02, c: dk },
-    // the royal headcloth: a flat crown and two broad lappets down to the chest
-    { a: [0, 2.06, 0.98], b: [0, 2.05, 0.78], r: [0.35, 0.32], sx: 1.05, k: 0.06, c },
-    { a: [0.28, 1.95, 0.9], b: [0.6, 1.4, 0.92], r: [0.16, 0.17], sx: 0.55, k: 0.05, c }, { a: [-0.28, 1.95, 0.9], b: [-0.6, 1.4, 0.92], r: [0.16, 0.17], sx: 0.55, k: 0.05, c },
-    { a: [0.42, 1.5, 0.98], b: [0.34, 1.05, 1.08], r: [0.17, 0.1], sx: 0.75, k: 0.04, c }, { a: [-0.42, 1.5, 0.98], b: [-0.34, 1.05, 1.08], r: [0.17, 0.1], sx: 0.75, k: 0.04, c },
-    { a: [0.3, 1.82, 1.02], r: [0.09], sx: 0.45, k: 0.03, c }, { a: [-0.3, 1.82, 1.02], r: [0.09], sx: 0.45, k: 0.03, c },
-    { a: [0, 0.3, -2.9], b: [0.5, 0.22, -2.6], r: [0.12, 0.1], k: 0.06, c },
-  ];
-  for (const s of [-1, 1]) prims.push(
-    { a: [s * 0.55, 0.52, -2.2], b: [s * 0.62, 0.35, -1.6], r: [0.55, 0.3], k: 0.1, c },
-    { a: [s * 0.62, 0.22, -1.8], b: [s * 0.72, 0.2, -0.9], r: [0.24, 0.2], k: 0.06, c },
-    { a: [s * 0.44, 0.45, 0.6], b: [s * 0.48, 0.25, 1.5], r: [0.34, 0.24], k: 0.07, c },
-  );
-  const g = skin(prims, 0.038);
-  // the plateau it was cut from is not green
-  g.deleteAttribute('rig');
-  return g;
+  const stone = '#c9a169', face = '#c99c66', dark = '#8a6438';
+  const parts = [];
+  // a skin of rounded-square sections: rows of [along, half width, height] laid along z, standing on the floor
+  const at = (rows, t) => {
+    const k = Math.min(rows.length - 2, Math.floor(t * (rows.length - 1))), u = t * (rows.length - 1) - k;
+    return rows[k].map((v, i) => lerp(v, rows[k + 1][i], u));
+  };
+  const loaf = (rows, cx, nu, nv, power = 2.7) => surface(nu, nv, (u, v) => {
+    const [z, w, h] = at(rows, v), a = u * Math.PI, c = Math.cos(a), s = Math.sin(a);
+    return V(cx + w * Math.sign(c) * Math.abs(c) ** (2 / power), s > 1e-6 ? -0.6 + (h + 0.6) * s ** (2 / power) : -0.6, z);
+  }, stone);
+  // the lion's body: rump, great haunches, the waist, the shoulders and the upright chest
+  parts.push(loaf([[-32, 0.1, 0.1], [-31, 4.6, 5], [-28, 7.8, 9], [-23, 9.2, 11.4], [-18, 8, 11], [-13, 6.6, 10.2], [-7, 5.9, 10], [0, 5.8, 10.8], [6, 6.3, 12.2], [10, 5.9, 12.6], [13, 5.2, 11.4], [14.8, 4.6, 9.4], [15.4, 4.2, 9]], 0, 36, 64));
+  // the breast is a flat eroded face
+  parts.push(surface(22, 24, (u, v) => {
+    const k = u * 2 - 1, top = -0.6 + 9.6 * Math.max(0, 1 - Math.abs(k) ** 2.7) ** (1 / 2.7);
+    const x = k * 4.2, y = lerp(-0.6, top, v);
+    return V(x, y, 15.4 + 0.5 * fbm(x / 1.4, y * 1.3) * (1 - k * k));
+  }, stone, { closed: false }));
+  for (const s of [-1, 1]) {
+    // hind legs folded along the flanks, their paws forward on the floor
+    parts.push(loaf([[-27, 0.1, 0.1], [-25.5, 2.4, 6.4], [-21, 3, 7.6], [-17, 2.2, 4.6], [-13, 1.7, 2.9], [-7.6, 1.8, 2.7], [-6.6, 1.3, 2], [-6.4, 0.1, 0.1]], s * 8.4, 18, 30, 2.4));
+    // the forelegs running out from the shoulders into the paws
+    parts.push(loaf([[2, 0.1, 0.1], [4.5, 2.2, 6.8], [9, 2.3, 6.2], [12.5, 2.1, 4.6], [14.5, 1.95, 3.9], [15, 0.1, 0.1]], s * 4.9, 18, 24, 2.6));
+  }
+  // the tail brought round over the right haunch
+  const tail = new THREE.CatmullRomCurve3([V(-3, 2, -31), V(-8, 1.4, -30.5), V(-11.6, 1.2, -25), V(-12, 1.1, -19), V(-10.8, 0.9, -15)]).getPoints(24);
+  parts.push(painted(loftTube(tail, tail.map((_, i) => lerp(1.3, 0.7, i / 24)), { sides: 8 }), stone));
+  // closed sections stacked upward: rows of [y, half width, back z, front z]
+  const column = (rows, cx, nu, nv, power, colour = stone) => surface(nu, nv, (u, v) => {
+    const [y, w, zb, zf] = at(rows, v), a = -u * TAU, c = Math.cos(a), s = Math.sin(a);
+    return V(cx + w * Math.sign(c) * Math.abs(c) ** (2 / power), y, (zb + zf) / 2 + ((zf - zb) / 2) * Math.sign(s) * Math.abs(s) ** (2 / power));
+  }, colour);
+  parts.push(column([[8, 3.6, 7, 14], [10.5, 2.9, 8, 13.4], [12.4, 2.3, 8.8, 13.2], [13.6, 2.2, 9.2, 13.6], [15, 2.3, 9.4, 13.4]], 0, 28, 30, 2.3));
+  // the face: brows, long eyes, the broken nose, full lips and a square chin
+  const g = (x, w) => Math.exp(-((x / w) ** 2));
+  const relief = (x, y) => {
+    const ax = Math.abs(x), fx = x / 2.45, fy = (y - 15.6) / 2.9;
+    let z = 12.6 + 2.4 * Math.max(0, 1 - fx * fx * 0.62 - fy * fy * 0.55) ** 0.55;
+    z += 0.34 * g(y - 17.0 + 0.06 * ax, 0.16) * g(Math.max(0, ax - 1.4), 0.25);      // brow
+    z -= 0.42 * g(ax - 0.95, 0.55) * g(y - 16.5, 0.25);                               // eye hollow
+    z += 0.3 * g(ax - 0.95, 0.4) * g(y - 16.47, 0.13);                                // eyeball
+    z += 0.3 * g(x, 0.24) * clamp01((y - 15.7) * 2.5) * clamp01((16.9 - y) * 2.5);    // what is left of the bridge
+    z -= 0.16 * g(x, 0.5) * g(y - 15.45, 0.3);                                        // the scar of the nose
+    z += 0.18 * g(ax - 1.2, 0.5) * g(y - 15.7, 0.5);                                  // cheeks
+    z += 0.3 * g(x, 0.95) * g(y - 14.68, 0.13) + 0.24 * g(x, 0.72) * g(y - 14.28, 0.14) - 0.22 * g(x, 0.95) * g(y - 14.49, 0.055);
+    z += 0.26 * g(x, 0.8) * g(y - 13.55, 0.34);                                       // chin
+    return z;
+  };
+  parts.push(surface(56, 60, (u, v) => {
+    const y = lerp(12.9, 17.75, v), t = (y - 15.6) / 2.9;
+    const half = 2.45 * Math.max(0.2, 1 - Math.max(0, -t) ** 2.4 * 0.62);
+    const x = (u - 0.5) * 2 * half, edge = Math.abs(u - 0.5) * 2;
+    return V(x, y, relief(x, y) - 1.1 * clamp01((edge - 0.86) / 0.14) ** 2);
+  }, face, { closed: false, tint: (c, p) => {
+    const ax = Math.abs(p.x), eye = g(ax - 0.95, 0.48) * g(p.y - 16.47, 0.09), lid = g(ax - 0.95, 0.55) * g(p.y - 16.68, 0.05);
+    const line = g(p.x, 0.9) * g(p.y - 14.49, 0.05), nose = g(p.x, 0.42) * g(p.y - 15.42, 0.26);
+    c.multiplyScalar(1 - 0.34 * eye - 0.42 * lid - 0.5 * line - 0.16 * nose);
+  } }));
+  for (const s of [-1, 1]) {
+    // ears standing out below the headcloth
+    parts.push(column([[14.9, 0.1, 12.5, 13.1], [15.3, 0.3, 12.3, 13.3], [16.4, 0.45, 12.1, 13.4], [17.1, 0.4, 12.2, 13.3], [17.4, 0.1, 12.5, 13]], s * 2.55, 12, 12, 2.2, face));
+  }
+  // the royal headcloth: flat crown, the two wings flaring behind the ears, the lappets on the chest
+  parts.push(column([[17.3, 2.75, 9.2, 14.5], [17.75, 3.05, 8.9, 14.75], [18.6, 2.85, 9, 14.45], [19.5, 2.25, 9.6, 13.7], [20, 1.35, 10.2, 12.9], [20.15, 0.1, 11.4, 11.6]], 0, 40, 26, 2.8));
+  const wing = [[10.8, 1.3, 2.9, 13.2, 15.45], [12, 1.45, 3.15, 12.6, 15.1], [13, 1.7, 3.5, 11.2, 14.5], [13.9, 2.1, 4.6, 10.4, 13], [15, 2.4, 4.75, 10.1, 12.6], [16.4, 2.4, 4.3, 10, 12.9], [17.7, 2.2, 3.6, 10, 13.7], [18.7, 1.6, 2.7, 10.4, 13.8], [19.1, 1.2, 1.9, 11, 13]];
+  const striped = (c, p) => c.multiplyScalar(p.y < 19 && ((p.y * 2.3) % 1) < 0.42 ? 0.74 : 1.02);
+  for (const s of [-1, 1]) {
+    parts.push(surface(20, 56, (u, v) => {
+      const [y, x0, x1, zb, zf] = at(wing, v), a = -u * TAU, c = Math.cos(a), k = Math.sin(a);
+      return V(s * (x0 + x1) / 2 + ((x1 - x0) / 2) * Math.sign(c) * Math.abs(c) ** 0.5, y, (zb + zf) / 2 + ((zf - zb) / 2) * Math.sign(k) * Math.abs(k) ** 0.5);
+    }, stone, { tint: striped }));
+  }
+  // what remains of the cobra on the brow
+  parts.push(column([[17.5, 0.34, 14.4, 15.15], [18.1, 0.26, 14.5, 15.05], [18.55, 0.12, 14.5, 14.8]], 0, 8, 4, 2.4, dark));
+
+  // wind and sand have cut the softer beds back: deep grooves at the neck, ledges down the body
+  const band = (y, c, w) => Math.exp(-(((y - c) / w) ** 2));
+  const cut = (y) => 0.3 * band(y, 2.4, 0.3) + 0.36 * band(y, 4.5, 0.35) + 0.26 * band(y, 6.3, 0.25) + 0.4 * band(y, 8.2, 0.4) + 0.3 * band(y, 10.1, 0.25) + 0.55 * band(y, 11.5, 0.35) + 0.36 * band(y, 12.6, 0.25);
+  const flat = parts.map((part, n) => {
+    const p = part.attributes.position, m = part.attributes.normal, c = part.attributes.color;
+    const carved = n <= 7; // body, breast, legs, tail and neck; the head keeps its carving
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const smoothFace = z > 12 && y > 12.9 && Math.abs(x) < 4.9;
+      const d = smoothFace || !carved ? 0.04 * fbm(x * 1.7, y * 1.7 + z) : cut(y + 0.25 * fbm(x / 3, z / 3)) * (0.75 + 0.5 * noise(x / 2.5, z / 2.5)) + 0.28 * fbm(x / 1.6 + y, z / 1.6);
+      const nx = m.getX(i), nz = m.getZ(i), len = Math.hypot(nx, nz) || 1, flatness = Math.min(1, len * 1.4);
+      p.setX(i, x - (nx / len) * d * flatness);
+      p.setZ(i, z - (nz / len) * d * flatness);
+      const tone = 1 - (smoothFace ? 0 : 0.34 * clamp01(cut(y) * 1.8)) + 0.16 * (noise(x / 5, y * 1.3 + z / 7) - 0.5) + 0.1 * (noise(x, y * 3 + z) - 0.5);
+      c.setXYZ(i, c.getX(i) * tone, c.getY(i) * tone, c.getZ(i) * tone * (y > 12 ? 0.98 : 1));
+    }
+    part.computeVertexNormals();
+    const out = part.index ? part.toNonIndexed() : part.clone();
+    for (const name of Object.keys(out.attributes)) if (!['position', 'normal', 'color'].includes(name)) out.deleteAttribute(name);
+    part.dispose();
+    return out;
+  });
+  const whole = mergeGeometries(flat);
+  flat.forEach((q) => q.dispose());
+  return whole;
 }
 
 async function cairoInit(assets, kit) {
@@ -552,6 +744,7 @@ async function cairoInit(assets, kit) {
     await kit.breathe();
   }
   P.add('mosque', (b) => cairoMosque(b));
+  P.add('gate', (b) => futuhGate(b));
   P.add('minaretFar', (b) => { minaret(b, 0, 0, 0, 34); b.box(-9, -1, -8, 9, 9, 6, 'stone#c8a878'); onionDome(b, -4, 9, -1, 4.2, 'stone#c4aa80', { h: 6, ribs: true }); });
   P.add('souk', (b) => souk(b, kit.rng(31), signs[0]));
   P.add('souk2', (b) => souk(b, kit.rng(37), signs[1]));
@@ -567,10 +760,10 @@ async function cairoInit(assets, kit) {
     }
   }, { castShadow: false });
   await kit.breathe();
-  P.lod('block', (b) => redBlock(b, kit.rng(43)), (b) => { b.box(-6, 0, -4.5, 6, 18, 4.5, 'brick#c07452'); for (let j = 1; j <= 6; j++) b.box(-6.1, j * 3 - 0.15, -4.6, 6.1, j * 3 + 0.05, 4.6, 'concrete#bfb4a2'); });
-  P.add('block2', (b) => redBlock(b, kit.rng(47), 5, 10, 8));
+  P.lod('block', (b) => redBlock(b, kit.rng(43), 6, 12, 9, signs[5]), (b) => { b.box(-6, 0, -4.5, 6, 18, 4.5, 'brick#c07452'); for (let j = 1; j <= 6; j++) b.box(-6.1, j * 3 + 0.25, -4.6, 6.1, j * 3 + 0.45, 4.6, 'concrete#bfb4a2'); for (let j = 1; j < 5; j++) for (let x = -4.6; x < 5; x += 3) b.box(x - 0.6, j * 3 + 1.1, 4.5, x + 0.6, j * 3 + 2.6, 4.53, 'window'); });
+  P.lod('block2', (b) => redBlock(b, kit.rng(47), 5, 10, 8, signs[3]), (b) => farBlock(b, 10, 8, 15.4, 'brick#c87a56', 3, 'concrete#bfb4a2'));
   P.add('citadel', (b) => citadel(b));
-  for (let v = 0; v < 3; v++) P.add(`town${v}`, (b) => downtown(b, v, kit.rng(91 + v)));
+  for (let v = 0; v < 3; v++) { P.lod(`town${v}`, (b) => downtown(b, v, kit.rng(91 + v), signs[[1, 4, 2][v]]), (b) => farBlock(b, [14, 11, 12][v], 9, 4 + [7, 5, 6][v] * 3.1, ['plaster#e8d6b0', 'plaster#dcc4a8', 'plaster#eee0c4'][v], 3.1, 'stone#f0e4c8')); await kit.breathe(); }
   await kit.breathe();
   P.add('rail', (b) => nileRail(b));
   P.add('tower', (b) => cairoTower(b));
@@ -616,14 +809,22 @@ async function cairoInit(assets, kit) {
       }
     }
   });
-  P.mesh('sphinx', sphinx(), rockMat({ key: 'sphinx', bed: 0.55, bedScale: 6, grain: 0.6, streak: 0.2, streakScale: [3, 0.6, 3], scale: 6 }));
+  P.mesh('sphinx', sphinx(), rockMat({ key: 'sphinx', bed: 0.45, bedScale: 6, grain: 0.6, streak: 0.18, streakScale: [3, 0.6, 3], scale: 0.6 }));
+  P.add('stele', (b) => {
+    // the Dream Stele of red granite standing between the paws, with its little altar
+    prism(b, [[15.7, -0.4], [16.15, -0.4], [16.15, 3.5], [15.7, 3.5]], -1.25, 1.25, 'stone#8a5a48');
+    wallWithHoles(b, [[-1.25, 3.5], [1.25, 3.5], [1.05, 3.95], [0.55, 4.25], [0, 4.35], [-0.55, 4.25], [-1.05, 3.95]], [], 15.7, 16.15, 'stone#8a5a48');
+    for (let y = 0.5; y < 2.8; y += 0.27) for (let x = -1; x < 0.95; x += 0.2) b.box(x, y, 16.15, x + 0.12, y + 0.15, 16.17, 'stone#5a3a30');
+    for (const s of [-1, 1]) b.box(s * 0.25, 2.9, 16.15, s * 0.95, 3.45, 16.18, 'stone#6a4438');
+    b.box(-0.9, -0.4, 17.2, 0.9, 0.7, 18.2, 'stone#c4a474');
+  });
   await kit.breathe();
   for (let i = 0; i < 2; i++) P.mesh(`block${i}s`, boulder(71 + i, 1, 0.8, 1, { detail: 2, colour: '#c8a672', facets: 0.5, rough: 0.12 }), rockMat({ key: 'ruin', bed: 0.2, grain: 0.6, streak: 0.1, scale: 2.5 }));
 
   P.forest('date', { species: 'datepalm', h: 11, tint: '#e0e8b8' });
   P.forest('date2', { species: 'datepalm', h: 8, tint: '#d8e0a8' });
   P.forest('tree', { species: 'broad', h: 6, tint: '#b8c890' });
-  P.tuft('cane', { clump: 'rice', h: 2.7, w: 0.42, tint: '#c2d884' });
+  P.lod('cane', (b, far) => sugarCane(b, kit.rng(57), far), { castShadow: false });
   P.tuft('clover', { clump: 'grass_a', h: 0.34, w: 1.1, tint: '#b8f08a' });
   P.tuft('dry', { clump: 'tussock', h: 0.4, tint: '#d8c090' });
 
@@ -653,13 +854,14 @@ async function cairoInit(assets, kit) {
     if (id === 'muizz') street(f);
     else if (id === 'citadel') {
       // the right side is packed with the brick quarters; the left stays low so the Citadel stands clear above
-      const tint = ['#ffffff', '#f0dcc8', '#e8d0b0', '#dccbbb'];
+      const tint = ['#ffffff', '#f4e4d4', '#e0ccb8', '#c8b4a4', '#fff0dc', '#d8d0c4'];
       for (let s = f.s0 + 7; s < f.s0 + 80; s += 13) {
         const d = pave(f) + 5.5 + f.rnd() * 3;
         if (f.free(s, d, 4)) {
           const k = f.rnd();
-          if (k < 0.3) f.put(`cr_house${f.rnd() * 4 | 0}`, s, pave(f) + 4, { face: 'road', y: f.roadY(s) - 0.1 });
-          else f.put(k < 0.65 ? 'cr_block' : 'cr_block2', s, d, { face: 'road', y: f.roadY(s) - 0.3, scale: [1, rr(f.rnd, 0.6, 1.05), 1], color: tint[f.rnd() * 4 | 0] });
+          if (k < 0.34) f.put(`cr_house${f.rnd() * 4 | 0}`, s, pave(f) + 4, { face: 'road', y: f.roadY(s) - 0.1 });
+          else if (k < 0.56) f.put(`cr_town${1 + (f.rnd() * 2 | 0)}`, s, d + 2, { face: 'road', y: f.roadY(s) - 0.3, scale: [1, rr(f.rnd, 0.55, 0.8), 1], color: tint[f.rnd() * 6 | 0] });
+          else f.put(k < 0.8 ? 'cr_block' : 'cr_block2', s, d + rr(f.rnd, -1, 2), { face: 'road', y: f.roadY(s) - 0.3, rot: rr(f.rnd, -0.12, 0.12), scale: [rr(f.rnd, 0.85, 1.1), rr(f.rnd, 0.6, 1.1), 1], color: tint[f.rnd() * 6 | 0] });
         }
         const d2 = rr(f.rnd, 30, 60);
         if (f.free(s, d2, 5)) f.put('cr_block', s + 4, d2, { rot: f.rnd() * 6, y: f.roadY(s) - 1 });
@@ -673,7 +875,7 @@ async function cairoInit(assets, kit) {
       for (let s = f.s0 + 2; s < f.s0 + 80; s += 4) f.put('cr_rail', s, f.half + 3.2, { rot: Math.PI / 2 + f.heading(s), y: f.roadY(s) + 0.1 });
       every(f, 26, 8, (s) => f.put('cr_lamp', s, f.half + 2.4, { face: 'along', y: f.roadY(s) + 0.1 }));
       for (let s = f.s0 + 7; s < f.s0 + 80; s += 16) {
-        if (f.free(s, -f.half - 9, 4)) f.put(`cr_town${f.rnd() * 3 | 0}`, s, -(f.half + 12 + f.rnd() * 5), { face: 'road', y: f.roadY(s) - 0.3, scale: [1, rr(f.rnd, 0.85, 1.15), 1] });
+        if (f.free(s, -f.half - 9, 4)) f.put(`cr_town${f.rnd() * 3 | 0}`, s, -(f.half + 12 + f.rnd() * 5), { face: 'road', y: f.roadY(s) - 0.3, scale: [1, rr(f.rnd, 0.82, 1.18), 1], color: ['#ffffff', '#f0e0cc', '#e0d4c4', '#fff4e4', '#dcc8b8'][f.rnd() * 5 | 0] });
       }
     } else if (id === 'fields') {
       for (let i = 0; i < 2; i++) {
@@ -704,6 +906,7 @@ async function cairoInit(assets, kit) {
       }
       for (let i = 0; i < 6; i++) f.put('cr_fanous', f.at + i * 4, 0, { y: f.roadY(f.at) + 4.6 + (i % 2) * 0.5, face: 'driver', scale: [(f.half + 2.5) / 6, 1, 1] });
     },
+    gate: (f) => { f.put('cr_gate', f.at + 4, 0, { face: 'driver', y: f.roadY(f.at + 4) }); },
     mosque: (f, q) => { f.put('cr_mosque', f.at + 14, q.side * (pave(f) + 1), { face: 'road' }); f.put('cr_bread', f.at - 6, q.side * (f.half + 1.6), { face: 'road' }); },
     ahwa: (f, q) => {
       for (let i = 0; i < 4; i++) f.put('cr_ahwa', f.at + i * 3.4, q.side * (f.half + 1.4), { face: 'road', y: f.roadY(f.at) + 0.1 });
@@ -774,17 +977,18 @@ async function cairoInit(assets, kit) {
       f.put('cr_bread', f.at + 14, side * 6, { face: 'road' });
     },
     pyramids: (f) => {
-      // Khufu ahead on the left, Khafre with its cap beyond, little Menkaure to the right
+      // They stand beyond the end of the drive, so that they grow ahead of the car all the way: Khufu to the
+      // left, Khafre with its cap further on, little Menkaure and the queens' pyramids to the right
       const y = f.roadY(f.at);
-      f.put('cr_khufu', f.at + 420, -215, { y: y - 1, rot: 0.18 });
-      f.put('cr_khafre', f.at + 800, -70 - 210, { y: y + 4, rot: 0.2 });
-      f.put('cr_menkaure', f.at + 900, 170, { y: y + 2, rot: 0.16 });
-      f.put('cr_menkaure', f.at + 1010, 250, { y, rot: 0.16, scale: 0.34 });
-      f.put('cr_menkaure', f.at + 960, 300, { y, rot: 0.16, scale: 0.3 });
+      f.put('cr_khufu', f.at + 1080, -225, { y: y - 1, rot: 0.18 });
+      f.put('cr_khafre', f.at + 1720, -125, { y: y + 4, rot: 0.2 });
+      f.put('cr_menkaure', f.at + 1820, 175, { y: y + 2, rot: 0.16 });
+      for (const [ds, d, k] of [[1620, 118, 0.34], [1690, 160, 0.3], [1560, 80, 0.28]]) f.put('cr_menkaure', f.at + ds, d, { y, rot: 0.16, scale: k });
     },
     sphinx: (f) => {
-      for (const [name, scale] of [['sphinx', 10], ['paws', 1]]) f.put(`cr_${name}`, f.at + 160, -46, { y: f.roadY(f.at) - 1.4, scale, rot: Math.PI / 2 - 0.55 });
-      for (let i = 0; i < 16; i++) f.put(`cr_block${i % 2}s`, f.at + rr(f.rnd, 30, 112), -rr(f.rnd, 22, 36), { scale: rr(f.rnd, 0.8, 2), rot: f.rnd() * 6 });
+      // it looks out towards the road and the oncoming car
+      for (const name of ['sphinx', 'paws', 'stele']) f.put(`cr_${name}`, f.at + 420, -52, { y: f.roadY(f.at) - 1.4, rot: 0.75 });
+      for (let i = 0; i < 16; i++) f.put(`cr_block${i % 2}s`, f.at + rr(f.rnd, 370, 450), -rr(f.rnd, 18, 30), { scale: rr(f.rnd, 0.8, 2), rot: f.rnd() * 6 });
     },
     camelrank: (f, q) => {
       for (let i = 0; i < 5; i++) still(f, 'camel', f.at + i * 4.2, q.side * (9 + (i % 2) * 2.2), { rot: q.side > 0 ? -1.5 - rr(f.rnd, -0.5, 0.5) : 1.5 + rr(f.rnd, -0.5, 0.5), scale: rr(f.rnd, 0.95, 1.1) });
@@ -829,6 +1033,7 @@ const CAIRO = {
   people: { density: 0.6, dress: ['áo galabeya dài', 'khăn trùm hijab', 'sơ mi quần tây', 'khăn quấn đầu của nông dân'], activities: ['uống trà ở quán ahwa', 'bán bánh mì baladi', 'đội khay bánh trên đầu đạp xe', 'mặc cả ở chợ', 'câu cá trên bờ sông Nile', 'dắt lạc đà'] },
   signs: { style: 'vienna', name: 'القاهرة', alt: 'Cairo' },
   authentic: {
+    gate: 'Bab al-Futuh, cổng thành phía bắc thời Fatimid, mở đầu phố al-Muizz',
     khan: 'Chợ Khan el-Khalili bán đèn lồng fanous bằng đồng và gia vị từ thời Mamluk',
     mosque: 'Phố al-Muizz dày đặc thánh đường Mamluk với cổng muqarnas, đá sọc và tháp ba tầng',
     ahwa: 'Quán ahwa vỉa hè với bàn mặt đá, trà và shisha',
@@ -852,16 +1057,17 @@ const CAIRO = {
   route: {
     length: 6400, limit: 45, blend: 100,
     segments: [
-      { at: 0, id: 'muizz', name: 'Phố cổ al-Muizz', terrain: crStreet, pavement: 2.6, kerb: '#c8b694', ground: { land: ['paving', [1.0, 0.9, 0.74]], pave: ['paving', [1.05, 0.94, 0.76]] }, plants: [] },
+      { at: 0, id: 'muizz', name: 'Phố cổ al-Muizz', people: { density: 0.85 }, terrain: crStreet, pavement: 2.6, kerb: '#c8b694', ground: { land: ['paving', [1.0, 0.9, 0.74]], pave: ['paving', [1.05, 0.94, 0.76]] }, plants: [] },
       { at: 1250, id: 'citadel', name: 'Dưới chân Thành Saladin', terrain: sides(crHill), pavement: 2.2, kerb: '#c8b694', ground: { land: ['soil', [1.2, 1.02, 0.78]], pave: ['paving', [0.95, 0.86, 0.72]] }, plants: [{ kind: 'cr_tree', every: 31, d: [7.2, 7.8] }] },
       { at: 2250, id: 'nile', name: 'Đường Corniche bên sông Nile', terrain: crNile, pavement: 2.6, kerb: '#c8b694', ground: { land: ['paving', [0.95, 0.86, 0.72]], pave: ['paving', [1.05, 0.95, 0.8]], shore: ['soil', [0.7, 0.65, 0.45]] }, plants: [{ kind: 'cr_date', every: 34, d: [7.4, 8], side: 'left' }, { kind: 'cr_tree', every: 17, d: [9, 11], side: 'left' }] },
       { at: 3550, id: 'fields', name: 'Ruộng đồng châu thổ', terrain: sides(flat({ drop: 0.7, rough: 0.15 })), ground: { verge: ['soil', [1.0, 0.88, 0.66]], land: ['meadow', [0.8, 1.15, 0.5]] }, plants: [
-        { kind: 'cr_cane', per100: 260, d: [8, 22], side: 'left' }, { kind: 'cr_clover', per100: 300, d: [5, 26], side: 'right' }, { kind: 'cr_clover', per100: 90, d: [24, 44], side: 'left' },
+        { kind: 'cr_cane', per100: 150, d: [8, 22], side: 'left', scale: [0.85, 1.15] }, { kind: 'cr_clover', per100: 300, d: [5, 26], side: 'right' }, { kind: 'cr_clover', per100: 90, d: [24, 44], side: 'left' },
         { kind: 'cr_date', per100: 3.2, d: [6, 90] }, { kind: 'cr_date2', per100: 3, d: [8, 60] }, { kind: 'cr_tree', per100: 1.6, d: [10, 110] },
       ] },
       { at: 4650, id: 'giza', name: 'Cao nguyên Giza', terrain: crDesert, ground: { verge: ['soil', [1.35, 1.14, 0.84]], land: ['sand', [1.12, 0.98, 0.76]] }, plants: [{ kind: 'cr_dry', per100: 8, d: [6, 40] }, { kind: 'cr_date', per100: 0.4, d: [30, 70] }] },
     ],
     events: [
+      { at: 62, span: 8, kind: 'gate', name: 'Cổng Bab al-Futuh', clear: [-30, 30], lead: 900, trail: 120 },
       { at: 140, span: 40, kind: 'mosque', name: 'Thánh đường Mamluk trên phố al-Muizz', params: { side: -1 }, clear: [-30, -4] },
       { at: 340, span: 16, kind: 'ahwa', name: 'Quán cà phê vỉa hè', params: { side: 1 }, clear: [4, 16] },
       { at: 500, span: 40, kind: 'khan', name: 'Chợ Khan el-Khalili', clear: [[-16, -4], [4, 16]] },
@@ -884,10 +1090,10 @@ const CAIRO = {
       { at: 4160, span: 45, kind: 'village', name: 'Làng gạch bùn', params: { side: -1 }, clear: [-32, -6] },
       { at: 4350, span: 40, kind: 'birds', name: 'Cò trắng trên ruộng', params: { species: 'egret', d: 18, count: 16 } },
       { at: 4550, span: 30, kind: 'dovecote', name: 'Tổ bồ câu bằng đất', params: { side: -1 }, clear: [-30, -8] },
-      { at: 4720, span: 40, kind: 'pyramids', name: 'Kim tự tháp Giza', lead: 1900, trail: 1700 },
+      { at: 4720, span: 40, kind: 'pyramids', name: 'Kim tự tháp Giza', lead: 2400, trail: 2400 },
       { at: 4930, span: 24, kind: 'camelrank', name: 'Lạc đà phủ thảm chờ khách', params: { side: 1 }, clear: [6, 16] },
       { at: 5140, span: 26, kind: 'hantour', name: 'Xe ngựa Giza', params: { side: -1 }, clear: [-9, -3] },
-      { at: 5340, span: 120, kind: 'sphinx', name: 'Tượng Nhân sư', lead: 1000, trail: 300, clear: [-90, -12] },
+      { at: 5340, span: 450, kind: 'sphinx', name: 'Tượng Nhân sư', lead: 1300, trail: 300, clear: [-90, -12] },
       { at: 5600, span: 24, kind: 'camelrank', name: 'Đoàn lạc đà nghỉ chân', params: { side: -1 }, clear: [-16, -6] },
       { at: 5750, span: 60, kind: 'animals', name: 'Đàn lạc đà đi trên cát', params: { species: 'camel', d: 24, count: 7 }, clear: [12, 44] },
       { at: 5980, span: 26, kind: 'hantour', name: 'Xe ngựa dưới chân kim tự tháp', params: { side: 1 }, clear: [3, 9] },
@@ -897,3 +1103,4 @@ const CAIRO = {
   },
   init: cairoInit,
 };
+

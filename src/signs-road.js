@@ -195,7 +195,7 @@ export function initRoadSigns(placeId) {
       const spec = P.speedSpec(cc, speedValue(cc, kmh));
       return board([spec], spec.shape === 'circle' ? 1.95 : 1.8);
     },
-    setNight(night) { uniforms.uRetro.value = Math.min(1, Math.max(0, night)) * 0.55; },
+    setNight(night) { uniforms.uRetro.value = Math.min(1, Math.max(0, night)) * 0.4; },
     dispose() { texture.dispose(); material.dispose(); },
   };
 }
@@ -208,7 +208,13 @@ export function addRoadSigns(route) {
   const place = (key, at, wide, make) => {
     const name = `_sign_${key}`;
     // on the driver's own side, clear of the carriageway whatever the width of the board
-    const d = keep * (half + Math.max(1.05, wide + 0.55));
+    // where something runs beside the road (the Dutch cycle track), slim signs stay in the verge and
+    // wide ones stand past it: {near, far} are metres beyond the edge of the carriageway
+    const beside = P.PLACE_SIGNS[route.def.id].beside;
+    let d = keep * (half + (beside ? (wide > 0.6 ? beside.far + wide : beside.near) : Math.max(1.05, wide + 0.55)));
+    // a bridge deck ends half a metre past its pavement: nothing may stand over the water
+    const under = route.segmentAt(at);
+    if (under.bridge) d = keep * Math.min(Math.abs(d), half + under.pavement + 0.25);
     route.events.push({
       at, span: 0, lead: 500, trail: 60, params: {}, clear: [d - wide - 1.2, d + wide + 1.2],
       build: (f) => {
@@ -216,6 +222,12 @@ export function addRoadSigns(route) {
         f.put(name, at, d, { face: 'driver', y: f.roadY(at) - 0.1 });
       },
     });
+    // No trunk or bush in the line of sight to a board: only the strip between the road and the board,
+    // on the approach, is reserved (houses behind it stay). Never built: it has nothing to build.
+    if (wide > 0.6) {
+      const edge = keep * (half + 0.2), far = d + keep * wide * 0.5;
+      route.events.push({ at: at - 18, span: 14, lead: -1e9, trail: 0, params: {}, clear: [Math.min(edge, far), Math.max(edge, far)] });
+    }
   };
 
   for (const s of road.signs) if (s.at < route.length - 30) place(s.key, s.at, s.half, s.make);

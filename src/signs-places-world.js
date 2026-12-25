@@ -206,7 +206,7 @@ export const PLACE_SIGNS = {
       brown(3450, 'El Capitolio', 'La Habana', 'house'),
       dir(4420, null, ['u', 'Plaza Vieja', '', 1], ['r', 'Plaza de la Catedral', '', 1]),
       street(4640, ['CALLE MERCADERES', ''], ['CALLE OBISPO', '']),
-      corner(5270, 'O', 'OBISPO'),
+      street(5270, ['CALLE OFICIOS', '']),
     ],
   },
   'mx-guanajuato': {
@@ -313,6 +313,7 @@ export const PLACE_SIGNS = {
     ],
   },
   'nl-tulips': {
+    beside: { near: 0.85, far: 4.1 }, // the red cycle track runs from 1.4 to 3.8 m beyond the right-hand edge
     name: { top: '', main: 'Lisse', sub: 'Bollenstreek' },
     list: [
       dir(260, ['N208', 'nl'], ['u', 'Lisse', '', 2], ['l', 'Noordwijk', '', 6], ['r', 'Haarlem', '', 16]),

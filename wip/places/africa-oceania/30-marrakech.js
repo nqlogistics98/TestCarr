@@ -1,4 +1,3 @@
-
 /* ################################ MARRAKECH and the High Atlas to Aït Benhaddou ################################ */
 const MA_PINK = ['#c8785a', '#bd6c50', '#d08a66', '#b4644a'];
 // horseshoe arch outline as [x, y] pairs
@@ -8,34 +7,88 @@ const horseshoe = (x, w, spring, foot = 0.01, n = 14) => {
   return out;
 };
 function riad(b, v, rnd, sign) {
-  // a blind earthen house front: few small grilled windows, one fine door
-  const w = [8, 6.5, 10][v], h = [7.2, 6.4, 8][v], d = 6, wall = `plaster${MA_PINK[v]}`;
-  wallWithHoles(b, [[-w / 2, -0.4], [w / 2, -0.4], [w / 2, h], [-w / 2, h]], [horseshoe(v === 1 ? 1 : -1.2, 1.5, 2.0, 0.02)], -0.3, 0, wall);
-  const dx = v === 1 ? 1 : -1.2;
-  b.quad(V(dx - 0.85, 0, -0.26), V(dx + 0.85, 0, -0.26), V(dx + 0.85, 2.95, -0.26), V(dx - 0.85, 2.95, -0.26), v % 2 ? 'door#3a5a48' : 'door#8a5230');
-  for (let i = 0; i < 24; i++) b.dome(dx - 0.55 + (i % 4) * 0.36, 0.5 + Math.floor(i / 4) * 0.38, -0.24, 0.035, 'metal#3a3028', { seg: 5, steps: 2 });
-  // the carved frame and a little hood of green glazed tiles
-  prism(b, [[0, 3.25], [0.55, 3.2], [0.02, 3.75]], dx - 1.15, dx + 1.15, 'darktile#4a9a72');
-  for (const s of [-1, 1]) b.box(dx + s * 1.0 - 0.14, 0, -0.02, dx + s * 1.0 + 0.14, 3.2, 0.08, 'stone#d8b08a');
-  for (let i = 0; i < 4; i++) {
-    const x = -w / 2 + 1 + (i * (w - 2)) / 3, y = 4.1 + (i % 2) * 0.35;
-    b.opening(x - 0.35, y, x + 0.35, y + 0.95, 0.001, 'shutters#8a5a38', { wall, frame: 'plaster#e8d0b4', depth: 0.14 });
-    for (let k = -2; k <= 2; k++) b.beam(V(x + k * 0.14, y - 0.05, 0.14), V(x + k * 0.14, y + 1.0, 0.14), 0.022, 'metal#1c1a18');
-    for (const yy of [0.2, 0.75]) b.beam(V(x - 0.36, y + yy, 0.14), V(x + 0.36, y + yy, 0.14), 0.022, 'metal#1c1a18');
+  // a house of the medina: earthen walls in three shades of rose, shops under horseshoe arches, grilled
+  // windows with painted shutters, and on the roof the terraces where people sit over mint tea
+  const w = [8, 6.5, 10][v], h = [7.2, 6.4, 8][v], d = 6, wall = tinted(`plaster${MA_PINK[v]}`), trim = 'plaster#e8cdb0';
+  const shade = () => pick(rnd, ['#7a2e22', '#2a6a5a', '#b4762a', '#e4d8c0', '#8a3a48']);
+  // the ground floor: arched openings with deep shops behind
+  const n = [3, 2, 4][v], bw = w / n, holes = [];
+  for (let i = 0; i < n; i++) holes.push(horseshoe(-w / 2 + (i + 0.5) * bw, Math.min(1.7, bw * 0.66), 1.9, 0.02));
+  wallWithHoles(b, [[-w / 2, -0.4], [w / 2, -0.4], [w / 2, 3.5], [-w / 2, 3.5]], holes, -0.3, 0, { ...wall, glow: 0.07, glowColor: '#ffa050' });
+  const house = v === 1 ? 1 : -1;
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + (i + 0.5) * bw, aw = Math.min(1.7, bw * 0.66);
+    if (i === house) { // one is the door of a house: studded cedar under a hood of green tiles
+      b.quad(V(x - aw / 2 - 0.05, 0, -0.26), V(x + aw / 2 + 0.05, 0, -0.26), V(x + aw / 2 + 0.05, 2.9, -0.26), V(x - aw / 2 - 0.05, 2.9, -0.26), v % 2 ? 'door#3a5a48' : 'door#8a5230');
+      for (let k = 0; k < 16; k++) ball(b, x - 0.45 + (k % 4) * 0.3, 0.5 + Math.floor(k / 4) * 0.45, -0.25, 0.03, 'metal#3a3028', { seg: 4, steps: 2 });
+      prism(b, [[0, 3.05], [0.5, 3.0], [0.02, 3.45]], x - aw / 2 - 0.25, x + aw / 2 + 0.25, 'darktile#4a9a72');
+      continue;
+    }
+    b.quad(V(x - aw / 2 - 0.1, 0, -0.75), V(x + aw / 2 + 0.1, 0, -0.75), V(x + aw / 2 + 0.1, 2.95, -0.75), V(x - aw / 2 - 0.1, 2.95, -0.75), 'shop');
+    // goods stacked and hung in the mouth of the shop: slippers, baskets, brass, cloth
+    if (rnd() < 0.5) for (let k = 0; k < 10; k++) b.lathe(x - aw / 2 + 0.2 + (k % 5) * ((aw - 0.4) / 4), 1.45 + Math.floor(k / 5) * 0.42, -0.12, [[0.02, 0], [0.09, 0.05], [0.1, 0.17], [0.04, 0.24]], `fabric${pick(rnd, ['#e8b820', '#c8321c', '#f0e8d8', '#2a6a5a', '#d8641c'])}`, { seg: 6 });
+    else for (let k = 0; k < 3; k++) { const gx = x - aw / 2 + 0.12 + k * (aw - 0.24) / 3; b.quad(V(gx, 0.95, -0.1), V(gx + (aw - 0.4) / 3, 0.95, -0.1), V(gx + (aw - 0.4) / 3, 2.35, -0.2), V(gx, 2.35, -0.2), `fabric${pick(rnd, ['#a8281c', '#23386a', '#e0d4bc', '#c4581c', '#2a6a4a'])}`); }
+    b.box(x - aw / 2 + 0.05, 0, -0.1, x + aw / 2 - 0.05, 0.55, 0.45, 'wood#8a5a34');
+    for (let k = 0; k < 4; k++) b.lathe(x - aw / 2 + 0.25 + k * (aw - 0.5) / 3, 0.55, 0.18, [[0.13, 0], [0.17, 0.1], [0.14, 0.14]], pick(rnd, ['thatch#b8904c', 'metal#c8a03c', 'paint#b85a2a', 'paint#2a5a9a']), { seg: 7 });
+    if (rnd() < 0.75) b.quad(V(x - aw / 2 - 0.2, 2.72, 1.25), V(x + aw / 2 + 0.2, 2.72, 1.25), V(x + aw / 2 + 0.2, 3.3, 0.04), V(x - aw / 2 - 0.2, 3.3, 0.04), `fabric${shade()}`, { double: true });
+    b.lathe(x, 2.3, 0.3, [[0.03, 0], [0.11, 0.09], [0.1, 0.22], [0.02, 0.32]], { l: 'paint', c: '#ffc46a', glow: 2.6 }, { seg: 6, flat: true });
   }
+  // the floor above
+  b.quad(V(-w / 2, 3.5, -0.3), V(w / 2, 3.5, -0.3), V(w / 2, 3.5, 0), V(-w / 2, 3.5, 0), wall);
+  b.facade({ x0: -w / 2, x1: w / 2, y0: 3.5, z: 0, floors: 1, fh: h - 3.5, bays: [3, 2, 4][v], wall, win: ['shutters#4a8a6a', 'lattice#7a4a2a', 'shutters#8a5a38'][v], ww: 0.34, wh: 0.46, frame: trim, cornice: false });
+  b.box(-w / 2 - 0.05, 3.42, -0.05, w / 2 + 0.05, 3.62, 0.14, trim);
+  for (let i = 0; i < [3, 2, 4][v]; i++) {
+    const x = -w / 2 + (i + 0.5) * w / [3, 2, 4][v], y = 3.5 + (h - 3.5) * 0.28;
+    for (let k = -2; k <= 2; k++) b.beam(V(x + k * 0.17, y, 0.12), V(x + k * 0.17, y + 1.25, 0.12), 0.022, 'metal#1c1a18');
+    b.beam(V(x - 0.42, y + 0.62, 0.12), V(x + 0.42, y + 0.62, 0.12), 0.022, 'metal#1c1a18');
+  }
+  // flanks, back, roof deck
   for (const s of [-1, 1]) b.quad(V(s * w / 2, -0.4, s > 0 ? 0 : -d), V(s * w / 2, -0.4, s > 0 ? -d : 0), V(s * w / 2, h, s > 0 ? -d : 0), V(s * w / 2, h, s > 0 ? 0 : -d), wall);
   b.quad(V(w / 2, -0.4, -d), V(-w / 2, -0.4, -d), V(-w / 2, h, -d), V(w / 2, h, -d), wall);
-  b.quad(V(-w / 2, h - 0.3, -0.3), V(w / 2, h - 0.3, -0.3), V(w / 2, h - 0.3, -d), V(-w / 2, h - 0.3, -d), 'concrete#a87864');
-  b.box(-w / 2 - 0.06, h - 0.06, -0.36, w / 2 + 0.06, h + 0.14, 0.08, 'plaster#d89a78');
-  if (sign && v === 2) b.sign(sign, 2.2, 3.1, 0.05, { width: 2.4, back: false });
-  if (v === 0) { // a shop doorway hung with leather slippers and baskets
-    b.quad(V(1.2, 0, 0.02), V(3.4, 0, 0.02), V(3.4, 2.6, 0.02), V(1.2, 2.6, 0.02), 'shop');
-    b.quad(V(1.0, 2.35, 0.85), V(3.6, 2.35, 0.85), V(3.6, 2.8, 0.03), V(1.0, 2.8, 0.03), 'fabric#7a3a2a', { double: true });
-    for (let i = 0; i < 14; i++) b.lathe(1.2 + (i % 7) * 0.34, 1.0 + Math.floor(i / 7) * 0.45, 0.14, [[0.02, 0], [0.09, 0.05], [0.11, 0.18], [0.05, 0.26]], `fabric${pick(rnd, ['#e8b820', '#c8321c', '#f0e8d8', '#2a6a5a'])}`, { seg: 7 });
+  b.quad(V(-w / 2, h, 0), V(w / 2, h, 0), V(w / 2, h, -d), V(-w / 2, h, -d), 'concrete#a87864');
+  b.box(-w / 2 - 0.06, h - 0.06, -0.3, w / 2 + 0.06, h + 0.16, 0.12, 'plaster#d89a78');
+  for (const s of [-1, 1]) b.box(s * w / 2 - 0.15, h, -d, s * w / 2 + 0.15, h + 0.8, 0, wall);
+  b.box(-w / 2, h, -d - 0.1, w / 2, h + 0.8, -d + 0.2, wall);
+  if (v !== 1) { // a café terrace: rail, parasols, small tables
+    for (let x = -w / 2 + 0.2; x < w / 2; x += 0.55) b.box(x, h + 0.16, -0.04, x + 0.07, h + 0.95, 0.03, 'wood#5a3a24');
+    b.box(-w / 2, h + 0.95, -0.08, w / 2, h + 1.03, 0.07, 'wood#5a3a24');
+    for (let i = 0; i < (v ? 3 : 2); i++) {
+      const x = -w / 2 + 1.6 + i * (w - 3.2) / (v ? 2 : 1), z = -1.6;
+      b.cyl(x, h, z, 0.03, 0.03, 2.2, 'wood#c8a878', { seg: 5 });
+      b.lathe(x, h + 1.95, z, [[1.25, 0], [0.02, 0.5]], `fabric${pick(rnd, ['#f0e8d4', '#a8382a', '#2a6a5a', '#f0e8d4'])}`, { seg: 8, flat: true });
+      b.cyl(x, h + 0.72, z, 0.36, 0.36, 0.04, 'mosaic#4a8aa0', { seg: 10 });
+      b.cyl(x, h, z, 0.04, 0.04, 0.72, 'metal#2a2a2a', { seg: 4 });
+    }
+  } else { // a plain house: a little rooftop room, washing, a dish
+    b.box(-w / 2 + 0.3, h, -d + 0.3, -w / 2 + 2.8, h + 2.2, -d + 2.6, wall);
+    for (let k = 0; k < 4; k++) b.quad(V(-0.2 + k * 0.6, h + 1.0, -1.2), V(0.3 + k * 0.6, h + 1.0, -1.2), V(0.3 + k * 0.6, h + 1.65, -1.2), V(-0.2 + k * 0.6, h + 1.65, -1.2), `fabric${shade()}`, { double: true });
+    b.lathe(1.8, h + 0.9, -3.4, [[0.02, 0], [0.34, 0.1], [0.55, 0.3]], 'metal#d8d8d4', { seg: 9 });
   }
+  if (sign && v === 2) b.sign(sign, 1.4, 3.42, 0.17, { width: 2.6, back: false });
+}
+// a seller's pitch on the square: a big parasol over a low table of dates, nuts, spices or slippers,
+// baskets on a mat, a stool
+function parasol(b, v, rnd) {
+  const cloth = ['fabric#e8dcc0', 'fabric#2a6a4a', 'fabric#a8382a'][v];
+  b.cyl(0, 0, 0, 0.035, 0.03, 2.35, 'wood#8a6a44', { seg: 5 });
+  b.lathe(0, 2.0, 0, [[1.5, 0], [1.05, 0.28], [0.02, 0.55]], cloth, { seg: 8, flat: true });
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, a1 = ((i + 0.6) / 16) * TAU; b.blade(V(Math.sin(a) * 1.5, 2.0, Math.cos(a) * 1.5), V(Math.sin(a1) * 1.5, 2.0, Math.cos(a1) * 1.5), V(Math.sin(a) * 1.5, 1.86, Math.cos(a) * 1.5), cloth); }
+  b.box(-1.2, 0, -0.9, 1.2, 0.025, 1.1, pick(rnd, ['fabric#7a2a20', 'fabric#23386a', 'fabric#8a5a2a']));
+  b.box(-0.8, 0, 0.25, 0.8, 0.5, 0.85, 'wood#8a6238');
+  const wares = ['plaster#8a4a1c', 'plaster#c8901c', 'plaster#a8281c', 'plaster#6a5a26', 'plaster#d8c48a', 'plaster#e8b820'];
+  for (let i = 0; i < 8; i++) {
+    const x = -0.6 + (i % 4) * 0.4, z = i > 3 ? 0.68 : 0.4;
+    b.cyl(x, 0.5, z, 0.15, 0.18, 0.1, 'thatch#b8904c', { seg: 7 });
+    b.lathe(x, 0.59, z, [[0.15, 0], [0.09, 0.09], [0.02, 0.17]], wares[(i + v * 2 + (rnd() * 3 | 0)) % 6], { seg: 6 });
+  }
+  for (const [x, z, r] of [[-1, -0.5, 0.26], [0.95, -0.35, 0.22], [1.0, 0.85, 0.18]]) { b.lathe(x, 0.02, z, [[r * 0.7, 0], [r, 0.18], [r * 0.95, 0.36]], 'thatch#a8844c', { seg: 9 }); ball(b, x, 0.33, z, r * 0.85, wares[(rnd() * 6) | 0], { seg: 7, steps: 4, sy: 0.45 }); }
+  b.cyl(-0.1, 0, -0.45, 0.17, 0.2, 0.34, 'wood#6a4222', { seg: 8 });
+  // the gas lamp over the wares
+  b.lathe(0.02, 1.62, 0.3, [[0.05, 0], [0.12, 0.08], [0.11, 0.2], [0.03, 0.28]], { l: 'paint', c: '#ffd68a', glow: 3 }, { seg: 7 });
 }
 function koutoubia(b) {
-  const st = 'stone#cf9268', dk = 'stone#a86a4c', W = 12.8, H = 58, h = W / 2;
+  // floodlit warm after dark
+  const st = { l: 'stone', c: '#cf9268', glow: 0.16, glowColor: '#ffb268' }, dk = 'stone#a86a4c', W = 12.8, H = 58, h = W / 2;
   b.box(-h, -1, -h, h, H, h, st);
   for (let side = 0; side < 4; side++) b.at(0, 0, 0, side * Math.PI / 2, () => {
     const z = h + 0.02;
@@ -73,16 +126,16 @@ function koutoubia(b) {
 }
 function pisewall(b, len, rnd) {
   // rammed earth rampart: lifts of clay, rows of putlog holes, pointed merlons
-  const c = 'plaster#b8694a';
+  const c = 'plaster#c4805c';
   b.box(-len / 2, -1, -1.2, len / 2, 7, 0.4, c);
   for (let y = 0.95; y < 6.6; y += 0.95) {
-    b.box(-len / 2, y, 0.4, len / 2, y + 0.035, 0.42, 'plaster#96523a');
+    b.box(-len / 2, y, 0.4, len / 2, y + 0.035, 0.42, 'plaster#a8684a');
     for (let x = -len / 2 + 0.5 + (y % 1.9 > 1 ? 0.5 : 0); x < len / 2 - 0.3; x += 1.25) if (rnd() < 0.8) b.box(x, y - 0.45, 0.4, x + 0.14, y - 0.3, 0.415, 'paint#3a1c12');
   }
   for (let x = -len / 2 + 0.25; x < len / 2 - 0.6; x += 1.5) { b.box(x, 7, -0.3, x + 0.9, 7.75, 0.4, c); b.pyramid(x + 0.45, 7.75, 0.05, 0.9, 0.7, 0.45, c); }
 }
 function rampartTower(b, rnd) {
-  const c = 'plaster#b0624a';
+  const c = 'plaster#bd7658';
   b.box(-3, -1, -3, 3, 9.6, 1.6, c);
   for (let x = -2.7; x < 2.4; x += 1.4) { b.box(x, 9.6, 0.9, x + 0.8, 10.4, 1.6, c); b.pyramid(x + 0.4, 10.4, 1.25, 0.8, 0.7, 0.45, c); b.box(x, 9.6, -3, x + 0.8, 10.4, -2.3, c); }
   for (const x of [-1.4, 0.6]) b.box(x, 6.4, 1.58, x + 0.7, 7.6, 1.64, 'paint#2e1810');
@@ -235,11 +288,20 @@ function kasbahTower(b, x, y, z, w, h, rnd) {
 function ksar(b, rnd) {
   // Aït Benhaddou: towers and houses climbing the hill to the old granary on top
   const hillY = (x, z) => 24 * Math.exp(-((x / 34) ** 2 + ((z + 24) / 22) ** 2));
+  // the bare rocky hill the village is built up, broken ledges showing between the houses
+  const hill = surface(56, 30, (u, v) => {
+    const x = (u - 0.5) * 128, z = 9 - v * 76;
+    const k = 1 + 0.3 * Math.max(0, -z - 32) / 14;
+    return V(x, Math.min(27, hillY(x * 0.86, z * 0.94 - 2) * k) - 2.4 + (1.7 * fbm(x / 7, z / 6) + 0.6 * fbm(x / 2.3, z / 2)) * smooth(1, 7, -z + 4), z);
+  }, '#b07c54', { closed: false, tint: (c, p) => c.multiplyScalar(0.84 + 0.3 * noise(p.x / 4, p.z / 3) + 0.12 * noise(p.y * 2, p.x)) });
+  b.mesh(hill, 'rubble#c08a60');
+  hill.dispose();
   for (let row = 0; row < 7; row++) {
-    const z = 4 - row * 5.4;
-    for (let x = -40 + row * 3.4; x <= 40 - row * 3.4;) {
-      const w = rr(rnd, 4.2, 7), y = hillY(x, z) - 1.2 + rr(rnd, -0.4, 0.8);
-      if (rnd() < (row === 0 ? 0.42 : 0.28)) kasbahTower(b, x + w / 2, y, z + rr(rnd, -1, 1), w * 0.82, rr(rnd, 9, 13.5), rnd);
+    for (let x = -40 + row * 3.4 + rr(rnd, -2, 2); x <= 40 - row * 3.4;) {
+      const z = 4 - row * 5.4 + 2.2 * Math.sin(x / 9 + row * 2) + rr(rnd, -1.2, 1.2);
+      if (row && rnd() < 0.12) { x += rr(rnd, 2.5, 5); continue; } // a gap where the rock comes through
+      const w = rr(rnd, 3.6, 7.6), y = hillY(x, z) - 1.2 + rr(rnd, -0.6, 1.1);
+      if (rnd() < (row === 0 ? 0.36 : 0.22)) kasbahTower(b, x + w / 2, y, z + rr(rnd, -1, 1), w * 0.82, rr(rnd, 8.5, 14), rnd);
       else {
         const h = rr(rnd, 3.6, 6.4), c = pick(rnd, ['plaster#b4724a', 'plaster#aa6a44', 'plaster#c08258']);
         b.box(x, y - 8, z - 2.4, x + w, y + h, z + 2.4, c);
@@ -295,7 +357,16 @@ async function marrakechInit(assets, kit) {
   P.add('bab', (b) => babGate(b, kit.rng(7)));
   for (let i = 0; i < 3; i++) P.add(`stall${i}`, (b) => foodStall(b, kit.rng(111 + i), sStall[i]));
   P.add('juice', (b) => juiceCart(b, kit.rng(9)));
+  for (let v = 0; v < 3; v++) P.add(`parasol${v}`, (b) => parasol(b, v, kit.rng(117 + v)));
   P.add('charmer', (b) => charmerMat(b, kit.rng(10)));
+  P.add('bulbs', (b) => {
+    // a sagging wire of bare bulbs, one 8 m span running along the stalls
+    for (let i = 0; i < 9; i++) {
+      const u = i / 8, y = -Math.sin(u * Math.PI) * 0.45;
+      ball(b, 0, y, -u * 8, 0.085, { l: 'paint', c: '#ffdc96', glow: 3.2 }, { seg: 5, steps: 3 });
+      if (i < 8) b.beam(V(0, y + 0.07, -u * 8), V(0, -Math.sin(((i + 1) / 8) * Math.PI) * 0.45 + 0.07, -(i + 1)), 0.015, 'paint#2a2016');
+    }
+  }, { castShadow: false });
   await kit.breathe();
   for (let v = 0; v < 2; v++) { P.add(`douar${v}`, (b) => douar(b, v, kit.rng(121 + v))); await kit.breathe(); }
   P.add('pottery', (b) => potteryStall(b, kit.rng(13)));
@@ -350,12 +421,18 @@ async function marrakechInit(assets, kit) {
         let s = f.s0 + 0.5, v = f.k + side + 3;
         while (s < f.s0 + 80) {
           const i = ((v % 3) + 3) % 3, w = [8, 6.5, 10][i], d = side * (side < 0 ? 30 : 17);
-          if (f.free(s + w / 2, d, 1)) f.put(`mk_riad${i}`, s + w / 2, d, { face: 'road', y: f.roadY(s) - 0.1 });
-          s += w + 0.1; v++;
+          // the square's edge is ragged: every house its own height, shade and step forward or back
+          if (f.free(s + w / 2, d, 1)) f.put(`mk_riad${i}`, s + w / 2, d + side * rr(f.rnd, -0.6, 2.2), { face: 'road', y: f.roadY(s) - 0.1, scale: [1, rr(f.rnd, 0.82, 1.22), 1], color: ['#ffffff', '#f4e0d0', '#ffd8c0', '#e0c8bc', '#fff0e0', '#eccbb0'][f.rnd() * 6 | 0] });
+          s += w + 0.1; v = v + 1 + (f.rnd() * 2 | 0);
         }
       }
       every(f, 37, 11, (s) => { if (f.free(s, -16, 3)) f.put(`mk_stall${(((s | 0) % 3) + 3) % 3}`, s, -16 - f.rnd() * 6, { face: 'road' }); });
       every(f, 53, 30, (s) => { if (f.free(s, 7, 2)) f.put('mk_juice', s, f.half + 3.2, { face: 'road' }); });
+      // the square itself is full: sellers under their parasols all over it, more barrows of oranges
+      for (const [side, n, d0, d1] of [[1, 9, 5.5, 14], [-1, 8, 5.5, 26]]) for (let i = 0; i < n; i++) {
+        const s = f.s0 + rr(f.rnd, 0, 80), d = side * rr(f.rnd, f.half + d0 - 3, f.half + d1 - 3);
+        if (f.free(s, d, 1.2)) f.put(f.rnd() < 0.82 ? `mk_parasol${f.rnd() * 3 | 0}` : 'mk_juice', s, d, { face: 'road', rot: rr(f.rnd, -0.7, 0.7), y: f.roadY(s) - 0.02 });
+      }
     } else if (id === 'ramparts') {
       for (let s = f.s0 + 7; s < f.s0 + 80; s += 14) {
         if (f.free(s, -15, 3)) f.put('mk_wall', s, -15, { face: 'road', y: f.roadY(s) - 0.2 });
@@ -392,6 +469,7 @@ async function marrakechInit(assets, kit) {
         f.put(`mk_stall${(i + r) % 3}`, s, d, { face: 'road' });
         if (r < 2 && i % 2 === 0) fires.push(smoke(f, s, d - 0.2, f.roadY(s) + 1.3, { count: 18, size: [0.4, 3], rise: 1, opacity: 0.22, colour: '#d8ccc0' }));
       }
+      for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) f.put('mk_bulbs', f.at + i * 8, -(7 + r * 6.5), { y: f.roadY(f.at) + 3.5 });
       return { update: ({ t }) => fires.forEach((p) => p.set(t)) };
     },
     juice: (f, q) => { for (let i = 0; i < 4; i++) f.put('mk_juice', f.at + i * 4.2, q.side * (f.half + 2), { face: 'road' }); },
@@ -449,10 +527,10 @@ async function marrakechInit(assets, kit) {
       }
     },
     ksar: (f) => {
-      const s = f.at + 90, d = -88;
-      f.put('mk_ksar', s, d, { y: f.groundY(s, d) - 0.5, rot: Math.PI / 2 - 0.62 });
-      for (let i = 0; i < 90; i++) {
-        const ss = f.at + rr(f.rnd, 0, 190), dd = -rr(f.rnd, 26, 54);
+      const s = f.at + 430, d = -96;
+      f.put('mk_ksar', s, d, { y: f.groundY(s, d) - 0.5, rot: 0.62 });
+      for (let i = 0; i < 130; i++) {
+        const ss = f.at + rr(f.rnd, 180, 560), dd = -rr(f.rnd, 26, 56);
         f.put(i % 3 === 0 ? 'mk_date' : i % 3 === 1 ? 'mk_date2' : 'mk_oleander', ss, dd, { rot: f.rnd() * 6 });
       }
     },
@@ -514,7 +592,7 @@ const MARRAKECH = {
     length: 6600, limit: 55, blend: 120,
     zones: [{ from: 0, limit: 40 }, { from: 1900, limit: 60 }],
     segments: [
-      { at: 0, id: 'jemaa', name: 'Quảng trường Jemaa el-Fnaa', terrain: maFlat, pavement: 2.6, kerb: '#c89a7c', ground: { land: ['paving', [1.1, 0.84, 0.68]], pave: ['paving', [1.05, 0.82, 0.68]] }, plants: [{ kind: 'mk_orange', every: 29, d: [7.6, 8] }] },
+      { at: 0, id: 'jemaa', name: 'Quảng trường Jemaa el-Fnaa', people: { density: 0.95 }, terrain: maFlat, pavement: 2.6, kerb: '#c89a7c', ground: { land: ['paving', [1.1, 0.84, 0.68]], pave: ['paving', [1.05, 0.82, 0.68]] }, plants: [{ kind: 'mk_orange', every: 29, d: [7.6, 8] }] },
       { at: 900, id: 'ramparts', name: 'Dọc tường thành đỏ', terrain: maFlat, pavement: 2.4, kerb: '#c89a7c', ground: { land: ['soil', [1.3, 0.86, 0.62]], pave: ['paving', [1.1, 0.84, 0.68]] }, plants: [{ kind: 'mk_orange', every: 15, d: [6.4, 6.8] }, { kind: 'mk_date', per100: 3, d: [8.5, 11.5], side: 'left' }] },
       { at: 1900, id: 'palmeraie', name: 'Vườn chà là Palmeraie', terrain: maPalm, ground: MA_RED, plants: [
         { kind: 'mk_date', per100: 11, d: [6, 70], bias: 1.3 }, { kind: 'mk_date2', per100: 9, d: [7, 50] }, { kind: 'mk_barley', per100: 120, d: [8, 30], side: 'left' }, { kind: 'mk_dry', per100: 40, d: [4, 30] }, { kind: 'mk_olive', per100: 2, d: [12, 60] },
@@ -556,7 +634,7 @@ const MARRAKECH = {
       { at: 4830, span: 50, kind: 'animals', name: 'Đàn dê núi', params: { species: 'goat', d: -10, count: 12 }, clear: [-18, -6] },
       { at: 5060, span: 70, kind: 'cliffs', name: 'Hẻm núi đá đỏ', params: { side: -1 }, clear: [-22, -8] },
       { at: 5290, span: 20, kind: 'pottery', name: 'Hàng gốm chân đèo', params: { side: -1 }, clear: [-11, -4] },
-      { at: 5520, span: 190, kind: 'ksar', name: 'Ksar Aït Benhaddou', lead: 1100, trail: 300, clear: [-140, -18] },
+      { at: 5520, span: 470, kind: 'ksar', name: 'Ksar Aït Benhaddou', lead: 1500, trail: 600, clear: [-160, -18] },
       { at: 5930, span: 30, kind: 'camels', name: 'Lạc đà bên suối cạn', params: { side: 1 }, clear: [6, 18] },
       { at: 6150, span: 20, kind: 'rugs', name: 'Thảm treo dưới chân thành', params: { side: 1 }, clear: [4, 10] },
       { at: 6340, span: 20, kind: 'mules', name: 'La nghỉ bên đường', params: { side: 1 }, clear: [3, 9] },
@@ -565,3 +643,4 @@ const MARRAKECH = {
   },
   init: marrakechInit,
 };
+

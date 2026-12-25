@@ -223,7 +223,7 @@ const MOUNTAIN_FS = /* glsl */`
 
     vec4 broad = texture2D(uNoise, vec2(vA.x*tiles(760.), (y + rad*.6)/760.));
     // gullies and ribs running downhill: crested noise drawn out upright and bent by the broad patches
-    float warp = (broad.a - .5)*90. + (broad.r - .5)*60.;
+    float warp = ((broad.a - .5)*46. + (broad.r - .5)*30.) * (1. - .7*uStrata);
     vec2 big = vec2(vA.x*tiles(400.) + warp/400., (y + rad*.12)/1250.);
     vec2 small = vec2(vA.x*tiles(150.) + warp*.6/150. + y*.0009, (y + rad*.3)/390.);
     const float E = .006;
@@ -234,7 +234,8 @@ const MOUNTAIN_FS = /* glsl */`
     vec3 nrm = normalize(base - across*slope - up*(fv - f)*2.4*uBump);
 
     vec3 col = mix(uRock, uRock2, smoothstep(.36, .66, broad.r + (g - .5)*.4));
-    col *= (.7 + .6*g) * (.8 + .4*f);
+    col *= mix((.7 + .6*g) * (.8 + .4*f), (.74 + .24*g) * (.86 + .28*f), uStrata);
+    col *= 1. - .1*uStrata;
     float stain = texture2D(uNoise, vec2(vA.x*tiles(200.) + warp/200., y/1100.)).a;
     float steep = 1. - smoothstep(.3, .66, base.y);
     if (uStrata > 0.) {
@@ -246,7 +247,7 @@ const MOUNTAIN_FS = /* glsl */`
       col *= 1. - uStrata*(.4*smoothstep(.55, .72, thin) + .28*smoothstep(.44, .3, band));
       // dark varnish streaking down the walls
       float varnish = texture2D(uNoise, vec2(vA.x*tiles(230.), y/1500.)).a;
-      col *= 1. - uStrata*.45*cliff*smoothstep(.52, .76, varnish + (f - .5)*.25);
+      col *= 1. - uStrata*.34*cliff*smoothstep(.54, .78, varnish + (f - .5)*.25);
     } else {
       // water stains and joints on steep bare rock
       col *= 1. - .34*steep*smoothstep(.5, .72, stain);
@@ -258,13 +259,13 @@ const MOUNTAIN_FS = /* glsl */`
     float veg = uVegAmt * smoothstep(uVegLine + 40., uVegLine - 50., y + (broad.r - .5)*110. + (broad.a - .5)*90. + (g - .5)*60.)
       * smoothstep(mix(.3, .04, cling), mix(.56, .34, cling), flatness)
       * (1. - .92*cling*steep*smoothstep(.55, .68, stain + (f - .5)*.3));
-    vec2 cuv = vec2(vA.x*tiles(600.), (y + rad*.45)/600.);
+    vec2 cuv = vec2(vA.x*tiles(520.), (y + rad*.45)/520.);
     vec2 toSun = vec2(dot(uSunDir, across), max(uSunDir.y, .3)) * .0042;
     float crown = texture2D(uNoise, cuv).b, shade = texture2D(uNoise, cuv + toSun).b;
     vec4 grove = texture2D(uNoise, vec2(vA.x*tiles(260.), (y + rad*.45)/260.));
     vec3 wood = uVeg * (.6 + .8*grove.r);
     wood = mix(wood, wood*vec3(1.5, 1.28, .82), smoothstep(.55, .72, grove.a));
-    wood *= max(.3, .62 + .7*crown + .9*(crown - shade));
+    wood *= max(.36, .7 + .52*crown + .66*(crown - shade));
     float meadow = smoothstep(.6, .7, broad.a) * smoothstep(.5, .8, nrm.y);
     wood = mix(wood, uVeg*vec3(1.75, 1.55, .95)*(.8 + .4*grove.r), meadow);
     col = mix(col, wood, veg);
@@ -273,7 +274,8 @@ const MOUNTAIN_FS = /* glsl */`
     // snow settles on ledges and lies long in the gullies
     float line = mix(uSnowLine, 14., uCover*.92);
     float lie = smoothstep(-22., 30., y - line + (broad.r - .5)*150. + (.5 - g)*200. + (.5 - f)*70.);
-    float hold = smoothstep(.36, .66, nrm.y + (.5 - g)*.6 + (.5 - f)*.4 + (y - line)*.0005);
+    float ledge = texture2D(uNoise, vec2(.37 + vA.x*3., (y + warp*.5)/170.)).r;
+    float hold = smoothstep(.4, .7, nrm.y + (.5 - g)*.55 + (.5 - f)*.35 + (ledge - .5)*.6*steep + (y - line)*.0004);
     float snow = max(uSnowAmt, uCover) * lie * hold;
     if (uRadial > .5) {
       // a volcano's cap reaches down its gullies in long fingers
@@ -286,15 +288,16 @@ const MOUNTAIN_FS = /* glsl */`
       snow *= .86 + .14*smoothstep(.25, .6, f);
     }
     if (uStreak > 0.) {
-      float s = texture2D(uNoise, vec2(vA.x*tiles(260.) + warp/260., y/1700.)).g + (f - .5)*.35;
+      float s = texture2D(uNoise, vec2(vA.x*tiles(240.) + (warp*.5 + y*.22)/240., y/620.)).g + (f - .5)*.45 + (broad.r - .5)*.3;
       float reach = smoothstep(line*.3, line*1.05, y);
-      snow = max(snow, uStreak * smoothstep(.72 - .24*reach, .8 - .22*reach, s) * smoothstep(.05, .3, reach));
+      snow = max(snow, uStreak * .85 * smoothstep(.79 - .22*reach, .87 - .2*reach, s) * smoothstep(.05, .3, reach));
     }
     float crevasse = texture2D(uNoise, vec2(vA.x*tiles(330.) + warp/330., y/150.)).g;
     snow = max(snow, vD.z * smoothstep(.2, .5, nrm.y + (f - .5)*.3));
     vec3 snowCol = uSnow * (.56 + .22*f);
     snowCol = mix(snowCol, uIce, vD.z * (smoothstep(.66, .84, crevasse)*.85 + (1. - smoothstep(60., 190., y))*.45));
     col = mix(col, snowCol, clamp(snow, 0., 1.));
+    nrm = normalize(mix(nrm, base - across*slope*.45, clamp(snow, 0., 1.)*.6));
     col *= 1. - uWet*.25;
 
     float sunSlope = uSunDir.y / max(length(uSunDir.xz), .001);
@@ -339,7 +342,7 @@ const EYE = 10; // about where the road's eye is, for working out which crests s
 // ground added, and cut into wedges so that what is behind the camera is not drawn.
 function polar({ cx = 0, cz = 0, r0, r1, na, nr, height, ice }, { rough = 1 } = {}) {
   const massif = cx !== 0 || cz !== 0;
-  const as = Math.max(1, Math.ceil(720 / na)), ns = na * as;
+  const as = Math.max(1, Math.ceil(600 / na)), ns = na * as;
   const S = new Float32Array((nr + 1) * ns);
   for (let j = 0; j <= nr; j++) {
     const t = j / nr, r = r0 + (r1 - r0) * t;
@@ -348,41 +351,41 @@ function polar({ cx = 0, cz = 0, r0, r1, na, nr, height, ice }, { rough = 1 } = 
       S[j * ns + i] = Math.max(0, height(cx + r * Math.cos(th), cz + r * Math.sin(th), th, t));
     }
   }
-  const af = Math.max(1, Math.round(1440 / ns)), n = ns * af;
-  const rf = Math.max(1, Math.ceil(36 / nr)), m = nr * rf;
+  // about a column every third of a degree; a massif takes up only a part of the view and needs fewer
+  const af = Math.max(1, Math.floor((massif ? 720 : 1200) / ns)), n = ns * af;
+  const rf = Math.max(1, Math.floor(30 / nr)), m = nr * rf;
   // round the circle first, then outwards
   const A = new Float32Array((nr + 1) * n);
   for (let j = 0; j <= nr; j++) {
+    const row = j * ns;
     for (let i = 0; i < n; i++) {
-      const k = (i / af) | 0, u = i / af - k, at = (d) => S[j * ns + ((k + d + ns) % ns)];
-      A[j * n + i] = u ? spline(at(-1), at(0), at(1), at(2), u) : at(0);
+      const k = (i / af) | 0, u = i / af - k;
+      A[j * n + i] = u ? spline(S[row + ((k + ns - 1) % ns)], S[row + k], S[row + ((k + 1) % ns)], S[row + ((k + 2) % ns)], u) : S[row + k];
     }
   }
   const cols = n + 1, count = (m + 1) * cols;
   const H = new Float32Array(count), I = new Float32Array(count);
   for (let j = 0; j <= m; j++) {
     const k = (j / rf) | 0, v = j / rf - k, r = r0 + ((r1 - r0) * j) / m;
-    const row = (d) => Math.min(nr, Math.max(0, k + d)) * n;
+    const before = Math.max(0, k - 1) * n, here = k * n, after = Math.min(nr, k + 1) * n, beyond = Math.min(nr, k + 2) * n;
     for (let i = 0; i <= n; i++) {
       const o = j * cols + i;
       if (i === n) { H[o] = H[j * cols]; I[o] = I[j * cols]; continue; }
-      let h = v ? spline(A[row(-1) + i], A[row(0) + i], A[row(1) + i], A[row(2) + i], v) : A[row(0) + i];
+      let h = v ? spline(A[before + i], A[here + i], A[after + i], A[beyond + i], v) : A[here + i];
       const th = (i / n) * TAU, x = cx + r * Math.cos(th), z = cz + r * Math.sin(th);
       if (h > 0.5 && rough > 0) {
-        const crag = ridged(x / 170 + 31, z / 170, 3) - 0.45, grit = ridged(x / 52, z / 52 + 17, 3) - 0.45;
+        const crag = ridged(x / 170 + 31, z / 170, 3) - 0.45, grit = rough > 0.4 ? ridged(x / 52, z / 52 + 17, 3) - 0.45 : 0;
         h = Math.max(0, h + rough * (crag * Math.min(h * 0.11, 24) + grit * Math.min(h * 0.06, 9)));
       }
       H[o] = h;
       if (ice) I[o] = ice(x, z, h);
     }
   }
-  const sample = (x, z) => {
-    const r = Math.hypot(x - cx, z - cz);
-    if (r <= r0 || r >= r1) return 0;
-    let th = Math.atan2(z - cz, x - cx);
-    if (th < 0) th += TAU;
-    const fj = ((r - r0) / (r1 - r0)) * m, fi = (th / TAU) * n;
-    const j = Math.min(m - 1, fj | 0), i = Math.min(n - 1, fi | 0), v = fj - j, u = fi - i, k = j * cols + i;
+  // height at a fractional ring and column
+  const sample = (fj, fi) => {
+    if (fj <= 0 || fj >= m) return 0;
+    if (fi < 0) fi += n; else if (fi >= n) fi -= n;
+    const j = fj | 0, i = fi | 0, v = fj - j, u = fi - i, k = j * cols + i;
     return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + cols] * (1 - u) + H[k + cols + 1] * u) * v;
   };
 
@@ -393,13 +396,21 @@ function polar({ cx = 0, cz = 0, r0, r1, na, nr, height, ice }, { rough = 1 } = 
     for (let i = 0; i <= n; i++) {
       const k = j * cols + i, th = ((i % n) / n) * TAU;
       const x = cx + r * Math.cos(th), z = cz + r * Math.sin(th);
-      pos.set([x, BASE + H[k], z], k * 3);
-      // skyline towards the sun, for long mountain shadows
+      pos[k * 3] = x; pos[k * 3 + 1] = BASE + H[k]; pos[k * 3 + 2] = z;
+      // skyline towards the sun, for long mountain shadows (the step towards the sun, taken in ring terms)
       let horizon = -0.2;
-      if (H[k] > 0) for (const s of HORIZON_STEPS) horizon = Math.max(horizon, (sample(x + sx * s, z + sz * s) - H[k]) / s);
-      const at = (dj, di) => H[Math.min(m, Math.max(0, j + dj)) * cols + ((i + di + n) % n)];
-      const around = (at(-2 * rf, 0) + at(2 * rf, 0) + at(0, -3 * af) + at(0, 3 * af)) / 4;
-      data.set([horizon, Math.min(1, Math.max(0.35, 1 - (around - H[k]) * 0.035)), I[k]], k * 3);
+      if (H[k] > 0) {
+        const out = sx * Math.cos(th) + sz * Math.sin(th), round = sz * Math.cos(th) - sx * Math.sin(th);
+        for (const s of HORIZON_STEPS) {
+          const far = Math.max(1, r + out * s), at = far + (round * round * s * s) / (2 * far);
+          const h = sample(((at - r0) / (r1 - r0)) * m, (i % n) + (((round * s) / far) * n) / TAU);
+          horizon = Math.max(horizon, (h - H[k]) / s);
+        }
+      }
+      const c = i % n;
+      const around = (H[Math.max(0, j - 2 * rf) * cols + c] + H[Math.min(m, j + 2 * rf) * cols + c]
+        + H[j * cols + ((i + n - 3 * af) % n)] + H[j * cols + ((i + 3 * af) % n)]) / 4;
+      data[k * 3] = horizon; data[k * 3 + 1] = Math.min(1, Math.max(0.35, 1 - (around - H[k]) * 0.035)); data[k * 3 + 2] = I[k];
       aux[k * 2] = i / n;
     }
   }
@@ -512,9 +523,12 @@ const FAR_FS = /* glsl */`
         c = mix(c, mix(c*.42, mirrored, .5 + .3*glass), pane);
         // floors read as faint bands even far off
         c *= 1. - .12*(1. - smoothstep(.3, .9, fw.y))*step(f.y, .14);
-        float on = step(.68, h21(id + vSeed*.37));
-        float lamp = mix(pane*on, mean*.3, blur);
-        light += lamp * mix(vec3(1.5, .95, .45), vec3(.7, .95, 1.4), step(.8, h21(mix(id.yx, vec2(floor(vSeed*.11)), blur) + 5.3))) * 1.1;
+        float on = step(.72, h21(id + vSeed*.37));
+        // far off, whole floors and whole towers differ: many are nearly dark
+        float busy = .15 + 1.7*pow(h21(vec2(vSeed*.071, 9.1)), 2.);
+        float floors = .35 + 1.3*h21(vec2(floor(id.y/3.), vSeed*.19));
+        float lamp = mix(pane*on*min(busy, 1.), mean*.09*busy*floors, blur);
+        light += lamp * mix(vec3(1.4, .9, .45), vec3(.7, .92, 1.3), step(.8, h21(mix(id.yx, vec2(floor(vSeed*.11)), blur) + 5.3))) * 1.05;
       } else c *= .72;
       // streets between towers are dim
       c *= .66 + .34*smoothstep(0., 34., vLocal.y);
@@ -914,7 +928,7 @@ export class Backdrop {
     });
   }
 
-  skyline(layer, { seed, count, height, width, colours, haze, spread = 1.45, near = 1180, depth = 620, spires = 0 }) {
+  skyline(layer, { seed, count, height, width, colours, haze, spread = 1.45, near = 1180, depth = 620, spires = 0, roofs = 'flat' }) {
     const r = random(seed), pick = random(seed + 1000);
     const kinds = buildingKinds(), lists = {};
     const up = V(0, 1, 0), low = height[1] <= 60;
@@ -926,9 +940,9 @@ export class Backdrop {
         new THREE.Quaternion().setFromAxisAngle(up, r() * 0.7), V(w, h, w * (0.7 + r() * 0.6)));
       const colour = C(colours[(r() * colours.length) | 0]).multiplyScalar(0.86 + 0.24 * pick());
       const roll = pick();
-      // old low towns are mostly pitched roofs; a tall city is slabs, steps and masts
-      const kind = tall ? 'mast' : low ? (roll < 0.72 ? 'house' : 'slab') : h < 45 ? (roll < 0.35 ? 'house' : 'slab')
-        : roll < 0.45 ? 'slab' : roll < 0.83 ? 'stepped' : 'mast';
+      // flat roofs unless the town is one of pitched roofs; a tall city is slabs, steps and masts
+      const pitched = roofs === 'pitched' && (low || h < 45) && roll < 0.72;
+      const kind = tall ? 'mast' : pitched ? 'house' : low || h < 45 ? 'slab' : roll < 0.45 ? 'slab' : roll < 0.83 ? 'stepped' : 'mast';
       (lists[kind] ||= []).push({ matrix, colour });
     }
     const material = this.far(layer, haze, { windows: true });
@@ -1045,7 +1059,7 @@ export class Backdrop {
 
       euCity: (l) => {
         this.skyline(l, {
-          seed: 23, count: 420, height: [13, 40], width: [16, 42], spires: 0.025, haze: 0.46, near: 1150, depth: 700,
+          seed: 23, count: 420, height: [13, 40], width: [16, 42], spires: 0.025, haze: 0.46, near: 1150, depth: 700, roofs: 'pitched',
           colours: ['#cdbfa4', '#d8ccb4', '#b9ab94', '#8f939c', '#c4b39b'],
         });
         this.range(l, {

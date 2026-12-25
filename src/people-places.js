@@ -36,13 +36,15 @@ const STRAW = [[1, 1, 1]];
 /* ================================== the profile ================================= */
 const ACTS = {
   sell: /bán|hàng rong|chợ|pojangmacha|quà|mua |xe hoa quả|đẩy xe/, pole: /gánh/, eat: /cà phê|ăn |uống|kopi|satay|trà chai|bánh |sữa đậu/,
-  field: /gặt|làm ruộng|trồng|hái|cấy|đập lúa|phơi|vườn|cạo mủ|chăn|cắt|tỉa|cào muối/, mend: /vá lưới|kéo lưới|phơi lưới|sửa lưới|xe sợi|nhuộm|đan |khảm|nước mắm|gốm|thêu|dệt/,
+  field: /gặt|làm ruộng|trồng|hái|cấy|đập lúa|phơi (thóc|ngô|cà)|làm vườn|cạo mủ|chăn|cắt (cỏ|oải)|tỉa|cào muối/, mend: /vá lưới|kéo lưới|phơi lưới|sửa lưới|xe sợi|nhuộm|đan |khảm|nước mắm|gốm|thêu|dệt/,
   grill: /nướng|satay|xiên/, fish: /câu cá/, kite: /thả diều/, photo: /chụp|ngắm|du khách|selfie/, chess: /cờ/,
   taichi: /thái cực|khiêu vũ|thể dục|yoga/, monks: /khất thực/, headload: /đội /, stroll: /dạo|leo |phượt|đi bộ|trekking/,
   offer: /canang|thắp nhang|thắp nến|đặt lễ|cầu nguyện|hành lễ/,
 };
 // garments that hide the legs, so the trousers under them can stay dark
 const LONG = new Set('sarong skirt chima aodai tunic robe sari gown pareo lavalava shuka pollera kebaya mundu lehenga dress frock'.split(' '));
+const CHILD_HATS = new Set('cap sunhat beanie felthat fez chullo'.split(' '));
+const BUSY = 'chess chai music drum paint petanque loom carpet dance surf'.split(' ');
 // scenes that need a pose of their own
 const POSES = { music: ['strum'], drum: ['drum'], paint: ['paint'], surf: ['surf'], herd: ['staff', 'staffwalk'], falcon: ['falcon'], dance: ['dance'], loom: ['weave'], carpet: ['weave'], headload: ['headload'], asado: ['crouch'], petanque: ['crouch'], pole: ['carry'], monks: ['offer'], offer: ['offer'], kite: ['kite'], taichi: ['taichi'], fish: ['fish'] };
 
@@ -53,11 +55,16 @@ export function profileFor(def) {
   const dress = specs.flatMap((p) => p.dress || []).join(' | ').toLowerCase();
   const doing = specs.flatMap((p) => p.activities || []).join(' | ').toLowerCase();
   const has = (re) => re.test(dress);
-  const acts = Object.fromEntries(Object.entries(ACTS).map(([k, re]) => [k, re.test(doing)]));
-  for (const k of (look.acts || '').split(' ')) if (k) acts[k] = true;
-  for (const k of (look.not || '').split(' ')) if (k) acts[k] = false;
-  if (look.board) acts.chess = true; // a table game of the place
-  if (look.load) acts.headload = true;
+  // what people do, from a list of activities and the country's own habits
+  const actsOf = (words) => {
+    const out = Object.fromEntries(Object.entries(ACTS).map(([k, re]) => [k, re.test(words)]));
+    for (const k of (look.acts || '').split(' ')) if (k) out[k] = true;
+    for (const k of (look.not || '').split(' ')) if (k) out[k] = false;
+    if (look.board) out.chess = true; // a table game of the place
+    if (look.load) out.headload = true;
+    return out;
+  };
+  const acts = actsOf(doing); // everything done anywhere on the route: what the cast must be able to do
   const group = ['sea', 'eas'].includes(region) ? 'asia' : region === 'mea' && ['ae', 'sa', 'om', 'qa', 'jo'].includes(cc) ? 'gulf' : region;
   const cast = look.cast || CASTS[group];
   const cool = look.cool ?? (def.season === 'winter' || (has(/áo ấm|áo phao(?! cam)|áo bông|áo len|áo dạ|khoác dạ|len|áo gió|parka/) && !has(/nóng|quần short/)));
@@ -83,7 +90,8 @@ export function profileFor(def) {
   else {
     if (has(/nón lá/)) hat('nonla', cc === 'vn' ? 0.45 : 0.25);
     if (has(/nón rộng|đấu lạp|nón tre|đan tre/)) hat('widehat', 0.4);
-    if (has(/mũ bảo hiểm/)) hat('helmet', 0.15, { tints: [[0.6, 0.6, 0.65], [0.05, 0.05, 0.06], [0.5, 0.05, 0.05], [0.9, 0.55, 0.65]], rise: 0.11, wide: 1.18 });
+    // motorbike riders keep their smooth helmets on at the stalls (the ribbed one is for cyclists)
+    if (has(/mũ bảo hiểm/)) hat('motohelmet', 0.15, { tints: [[0.6, 0.6, 0.65], [0.05, 0.05, 0.06], [0.5, 0.05, 0.05], [0.9, 0.55, 0.65]], rise: 0.115, wide: 1.2 });
     if (has(/turban|khăn safa/)) hat('turban', 0.4, { sex: 'm', tints: SILK, rise: 0.1, wide: 1.05 });
     if (has(/khăn vấn|khăn đội/)) hat('headwrap', 0.25, { tints: CLOTH, rise: 0.095, wide: 1.04 });
     if (has(/mũ len|mũ lông/)) hat('beanie', 0.4, { tints: BRIGHT.concat(CLOTH), rise: 0.128, wide: 1.08 });
@@ -102,9 +110,12 @@ export function profileFor(def) {
 
   const tourists = has(/du khách|khách du lịch|ba lô/) ? 0.22 : 0.07;
   const ids = [...new Set([...cast.locals, ...cast.vendors, ...cast.children, ...cast.tourists, ...(acts.monks ? ['mbm7'] : [])])];
-  // an activity may belong to some stretches of the road only
+  // on each stretch, what its own list says (or the destination's); some habits only in named places
   const segActs = (seg) => {
-    const out = { ...acts };
+    const words = (seg.people?.activities || def.people?.activities || []).join(' | ').toLowerCase();
+    const out = words ? actsOf(words) : { ...acts };
+    // only what the cast has been taught: a pose learnt for another stretch stays usable
+    for (const k of Object.keys(out)) if (!acts[k]) out[k] = false;
     for (const [k, ids_] of Object.entries(look.where || {})) if (!ids_.includes(seg.id)) out[k] = false;
     return out;
   };
@@ -203,16 +214,19 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
       const plain = avatar.tags.includes('business') || covered || chef;
       const tone = () => { const v = 0.55 + this.rnd() * 0.6, c = () => v * (0.75 + this.rnd() * 0.5); return [c(), c(), c()]; };
       let top = plain ? [1, 1, 1] : tone(), bottom = plain ? [1, 1, 1] : tone();
+      if (avatar.tags.includes('kurta')) bottom = top; // one long shirt: one colour all the way down
       const wears = outfit ? [].concat(outfit.wear) : [];
       let dyeTop, dyeBottom;
       if (outfit) {
         dyeTop = this.pick(outfit.a); dyeBottom = this.pick(outfit.b);
-        if (wears.some((w) => LONG.has(w))) bottom = [0.35, 0.35, 0.35]; // the trousers under a skirt stay out of sight
+        if (wears.some((w) => LONG.has(w))) bottom = [0.22, 0.2, 0.2]; // the trousers under a skirt stay out of sight
         if (covered) top = bottom = dyeTop; // the headscarf goes with the abaya
+        if (outfit.under) [top, bottom] = outfit.under; // sleeves and legs that show beneath it
       }
       this.skin(a, avatar.lods, { body: true, tint: top, tint2: bottom });
       wears.forEach((w, i) => {
-        if (avatar.wears[w]) this.skin(a, avatar.wears[w], { tint: dyeTop, tint2: i && outfit.b2 ? this.pick(outfit.b2) : dyeBottom, reach: 215 });
+        // a second garment may have colours of its own
+        if (avatar.wears[w]) this.skin(a, avatar.wears[w], { tint: i && outfit.a2 ? this.pick(outfit.a2) : dyeTop, tint2: i && outfit.b2 ? this.pick(outfit.b2) : dyeBottom, reach: 215 });
       });
       if (outfit?.extra && this.rnd() < 0.7) this.prop(a, outfit.extra, { tint: dyeTop, reach: 90 });
 
@@ -228,11 +242,12 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
       else if (!chef) {
         let roll = this.rnd(), worn = false;
         for (const h of p.hats) {
-          if (tourist || !fits(h) || (covered && !h.own)) continue;
+          if (tourist || !fits(h) || (covered && !h.own) || (child && !CHILD_HATS.has(h.prop))) continue;
+          if (h.prop === 'veil' && avatar.headBox[1] > 0.12) continue; // thick curls would come through it
           if ((roll -= h.share) < 0) { head(h, this.pick(h.tints)); worn = true; bare = false; break; }
         }
         if (!worn && tourist && this.rnd() < 0.45) head({ prop: this.rnd() < 0.5 ? 'cap' : 'sunhat', when: 'bare', rise: 0.095, wide: 1.07 }, this.pick(PALE.concat(CLOTH)));
-        else if (!worn && bare && !outfit && !child && this.rnd() < (this.cold ? 0.4 : p.beanie)) head({ prop: 'beanie', rise: 0.128, wide: 1.08 }, this.pick(CLOTH.concat(SILK)));
+        else if (!worn && bare && !outfit && !child && this.rnd() < (this.cold ? 0.4 : p.beanie)) head({ prop: 'beanie', rise: 0.128, wide: 1.08 }, this.pick(CLOTH));
       }
       if (!child && !tourist) {
         for (const x of p.extras) {
@@ -256,13 +271,14 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
 
     // a hat or head cloth, sized to the head that wears it
     hatFit(avatar, rise, wide, name) {
-      const [topY, halfX, cz, depth] = avatar.headBox;
+      let [topY, halfX, cz, depth] = avatar.headBox;
+      if (halfX > 0.12) [topY, halfX, depth] = [topY - 0.05, 0.108, Math.min(depth, 0.132)]; // a hat presses thick hair down
       return [halfX * wide + 0.008, rise, depth * wide * 0.95 + 0.012, topY - rise + (name === 'sunhat' ? 0.002 : 0.016), cz];
     }
     headgear(a, h, tint) {
       if (h.prop === 'none') return;
       const tint2 = h.tints2 ? this.pick(h.tints2) : tint;
-      this.prop(a, h.prop, { when: h.when, tint, tint2, reach: h.reach || 60, fit: this.hatFit(a.avatar, h.rise ?? 0.105, h.wide ?? 1.1, h.prop) });
+      this.prop(a, h.prop, { when: h.when, tint, tint2, reach: h.reach || 48, fit: this.hatFit(a.avatar, h.rise ?? 0.105, h.wide ?? 1.1, h.prop) });
     }
 
     /* ----- scenes ----- */
@@ -616,7 +632,8 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
         sides.forEach((side, i) => {
           if (acts.taichi && i === 0 && chance(0.3)) this.taichi(side);
           if (p.stools && (acts.eat || acts.sell) && chance(0.45)) this.stools(side, this.rnd() < 0.3 ? back : front - 0.25);
-          if (p.cafe && acts.eat && chance(p.stools ? 0.2 : 0.4)) this.terrace(side, front - 0.2, { tables: 4 });
+          // tea houses of North Africa and the Gulf are smaller and fewer than a European terrace
+          if (p.cafe && acts.eat && chance(p.stools ? 0.2 : p.region === 'mea' ? 0.22 : 0.4)) this.terrace(side, front - 0.2, { tables: p.region === 'mea' ? 3 : 4 });
           if (acts.sell && chance(0.3)) {
             if (p.mats) this.matStall(side, pave >= 3 && this.rnd() < 0.6 ? front - 0.75 : back);
             else this.vendor(side, back, 'stall');
@@ -640,14 +657,16 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
           if (chance(0.3)) this.lone(side, this.pick([half + 0.65, front]), { cat: 'city', glow: 0.25, tags: ['casual'] });
           if (acts.photo && chance(0.15)) this.photographer(side, half + 0.7, 'city', side);
         });
+        // where there is much to stop for, fewer are walking past: the crowd costs the same to draw
+        const passing = 1 - 0.07 * Math.min(3, BUSY.filter((b) => acts[b]).length);
         for (const side of [-1, 1]) {
           const wide = pave >= 2.3;
           const a = this.lane(`a${side}`, side * (wide ? half + 0.8 : half + pave * 0.6), side, 1.15, half + 0.35, half + pave + 0.15);
-          this.walkers(a, (wide ? 2.8 : 3.2) * n * 1.6, { glow: 0.34, pairs: wide ? 0.25 : 0.05, children: 0.06, gui: p.gui });
+          this.walkers(a, (wide ? 2.8 : 3.2) * n * 1.6 * passing, { glow: 0.34, pairs: wide ? 0.25 : 0.05, children: 0.06, gui: p.gui });
           let spare = a;
           if (wide) {
             spare = this.lane(`b${side}`, side * (half + pave - 0.55), -side, 1.02, half + 0.6, half + pave + 0.4);
-            this.walkers(spare, 3.6 * n, { glow: 0.42 });
+            this.walkers(spare, 3.6 * n * passing, { glow: 0.42 });
           }
           if (acts.pole && chance(0.25)) this.bearers(a, 'carry');
           if (acts.headload && chance(0.3)) this.bearers(spare, 'headload');

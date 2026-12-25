@@ -19,12 +19,13 @@ const SILK = [[0.75, 0.05, 0.08], [0.9, 0.35, 0.03], [0.05, 0.3, 0.5], [0.45, 0.
 const STRAW = [[0.78, 0.6, 0.28], [0.85, 0.7, 0.4], [0.62, 0.45, 0.2]];
 const FELT = [[0.16, 0.085, 0.035], [0.27, 0.17, 0.08], [0.06, 0.04, 0.025], [0.36, 0.28, 0.17]];
 const SCHOOL_RED = [[0.62, 0.02, 0.02]];
+const WOOL = [[0.19, 0.02, 0.02], [0.02, 0.03, 0.1], [0.07, 0.075, 0.085], [0.25, 0.2, 0.12], [0.03, 0.07, 0.04], [0.012, 0.012, 0.016], [0.26, 0.1, 0.01]];
 
 /* ------------------------------------------ hats and extras -------------------------------------- */
 // { prop, share, sex, tints, rise, wide, seg, only, own } : own = also on covered heads and thobes
 const hat = (prop, share, more = {}) => ({ prop, share, tints: STRAW, rise: 0.105, wide: 1.05, ...more });
 const cap = (share, more) => hat('cap', share, { tints: [...DARK, ...PALE], rise: 0.088, wide: 1.03, ...more });
-const beanie = (share, more) => hat('beanie', share, { tints: [...DARK, ...SILK], rise: 0.128, wide: 1.08, ...more });
+const beanie = (share, more) => hat('beanie', share, { tints: WOOL, rise: 0.128, wide: 1.08, ...more });
 const sunhat = (share, more) => hat('sunhat', share, { tints: [...DARK, ...PALE], rise: 0.1, wide: 1.1, ...more });
 const straw = (share, more) => hat('felthat', share, { tints: STRAW, rise: 0.1, wide: 1.07, ...more });
 const veil = (share, tints, more) => hat('veil', share, { sex: 'f', tints, rise: 0.112, wide: 1.1, ...more });
@@ -44,17 +45,17 @@ export const LOOKS = {
   /* ---- Africa ---- */
   // Maasai country: red and blue shukas, beads, the herding stick; guides in khaki
   tz: {
-    cast: cast('m12 m18 m04 fbf1 fp02', 'fbf1 m18', 'cm2'), tone: 1.75,
+    cast: cast('m12 m04 fbf1 fp02', 'fbf1 m12', 'cm2'), tone: 1.75,
     outfits: [
-      fit('shuka', 'm', 0.78, [[0.52, 0.012, 0.008], [0.62, 0.035, 0.008], [0.36, 0.005, 0.02]], [[0.012, 0.012, 0.06], [0.008, 0.006, 0.008], [0.2, 0.004, 0.004]]),
-      fit(['shirt', 'salwar'], 'm', 0.14, [[0.3, 0.24, 0.12]], [[0.2, 0.17, 0.09]]),
-      fit('shuka', 'f', 0.75, [[0.55, 0.015, 0.01], [0.02, 0.08, 0.45], [0.32, 0.01, 0.2]], [[0.012, 0.012, 0.06], [0.75, 0.5, 0.05], [0.6, 0.6, 0.55]]),
+      fit('shuka', 'm', 0.8, [[0.34, 0.006, 0.005], [0.42, 0.018, 0.005], [0.24, 0.003, 0.012]], [[0.012, 0.012, 0.06], [0.008, 0.006, 0.008], [0.13, 0.003, 0.003]], { under: [[0.2, 0.02, 0.015], [0.2, 0.1, 0.06]] }),
+      fit('suit', 'm', 0.13, [[0.27, 0.21, 0.1]], [[0.19, 0.16, 0.085]]),
+      fit('shuka', 'f', 0.8, [[0.36, 0.008, 0.006], [0.012, 0.05, 0.3], [0.2, 0.006, 0.13]], [[0.012, 0.012, 0.06], [0.36, 0.008, 0.006], [0.4, 0.26, 0.03]], { under: [[0.2, 0.02, 0.05], [0.2, 0.1, 0.06]] }),
     ],
     hats: [], extras: [{ prop: 'beads', share: 0.6, reach: 45 }], staff: 0.55, crowd: { maasai: 0.34, camp: 0.18 },
     acts: 'herd', not: 'eat field', bags: 0, scarf: 0, cafe: false, business: 0, beanie: 0,
   },
   eg: {
-    cast: cast('m15 m17 m19 m04 mwood f06 f09 f07 f10', 'mwood m15 f06', 'cf2 cm'), tone: 0.6,
+    cast: cast('m15 m17 m04 mwood f06 f09 f07 f10', 'mwood m15 f06', 'cf2 cm'), tone: 0.6,
     outfits: [
       fit('gown', 'm', 0.55, [[0.15, 0.2, 0.3], [0.5, 0.45, 0.34], [0.1, 0.07, 0.05], [0.76, 0.74, 0.68], [0.06, 0.08, 0.13]]),
       fit('gown', 'f', 0.4, [...BLACK, [0.09, 0.13, 0.2], [0.18, 0.045, 0.06], [0.23, 0.18, 0.13]]),
@@ -67,7 +68,7 @@ export const LOOKS = {
     acts: 'tavla', board: 'tavla', load: 'breadtray', cafe: true, scarf: 0.06, bags: 0.5, business: 0.05, stools: false,
   },
   ma: {
-    cast: cast('m15 m17 m19 m04 f06 f09 f07 f10', 'mwood m15', 'cf2 cm'), tone: 0.45,
+    cast: cast('m15 m17 m04 mwood f06 f09 f07 f10', 'mwood m15', 'cf2 cm'), tone: 0.45,
     outfits: [
       fit('gown', 'm', 0.62, [[0.44, 0.35, 0.21], [0.62, 0.57, 0.48], [0.13, 0.16, 0.21], [0.28, 0.11, 0.055], [0.18, 0.25, 0.36], [0.24, 0.24, 0.19]], undefined, { extra: 'hood' }),
       fit('gown', 'f', 0.66, [[0.48, 0.11, 0.21], [0.045, 0.28, 0.34], [0.48, 0.36, 0.075], [0.26, 0.09, 0.34], [0.58, 0.54, 0.48], [0.035, 0.035, 0.045]], undefined, { extra: 'hood' }),
@@ -81,7 +82,7 @@ export const LOOKS = {
   },
   // Cape Town is every colour: Bo-Kaap's scarves and fezzes, surfers at Muizenberg
   za: {
-    cast: cast('m12 m04 m18 fbf1 fp02 f06 m17 m05 m01 f04 f08', 'fbf1 m18', 'cm2 cm cf2'),
+    cast: cast('m12 m04 fbf1 fp02 f06 m17 m05 m01 f04 f08', 'fbf1 m12', 'cm2 cm cf2'),
     outfits: [fit('dress', 'f', 0.14, BRIGHT)],
     hats: [
       hat('fez', 0.42, { sex: 'm', tints: [[0.45, 0.012, 0.012], [0.02, 0.02, 0.025]], rise: 0.11, wide: 1.02, seg: 'bokaap' }),
@@ -96,12 +97,13 @@ export const LOOKS = {
   ae: {
     cast: cast('m19 m21 f10 f06 m15 m17 mwood f11 fp02 mbiz', 'm17 mwood', 'cf2 cm', 'f01 f04 m01 f03'), tone: 0.45, tones: { f11: 0.95, fp02: 0.95 },
     outfits: [
-      fit('tunic', 'm', 0.5, PALE, undefined, { only: ['m15', 'm17', 'mwood'] }),
+      fit('tunic', 'm', 0.55, PALE, undefined, { only: ['m15', 'mwood'] }),
+      fit('gown', 'm', 0.7, [[0.92, 0.91, 0.87]], undefined, { only: ['m17'] }),
       fit('sari', 'f', 0.85, SILK, SILK, { only: ['f11', 'fp02'] }),
       fit('gown', 'f', 1, BLACK, undefined, { own: true }),
     ],
     hats: [
-      hat('ghutra', 1, { sex: 'm', tints: [[0.9, 0.89, 0.85]], rise: 0.105, wide: 1.07, only: ['m19', 'm21'], own: true }),
+      hat('ghutra', 0.8, { sex: 'm', tints: [[0.9, 0.89, 0.85]], rise: 0.108, wide: 1.12, only: ['m17'] }),
     ],
     acts: 'falcon', where: { falcon: ['desert'] }, cafe: true, scarf: 0, bags: 0.4, business: 0.25, stools: false,
   },
@@ -113,7 +115,7 @@ export const LOOKS = {
       fit('gown', 'f', 1, BLACK, undefined, { own: true }),
     ],
     hats: [
-      hat('shemagh', 0.9, { sex: 'm', tints: [[0.82, 0.8, 0.75]], tints2: [[0.45, 0.012, 0.012]], rise: 0.105, wide: 1.07, own: true }),
+      hat('shemagh', 0.85, { sex: 'm', tints: [[0.78, 0.56, 0.52]], tints2: [[0.36, 0.006, 0.006]], rise: 0.108, wide: 1.1 }),
     ],
     acts: 'chai herd', not: 'field', cafe: false, scarf: 0, bags: 0, business: 0, stools: false,
   },
@@ -179,7 +181,7 @@ export const LOOKS = {
   /* ---- East and South-East Asia ---- */
   'cn-greatwall': { cast: EAS, tone: 0.1, outfits: [fit('tunic', null, 0.14, [[0.018, 0.035, 0.11], [0.015, 0.02, 0.05]])], hats: [cap(0.3), beanie(0.14)], scarf: 0.2 },
   'cn-guilin': { cast: EAS, tone: 0.2, outfits: [fit('shirt', null, 0.16, [[0.03, 0.07, 0.18], [0.05, 0.06, 0.08]])], hats: [hat('widehat', 0.38)], cape: [[0.62, 0.45, 0.18], [0.5, 0.36, 0.14]], scarf: 0.05 },
-  'cn-shanghai': { cast: EAS, tone: 0.03, outfits: [fit('tunic', null, 0.14, [...DARK, [0.4, 0.32, 0.2]]), fit('pyjama', 'f', 0.22, [[0.55, 0.3, 0.36], [0.3, 0.42, 0.55]], WHITE, { seg: 'lilong' }), fit('pyjama', 'm', 0.12, [[0.2, 0.28, 0.45]], PALE, { seg: 'lilong' })], hats: [], scarf: 0.18, business: 0.25 },
+  'cn-shanghai': { cast: EAS, tone: 0.03, outfits: [fit('tunic', null, 0.14, [...DARK, [0.4, 0.32, 0.2]]), fit('pyjama', 'f', 0.22, [[0.62, 0.4, 0.44]], [[0.5, 0.2, 0.3], [0.7, 0.55, 0.55]], { seg: 'lilong' }), fit('pyjama', 'm', 0.12, [[0.34, 0.44, 0.62]], [[0.12, 0.18, 0.34]], { seg: 'lilong' })], hats: [], scarf: 0.18, business: 0.25 },
   'kr-seoul': {
     cast: EAS, tone: 0,
     outfits: [
@@ -238,10 +240,11 @@ export const LOOKS = {
   },
   // Polynesia: flowered pareu, flower crowns, shell-white shirts, the ukulele
   pf: {
-    cast: cast('m10 m04 m17 f11 fp02 f08 fbf1 m06', 'fbf1 m10 f11', 'cm'), tone: 0.75,
+    // only those in light clothes: a pareu is worn with bare arms
+    cast: cast('m09 m10 m06 m01 f03 f12 fp02 f08', 'f12 m10 fp02', 'cm'), tone: 0.75,
     outfits: [
       fit('pareo', 'f', 0.72, [[0.7, 0.012, 0.03], [0.008, 0.07, 0.48], [0.0, 0.26, 0.32], [0.85, 0.28, 0.008], [0.32, 0.008, 0.24], [0.04, 0.27, 0.05]], [[0.92, 0.9, 0.84], [0.95, 0.78, 0.18]]),
-      fit(['aloha', 'lavalava'], 'm', 0.34, [[0.6, 0.02, 0.02], [0.01, 0.1, 0.4], [0.02, 0.24, 0.1]], [[0.9, 0.88, 0.8], [0.95, 0.75, 0.15]]),
+      fit(['shirt', 'lavalava'], 'm', 0.34, [[0.9, 0.88, 0.82], [0.05, 0.05, 0.06], [0.75, 0.7, 0.55]], undefined, { a2: [[0.6, 0.02, 0.02], [0.01, 0.1, 0.4], [0.02, 0.24, 0.1]], b2: [[0.9, 0.88, 0.8], [0.95, 0.75, 0.15]] }),
       fit('aloha', 'm', 0.45, [[0.6, 0.02, 0.02], [0.01, 0.1, 0.4], [0.88, 0.86, 0.8], [0.02, 0.24, 0.1]], [[0.9, 0.88, 0.8], [0.4, 0.05, 0.03], [0.02, 0.06, 0.2]]),
     ],
     hats: [hat('crown', 0.34, { sex: 'f', tints: [[1, 1, 1]], rise: 0.1, wide: 1.06 }), hat('crown', 0.1, { sex: 'm', tints: [[1, 1, 1]], rise: 0.1, wide: 1.06 }), straw(0.14)],
@@ -251,7 +254,7 @@ export const LOOKS = {
 
   /* ---- the Americas ---- */
   cu: {
-    cast: cast('m12 m04 m18 m06 m05 m17 f08 f09 fp02 fbf1', 'fbf1 m12 f09', 'cm cm2', 'f01 f04 m01 m09'),
+    cast: cast('m12 m06 m05 m17 m01 m09 f08 f09 fp02 fbf1', 'fbf1 m12 f09', 'cm cm2', 'f01 f04 m01 m09'),
     outfits: [
       fit('shirt', 'm', 0.44, [[0.88, 0.87, 0.82], [0.68, 0.8, 0.86], [0.86, 0.8, 0.62]]),
       fit('dress', 'f', 0.34, BRIGHT), fit('frock', 'f', 0.2, BRIGHT, WHITE),
@@ -265,7 +268,7 @@ export const LOOKS = {
     cast: cast('m17 m06 m10 m09 f08 f09 f11 fp02', 'f09 mdeliv f11', 'cm'), tone: 0.45,
     outfits: [
       fit(['shirt', 'pollera'], 'f', 0.4, [[0.9, 0.88, 0.82]], [[0.6, 0.015, 0.03], [0.03, 0.14, 0.4], [0.02, 0.02, 0.025], [0.5, 0.03, 0.22], [0.02, 0.24, 0.16]]),
-      fit('shawl', 'f', 0.24, [[0.05, 0.07, 0.16], [0.35, 0.03, 0.06], [0.2, 0.13, 0.08]]),
+      fit('rebozo', 'f', 0.24, [[0.05, 0.07, 0.16], [0.35, 0.03, 0.06], [0.2, 0.13, 0.08]]),
       fit('shirt', 'm', 0.24, WHITE),
       fit('ruana', 'm', 0.16, [[0.02, 0.02, 0.025]], [[0.04, 0.04, 0.045]]),
     ],
@@ -273,8 +276,8 @@ export const LOOKS = {
     acts: 'music', cafe: true, scarf: 0.1, business: 0, bags: 0.4,
   },
   br: {
-    cast: cast('m04 m12 m06 m01 m17 f07 f08 f09 fp02 fbf1', 'fbf1 mdeliv f09', 'cm cm2', 'f01 f04 m05 m09'), tone: 0.25,
-    outfits: [fit('shirt', 'm', 0.24, [[1.35, 0.85, 0.01]]), fit('shirt', 'f', 0.1, [[1.35, 0.85, 0.01]]), fit('dress', 'f', 0.26, BRIGHT)],
+    cast: cast('m12 m06 m01 m17 m09 f07 f08 f09 fp02 fbf1 f12', 'fbf1 m12 f09', 'cm cm2', 'f01 f04 m05 m09'), tone: 0.25,
+    outfits: [fit('shirt', 'm', 0.13, [[0.86, 0.58, 0.012]]), fit('shirt', 'f', 0.05, [[0.86, 0.58, 0.012]]), fit('dress', 'f', 0.3, BRIGHT)],
     hats: [cap(0.22), sunhat(0.08)],
     acts: 'drum surf', where: { surf: ['copacabana'], drum: ['copacabana', 'lapa'] }, cafe: true, scarf: 0, business: 0.02, bags: 0.35,
   },
@@ -336,7 +339,7 @@ export const LOOKS = {
   },
   'it-amalfi': {
     cast: EUROPE_SOUTH, tone: 0.12,
-    outfits: [fit('dress', 'f', 0.32, WHITE), fit('check', 'm', 0.24, [[0.8, 0.85, 0.9]], [[0.05, 0.13, 0.4]]), fit('apron', 'f', 0.2, WHITE, [[0.95, 0.72, 0.03]])],
+    outfits: [fit('dress', 'f', 0.32, WHITE), fit('check', 'm', 0.24, [[0.8, 0.85, 0.9]], [[0.05, 0.13, 0.4]]), fit('apron', 'f', 0.75, WHITE, [[0.6, 0.42, 0.04], [0.75, 0.7, 0.55]], { only: ['f09'] })],
     hats: [straw(0.22), sunhat(0.1, { sex: 'f' })], acts: 'paint', cafe: true, scarf: 0, bags: 0.5, business: 0.05,
   },
   'it-toscana': {

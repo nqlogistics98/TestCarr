@@ -691,13 +691,16 @@ function tuftCloud(b, r, c, rx, ry, rz, n, size, colors, droop = 0.3) {
 // false ashoka (Monoon longifolium): the tall narrow column of North Indian avenues and gardens
 function ashoka(b, r, detail = 0) {
   const h = 8.5 + r() * 1.5;
-  tube(b, [V(0, -0.2, 0), V(0, h * 0.5, 0), V(0, h * 0.92, 0)], [0.17, 0.11, 0.03], 'bark#8a7a60', { seg: 6 });
-  const n = detail ? 70 : 330;
+  tube(b, [V(0, -0.2, 0), V(0, h * 0.5, 0), V(0, h * 0.92, 0)], [0.17, 0.11, 0.03], 'bark#8a7a60', { seg: detail ? 4 : 6 });
+  // the dense dark heart of the column, ragged all the way up
+  turned(b, 0, h * 0.12, 0, [[0.14, 0], [0.62, h * 0.09], [0.6, h * 0.24], [0.52, h * 0.4], [0.46, h * 0.52], [0.34, h * 0.66], [0.2, h * 0.78], [0.04, h * 0.88]], 'leaf#294d18', { seg: detail ? 6 : 9, color: (i, j) => shade('#294d18', 0.75 + 0.55 * hash(i * 7 + j * 3)) });
+  // long narrow wavy leaves hanging straight down over it
+  const n = detail ? 90 : 430;
   for (let i = 0; i < n; i++) {
-    const t = 0.08 + 0.92 * Math.pow(r(), 0.85), a = r() * TAU, rr = (0.95 - t * 0.72) * (0.6 + r() * 0.6);
-    const p = V(Math.sin(a) * rr * 0.55, t * h, Math.cos(a) * rr * 0.55);
-    const d = V(Math.sin(a) * 0.45, -0.75 - r() * 0.3, Math.cos(a) * 0.45).multiplyScalar((detail ? 1.3 : 0.75) * (0.8 + r() * 0.4));
-    leaf(b, p.add(V(0, 0.45, 0)), d, detail ? 0.5 : 0.24, ['leaf#3f7326', 'leaf#55902c', 'leaf#35621f', 'leaf#6b9b34'][(r() * 4) | 0]);
+    const t = 0.1 + 0.9 * Math.pow(r(), 0.95), a = r() * TAU, rr = (0.82 - t * 0.66) * (0.82 + r() * 0.34);
+    const out = V(Math.sin(a), 0, Math.cos(a)), side = V(out.z, 0, -out.x).multiplyScalar(detail ? 0.14 : 0.055);
+    const p = out.clone().multiplyScalar(rr).setY(t * h + 0.3), tip = p.clone().addScaledVector(out, 0.08 + r() * 0.14).add(V(0, -(detail ? 0.9 : 0.42) * (0.8 + r() * 0.5), 0));
+    b.blade(p.clone().add(side), p.clone().sub(side), tip, ['leaf#35611f', 'leaf#43732a', 'leaf#2e541c', 'leaf#527f32'][(r() * 4) | 0]);
   }
 }
 
@@ -718,19 +721,19 @@ function datePalm(b, r, detail = 0) {
     const rise = f % 3 === 0 ? 1.9 : f % 3 === 1 ? 1.1 : 0.45, len = 3.1 + r() * 0.9;
     const rib = (t) => top.clone().addScaledVector(dir, len * t * (1 - 0.12 * t)).add(V(0, Math.sin(t * 1.9) * rise - t * t * 1.55, 0));
     for (let i = 0; i < 3; i++) b.beam(rib(i / 3), rib((i + 1) / 3), 0.055 - i * 0.013, 'leaf#a8a46a');
-    const n = detail ? 7 : 20, tone = ['leaf#6f8a4a', 'leaf#86a05c', 'leaf#5c7a3e'][f % 3];
+    const n = detail ? 7 : 16, tone = ['leaf#6f8a4a', 'leaf#86a05c', 'leaf#5c7a3e'][f % 3];
     for (let i = 0; i < n; i++) {
       const t = 0.1 + 0.88 * (i / n), p = rib(t), l = 0.85 * Math.sin(Math.PI * (0.15 + t * 0.75));
       for (const s of [-1, 1]) {
         const tip = p.clone().addScaledVector(side, s * l * 0.62).addScaledVector(dir, l * 0.62).add(V(0, l * 0.28 - t * 0.18, 0));
-        b.blade(p, rib(t + (detail ? 0.1 : 0.038)), tip, tone);
+        b.blade(p, rib(t + (detail ? 0.1 : 0.048)), tip, tone);
       }
     }
   }
   if (!detail) for (let k = 0; k < 5; k++) {
     const a = k * 1.3 + r(), p = top.clone().add(V(Math.sin(a) * 0.35, -0.2, Math.cos(a) * 0.35));
     b.beam(top, p, 0.04, 'paint#c98f2a');
-    for (let i = 0; i < 14; i++) ball(b, p.x + (r() - 0.5) * 0.22, p.y - r() * 0.45, p.z + (r() - 0.5) * 0.22, 0.05, 0.07, 0.05, 'paint#b8661e', { seg: 5, rings: 3 });
+    for (let i = 0; i < 6; i++) ball(b, p.x + (r() - 0.5) * 0.2, p.y - r() * 0.45, p.z + (r() - 0.5) * 0.2, 0.07, 0.11, 0.07, 'paint#b8661e', { seg: 4, rings: 2 });
   }
 }
 
@@ -931,7 +934,7 @@ function lamp(b, style = 'old', h = 4.2, glow = '#ffd9a0') {
     b.cyl(0, -0.2, 0, 0.13, 0.08, h + 0.2, 'metal#9aa0a6', { seg: 8 });
     b.beam(V(0, h, 0), V(0, h + 0.35, 1.7), 0.09, 'metal#9aa0a6');
     b.box(-0.18, h + 0.24, 1.55, 0.18, h + 0.36, 2.15, 'metal#d0d4d8', { bottom: true });
-    b.quad(V(-0.14, h + 0.235, 1.6), V(0.14, h + 0.235, 1.6), V(0.14, h + 0.235, 2.1), V(-0.14, h + 0.235, 2.1), { l: 'paint', c: glow, glow: 3 });
+    b.quad(V(-0.14, h + 0.235, 1.6), V(0.14, h + 0.235, 1.6), V(0.14, h + 0.235, 2.1), V(-0.14, h + 0.235, 2.1), { l: 'paint', c: glow, glow: 2 });
     return;
   }
   turned(b, 0, -0.1, 0, [[0.16, 0], [0.09, 0.45], [0.055, 0.7], [0.045, h - 0.5], [0.07, h - 0.35]], 'metal#2c3230', { seg: 8 });
@@ -1365,6 +1368,22 @@ function haveli(b, v, sign, r) {
       depth: door ? 0.3 : 0.7, wall: { l: 'plaster', c: tone, glow: 0.14 }, fill: door ? `door${['#3f7a72', '#7a4a2a', '#8a3a2a', '#3a5a8a'][v]}` : 'shop', trim: door ? trim : null,
     });
   }
+  // the stock spills to the front of each open shop: cloth hung from the lintel, bolts, jars and sacks
+  for (let i = 0; i < 3; i++) {
+    if (i === (v % 3)) continue;
+    const a = x0 + i * bays, kind = (v + i) % 3, tones = ['#c2244a', '#1f7a8a', '#e8a018', '#6a2a7a', '#2a7a3a', '#d8581a', '#e8dcc0'];
+    b.box(a + 0.2, 0.25, zf - 0.35, a + bays - 0.2, 0.75, zf + 0.12, 'wood#6a4428');
+    if (kind === 0) {
+      for (let k = 0; k < 5; k++) { const x = a + 0.22 + k * (bays - 0.5) / 4.6; b.quad(V(x, 1.25 + 0.2 * (k % 2), zf - 0.08), V(x + 0.3, 1.25 + 0.2 * (k % 2), zf - 0.08), V(x + 0.3, 2.55, zf - 0.12), V(x, 2.55, zf - 0.12), `fabric${tones[(k + v * 2 + i) % 7]}`, { double: true }); }
+      for (let k = 0; k < 8; k++) b.box(a + 0.3 + (k % 4) * (bays - 0.7) / 4, 0.75 + Math.floor(k / 4) * 0.11, zf - 0.28, a + 0.3 + (k % 4) * (bays - 0.7) / 4 + 0.34, 0.85 + Math.floor(k / 4) * 0.11, zf + 0.06, `fabric${tones[(k + i) % 7]}`);
+    } else if (kind === 1) {
+      for (let k = 0; k < 6; k++) turned(b, a + 0.38 + k * (bays - 0.75) / 5, 0.75, zf - 0.1, [[0.09, 0], [0.15, 0.1], [0.14, 0.26], [0.07, 0.3], [0.09, 0.34]], `metal${['#c8a050', '#b86a38', '#c8c4b8'][k % 3]}`, { seg: 8 });
+      for (let k = 0; k < 4; k++) turned(b, a + 0.45 + k * (bays - 0.9) / 3, 1.55, zf - 0.3, [[0.03, 0], [0.12, 0.05], [0.11, 0.2], [0.02, 0.24]], `metal${['#c8a050', '#b86a38'][k % 2]}`, { seg: 7 });
+    } else {
+      for (let k = 0; k < 4; k++) sack(b, r, a + 0.45 + k * (bays - 0.9) / 3, 0.75, zf - 0.1, ['#c8341a', '#e8a81a', '#8a5a1a', '#6a7a2a'][(k + v) % 4], 0.17);
+      for (let k = 0; k < 7; k++) b.box(a + 0.3 + k * (bays - 0.6) / 7, 2.15, zf - 0.14, a + 0.3 + k * (bays - 0.6) / 7 + 0.17, 2.55, zf - 0.08, `paint${tones[(k * 3 + i) % 7]}`);
+    }
+  }
   // awning or tin shade
   if (v % 2 === 0) awning(b, x0 + 0.1, x1 - 0.1, gf - 0.05, zf, 1.15, `fabric${['#c2482a', '#2a5a8a', '#4a7a3a', '#c89020'][v]}`, { poles: false, drop: 0.5 });
   else b.quad(V(x0, gf - 0.45, zf + 1.1), V(x1, gf - 0.45, zf + 1.1), V(x1, gf - 0.02, zf), V(x0, gf - 0.02, zf), 'metal#9aa0a4', { double: true });
@@ -1410,6 +1429,7 @@ function villageHouseIN(b, v, r) {
   b.quad(V(w / 2, 0.25, 3), V(w / 2, 0.25, -3), V(w / 2, 3.2, -3), V(w / 2, 3.2, 3), wall);
   b.quad(V(-w / 2, 0.25, -3), V(-w / 2, 0.25, 3), V(-w / 2, 3.2, 3), V(-w / 2, 3.2, -3), wall);
   b.quad(V(w / 2, 0.25, -3), V(-w / 2, 0.25, -3), V(-w / 2, 3.2, -3), V(w / 2, 3.2, -3), wall);
+  for (const s of [-1, 1]) b.at(s * (w / 2 + 0.012), 0, 0, s * HALF_PI, () => { for (const x of [-1.9, 0.9]) b.opening(x, 1.25, x + 0.9, 2.3, 0, 'shutters#3a7a5a', { wall, frame: 'paint#e8dcc0', depth: 0.03 }); });
   b.quad(V(-w / 2, 3.2, 3), V(w / 2, 3.2, 3), V(w / 2, 3.2, -3), V(-w / 2, 3.2, -3), 'concrete#b09a80');
   parapet(b, -w / 2, w / 2, 3.2, 3, { mat: wall, h: 0.6, merlon: v ? 'square' : null });
   for (let i = 0; i < 5; i++) pot(b, -w / 2 + 0.7 + i * 0.5, 0.25, 3.35, 0.55 + r() * 0.3, '#9a4e2c');
@@ -1423,7 +1443,7 @@ function villageHouseIN(b, v, r) {
 }
 // stacked dung cakes drying under a straw cap (bitaura)
 function dungStack(b, r) {
-  turned(b, 0, -0.1, 0, [[1.25, 0], [1.2, 0.5], [0.95, 1.1], [0.55, 1.6]], 'soil', { seg: 16 });
+  turned(b, 0, -0.1, 0, [[1.25, 0], [1.2, 0.5], [0.95, 1.1], [0.55, 1.6]], 'thatch#5a4630', { seg: 16 });
   for (let k = 0; k < 8; k++) {
     const y = 0.12 + k * 0.19, rad = 1.24 - k * 0.095, n = Math.round(rad * 18);
     for (let i = 0; i < n; i++) { const a = (i / n) * TAU + k * 0.3; ball(b, Math.sin(a) * rad, y, Math.cos(a) * rad, 0.17, 0.085, 0.17, `fabric${['#6a5236', '#7a6040', '#5a4630'][(r() * 3) | 0]}`, { seg: 6, rings: 3 }); }
@@ -1473,6 +1493,7 @@ async function agraInit(assets, kit) {
   const { parts, make, small, lod } = partsFor(kit, 'ag');
   const sg = agraSigns(kit);
   const halfRoad = 3.75;
+  lod('ashoka', (b) => ashoka(b, rng(12)), (b) => ashoka(b, rng(12), 1));
   make('bouga', (b) => { const r = rng(5); tuftCloud(b, r, V(0, 0.9, 0), 1.2, 0.85, 1.2, 190, 0.24, ['leaf#d5247a', 'leaf#e8489a', 'leaf#4a7a2c', 'leaf#3e6a26'], 0.2); });
   small('mustard', (b) => flowerTuft(b, rng(8), { heads: ['leaf#f4d40a', 'leaf#ffe52a'], h: 0.95, n: 12, size: 0.085 }));
   small('marigold', (b) => flowerTuft(b, rng(9), { heads: ['leaf#f28a0a', 'leaf#f8b018'], h: 0.4, n: 14, size: 0.09 }));
@@ -1845,7 +1866,7 @@ const AGRA = {
         ground: { verge: ['soil', [1.1, 0.92, 0.72]], land: ['meadow', [1.05, 0.98, 0.62]], pave: ['paving', [0.95, 0.68, 0.55]], shore: ['soil', [0.8, 0.7, 0.55]] },
         plants: [
           // the avenue of false ashoka columns
-          { kind: 'cypress', every: 9, d: [5.3, 5.5], h: [6, 7.2], tint: '#d8f0a8', width: 1.2 },
+          { kind: 'ag_ashoka', every: 9, d: [5.3, 5.5], scale: [0.66, 0.8] },
           { kind: 'broad', per100: 8, d: [9, 34], h: [6, 10], tints: ['#b8c890', '#a8c080', '#cad49c'] },
           { kind: 'broad', per100: 8, d: [34, 90], h: [7, 12], tint: '#a8b888' },
           { kind: 'ag_bouga', per100: 5, d: [7.5, 12], scale: [0.7, 1.25] },
@@ -1858,11 +1879,11 @@ const AGRA = {
       { at: 2450, id: 'gate', name: 'Quần thể Taj Mahal: đại môn đá đỏ', pavement: 2.2, kerb: '#b25039', terrain: sides(flat({ drop: 0.2, rough: 0.1 })),
         ground: { pave: ['paving', [1.1, 0.62, 0.48]], verge: ['soil', [1.05, 0.8, 0.6]], land: ['meadow', [0.8, 1.1, 0.58]] },
         plants: [
-          { kind: 'cypress', per100: 7, d: [19, 28], side: 'right', h: [5, 7] },
+          { kind: 'ag_ashoka', per100: 7, d: [19, 28], side: 'right', scale: [0.55, 0.75] },
           { kind: 'broad', per100: 7, d: [44, 90], side: 'right', h: [7, 12], tint: '#9ab078' },
           { kind: 'broad', per100: 9, d: [9, 40], side: 'left', h: [6, 10], tint: '#b0c088' },
           { kind: 'ag_bouga', per100: 7, d: [7, 9.5], scale: [0.6, 1] },
-          { kind: 'cypress', per100: 4, d: [8.5, 10], side: 'right', h: [5, 7], tint: '#d8f0a8', width: 1.15 },
+          { kind: 'ag_ashoka', per100: 4, d: [8.5, 10], side: 'right', scale: [0.55, 0.75] },
           { kind: 'grass', per100: 60, d: [6.5, 13], h: [0.2, 0.4], tint: '#b8cc80' },
         ] },
       { at: 3350, id: 'yamuna', name: 'Bờ sông Yamuna nhìn sang Taj Mahal', pavement: 0, verge: 1.8,
@@ -1872,7 +1893,7 @@ const AGRA = {
           { kind: 'broad', per100: 14, d: [205, 225], side: 'left', h: [5, 9], tint: '#8a9a70', wet: true },
           { kind: 'broad', per100: 14, d: [330, 420], side: 'left', h: [8, 13], tint: '#8a9a70' },
           { kind: 'grass', per100: 45, d: [6.2, 9.5], side: 'left', h: [0.5, 1.2], tint: '#c8b878', wet: true },
-          { kind: 'cypress', per100: 7, d: [7.4, 8.4], side: 'right', h: [3.5, 5] },
+          { kind: 'ag_ashoka', per100: 7, d: [7.4, 8.4], side: 'right', scale: [0.4, 0.55] },
           { kind: 'broad', per100: 8, d: [44, 90], side: 'right', h: [7, 11], tint: '#a8b880' },
           { kind: 'grass', per100: 60, d: [5.6, 8], side: 'right', h: [0.2, 0.4], tint: '#c0c880' },
         ] },
@@ -1980,7 +2001,7 @@ function pinkShop(b, v, sign, r) {
 
 // the Palace of Winds: a honeycomb of five storeys of little bay windows rising to a curved crown
 function hawaMahal(b) {
-  const wall = floodlit('plaster', PINK, 0.2), pale = floodlit('plaster', PINK_L, 0.24), dk = `plaster${PINK_D}`, white = `paint${CHUNA}`;
+  const wall = floodlit('plaster', PINK), pale = floodlit('plaster', PINK_L), dk = `plaster${PINK_D}`, white = `paint${CHUNA}`;
   b.box(-21, -1.5, -8, 21, 0.6, 1.2, 'stone#c49a86');
   const tiers = [[20, 0.6, 5.2], [20, 5.8, 5], [16.5, 10.8, 4.4], [12, 15.2, 4.2], [7.2, 19.4, 4]];
   tiers.forEach(([hw, y, h], t) => {
@@ -2001,7 +2022,7 @@ function hawaMahal(b) {
         b.quad(q[0], q[1], q[1].clone().add(up), q[0].clone().add(up), pale);
         const m = a.clone().lerp(c, 0.5), dir = c.clone().sub(a).multiplyScalar(s < 0 ? 0.27 : -0.27), nrm = V(s * 0.03, 0, 0.03);
         const wq = (k, yy) => m.clone().addScaledVector(dir, k).add(nrm).setY(yy);
-        b.quad(wq(-1, y + 1.25), wq(1, y + 1.25), wq(1, y + h - 1.55), wq(-1, y + h - 1.55), 'lattice#c58a72');
+        b.quad(wq(-1, y + 1.25), wq(1, y + 1.25), wq(1, y + h - 1.55), wq(-1, y + h - 1.55), 'shutters#3a7a5c');
       }
       // corbelled foot and the little curved roof
       for (const [k, yy] of [[0.55, 0.0], [0.8, 0.16]]) b.box(cx - edge * k, y + yy, 0, cx + edge * k, y + yy + 0.18, out * k, white, { bottom: true });
@@ -2142,7 +2163,7 @@ function isarlat(b) {
 }
 // Albert Hall: the Indo-Saracenic museum in cream sandstone, arcades under domed kiosks
 function albertHall(b) {
-  const S = floodlit('stone', '#e8ce9e', 0.24), S2 = floodlit('stone', '#d2ae7c'), white = 'paint#f6ead2';
+  const S = floodlit('stone', '#e8ce9e'), S2 = floodlit('stone', '#d2ae7c'), white = 'paint#f6ead2';
   b.box(-36, -1, -14, 36, 1.8, 3, S2);
   for (let i = -8; i <= 8; i++) {
     const x = i * 4;
@@ -2194,6 +2215,13 @@ async function jaipurInit(assets, kit) {
   await kit.breathe();
   make('jalmahal', jalMahal);
   make('hawa', hawaMahal);
+  make('marigoldbed', (b) => {
+    // a long stone bed of marigolds and shrubs edging the square
+    const r = rng(51);
+    b.box(-9, -0.3, -1, 9, 0.35, 1, 'stone#c8927a');
+    b.box(-8.8, 0.35, -0.82, 8.8, 0.45, 0.82, 'leaf#3c6a26');
+    for (let i = 0; i < 260; i++) { const p = V((r() - 0.5) * 17.4, 0.45 + r() * 0.18, (r() - 0.5) * 1.5); b.blade(p, p.clone().add(V(0.14, 0.02, 0.02)), p.clone().add(V(0.05, 0.1, -0.09)), r() < 0.7 ? 'leaf#f28a0a' : 'leaf#f8c018'); }
+  });
   await kit.breathe();
   make('tripolia', (b) => tripoliaGate(b, sg.gate, 4.6));
   make('isarlat', isarlat);
@@ -2390,15 +2418,19 @@ async function jaipurInit(assets, kit) {
     bandhani: place('bandhani', 3.6, -1),
     chai: place('chai', 1.6, 1),
     cows: place('cows', 3.0, -1),
-    hawamahal(f) { f.put('jp_hawa', f.at, -(f.half + 13), { face: 'road', y: f.roadY(f.at) - 0.1 }); },
+    // the palace turns a shoulder to oncoming traffic across an open square, so it is seen whole on the way in
+    hawamahal(f) { const at = f.at + 96; f.put('jp_hawa', at, -(f.half + 23), { face: 'road', rot: -0.6, y: f.roadY(at) - 0.1 }); for (const ds of [8, 40, 68]) f.put('jp_marigoldbed', f.at + ds, -(f.half + 8), { y: f.roadY(f.at + ds) - 0.05, rot: f.heading(f.at + ds) + HALF_PI }); },
     isarlat(f) {
       f.put('jp_isarlat', f.at, f.half + 17, { face: 'road', y: f.roadY(f.at) - 0.2 });
       for (let i = 0; i < 4; i++) f.put(`jp_shop${i}`, f.at - 18 + i * 12, f.half + 30, { face: 'road', y: f.roadY(f.at) - 0.1 });
     },
     fountain(f) { f.put('jp_fountain', f.at, f.half + 8, { y: f.roadY(f.at) - 0.1 }); f.put('jp_turbans', f.at + 8, f.half + 4.5, { face: 'road', y: f.roadY(f.at + 8) - 0.05 }); },
+    // the museum stands back across its lawns, turned towards traffic coming up to it
     alberthall(f) {
-      f.put('jp_albert', f.at, f.half + 30, { face: 'road', y: f.roadY(f.at) - 0.1 });
-      f.build((b) => { for (const x of [-20, 20]) b.box(x - 13, -0.6, -9, x + 13, 0.05, 9, 'leaf#5f8a36'); b.box(-6, -0.6, -12, 6, 0.08, 12, 'stone#d8b8a0'); }, f.at, f.half + 14, { face: 'road', y: f.roadY(f.at) - 0.06 });
+      const at = f.at + 90;
+      f.put('jp_albert', at, f.half + 44, { face: 'road', rot: 0.55, y: f.roadY(at) - 0.1 });
+      f.build((b) => { for (const x of [-20, 20]) b.box(x - 13, -0.6, -9, x + 13, 0.05, 9, 'leaf#5f8a36'); b.box(-6, -0.6, -12, 6, 0.08, 12, 'stone#d8b8a0'); }, at - 10, f.half + 20, { face: 'road', y: f.roadY(at) - 0.06 });
+      for (const ds of [14, 46]) f.put('jp_marigoldbed', f.at + ds, f.half + 8, { y: f.roadY(f.at + ds) - 0.05, rot: f.heading(f.at + ds) + HALF_PI });
     },
     pigeons: (f) => { place('pigeonsgrain', 3.4, 1)(f); },
   };
@@ -2528,7 +2560,7 @@ const JAIPUR = {
       { at: 3270, span: 8, kind: 'bangles', name: 'Hàng vòng tay lắc', clear: [-9, -4] },
       { at: 3440, span: 8, kind: 'kachori', name: 'Hàng kachori nóng', clear: [-9, -4] },
       { at: 3610, span: 10, kind: 'bluepottery', name: 'Gốm xanh Jaipur', clear: [4, 9] },
-      { at: 3900, span: 30, kind: 'hawamahal', name: 'Hawa Mahal, Cung điện Gió', lead: 900, trail: 200, clear: [-40, -7] },
+      { at: 3810, span: 118, kind: 'hawamahal', name: 'Hawa Mahal, Cung điện Gió', lead: 900, trail: 200, clear: [-48, -4] },
       { at: 4080, span: 8, kind: 'chai', name: 'Chai nhìn sang Hawa Mahal', clear: [4, 9] },
       { at: 4240, span: 10, kind: 'puppets', name: 'Rối dây phố cổ', clear: [4, 9] },
       { at: 4400, span: 60, kind: 'kites', name: 'Diều trên mái phố' },
@@ -2538,7 +2570,7 @@ const JAIPUR = {
       { at: 5200, span: 8, kind: 'camels', name: 'Xe lạc đà qua quảng trường', clear: [4, 14] },
       { at: 5380, span: 8, kind: 'kachori', name: 'Sạp ăn vặt', clear: [-12, -4] },
       { at: 5640, span: 10, kind: 'pigeons', name: 'Đàn bồ câu', clear: [4, 14] },
-      { at: 5900, span: 40, kind: 'alberthall', name: 'Bảo tàng Albert Hall', lead: 800, trail: 260, clear: [4, 52] },
+      { at: 5820, span: 130, kind: 'alberthall', name: 'Bảo tàng Albert Hall', lead: 800, trail: 260, clear: [4, 70] },
       { at: 6070, span: 8, kind: 'women', name: 'Quán nước vườn Ram Niwas', clear: [-10, -4] },
       { at: 6230, span: 8, kind: 'peacocks', name: 'Công múa trong vườn', clear: [-14, -4] },
       { at: 6340, span: 40, kind: 'kites', name: 'Diều chiều' },
@@ -2605,8 +2637,9 @@ function snakeBoat(b, { shirt = '#e8b81a', cloth = '#c22a2a', seed = 5 } = {}) {
   }, 'wood#1c140e', { flip: true });
   grid(b, 40, 2, (i, j) => V(X(i / 40), SNAKE_Y(i / 40) - 0.05, (j - 1) * Math.max(0.05, SNAKE_W(i / 40)) * 0.94), 'wood#5a3c24', { flip: true });
   for (const s of [-1, 1]) for (let i = 0; i < 40; i++) b.beam(V(X(i / 40), SNAKE_Y(i / 40), s * SNAKE_W(i / 40)), V(X((i + 1) / 40), SNAKE_Y((i + 1) / 40), s * SNAKE_W((i + 1) / 40)), 0.09, 'metal#c8a040');
-  // brass-studded stern tip
+  // brass-studded stern tip, and the red flags the boats race under
   b.beam(V(X(0), SNAKE_Y(0), 0), V(X(0) + 0.35, SNAKE_Y(0) + 0.45, 0), 0.22, 'metal#d8b048');
+  for (const u of [0.04, 0.13, 0.95]) { const x = X(u), y = SNAKE_Y(u); b.beam(V(x, y, 0), V(x, y + 2.3, 0), 0.05, 'wood#2c1c10'); b.quad(V(x, y + 1.5, 0), V(x - 1.1, y + 1.65, 0.12), V(x - 1.0, y + 2.2, 0.08), V(x, y + 2.3, 0), 'fabric#d8241c', { double: true }); }
   const r = rng(seed);
   for (let i = 0; i < 17; i++) {
     const x = -8.2 + i * 1.12;
@@ -2948,6 +2981,8 @@ async function keralaInit(assets, kit) {
   await kit.breathe();
   make('netframe', netFrame);
   make('netarm', netArm);
+  // the rest of the row along the shore, standing with their nets drawn up
+  make('netstill', (b) => { netFrame(b); b.at(0.6, 4.2, 0, 0, () => netArm(b)); });
   make('ducksA', (b) => ducks(b, 70, 3));
   make('ducksB', (b) => ducks(b, 55, 11));
   make('duckman', (b) => { canoe(b, { people: 1, seed: 8 }); b.beam(V(-1.4, 1.4, -0.3), V(0.8, 2.4, -1.6), 0.04, 'wood#b09a62'); b.quad(V(0.8, 2.4, -1.6), V(1.1, 2.2, -1.7), V(1.05, 1.8, -1.65), V(0.75, 2.0, -1.55), 'fabric#e8e2d2', { double: true }); });
@@ -3117,8 +3152,8 @@ async function keralaInit(assets, kit) {
     for (let s = f.s0; s < f.s0 + f.length; s += 1) {
       const seg = f.segmentAt(s), id = seg.id;
       if ((id === 'canal' || id === 'chinanet') && s % 22 === 11) {
-        const d = f.half + 9 + f.rnd() * 3;
-        if (f.free(s, d, 6)) { f.put(`kl_house${(f.rnd() * 4) | 0}`, s, d, { face: 'road', y: f.roadY(s) - 0.25 }); f.reserve(s - 6, s + 6, d - 7, d + 7); }
+        const d = f.half + 8.6 + f.rnd() * 5.5, at = s + (f.rnd() - 0.5) * 5;
+        if (f.free(at, d, 6)) { f.put(`kl_house${(f.rnd() * 4) | 0}`, at, d, { face: 'road', rot: (f.rnd() - 0.5) * 0.35, y: f.roadY(at) - 0.25, scale: [0.92 + f.rnd() * 0.14, 0.9 + f.rnd() * 0.22, 1] }); f.reserve(at - 6, at + 6, d - 7, d + 7); }
       }
       if (id === 'grove' && s % 26 === 13) for (const side of [-1, 1]) {
         const d = side * (f.half + 10 + f.rnd() * 6);
@@ -3126,6 +3161,8 @@ async function keralaInit(assets, kit) {
       }
       // across the canal, houses facing the water among the palms
       if (id === 'canal' && s % 34 === 7 && f.rnd() < 0.8) { const d = -(f.half + 36 + f.rnd() * 5); f.put(`kl_house${(f.rnd() * 4) | 0}`, s, d, { face: 'road', y: f.groundY(s, d) - 0.1 }); f.reserve(s - 6, s + 6, d - 6, d + 7); }
+      // the line of shore nets runs the length of the Fort Kochi water
+      if (id === 'chinanet' && s % 36 === 22 && f.free(s, -(f.half + 10), 5)) f.put('kl_netstill', s, -(f.half + 9.5), { y: f.level + 0.3, rot: Math.PI + f.heading(s) + (f.rnd() - 0.5) * 0.3, scale: 0.85 + f.rnd() * 0.2 });
       // rafts of water hyacinth drifting by the banks
       if ((id === 'canal' || id === 'paddy') && s % 5 === 0 && f.rnd() < 0.55) {
         const d = -(f.half + (f.rnd() < 0.7 ? 6.6 + f.rnd() * 2.5 : 23 + f.rnd() * 4));
@@ -3173,10 +3210,10 @@ async function keralaInit(assets, kit) {
     },
     houseboat(f) {
       const v = f.params.v || 2.2;
-      return floaters(f, parts, [[f.params.alt ? 'kl_boatB' : 'kl_boatA', 0, -(f.half + (f.params.d || 17)), v > 0 ? HALF_PI : -HALF_PI, v]]);
+      return floaters(f, parts, [[f.params.alt ? 'kl_boatB' : 'kl_boatA', 0, -(f.half + (f.params.d || 17)), v > 0 ? HALF_PI : -HALF_PI, v]], { lift: -0.42 });
     },
-    houseboats(f) { return floaters(f, parts, [['kl_boatA', 0, -(f.half + 14), HALF_PI, 1.6], ['kl_boatB', 40, -(f.half + 24), -HALF_PI, -1.4], ['kl_boatA', 90, -(f.half + 52), HALF_PI, 1]]); },
-    canoes(f) { return floaters(f, parts, [['kl_canoe1', 0, -(f.half + 9.5), HALF_PI, 1.1], ['kl_canoe2', 26, -(f.half + 13), -HALF_PI, -0.9]]); },
+    houseboats(f) { return floaters(f, parts, [['kl_boatA', 0, -(f.half + 14), HALF_PI, 1.6], ['kl_boatB', 40, -(f.half + 24), -HALF_PI, -1.4], ['kl_boatA', 90, -(f.half + 52), HALF_PI, 1]], { lift: -0.42 }); },
+    canoes(f) { return floaters(f, parts, [['kl_canoe1', 0, -(f.half + 9.5), HALF_PI, 1.1], ['kl_canoe2', 26, -(f.half + 13), -HALF_PI, -0.9]], { lift: -0.22 }); },
     footbridge(f) { f.put('kl_bridge', f.at, -(f.half + 18.6), { y: f.level + 0.55, rot: f.heading(f.at) }); },
     kadavu(f) { f.put('kl_kadavu', f.at, -(f.half + 5.4), { y: f.level + 0.35, rot: -HALF_PI + f.heading(f.at) }); },
     ducks(f) {
@@ -3193,7 +3230,7 @@ async function keralaInit(assets, kit) {
       f.put('kl_racepost', f.at - 14, f.half + 4, { face: 'driver', y: f.roadY(f.at) - 0.1 });
       const boats = [['kl_snakeA', 16, 16], ['kl_snakeB', 31, 24], ['kl_snakeA', 46, 33]].map(([name, ds, off]) => {
         const g = new THREE.Group();
-        f.add(g, f.at + ds, -(f.half + off), { y: f.level - 0.02 });
+        f.add(g, f.at + ds, -(f.half + off), { y: f.level - 0.2 });
         g.rotation.y = HALF_PI;
         g.add(shadowed(new THREE.Mesh(parts[name].geometry, parts[name].material)));
         const oars = new THREE.Mesh(parts.kl_paddles.geometry, parts.kl_paddles.material);
@@ -3674,7 +3711,7 @@ async function nepalInit(assets, kit) {
   for (let v = 0; v < 3; v++) make(`house${v}`, (b) => gurungHouse(b, v, rng(40 + v)));
   for (let v = 0; v < 4; v++) make(`shop${v}`, (b) => lakeShop(b, v, sg.shops[v], rng(50 + v)));
   lod('banana', (b) => banana(b, rng(31)), (b) => banana(b, rng(31), 1));
-  small('rice', (b) => riceTuft(b, rng(32), { stem: 'leaf#b8a434', heads: ['leaf#e0b828', 'leaf#c8a020', 'leaf#e8c848'], h: 0.62, n: 18 }));
+  small('rice', (b) => riceTuft(b, rng(32), { stem: 'leaf#a07c24', heads: ['leaf#d89c1c', 'leaf#c48a14', 'leaf#e0ac30'], h: 0.62, n: 18 }));
   small('marigold', (b) => flowerTuft(b, rng(33), { heads: ['leaf#f28a0a', 'leaf#f8b018'], h: 0.5, n: 14, size: 0.1 }));
   await kit.breathe();
   make('boat0', (b) => doonga(b, { hull: '#1f6ab0', stripe: '#e8c030', seed: 3 }));
@@ -3859,17 +3896,18 @@ async function nepalInit(assets, kit) {
     backdrop(b) {
       // the Annapurna wall seen from Pokhara: Dhaulagiri far left, Annapurna South, the lone fishtail of
       // Machapuchare ahead, then Annapurna III/IV and Lamjung to the right
-      const peaks = [[-158, 330, 20], [-133, 440, 17], [-118, 360, 12], [-97, 640, 12.5], [-92.5, 500, 7], [-70, 420, 14], [-55, 470, 16], [-36, 360, 18]];
+      const peaks = [[-158, 290, 30], [-133, 370, 27], [-118, 320, 20], [-98, 455, 15], [-93.5, 425, 9], [-70, 350, 24], [-55, 380, 26], [-36, 310, 28]];
       const wall = (x, z, th, t) => {
         const az = Math.atan2(z, x) / b.DEG;
         let h = 0;
         for (const [a, H, w] of peaks) {
           const u = Math.abs(((az - a + 540) % 360) - 180) / w;
-          if (u < 1) h = Math.max(h, H * Math.pow(1 - u, 1.25));
+          if (u < 1) h = Math.max(h, H * Math.pow(1 - u, 1.1));
         }
-        const base = 150 * Math.max(0, 1 - Math.abs(((az + 100 + 540) % 360) - 180) / 95);
+        // one unbroken range under the summits, its long ridges holding snow from end to end
+        const base = 225 * smooth(0, 0.35, 1 - Math.abs(((az + 100 + 540) % 360) - 180) / 105);
         const rough = 0.8 + 0.34 * b.ridged(x / 190, z / 190) + 0.12 * b.ridged(x / 55, z / 55);
-        return b.crest(t, x, z) * Math.max(h, base * (0.7 + 0.6 * b.ridged(x / 260 + 4, z / 260))) * rough;
+        return b.crest(t, x, z) * Math.max(h, base * (0.72 + 0.56 * b.ridged(x / 260 + 4, z / 260))) * rough;
       };
       b.range({ r0: 1750, r1: 2500, na: 1080, nr: 34, height: wall }, { rock: '#4c5262', rock2: '#676a76', snow: '#f4f6fc', snowLine: 205, snowAmt: 1, streak: 0.8, haze: 0.3, bump: 1.3, mist: 0.6 }, -34);
       for (const [r0, r1, h, haze, order, seed] of [[900, 1150, 110, 0.26, -22, 2], [1200, 1500, 170, 0.44, -26, 7]]) {
@@ -4054,7 +4092,7 @@ const NEPAL = {
    CAPPADOCIA: Goreme among its fairy chimneys, balloons rising at dawn, the capped cones of
    Pasabag, the potters of Avanos on the red river, and Uchisar's castle rock.
    ==================================================================================== */
-const TUFF = ['#d8bc94', '#e2cca6', '#cca480', '#dcc298', '#c09476', '#e6d4b0'];
+const TUFF = ['#d4c2a6', '#dfd0b4', '#c6ae92', '#d9c9ac', '#bca088', '#e5dac2'];
 const tuffColor = (seed, height) => bands(TUFF, height, 1.4, seed);
 
 // a tuff cone with its grooves, sometimes wearing the dark basalt hat that made it
@@ -4264,16 +4302,17 @@ async function cappadociaInit(assets, kit) {
     chimney(b, -3.6, -0.6, 12.5, 2.4, { seed: 23, lean: -0.05 });
     chimney(b, -10, 1.5, 15, 2.8, { seed: 24, holes: 2 }); chimney(b, 9.5, 0.5, 11, 2.6, { seed: 25, holes: 2 }); chimney(b, 13.5, -3, 8, 2.1, { seed: 26 }); chimney(b, -14.5, -2, 7, 2.4, { seed: 27, cap: false });
   });
-  make('cliff', (b) => {
+  const valleyWall = (b, near) => {
     // a valley wall of soft tuff, fluted by rain, honeycombed with old pigeon lofts, a few still painted
-    const face = jebel(b, { y: -2, rx: 24, rz: 8, h: 19, seed: 31, nu: 96, nv: 20, color: tuffColor(31, 3.4), clefts: Array.from({ length: 11 }, (_, k) => ({ a: -1.25 + k * 0.25 + 0.06 * Math.sin(k * 7), w: 0.045 + 0.03 * hash(k + 2), d: 0.1 + 0.16 * hash(k + 5), from: 0.05 + 0.3 * hash(k + 8) })) });
-    for (const [x, h, sc] of [[-17, 12, 1], [14, 15, 1.15], [23, 9, 0.8]]) chimney(b, x, 3 + 3 * hash(x), h, 3.2 * sc, { seed: 40 + x, cap: x !== 23, seg: 12, rings: 8 });
-    const r = rng(32), nu = 96;
+    const nu = near ? 72 : 30, face = jebel(b, { y: -2, rx: 24, rz: 8, h: 19, seed: 31, nu, nv: near ? 16 : 8, color: tuffColor(31, 3.4), clefts: Array.from({ length: 11 }, (_, k) => ({ a: -1.25 + k * 0.25 + 0.06 * Math.sin(k * 7), w: 0.05 + 0.03 * hash(k + 2), d: 0.1 + 0.16 * hash(k + 5), from: 0.05 + 0.3 * hash(k + 8) })) });
+    for (const [x, h, sc] of [[-17, 12, 1], [14, 15, 1.15], [23, 9, 0.8]]) chimney(b, x, 3 + 3 * hash(x), h, 3.2 * sc, { seed: 40 + x, cap: x !== 23, seg: near ? 10 : 6, rings: near ? 7 : 3 });
+    if (!near) return;
+    const r = rng(32);
     for (let g = 0; g < 9; g++) {
       // a cluster of niches seated on the rock, turned the way the wall looks there
-      const i0 = Math.round((r() - 0.5) * 2.2 / TAU * nu), j0 = 6 + Math.floor(r() * 7), paint = g % 3 === 0 ? (g % 2 ? '#f2e8d8' : '#b86a50') : null;
+      const i0 = Math.round((r() - 0.5) * 2.2 / TAU * nu), j0 = 5 + Math.floor(r() * 5), paint = g % 3 === 0 ? (g % 2 ? '#f2e8d8' : '#b86a50') : null;
       for (let n = 0; n < 8; n++) {
-        const i = (i0 + (n % 4) * 2 + nu) % nu, j = j0 + Math.floor(n / 4) * 2;
+        const i = (i0 + (n % 4) + nu) % nu, j = j0 + Math.floor(n / 4) * 2;
         const p = face(i, j), du = face((i + 1) % nu, j).sub(face((i + nu - 1) % nu, j)), dv = face(i, j + 1).sub(face(i, j - 1)), m = du.cross(dv).normalize();
         if (Math.abs(m.y) > 0.6) continue;
         b.at(p.x, p.y, p.z, Math.atan2(m.x, m.z), () => {
@@ -4283,11 +4322,12 @@ async function cappadociaInit(assets, kit) {
         });
       }
     }
-  });
+  };
+  lod('cliff', (b) => valleyWall(b, true), (b) => valleyWall(b, false));
   await kit.breathe();
   for (let v = 0; v < 3; v++) make(`house${v}`, (b) => caveHouse(b, v, sg.hotel[v], rng(60 + v)));
   for (const gold of [true, false]) lod(gold ? 'poplarG' : 'poplar', (b) => poplar(b, rng(gold ? 3 : 4), gold), (b) => poplar(b, rng(gold ? 3 : 4), gold, 1));
-  small('vine', (b) => shrub(b, rng(5), ['leaf#7a8a2a', '#a89a34', 'leaf#b87a26'].map((c) => (c[0] === '#' ? `leaf${c}` : c)), 0.75, 80));
+  small('vine', (b) => shrub(b, rng(5), ['leaf#7a8a2a', '#a89a34', 'leaf#b87a26'].map((c) => (c[0] === '#' ? `leaf${c}` : c)), 0.8, 52));
   small('dry', (b) => drybush(b, rng(6), 0.7, '#a89668'));
   small('pumpkin', (b) => { const r = rng(7); for (let i = 0; i < 7; i++) { const x = (r() - 0.5) * 2.4, z = (r() - 0.5) * 2.4, s = 0.14 + r() * 0.08; ball(b, x, s * 0.8, z, s, s * 0.85, s, `paint${pick(r, ['#e8b822', '#d89a1a', '#c8c43a'])}`, { seg: 9, rings: 5 }); b.beam(V(x, s * 1.6, z), V(x + 0.05, s * 1.6 + 0.09, z), 0.03, 'leaf#5a6a2a'); } for (let i = 0; i < 20; i++) leaf(b, V((r() - 0.5) * 2.8, 0.03, (r() - 0.5) * 2.8), V(r() - 0.5, 0.3, r() - 0.5).multiplyScalar(0.34), 0.22, 'leaf#8a8a44'); });
   make('balloonA', (b) => hotAir(b, ['#c8322a', '#f2b820', '#f2ece0']));
@@ -4403,7 +4443,7 @@ async function cappadociaInit(assets, kit) {
       if (id === 'goreme' && s % 11 === 5) for (const side of [-1, 1]) {
         const d = side * (pave + 4.6 + f.rnd() * 2);
         if (!f.free(s, d, 4)) { /* an event stands here */ } else if (f.rnd() < 0.62) { f.put(`cp_house${(f.rnd() * 3) | 0}`, s, d, { face: 'road', rot: (f.rnd() - 0.5) * 0.3, y: f.roadY(s) - 0.1, scale: [1, 0.82 + f.rnd() * 0.3, 1] }); f.reserve(s - 5, s + 5, d - 4.5, d + 4.5); }
-        else { f.put(`cp_cone${[1, 2, 0][(f.rnd() * 3) | 0]}`, s, d + side * 2.5, { face: 'road', y: f.roadY(s) - 0.5, rot: (f.rnd() - 0.5) * 0.8, scale: 0.75 + f.rnd() * 0.35 }); f.reserve(s - 5, s + 5, d - 4, d + 4); }
+        else { f.put(`cp_cone${[2, 1, 2, 2, 0][(f.rnd() * 5) | 0]}`, s, d + side * 2.5, { face: 'road', y: f.roadY(s) - 0.5, rot: (f.rnd() - 0.5) * 0.8, scale: 0.75 + f.rnd() * 0.35 }); f.reserve(s - 5, s + 5, d - 4, d + 4); }
       }
       // chimneys: crowding behind the houses in town, standing free in the valleys
       const dens = { goreme: [14, 22, 46], valley: [15, 14, 62], launch: [46, 60, 120], river: [60, 70, 140], uchisar: [26, 30, 90] }[id];
@@ -4603,8 +4643,8 @@ const CAPPADOCIA = {
    Balat, Galata bridge and tower, the old tram, and Sultanahmet among tulips and Judas trees.
    ==================================================================================== */
 const LEAD = 'metal#8c96a0';
-// masonry washed by floodlights after dark
-const floodlit = (l, c, glow = 0.2) => ({ l, c, glow, glowColor: '#d8a460' });
+// masonry washed by floodlights after dark, about as bright as a lit window
+const floodlit = (l, c) => ({ l, c, glow: 0.13, glowColor: '#d8a460' });
 
 // a lead-sheeted Ottoman dome on its windowed drum with a gilt alem
 function leadDome(b, x, y, z, R, { drum = R * 0.32, windows = Math.round(R * 2.4) + 6, seg = 24, stone = 'stone#d8d0c0' } = {}) {
@@ -4617,7 +4657,7 @@ function leadDome(b, x, y, z, R, { drum = R * 0.32, windows = Math.round(R * 2.4
   turned(b, x, top, z, [[a * 1.2, 0], [a * 1.6, a * 1.2], [a * 0.4, a * 2.2], [a, a * 3], [a * 0.3, a * 3.8], [a * 0.7, a * 4.4], [0.01, a * 7]], 'metal#e0b840', { seg: 8 });
 }
 // pencil minaret with stalactite-carried galleries
-function minaretT(b, x, z, h, galleries = 3, r = 1.5, stone = floodlit('stone', '#e2dccc', 0.26)) {
+function minaretT(b, x, z, h, galleries = 3, r = 1.5, stone = floodlit('stone', '#e2dccc')) {
   b.box(x - r * 1.25, -1, z - r * 1.25, x + r * 1.25, h * 0.14, z + r * 1.25, stone);
   turned(b, x, h * 0.14, z, [[r * 1.15, 0], [r, h * 0.04], [r * 0.82, h * 0.64]], stone, { seg: 14 });
   for (let k = 0; k < galleries; k++) {
@@ -4631,7 +4671,7 @@ function minaretT(b, x, z, h, galleries = 3, r = 1.5, stone = floodlit('stone', 
 
 // Sultan Ahmed: the cascade of domes, six minarets and the arcaded forecourt
 function blueMosque(b) {
-  const st = floodlit('stone', '#cfc9bc'), st2 = floodlit('stone', '#bcb6a8', 0.16);
+  const st = floodlit('stone', '#cfc9bc'), st2 = floodlit('stone', '#bcb6a8');
   const wall = (x0, x1, y0, y1, z, rows, fill = 'archwindow') => {
     const n = Math.max(1, Math.round((x1 - x0) / 4.2)), w = (x1 - x0) / n, h = (y1 - y0) / rows;
     for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) archBay(b, { x0: x0 + i * w, x1: x0 + (i + 1) * w, y0: y0 + j * h, y1: y0 + (j + 1) * h, z, type: 'pointed', w: w * 0.5, sill: y0 + j * h + h * 0.18, apex: y0 + (j + 1) * h - h * 0.14, depth: 0.5, wall: st, fill, trim: st2, trimW: 0.18, seg: 8 });
@@ -4665,7 +4705,7 @@ function blueMosque(b) {
 
 // Hagia Sophia: the broad shallow dome on its rose-ochre mass with four unequal minarets
 function hagia(b) {
-  const w = floodlit('plaster', '#c88a72', 0.24), w2 = floodlit('plaster', '#b87a64'), trim = 'stone#d8c8b0';
+  const w = floodlit('plaster', '#c88a72'), w2 = floodlit('plaster', '#b87a64'), trim = 'stone#d8c8b0';
   b.box(-30, -2, -46, 30, 13, 0, w);
   for (let x = -26; x <= 26; x += 5.2) for (const y of [2.5, 7.8]) archBay(b, { x0: x - 1.6, x1: x + 1.6, y0: y - 0.6, y1: y + 3.4, z: 0.05, type: 'round', w: 1.8, sill: y, apex: y + 2.8, depth: 0.35, wall: w, fill: 'archwindow', trim, trimW: 0.12, seg: 8 });
   for (const x of [-21, -7, 7, 21]) { b.box(x - 2.6, -2, -0.5, x + 2.6, 17, 4, w2); b.pyramid(x, 17, 1.7, 5.4, 4.8, 2.0, LEAD); }
@@ -4681,7 +4721,7 @@ function hagia(b) {
 
 // Ortakoy: the little baroque mosque at the water's edge with two slender minarets
 function ortakoy(b) {
-  const st = floodlit('stone', '#e8dcc4'), tr = floodlit('stone', '#f4ecd8', 0.24);
+  const st = floodlit('stone', '#e8dcc4'), tr = floodlit('stone', '#f4ecd8');
   b.box(-10, -3, -12, 10, 0.4, 7, 'stone#c8bca4');
   for (const [ry, x, z] of [[0, 0, 0], [HALF_PI, 6.5, -5.5], [-HALF_PI, -6.5, -5.5]]) b.at(x, 0.4, z, ry, () => {
     for (let i = 0; i < 3; i++) archBay(b, { x0: -6.5 + i * 13 / 3, x1: -6.5 + (i + 1) * 13 / 3, y0: 0, y1: 11, z: 0, type: 'round', w: 2.7, sill: 1.4, apex: 9.4, depth: 0.5, wall: st, fill: 'archwindow', trim: tr, trimW: 0.25 });
@@ -4694,11 +4734,11 @@ function ortakoy(b) {
   b.box(-5.6, 11.7, -10.6, 5.6, 13, -0.6, st);
   leadDome(b, 0, 13, -5.6, 5.4, { drum: 2.6, seg: 24, stone: st });
   for (const x of [-5.8, 5.8]) for (const z of [-0.4, -10.8]) { turned(b, x, 13, z, [[0.9, 0], [0.8, 1.4], [0.2, 2.1]], st, { seg: 8 }); leadDome(b, x, 14.9, z, 0.8, { drum: 0, seg: 8 }); }
-  for (const x of [-9, 9]) minaretT(b, x, 3.5, 34, 1, 0.85, floodlit('stone', '#ece2cc', 0.26));
+  for (const x of [-9, 9]) minaretT(b, x, 3.5, 34, 1, 0.85, floodlit('stone', '#ece2cc'));
 }
 
 function galataTower(b) {
-  const st = floodlit('stone', '#c4ac8c'), dk = floodlit('stone', '#9c8468', 0.14);
+  const st = floodlit('stone', '#c4ac8c'), dk = floodlit('stone', '#9c8468');
   turned(b, 0, -2, 0, [[9.4, 0], [8.8, 4], [8.2, 6], [8.0, 36], [8.4, 37]], st, { seg: 30 });
   for (let k = 0; k < 6; k++) for (let i = 0; i < 9; i++) b.at(0, 4 + k * 5.2, 0, (i / 9) * TAU + k * 0.35, () => { b.quad(V(-0.42, 0, 8.22 - k * 0.012), V(0.42, 0, 8.22 - k * 0.012), V(0.42, 1.5, 8.22 - k * 0.012), V(-0.42, 1.5, 8.22 - k * 0.012), 'window'); b.box(-0.62, 1.5, 7.9, 0.62, 1.78, 8.3, dk); });
   turned(b, 0, 35, 0, [[8.4, 0], [9.3, 0.8], [9.4, 1.6], [8.4, 1.8]], dk, { seg: 30 });
@@ -5125,8 +5165,8 @@ async function istanbulInit(assets, kit) {
     fountain: placer('is')('fountain', 7, 1),
     obelisk: placer('is')('obelisk', 9, -1),
     garden: placer('is')('garden', 9, 1),
-    hagia(f) { f.put('is_hagia', f.at, -(f.half + 52), { face: 'road', y: f.roadY(f.at) - 0.2 }); },
-    bluemosque(f) { f.put('is_bluemosque', f.at + 10, f.half + 76, { face: 'road', y: f.roadY(f.at) - 0.1, scale: 1.05 }); },
+    hagia(f) { f.put('is_hagia', f.at, -(f.half + 52), { face: 'road', rot: -0.45, y: f.roadY(f.at) - 0.2 }); },
+    bluemosque(f) { f.put('is_bluemosque', f.at + 10, f.half + 76, { face: 'road', rot: 0.45, y: f.roadY(f.at) - 0.1, scale: 1.05 }); },
   };
 
   return {
@@ -5338,8 +5378,8 @@ const ISTANBUL = {
    WADI RUM: the old Hejaz railway, Rum village under its mountain, red sand between sheer
    sandstone massifs, the rock bridge, and a Bedouin camp of black goat-hair tents.
    ==================================================================================== */
-const SANDSTONE = ['#b8603a', '#c87048', '#a85236', '#d0845a', '#9a4a34', '#c46a40'];
-const PALE = ['#dcae84', '#e4bc94', '#cf9a70'];
+const SANDSTONE = ['#9e5a3e', '#ac6a4a', '#8e4c36', '#b47656', '#7c4232', '#a46046'];
+const PALE = ['#c89c7c', '#d4ac8c', '#bc8a6a'];
 // streaked red walls under paler, weathered crowns
 const rumColor = (seed, crown) => {
   const low = bands(SANDSTONE, 9, 4, seed), high = bands(PALE, 5, 2, seed + 3);
@@ -5389,7 +5429,12 @@ const jebelColor = (seed, crown) => {
   return (i, j, p, n) => {
     const c = base(i, j, p, n);
     const streak = smooth(0.56, 0.8, noise(p.x / 2.6 + p.z / 2.9 + seed * 7, p.y / 46));
-    if (p.y > 6 && p.y < crown) c.multiplyScalar(1 - 0.3 * streak);
+    // great pale scars where slabs have fallen from the face, then the dark varnish running down
+    c.lerp(col('#d2a682'), 0.75 * smooth(0.66, 0.74, noise(p.x / 17 + seed * 3, (p.y + p.z * 0.4) / 23)) * (p.y < crown ? 1 : 0));
+    if (p.y > 6 && p.y < crown) c.multiplyScalar(1 - 0.34 * streak);
+    // thin beds, one upon another
+    const bed = (p.y + 1.4 * noise(p.x / 13, p.z / 13)) / 3.1;
+    if (bed - Math.floor(bed) < 0.18) c.multiplyScalar(0.84);
     if (p.y < 7) c.lerp(col('#c47248'), 0.45 * (1 - smooth(2, 7, p.y)));
     return c.multiplyScalar(1.12);
   };
@@ -5433,16 +5478,25 @@ function sevenPillars(b) {
   talus(b, r, 52, 30, 96, 15, color);
 }
 
-// Um Fruth: a natural rock bridge you can walk over
+// Um Fruth: a natural rock bridge you can walk over, two weathered stacks still joined at the top
 function rockBridge(b) {
-  const color = rumColor(62, 17);
+  const color = jebelColor(62, 30);
   for (const s of [-1, 1]) {
-    crag(b, { x: s * 11, y: -2, r: 5.2, h: 17, seg: 22, rings: 16, seed: 63 + s, rough: 0.18, fluting: 0.08, mat: 'plaster', color, lean: -s * 0.14, profile: (t) => (t < 0.2 ? 1.5 - t * 3 : t < 0.7 ? 0.9 - (t - 0.2) * 0.4 : 0.7 + (t - 0.7) * 1.4) });
-    crag(b, { x: s * 16, y: -2, z: -2, r: 4.5, h: 8, seg: 14, rings: 8, seed: 66 + s, rough: 0.3, mat: 'plaster', color, profile: (t) => 1 - t * 0.7 });
+    // each pier: a fluted stack that swells into the shoulder of the arch
+    jebel(b, { x: s * 12.2, y: -2, rx: 4.6, rz: 4.2, h: 17.5, seed: 63 + s, nu: 56, nv: 22, color, ry: s * 0.5 });
+    jebel(b, { x: s * 16.5, y: -2, z: -1.5, rx: 4.4, rz: 3.4, h: 8.5 + s, seed: 66 + s, nu: 36, nv: 12, color, ry: -s * 0.3 });
   }
-  const n = 26;
-  tube(b, Array.from({ length: n + 1 }, (_, i) => { const u = i / n * 2 - 1; return V(u * 11, 13.6 + 3.8 * (1 - u * u) + 0.4 * noise(i * 0.7, 3), 0.5 * noise(i * 0.4, 9)); }), Array.from({ length: n + 1 }, (_, i) => { const u = i / n * 2 - 1; return 1.35 + 1.6 * u * u + 0.45 * noise(i * 0.9, 5); }), 'plaster', { seg: 12, color });
-  folk(b, [{ x: 0.6, y: 18.7, outfit: 'thobe', top: '#e8e0d0', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[0], seed: 4 }, { x: -1.6, y: 18.4, ry: 0.7, outfit: 'shirt', top: '#2a6a8a', bottom: '#5a5248', head: 'cap', skin: SKIN.west[0], seed: 5 }]);
+  // the span: thick and ragged at the roots, worn thin in the middle, its top flat enough to cross
+  const n = 34, rows = 14;
+  grid(b, rows, n, (i, k) => {
+    const u = k / n * 2 - 1, a = (i / rows) * TAU, x = u * 12.4;
+    const thick = 2.05 + 2.6 * Math.pow(Math.abs(u), 2.2), deep = 2.7 + 1.6 * u * u;
+    const rough = 1 + 0.24 * fbm(x / 3.1 + 7, a * 1.7) + 0.14 * fbm(x * 0.9, a * 3.3);
+    const cy = 13.3 + 2.8 * (1 - u * u) + 0.6 * fbm(x / 4, 3);
+    const sa = Math.sin(a), ca = Math.cos(a);
+    return V(x + 0.3 * fbm(x, a * 2), cy + (ca > 0 ? Math.min(ca * thick, thick * 0.62) : ca * thick) * rough, sa * deep * rough + 0.6 * fbm(x / 5, 9));
+  }, 'rock', { wrap: true, color });
+  folk(b, [{ x: 0.6, y: 17.35, outfit: 'thobe', top: '#e8e0d0', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[0], seed: 4 }, { x: -1.6, y: 17.3, ry: 0.7, outfit: 'shirt', top: '#2a6a8a', bottom: '#5a5248', head: 'cap', skin: SKIN.west[0], seed: 5 }]);
 }
 
 // black goat-hair tent, long and low, open along the front, with its woven dividing curtain
@@ -5524,7 +5578,7 @@ async function rumInit(assets, kit) {
   const { parts, make, small, lod } = partsFor(kit, 'wr');
   const sg = rumSigns(kit);
   // broad mountains, longer than they are tall
-  const JEBELS = [{ w: 120, h: 70 }, { w: 84, h: 82 }, { w: 170, h: 58 }];
+  const JEBELS = [{ w: 120, h: 68 }, { w: 100, h: 68 }, { w: 170, h: 58 }];
   for (let v = 0; v < 3; v++) lod(`massif${v}`, (b) => massif(b, 3 + v * 11, JEBELS[v]), (b) => massif(b, 3 + v * 11, { ...JEBELS[v], hi: 0 }));
   await kit.breathe();
   const fallen = (b, seg, rings, list) => {
@@ -5654,10 +5708,11 @@ async function rumInit(assets, kit) {
     mosque(f) { f.put('wr_mosque', f.at, -(f.half + 15), { face: 'road', y: f.roadY(f.at) - 0.2 }); },
     shop: placer('wr')('shop', 6.5, 1),
     pickups: (f) => { const d = -(f.half + 8); f.put('wr_pickups', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
-    pillars(f) { const d = f.half + 92; f.put('wr_pillars', f.at + 30, d, { face: 'road', y: f.groundY(f.at + 30, d) - 2 }); },
+    // turned a shoulder to on-coming traffic, so the seven buttresses show on the way in
+    pillars(f) { const d = f.half + 96; f.put('wr_pillars', f.at + 70, d, { face: 'road', rot: 0.65, y: f.groundY(f.at + 70, d) - 2 }); },
     spring: (f) => { const d = f.half + 10; f.put('wr_spring', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
     inscriptions: (f) => { const d = -(f.half + 13); f.put('wr_inscriptions', f.at, d, { face: 'road', y: f.groundY(f.at, d) - 0.2 }); },
-    rockbridge: (f) => { const d = f.params.d || 42; f.put('wr_bridge', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
+    rockbridge: (f) => { const d = f.params.d || 36; f.put('wr_bridge', f.at, d, { face: 'road', rot: 0.75 * Math.sign(d), y: f.groundY(f.at, d) }); },
     goats: (f) => { const d = -(f.half + 12); f.put('wr_goats', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
     tents: (f) => { const d = (f.params.side || 1) * (f.half + 15); f.put('wr_tents', f.at, d, { face: 'road', y: f.groundY(f.at, d) - 0.03 }); },
     camp: (f) => { const d = -(f.half + 20); f.put('wr_camp', f.at, d, { face: 'road', y: f.groundY(f.at, d) - 0.03 }); },
@@ -5867,7 +5922,18 @@ function windHouse(b, v, r) {
 // wooden cargo dhow moored along the Creek with its load under tarpaulin
 function dhow(b, seed) {
   const r = rng(seed);
-  b.hull(0, -0.3, 0, 26, 7.2, 3.2, 'wood#7a4a24', { sheer: 2.6, stern: 0.7, seg: 24, rim: ['paint#2a6a8a', 'paint#8a2a1c', 'paint#2a6a4a'][seed % 3], deck: 'wood#8a6a48' });
+  const rim = ['paint#2a6a8a', 'paint#8a2a1c', 'paint#2a6a4a'][seed % 3];
+  b.hull(0, -0.3, 0, 26, 7.2, 3.2, 'wood#8a5830', { sheer: 2.6, stern: 0.3, seg: 24, rim, deck: 'wood#8a6a48' });
+  // the planking: strakes following the curve of the hull, a painted wale, the high curved stem and sternpost
+  const side = (u, k, sg) => {
+    const e = Math.abs(u * 2 - 1), wide = 3.6 * (u < 0.5 ? 0.3 + 0.7 * Math.sin(u * Math.PI) : Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.7));
+    const top = 3.2 + 2.6 * Math.pow(e, 2.4), mid = 3.2 * 0.35 + 2.6 * e ** 4 * 0.6;
+    return V((u - 0.5) * 26, -0.3 + lerp(mid, top, k), sg * (wide * lerp(0.82, 1, k) + 0.04));
+  };
+  for (const sg of [-1, 1]) for (const [k, m, w] of [[0.02, 'wood#5a3618', 0.1], [0.3, 'wood#5a3618', 0.07], [0.55, 'wood#6a421e', 0.07], [0.8, rim, 0.34]]) for (let i = 0; i < 24; i++) b.beam(side(i / 24, k, sg), side((i + 1) / 24, k, sg), w, m);
+  tube(b, [V(12.6, 4.6, 0), V(13.9, 6.4, 0), V(14.6, 7.9, 0)], [0.28, 0.2, 0.09], 'wood#5a3618', { seg: 7 });
+  tube(b, [V(-12.6, 4.6, 0), V(-13.3, 5.9, 0), V(-13.3, 6.7, 0)], [0.3, 0.22, 0.14], 'wood#5a3618', { seg: 7 });
+  b.railing(V(-12.2, 5.0, -1.3), V(-12.2, 5.0, 1.3), 0.8, rim, { gap: 0.35 });
   b.box(-10.5, 2.6, -2.6, -6, 5.0, 2.6, 'wood#9a6a3a').box(-10.8, 5.0, -2.9, -5.6, 5.2, 2.9, 'paint#e8e0cc', { bottom: true });
   for (let i = 0; i < 3; i++) for (const s of [-1, 1]) b.quad(V(-9.8 + i * 1.3, 3.4, s * 2.62), V(-8.9 + i * 1.3, 3.4, s * 2.62), V(-8.9 + i * 1.3, 4.4, s * 2.62), V(-9.8 + i * 1.3, 4.4, s * 2.62), 'window', { double: true });
   b.beam(V(2, 2, 0), V(3, 13, 0), 0.3, 'wood#6a4420').beam(V(-4, 9, 0), V(9, 12.5, 0), 0.14, 'wood#6a4420');
@@ -5985,6 +6051,11 @@ async function dubaiInit(assets, kit) {
   await kit.breathe();
   lod('date', (b) => datePalm(b, rng(3)), (b) => datePalm(b, rng(3), 1));
   lod('ghaf', (b) => ghaf(b, rng(4)), (b) => ghaf(b, rng(4), 1));
+  small('dry', (b) => drybush(b, rng(12), 0.75, '#b09868'));
+  make('fence', (b) => {
+    for (const x of [-2, 0]) b.beam(V(x, -0.3, 0), V(x, 1.15, 0), 0.08, 'wood#8a7456');
+    for (const y of [0.45, 0.8, 1.08]) b.beam(V(-2, y, 0), V(2, y, 0), 0.015, 'metal#8a8478');
+  });
   small('tuft', (b) => drybush(b, rng(6), 0.5, '#b0a070'));
   make('lamp', (b) => lamp(b, 'modern', 7));
   make('lantern', (b) => lamp(b, 'old', 3.4));
@@ -6009,6 +6080,46 @@ async function dubaiInit(assets, kit) {
     for (const x of [-4, 4]) for (const z of [0.2, 1.4]) b.beam(V(x, 0.4, z), V(x, 3, z), 0.12, 'wood#5a3a20');
     b.hip(0, 3, 0.8, 9, 2.2, 1.0, 'thatch#b89460', { over: 0.5 });
     b.sign(sg.abra, 0, 2.6, 1.6, { width: 4 });
+  });
+  make('planter', (b) => {
+    const r = rng(31);
+    b.box(-4.2, -0.2, -0.9, 4.2, 0.42, 0.9, 'stone#d8d0c0');
+    b.box(-4.0, 0.42, -0.72, 4.0, 0.5, 0.72, 'leaf#3c6a26');
+    for (let x = -3.6; x < 3.7; x += 1.03) ball(b, x, 0.6, -0.4, 0.56, 0.24, 0.28, 'leaf#2f5a20', { seg: 6, rings: 3 });
+    for (let i = 0; i < 90; i++) { const x = (r() - 0.5) * 7.8, p = V(x, 0.52 + r() * 0.1, 0.32 + (r() - 0.5) * 0.5); b.tri(p, p.clone().add(V(0.13, 0.04, 0)), p.clone().add(V(0.06, 0.1, -0.08)), `leaf${x < -1.2 || x > 1.6 ? '#e8347a' : '#f4f0e8'}`); }
+  });
+  for (let v = 0; v < 2; v++) make(`podium${v}`, (b) => {
+    const stone = v ? 'stone#d8ccb4' : 'paint#e4e0d8', W = v ? 17 : 19;
+    b.box(-W / 2, -0.8, -7, W / 2, 0.15, 3.4, 'paving#c8c0b0');
+    b.box(-W / 2 + 0.3, 0.15, -6.6, W / 2 - 0.3, 8.2, 0, stone, { top: false });
+    b.quad(V(-W / 2 + 0.6, 0.2, 0.02), V(W / 2 - 0.6, 0.2, 0.02), V(W / 2 - 0.6, 3.7, 0.02), V(-W / 2 + 0.6, 3.7, 0.02), 'shop');
+    b.quad(V(-W / 2 + 0.6, 4.6, 0.02), V(W / 2 - 0.6, 4.6, 0.02), V(W / 2 - 0.6, 7.4, 0.02), V(-W / 2 + 0.6, 7.4, 0.02), 'glass#9cc0cc');
+    for (let x = -W / 2 + 0.45; x <= W / 2 - 0.4; x += (W - 0.9) / 6) b.box(x - 0.16, 0.15, -0.05, x + 0.16, 8.0, 0.22, stone);
+    b.box(-W / 2 + 0.1, 3.75, -0.1, W / 2 - 0.1, 4.45, 0.45, stone, { bottom: true });
+    b.box(-W / 2, 8.0, -6.9, W / 2, 8.45, 0.45, stone, { bottom: true });
+    for (let i = 0; i < 3; i++) { const x = -W / 2 + 2.6 + i * (W - 5.2) / 2; if (v) awning(b, x - 2.0, x + 2.0, 3.45, 0.2, 1.7, `fabric${['#1f5a5a', '#8a2a2a', '#c89040'][i]}`, { poles: false, drop: 0.45 }); turned(b, x, 0.15, 2.2, [[0.04, 0], [0.04, 0.72], [0.42, 0.74], [0.42, 0.78]], 'metal#8a8a90', { seg: 12 }); for (const sx of [-0.75, 0.75]) b.box(x + sx - 0.22, 0.15, 1.95, x + sx + 0.22, 0.62, 2.45, 'wood#6a4a30'); if (!v) { b.beam(V(x, 0.78, 2.2), V(x, 2.5, 2.2), 0.05, 'metal#c8c8cc'); turned(b, x, 2.2, 2.2, [[1.3, 0], [0.7, 0.28], [0.02, 0.4]], 'fabric#eee6d4', { seg: 12 }); } }
+  });
+  make('mosque', (b) => {
+    // the old quarter's mosque: a low arcaded hall of sandy render and its tall, slender minaret
+    const w = floodlit('plaster', '#dcc29a'), t = floodlit('plaster', '#e8d4b0'), dk = 'plaster#c8ac84';
+    b.box(-10, -1, -8, 8, 0.3, 1.6, 'stone#c4ac88').box(-9.6, 0.3, -7.6, 3.6, 5.4, -0.4, w, { top: false });
+    for (let i = 0; i < 5; i++) archBay(b, { x0: -9.6 + i * 2.64, x1: -9.6 + (i + 1) * 2.64, y0: 0.3, y1: 5.4, z: 0.6, type: 'pointed', w: 1.85, sill: 0.32, apex: 4.3, depth: 1.0, wall: w, fill: i === 2 ? 'door#4a2e18' : 'lattice#8a6a42', trim: t, trimW: 0.14, seg: 10 });
+    b.box(-9.7, 5.4, -7.7, 3.7, 5.65, 0.75, dk);
+    parapet(b, -9.6, 3.6, 5.65, 0.7, { mat: w, trim: t, merlon: 'square', step: 0.75, h: 0.55 });
+    for (const x of [-6.6, -3, 0.6]) { turned(b, x, 5.65, -4, [[1.55, 0], [1.55, 0.5]], w, { seg: 16 }); b.dome(x, 6.15, -4, 1.5, t, { h: 1.35, seg: 16 }); b.beam(V(x, 7.4, -4), V(x, 8.1, -4), 0.06, 'metal#d8b45a'); }
+    b.box(4.4, 0.3, -2.8, 7.6, 9, 0.4, w);
+    turned(b, 6, 9, -1.2, [[1.55, 0], [1.42, 11]], w, { seg: 8 });
+    for (const [y, rr] of [[20, 2.1], [27.6, 1.65]]) {
+      turned(b, 6, y - 1, -1.2, [[rr * 0.68, 0], [rr * 0.8, 0.45], [rr, 0.85], [rr, 1], [rr * 0.6, 1]], t, { seg: 8 });
+      for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; b.beam(V(6 + Math.sin(a) * rr * 0.93, y, -1.2 + Math.cos(a) * rr * 0.93), V(6 + Math.sin(a) * rr * 0.93, y + 0.95, -1.2 + Math.cos(a) * rr * 0.93), 0.1, t); }
+      turned(b, 6, y + 0.95, -1.2, [[rr * 0.98, 0], [rr * 0.98, 0.13], [rr * 0.9, 0.13]], t, { seg: 16 });
+    }
+    turned(b, 6, 20, -1.2, [[1.12, 0], [1.05, 6.6]], w, { seg: 8 });
+    turned(b, 6, 27.6, -1.2, [[0.82, 0], [0.8, 3.2]], w, { seg: 8 });
+    b.dome(6, 30.8, -1.2, 0.95, t, { h: 1.25, seg: 12 });
+    b.beam(V(6, 31.9, -1.2), V(6, 33.4, -1.2), 0.08, 'metal#d8b45a');
+    for (let i = 0; i < 9; i++) { const a = 0.6 + (i / 8) * (TAU - 1.2) + HALF_PI; ball(b, 6 + Math.cos(a) * 0.3, 33.7 + Math.sin(a) * 0.3, -1.2, 0.07, 0.07, 0.05, 'metal#d8b45a', { seg: 5, rings: 3 }); }
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU + 0.39; for (const y of [12.5, 16.5]) b.at(6, y, -1.2, a, () => b.quad(V(-0.16, 0, 1.46), V(0.16, 0, 1.46), V(0.16, 1.1, 1.46), V(-0.16, 1.1, 1.46), 'window')); }
   });
   make('coffee', (b) => {
     for (const x of [-3, 3]) for (const z of [-2, 1]) b.beam(V(x, 0, z), V(x, 2.7, z), 0.12, 'wood#6a4426');
@@ -6060,7 +6171,10 @@ async function dubaiInit(assets, kit) {
       }
       // the timber roof frames that span the souk lane, lamps hanging from them
       if (id === 'souk' && s % 24 === 8) f.put('du_soukbeam', s, 0, { y: f.roadY(s), rot: f.heading(s) });
-      if (id === 'downtown' && s % 30 === 15) for (const side of [-1, 1]) f.put('du_lamp', s, side * (pave - 0.5), { y: f.roadY(s), rot: f.heading(s) - side * HALF_PI });
+      // along the boulevard: clipped garden beds, and on the landward side a low run of cafes under the towers
+      if (id === 'downtown' && s % 16 === 6) for (const side of [-1, 1]) { const d = side * (pave + 1.9); if (f.free(s, d, 1.5)) f.put('du_planter', s, d, { y: f.roadY(s) - 0.05, rot: f.heading(s) + HALF_PI }); }
+      if (id === 'downtown' && s % 21 === 11) { const d = f.half + 19 + f.rnd() * 3; if (f.free(s, d, 7)) f.put(`du_podium${((s / 21) | 0) % 2}`, s, d, { face: 'road', y: f.roadY(s) - 0.1 }); }
+      if (id === 'downtown' && s % 26 === 15) { const side = (s / 26) % 2 < 1 ? -1 : 1; f.put('du_lamp', s, side * (pave - 0.5), { y: f.roadY(s), rot: f.heading(s) - side * HALF_PI }); }
       if (id === 'fahidi' && s % 26 === 13) for (const side of [-1, 1]) f.put('du_lantern', s, side * (pave - 0.2), { y: f.roadY(s) - 0.05 });
       if (id === 'downtown' && s % 46 === 20) for (const side of [-1, 1]) {
         const at = s + (side > 0 ? 0 : 23), d = side * (f.half + 36 + f.rnd() * 36);
@@ -6074,6 +6188,7 @@ async function dubaiInit(assets, kit) {
     abrastop(f) { f.put('du_abrastop', f.at, -(f.half + 9), { y: f.level + 0.8, rot: f.heading(f.at) + HALF_PI }); return floaters(f, parts, [['du_abra1', 2, -(f.half + 13), HALF_PI, 0]], { lift: -0.4 }); },
     heritage: placer('du')('heritage', 3.2, 1, { face: 'driver' }),
     coffee: placer('du')('coffee', 7, 1),
+    mosque(f) { f.put('du_mosque', f.at, -(f.half + 14), { face: 'road', y: f.roadY(f.at) - 0.15 }); },
     spices: (f) => f.put('du_souk0', f.at, f.half + 4.6, { face: 'road', y: f.roadY(f.at) - 0.05 }),
     gold: (f) => f.put('du_souk1', f.at, -(f.half + 4.6), { face: 'road', y: f.roadY(f.at) - 0.05 }),
     textiles: (f) => f.put('du_souk2', f.at, f.half + 4.6, { face: 'road', y: f.roadY(f.at) - 0.05 }),
@@ -6126,6 +6241,7 @@ const DUBAI = {
     abrastop: 'Bến abra ở Bur Dubai',
     heritage: 'Khu phố cổ Al Fahidi với tháp đón gió barjeel',
     coffee: 'Cà phê Ả Rập rót từ dallah, ăn với chà là trong majlis mái lá cọ',
+    mosque: 'Thánh đường tường màu cát và tháp cao mảnh bên khu phố cổ, cạnh lạch Dubai',
     spices: 'Chợ gia vị Deira với bao nghệ tây, ớt khô, trầm',
     gold: 'Chợ vàng Deira với vòng vàng treo kín tủ',
     textiles: 'Chợ vải Bur Dubai dưới mái gỗ',
@@ -6171,8 +6287,12 @@ const DUBAI = {
         terrain: sides(dunes({ from: 22, height: 14, length: 120 })),
         ground: { verge: ['sand', [1.22, 0.86, 0.56]], land: ['sand', [1.3, 0.82, 0.5]] },
         plants: [
-          { kind: 'du_tuft', per100: 24, d: [5, 40], scale: [0.6, 1.2], bias: 1 },
-          { kind: 'du_ghaf', per100: 1.4, d: [12, 60], scale: [0.7, 1.2] },
+          { kind: 'du_tuft', per100: 70, d: [5, 60], scale: [0.6, 1.5], bias: 1 },
+          { kind: 'du_dry', per100: 8, d: [11, 55], scale: [0.6, 1.3] },
+          { kind: 'du_ghaf', per100: 4, d: [13, 80], scale: [0.6, 1.2] },
+          // the wire fence that keeps camels off the desert highway, and its tall lamps
+          { kind: 'du_fence', every: 4, jitter: 0, d: [10.4, 10.4], face: 'road' },
+          { kind: 'du_lamp', every: 62, jitter: 0, d: [6.6, 6.6], side: 'right', face: 'road' },
         ] },
     ],
     events: [
@@ -6183,6 +6303,7 @@ const DUBAI = {
       { at: 880, span: 14, kind: 'coffee', name: 'Cà phê và chà là', clear: [3, 14] },
       { at: 1060, span: 6, kind: 'heritage', name: 'Cổng phố cổ', clear: [3, 8] },
       { at: 1260, span: 14, kind: 'coffee', name: 'Majlis mái lá cọ', clear: [3, 14] },
+      { at: 1360, span: 26, kind: 'mosque', name: 'Thánh đường và tháp gọi cầu nguyện', lead: 700, clear: [[-30, -3]] },
       { at: 1450, span: 14, kind: 'falconry', name: 'Người nuôi chim ưng', clear: [[-13, -3]] },
       { at: 1640, span: 12, kind: 'textiles', name: 'Sạp vải', clear: [3, 9] },
       { at: 1840, span: 14, kind: 'coffee', name: 'Sân trong đón khách', clear: [3, 14] },

@@ -406,9 +406,14 @@ function scooter(b, { paint = '#b81d22', rider = null, pillion = null, cargo = f
     }
   });
 }
-// a row of parked bikes (the traffic's own models)
+// a row of parked bikes (the traffic's own models), with a light version for rows further off
+function parkedRow(list) {
+  const [geometry, material] = vehicleRow(list.map(([type, o]) => [type, { ...o, parked: true, face: 1, lod: 1 }]));
+  const [lod] = vehicleRow(list.map(([type, o]) => [type, { ...o, parked: true, face: 1, lod: 2 }]));
+  return { geometry, material, lod };
+}
 function bikeRow(rnd, n) {
-  return vehicleRow(Array.from({ length: n }, (_, i) => [rnd() < 0.6 ? 'cub' : 'scooter', { x: (i - (n - 1) / 2) * 0.74, z: rnd() * 0.14, ry: rnd() * 0.1 - 0.05, paint: pick(rnd, BODIES), parked: true, face: 1, lod: 1 }]));
+  return parkedRow(Array.from({ length: n }, (_, i) => [rnd() < 0.6 ? 'cub' : 'scooter', { x: (i - (n - 1) / 2) * 0.74, z: rnd() * 0.14, ry: rnd() * 0.1 - 0.05, paint: pick(rnd, BODIES) }]));
 }
 // stand-in for bikes far down the road
 function scooterFar(b, { paint = '#b81d22', top = '#8fb4d8', helmet = '#c8322a', two = false, y = 0 } = {}) {
@@ -647,7 +652,7 @@ function backBaskets(b, rnd) {
 // a village primary school as they stand all over the highlands: yellow walls, long veranda, red
 // roof, the flag in the swept yard and a low wall along the road
 function village_school(b, sign, flag) {
-  b.box(-11, -2.5, -8, 11, 0.02, 7.4, 'concrete#b8b0a0');
+  b.box(-11, -0.3, -8, 11, 0.02, 7.4, 'concrete#b8b0a0').box(-11, -6, -8, 11, -0.3, 7.4, 'rubble#8c8478', { top: false });
   b.box(-9.6, 0, -7, 9.6, 3.5, -3.2, 'plaster#f0c44c', { top: false });
   b.facade({ x0: -9.6, x1: 9.6, y0: 0.3, z: -3.18, floors: 1, fh: 3.2, bays: 8, wall: 'plaster#f0c44c', win: 'shutters#3c7ca8', ww: 0.62, wh: 0.6, door: [1, 4, 6], doorFill: 'door#3c6c8c', frame: 'paint#f4ecd8', cornice: false });
   b.hip(0, 3.5, -5.1, 19.2, 3.9, 1.9, 'tile#b8442c', { over: 0.7 });
@@ -763,20 +768,27 @@ const karstLod = (rockMat, leafMat, seed, opt) => {
   const full = karst(rockMat, leafMat, seed, opt), far = karst(rockMat, leafMat, seed, { ...opt, detail: 0 });
   return { ...full, lod: far.geometry, castShadow: false };
 };
-// a weathered boulder or outcrop for shores and road cuts
+// a weathered boulder or outcrop for shores and road cuts: broken along a few flat joints, rough in
+// between, darker where it meets the ground and patchy with lichen
 function boulder(soup, rnd, x, y, z, rx, ry, rz, tint = '#8e897e', veg = 0) {
   const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, ph = rnd() * 10;
-  const pts = [];
+  const joints = Array.from({ length: 6 }, () => ({ n: V(rnd() - 0.5, rnd() - 0.35, rnd() - 0.5).normalize(), at: 0.58 + rnd() * 0.3 }));
+  const pts = [], shade = [], base = col(tint), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const v = V().fromBufferAttribute(p, i);
-    const k = 1 + 0.45 * fbm(v.x * 1.7 + ph, v.y * 1.7 + v.z * 1.3, 3);
-    pts.push(V(v.x * rx * k + x, v.y * ry * k + y, v.z * rz * k + z));
+    const k = 1 + 0.5 * fbm(v.x * 1.7 + ph, v.y * 1.7 + v.z * 1.3, 3) + 0.2 * noise(v.x * 4.1 + ph, v.y * 4.3 - v.z * 3.7);
+    v.multiplyScalar(k);
+    for (const j of joints) { const over = v.dot(j.n) - j.at; if (over > 0) v.addScaledVector(j.n, -over * 0.92); }
+    const mottle = 0.86 + 0.34 * noise(v.x * 2.3 + ph, v.z * 2.3 + v.y * 1.7) + 0.12 * noise(v.x * 6 - ph, v.y * 6 + v.z * 5);
+    shade.push(mottle * (0.55 + 0.45 * smooth(-0.85, -0.05, v.y)));
+    pts.push(V(v.x * rx + x, v.y * ry + y, v.z * rz + z));
   }
   for (let i = 0; i < pts.length; i += 3) {
     const n = V().subVectors(pts[i + 1], pts[i]).cross(V().subVectors(pts[i + 2], pts[i])).normalize();
     for (let j = 0; j < 3; j++) {
-      const q = pts[i + j], smoothN = V((q.x - x) / rx / rx, (q.y - y) / ry / ry, (q.z - z) / rz / rz).normalize().add(n).normalize();
-      soup.vert(q, smoothN, 0, 0, col(tint), veg * smooth(0.45, 0.9, smoothN.y));
+      const q = pts[i + j], smoothN = V((q.x - x) / rx / rx, (q.y - y) / ry / ry, (q.z - z) / rz / rz).normalize().multiplyScalar(0.55).add(n).normalize();
+      c.copy(base).multiplyScalar(shade[i + j]);
+      soup.vert(q, smoothN, 0, 0, c, veg * smooth(0.45, 0.9, smoothN.y));
     }
   }
   g.dispose();
@@ -858,9 +870,10 @@ function fallVeils(f, mat, s, d, y, width, height) {
 // keeps its level, the ground falls a little to the pool and the slope starts again behind the rock
 const gorge = (base, bays) => (s, a, ry, level, side) => {
   let y = base(s, a, ry, level, side);
-  for (const [at, depth] of bays) {
-    const k = 1 - smooth(9, 24, Math.abs(s - at));
-    if (k > 0) y = lerp(y, Math.min(y, ry - 0.3 - smooth(5, 9, a) * 1.1 + smooth(depth, depth + 6, a) * 22), k);
+  // [route distance, depth back from the road, drop of the floor below the road, half length, fade]
+  for (const [at, depth, drop = 1.1, inner = 9, outer = 24] of bays) {
+    const k = 1 - smooth(inner, outer, Math.abs(s - at));
+    if (k > 0) y = lerp(y, Math.min(y, ry - 0.3 - smooth(5, 9, a) * drop + smooth(depth, depth + 6, a) * 22), k);
   }
   return y;
 };
@@ -1129,11 +1142,29 @@ function cargoShip(b) {
   for (let k = 0; k < 4; k++) for (let z = -6; z <= 6; z += 2.4) b.quad(V(-45.9, 9 + k * 3.2, z + 0.8), V(-45.9, 9 + k * 3.2, z - 0.8), V(-45.9, 10.6 + k * 3.2, z - 0.8), V(-45.9, 10.6 + k * 3.2, z + 0.8), 'window');
   b.cyl(-50, 22, 0, 2, 1.7, 6, 'paint#b8382c', { seg: 12 });
 }
+// a ship-to-shore container crane: braced portal on four legs, the boom out over the berth, the
+// machine house behind, stays from the apex and a box hanging from the trolley
 function gantryCrane(b) {
-  for (const x of [-12, 12]) for (const z of [-7, 7]) b.beam(V(x, -2, z), V(x * 0.8, 34, z * 0.8), 1.1, 'metal#d8481c');
-  b.box(-11, 32, -6, 11, 35, 6, 'metal#d8481c', { bottom: true });
-  b.beam(V(-10, 35, 0), V(46, 38, 0), 1.5, 'metal#d8481c').beam(V(-10, 35, 0), V(-26, 36, 0), 1.5, 'metal#d8481c');
-  b.beam(V(0, 35, 0), V(0, 50, 0), 0.9, 'metal#d8481c').beam(V(0, 50, 0), V(45, 38.5, 0), 0.25, 'metal#40444a').beam(V(0, 50, 0), V(-25, 36.5, 0), 0.25, 'metal#40444a');
+  const blue = 'metal#2c5c9c', pale = 'paint#e8e8e2', steel = 'metal#3c4248';
+  for (const x of [-12, 12]) for (const z of [-8, 8]) b.beam(V(x, -2, z), V(x * 0.82, 32, z * 0.82), 1.2, blue);
+  for (const z of [-8, 8]) {
+    b.beam(V(-11.7, 4, z * 0.97), V(10.4, 18, z * 0.9), 0.5, blue).beam(V(11.7, 4, z * 0.97), V(-10.4, 18, z * 0.9), 0.5, blue);
+    for (const y of [4, 18]) b.beam(V(-11.6 + y * 0.06, y, z * (1 - y * 0.005)), V(11.6 - y * 0.06, y, z * (1 - y * 0.005)), 0.6, blue);
+  }
+  for (const x of [-11, 11]) { b.beam(V(x, 8, -7.7), V(x * 0.9, 24, 6.9), 0.45, blue); b.beam(V(x * 0.83, 32, -6.6), V(x * 0.83, 32, 6.6), 0.8, blue); }
+  for (const z of [-3, 3]) {
+    b.beam(V(-24, 33, z), V(52, 35.5, z), 1.0, blue);
+    for (let x = -24; x < 50; x += 7) b.beam(V(x, 33 + (x + 24) * 0.033, z), V(x + 3.5, 35.8 + (x + 24) * 0.033, z), 0.3, pale).beam(V(x + 3.5, 35.8 + (x + 24) * 0.033, z), V(x + 7, 33.2 + (x + 24) * 0.033, z), 0.3, pale);
+    b.beam(V(-24, 35.8, z), V(52, 38.3, z), 0.45, blue);
+    b.beam(V(2, 35, z), V(0, 54, z * 0.3), 0.8, blue).beam(V(-6, 35, z), V(0, 54, z * 0.3), 0.5, blue);
+    for (const [x, y] of [[48, 37.6], [28, 37], [-22, 36]]) b.beam(V(0, 54, z * 0.3), V(x, y, z), 0.16, steel);
+  }
+  b.box(-22, 36.4, -4.2, -9, 42, 4.2, pale, { bottom: true });
+  for (let x = -20.5; x < -10; x += 2.6) b.quad(V(x, 38.4, 4.22), V(x + 1.4, 38.4, 4.22), V(x + 1.4, 40, 4.22), V(x, 40, 4.22), 'window');
+  b.box(29, 31.4, -2.2, 33, 32.8, 2.2, pale, { bottom: true });
+  for (const z of [-2.6, 2.6]) b.beam(V(31, 31.5, z * 0.5), V(31, 16, z), 0.07, steel);
+  b.box(27.8, 13.2, -2.9, 34.2, 16, 2.9, 'metal#b8382c', { bottom: true });
+  b.dome(0, 54, 0, 0.6, { l: 'paint', c: '#ff3020', glow: 2.5 }, { seg: 8, steps: 2 });
 }
 
 function hlInit(assets, kit) {
@@ -1225,7 +1256,7 @@ function hlInit(assets, kit) {
     for (let s = f.s0; s < f.s0 + f.length; s += 1) {
       const seg = f.segmentAt(s), id = seg.id, edge = f.half + seg.pavement;
       // stone embankment with a balustrade along the sea
-      if (s % 20 === 10 && (id === 'ben' || id === 'baitho' || id === 'vinh' || id === 'cang' || id === 'dao')) {
+      if (s % 20 === 10 && (s < 2895 || s > 4000) && (id === 'ben' || id === 'baitho' || id === 'vinh' || id === 'cang' || id === 'dao')) {
         f.put('hl_wall', s, edge + 0.5, { y: f.roadY(s) - 0.1, rot: f.heading(s) });
         f.put('hl_rocks', s + 6, edge + 4.2, { y: f.level - 0.2, rot: r() * 0.4 });
         if (id === 'dao') { f.put('hl_wall', s, -(edge + 0.5), { y: f.roadY(s) - 0.1, rot: f.heading(s) + Math.PI }); f.put('hl_rocks', s + 4, -(edge + 4.2), { y: f.level - 0.2, rot: r() * 0.4 }); }
@@ -1233,7 +1264,7 @@ function hlInit(assets, kit) {
       if (s % 34 === 20 && id !== 'cau') f.put('hl_lamp', s, edge - 0.5, { y: f.roadY(s), rot: f.heading(s) + Math.PI / 2 * 3 });
       if (s % 40 === 0 && id === 'cau') for (const k of [-1, 1]) f.put('hl_lamp', s, k * (f.half + 0.6), { y: f.roadY(s), rot: f.heading(s) - k * Math.PI / 2 });
       // shophouses of Hòn Gai and Bãi Cháy
-      if ((id === 'ben' || id === 'cang') && s % 6 === 3 && (id === 'cang' || r() < 0.75)) {
+      if ((id === 'ben' || id === 'cang') && s % 6 === 3 && s < 2890 && (id === 'cang' || r() < 0.75)) {
         const k = (r() * 4) | 0, d = -(edge + 6.2);
         if (f.free(s, d, 3)) { f.put(`hl_house${(f.k + (k & 1)) % 4}`, s, d, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 5, d + 5); }
       }
@@ -1452,7 +1483,7 @@ const HALONG = {
   },
   route: {
     length: 6000, limit: 50,
-    zones: [{ from: 0, limit: 40 }, { from: 900, limit: 50 }, { from: 2950, limit: 60 }, { from: 3900, limit: 50 }, { from: 5000, limit: 40 }],
+    zones: [{ from: 0, limit: 40 }, { from: 900, limit: 50 }, { from: 2870, limit: 60 }, { from: 3900, limit: 50 }, { from: 5000, limit: 40 }],
     blend: 90,
     segments: [
       { at: 0, id: 'ben', name: 'Cảng tàu Tuần Châu', terrain: sides(hlTown, hlSea), ground: HL_GROUND, pavement: 3.6, verge: 0.4,
@@ -1536,7 +1567,7 @@ const HALONG = {
 const SP_Y = (s) => 62 + 3.6 * Math.sin(s / 330) + 1.4 * Math.sin(s / 118 + 2) - 8 * smooth(1400, 2200, s) * (1 - smooth(4700, 5400, s)) + 14 * smooth(4750, 5300, s);
 const SP_HALF = 3.05;
 // terrace contour i: distance from the road of its outer edge; widths vary slowly along the road
-const spStart = (s, side) => 7.6 + 2.6 * noise(s / 46 + side * 9, 1.3) + 1.6 * Math.sin(s / 21 + side * 2 + 2 * noise(s / 60, side));
+const spStart = (s, side) => 9.4 + 2.9 * Math.sin(s / 27 + side * 2 + 2.4 * noise(s / 60, side)) + 1.5 * Math.sin(s / 11.5 + side * 4 + 3 * noise(s / 33, side + 2)) + 0.8 * noise(s / 16 + side * 9, 1.3);
 const spWidth = (s, i, side) => 4.1 + 4.6 * noise(s / 37 + side * 17 + i * 0.21, i * 0.83 + side * 3) + 1.1 * Math.sin(s / 27 + i * 0.9 + side);
 function spStep(s, a, side, max) {
   let d = spStart(s, side), i = 0;
@@ -1619,8 +1650,8 @@ function paddyTexture() {
 const tone = (h, k = 1.55) => col(h).clone().multiplyScalar(k);
 const FIELD = {
   gold: ['#c89c2c', '#d4ab34', '#bd9330', '#b4a232', '#9c9c34', '#dcb642'].map((h) => tone(h)),
-  stubble: tone('#b09a66'), soil: ['#7c6244', '#8c7250', '#6c5a3a'].map((h) => tone(h)),
-  grass: ['#5c7a2a', '#6c8830', '#4f6c24'].map((h) => tone(h)), bund: tone('#8c9a3c'), lip: tone('#557226'), far: tone('#47601f'),
+  stubble: tone('#b09a66'), soil: ['#96785a', '#a48862', '#86724c'].map((h) => tone(h)),
+  grass: ['#76943a', '#8aa440', '#688630'].map((h) => tone(h)), bund: tone('#8c9a3c'), lip: tone('#557226'), far: tone('#47601f'),
 };
 function spTerraces(f, weight, mat) {
   const { s0 } = f;
@@ -1629,12 +1660,13 @@ function spTerraces(f, weight, mat) {
   const P = (s, d, y) => ({ s, d, v: V(X(s) + d, y, -(s - s0)) });
   const tint = new THREE.Color();
   const n = V(), e1 = V(), e2 = V();
-  // `wall` is 0 for level ground, else the x direction a bank faces (its second uv is height).
+  // `wall` is 0 for level ground, else the x direction a bank faces (its second uv is height);
+  // 2 or -2 is the cut end of the terraces, facing back towards or on away from the driver.
   // The winding is turned to match, so the lit side is always the one that shows.
   const quad = (a, b, c, d, colour, wall = 0) => {
     e1.subVectors(c.v, a.v); e2.subVectors(d.v, b.v);
     n.crossVectors(e1, e2).normalize();
-    const flip = wall ? n.x * wall < 0 : n.y < 0;
+    const flip = wall ? (Math.abs(wall) > 1 ? n.z : n.x) * wall < 0 : n.y < 0;
     if (flip) n.negate();
     if (wall) n.y += 0.55, n.normalize();
     for (const i of flip ? [a, c, b, a, d, c] : [a, b, c, a, c, d]) {
@@ -1669,6 +1701,9 @@ function spTerraces(f, weight, mat) {
         const crop = field(s, i, side), k = hash(i * 3.3 + Math.floor(s / 36) * 1.9 + side);
         const wall = k < 0.45 ? FIELD.soil[(k * 6.6) | 0] : FIELD.grass[((k - 0.45) * 5.4) | 0];
         const S = (d, y) => P(s, side * d, y), E = (d, y) => P(e, side * d, y);
+        // where the fields begin and end their earth is carried down, so nothing hangs in the air
+        if (weight(s - STEP) < 0.08) quad(S(a, y0 - 5), S(a2, y0 - 5), S(a2, y0), S(a, y0), FIELD.soil[i % 3], 2);
+        if (weight(e + STEP) < 0.08) quad(E(c, y1 - 5), E(c2, y1 - 5), E(c2, y1), E(c, y1), FIELD.soil[i % 3], -2);
         quad(S(a, y0), S(a2 - 0.45, y0), E(c2 - 0.45, y1), E(c, y1), crop.colour);
         // the bank that holds this field up (downhill) or faces the road (uphill)
         quad(S(a, prevY0), E(c, prevY1), E(c, y1 + 0.02), S(a, y0 + 0.02), wall, 1);
@@ -1693,7 +1728,7 @@ function spTerraces(f, weight, mat) {
           const a2 = a + 5 + 7 * noise(s / 80 + i * 0.2, i * 0.9), c2 = c + 5 + 7 * noise(s2 / 80 + i * 0.2, i * 0.9);
           const y0 = f.roadY(s) - 29 + 2.2 * i, y1 = f.roadY(s2) - 29 + 2.2 * i;
           quad(P(s, a, y0), P(s, a2, y0), P(s2, c2, y1), P(s2, c, y1), field(s, i, 3).colour);
-          quad(P(s2, c, y1 - 2.2), P(s, a, y0 - 2.2), P(s, a, y0), P(s2, c, y1), i % 3 ? FIELD.far : FIELD.soil[2], -1);
+          quad(P(s2, c, y1 - 2.2), P(s, a, y0 - 2.2), P(s, a, y0), P(s2, c, y1), i % 5 === 2 ? FIELD.soil[1] : FIELD.grass[i % 3], -1);
           a = a2; c = c2;
         }
       }
@@ -1920,7 +1955,8 @@ function spInit(assets, kit) {
   const paddyMat = kit.own(new THREE.MeshStandardMaterial({ map: paddy, vertexColors: true, roughness: 0.93, side: THREE.DoubleSide }));
   t.blades('sp_reed', { clump: 'tussock', h: 1.0, w: 0.72, tint: '#cbdc9c' });
   t.stone('sp_rock', (s, r) => { boulder(s, r, 0, 0.6, 0, 1.6, 1.2, 1.4, '#7c7a70', 0.7); boulder(s, r, 1.4, 0.2, 0.7, 0.8, 0.6, 0.7, '#8a867a', 0.5); });
-  t.stone('sp_crag', (s, r) => { for (let i = 0; i < 9; i++) boulder(s, r, r() * 8 - 4, r() * 6, r() * 3 - 1.5, 2 + r() * 2, 2 + r() * 2.4, 1.6 + r(), pick(r, ['#6c6a60', '#807c70']), 0.75); });
+  // outcrops lying back with the slope (+x is downhill, towards the road)
+  t.stone('sp_crag', (s, r) => { for (let i = 0; i < 11; i++) { const x = r() * 8 - 4; boulder(s, r, x, (3 - x) * 0.55 + r() * 1.4 - 1.2, r() * 9 - 4.5, 1.4 + r() * 1.4, 1.2 + r() * 1.3, 1.5 + r() * 1.3, pick(r, ['#6c6a60', '#807c70', '#5c6052']), 0.8); } });
   t.stone('sp_bigrock', (s, r) => boulder(s, r, 0, 0.7, 0, 1.9, 1.3, 1.35, '#968e7e', 0.15));
 
   for (let v = 0; v < 2; v++) t.make(`sp_house${v}`, (b) => hmongHouse(b, rng(150 + v), v));
@@ -1956,7 +1992,7 @@ function spInit(assets, kit) {
     b.pyramid(3.4, 0, -0.5, 1.6, 1.6, 2.2, { l: 'metal', c: '#d8dce4', metal: 0.85, rough: 0.2 });
   });
   t.make('sp_pylon', (b) => {
-    for (const [x, z] of [[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]]) b.beam(V(x, -4, z), V(x * 0.35, 34, z * 0.35), 0.45, 'metal#c4c8cc');
+    for (const [x, z] of [[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]]) b.beam(V(x * 2.1, -34, z * 2.1), V(x * 0.35, 34, z * 0.35), 0.45, 'metal#c4c8cc');
     for (let y = 4; y < 32; y += 6) { const k = 1 - (y + 4) / 58; for (const s of [-1, 1]) b.beam(V(-2.4 * k, y, s * 2.4 * k), V(2.4 * k, y + 5, s * 2.4 * k * 0.9), 0.14, 'metal#a8acb2').beam(V(s * 2.4 * k, y, -2.4 * k), V(s * 2.4 * k * 0.9, y + 5, 2.4 * k), 0.14, 'metal#a8acb2'); }
     b.box(-4, 33.6, -0.6, 4, 34.4, 0.6, 'metal#d8dce0', { bottom: true });
   });
@@ -2003,7 +2039,7 @@ function spInit(assets, kit) {
         if (r() < 0.16) { f.put(`sp_villa${(r() * 2) | 0}`, s, d + side * 3, { face: 'road', y: f.roadY(s) - 0.2 }); f.reserve(s - 6, s + 6, d - 6, d + 6); } else { f.put(`sp_hotel${(r() * 3) | 0}`, s, d, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3.5, s + 3.5, d - 5, d + 5); }
       }
       if (id === 'thitran' && s % 31 === 12) f.put('sp_tree', s, (r() < 0.5 ? -1 : 1) * (18 + r() * 8), { rot: r() * TAU, scale: 0.9 });
-      if (id === 'rung' && s % 26 === 11) f.put('sp_crag', s, -(13 + r() * 4), { rot: r() * 0.6 - 0.3, scale: 0.8 + r() * 0.5 });
+      if (id === 'rung' && s % 26 === 11 && (s < 860 || s > 936) && (s < 1390 || s > 1450)) { const d = -(13 + r() * 4); f.put('sp_crag', s, d, { y: f.groundY(s, d + 2) - 1.4, rot: r() * 0.3 - 0.15, scale: 0.8 + r() * 0.5 }); for (let i = 0; i < 3; i++) f.put(i === 1 ? 'sp_fern' : 'sp_bush', s + (i - 1) * 3, d - 1.5, { y: f.groundY(s, d - 1) + 0.6 + r(), rot: r() * TAU, scale: 0.6 + r() * 0.6 }); }
       // hamlets of the valley: houses set on the fields beside the road
       if (id === 'tavan' && s % 23 === 9 && r() < 0.8 && weight(s) > 0.9) {
         const side = r() < 0.5 ? -1 : 1, d = side * (13.5 + r() * (r() < 0.6 ? 6 : 26));
@@ -2023,8 +2059,8 @@ function spInit(assets, kit) {
     const y = f.roadY(s) - 1;
     f.put('sp_rockwall', s, d + 1, { face: 'road', y });
     fallVeils(f, fallsMat, s, d, y, width, height);
-    const pool = f.add(new THREE.Mesh(f.own(new THREE.CircleGeometry(width * 1.15, 20).rotateX(-Math.PI / 2)), kit.water('#3c6c60')), s, d + 2, { y: y + 0.5 });
-    pool.scale.z = 0.6;
+    const pool = f.add(new THREE.Mesh(f.own(new THREE.CircleGeometry(width * 0.8, 20).rotateX(-Math.PI / 2)), kit.water('#1f3c34')), s, d + 2, { y: y + 0.4 });
+    pool.scale.z = 1.4;
     for (let i = -3; i <= 3; i++) {
       f.put('sp_rock', s + i * width * 0.55, d + 3.6 - Math.abs(i) * 0.3, { y: y - 0.3, rot: i * 2.1, scale: 0.45 + 0.1 * (i & 1) });
       if (i) f.put('sp_fern', s + i * width * 0.8, d + 2.6, { y: y - 0.1, rot: i, scale: 0.55 });
@@ -2044,7 +2080,7 @@ function spInit(assets, kit) {
     gui(f) { for (let i = 0; i < 4; i++) f.put('sp_gui', f.at + i * 11, (i % 2 ? 1 : -1) * (f.half + 1.6), { y: f.roadY(f.at + i * 11) - 0.12, rot: f.heading(f.at) + i * 1.7 }); },
     reddao(f) {
       f.put('sp_gui', f.at, f.half + 1.7, { y: f.roadY(f.at) - 0.12, rot: f.heading(f.at) });
-      for (let i = 0; i < 3; i++) f.put('sp_stall1', f.at + 8 + i * 5, f.half + 4.2, { y: f.roadY(f.at + 8 + i * 5) - 0.15, rot: f.heading(f.at) - Math.PI / 2 });
+      for (let i = 0; i < 3; i++) f.put('sp_stall1', f.at + 8 + i * 5, f.half + 2.7, { y: f.roadY(f.at + 8 + i * 5) - 0.24, rot: f.heading(f.at) - Math.PI / 2 });
     },
     grill(f) {
       f.put('sp_grill', f.at, f.half + 2.5, { face: 'road', y: f.roadY(f.at) - 0.05 });
@@ -2053,8 +2089,8 @@ function spInit(assets, kit) {
       return { update: smoke.update };
     },
     villas(f) { for (const [ds, side, v] of [[0, -1, 0], [30, 1, 1]]) { f.put(`sp_villa${v}`, f.at + ds, side * (f.half + 13), { face: 'road', y: f.roadY(f.at + ds) - 0.3 }); f.put('sp_tree', f.at + ds + 9, side * (f.half + 9), { rot: ds, scale: 0.8 }); } },
-    silverfall(f) { return waterfall(f, f.at + 10, -16, 17, 4.6); },
-    creekfall(f) { return waterfall(f, f.at + 8, -14, 10, 3); },
+    silverfall(f) { return waterfall(f, f.at + 48, -16, 17, 4.6); },
+    creekfall(f) { return waterfall(f, f.at + 36, -14, 10, 3); },
     mossrocks(f) {
       for (let i = 0; i < 9; i++) { const s = f.at + i * 8, d = (i % 2 ? 1 : -1) * (f.half + 2.4 + f.rnd() * 2); f.put('sp_rock', s, d, { y: f.groundY(s, d) - 0.2, rot: f.rnd() * 6, scale: 0.7 + f.rnd() * 0.6 }); f.put('sp_fern', s + 3, -d * 1.2, { y: f.groundY(s + 3, -d * 1.2) - 0.3, scale: 0.8 + f.rnd() * 0.4 }); }
     },
@@ -2075,7 +2111,7 @@ function spInit(assets, kit) {
     },
     indigo(f) { f.put('sp_indigo', f.at, f.half + 5, { y: f.roadY(f.at) - 0.6, rot: f.heading(f.at) - Math.PI / 2 }); onField(f, 'sp_house1', f.at + 12, 15, { face: 'road' }); f.put('sp_indigo', f.at + 20, f.half + 5.2, { y: f.roadY(f.at + 20) - 0.6, rot: f.heading(f.at) - Math.PI / 2 }); },
     pigs(f) { onField(f, 'sp_pigs', f.at, 10.5, {}); onField(f, 'sp_pigs', f.at + 14, -10, { rot: 2 }); onField(f, 'sp_house0', f.at + 26, -15, { face: 'road' }); },
-    school(f) { const s = f.at + 14; f.put('sp_school', s, -(f.half + 13), { face: 'road', y: f.roadY(s) - 0.15 }); f.reserve(s - 14, s + 14, -(f.half + 22), -(f.half + 4)); },
+    school(f) { const s = f.at + 14; f.put('sp_school', s, f.half + 14, { face: 'road', y: f.roadY(s) - 0.12 }); f.reserve(s - 14, s + 14, f.half + 4, f.half + 24); },
     pounder(f) {
       onField(f, 'sp_shed', f.at, 10.4, { face: 'road' });
       const y = fieldY(f, f.at, 10.4) + 0.85;
@@ -2245,10 +2281,10 @@ const SAPA = {
       { at: 420, span: 40, kind: 'gui', name: 'Gùi hàng xuống chợ' },
       { at: 560, span: 10, kind: 'grill', name: 'Ngô khoai nướng', clear: [4, 8] },
       { at: 670, span: 30, kind: 'villas', name: 'Biệt thự Pháp', clear: [[-26, -7], [7, 26]] },
-      { at: 900, span: 20, kind: 'silverfall', name: 'Thác Bạc', lead: 800, clear: [-26, -5] },
+      { at: 862, span: 58, kind: 'silverfall', name: 'Thác Bạc', lead: 800, clear: [-27, -5] },
       { at: 1080, span: 70, kind: 'mossrocks', name: 'Đá rêu trong rừng' },
       { at: 1250, span: 80, kind: 'ferns', name: 'Dương xỉ thân gỗ' },
-      { at: 1420, span: 20, kind: 'creekfall', name: 'Suối trong rừng', clear: [-24, -5] },
+      { at: 1392, span: 46, kind: 'creekfall', name: 'Suối trong rừng', clear: [-25, -5] },
       { at: 1680, span: 10, kind: 'viewdeck', name: 'Ngắm thung lũng Mường Hoa', clear: [3, 12] },
       { at: 1850, span: 60, kind: 'harvest', name: 'Mùa gặt' },
       { at: 2060, span: 50, kind: 'buffaloes', name: 'Trâu trên ruộng' },
@@ -2643,7 +2679,7 @@ function dnInit(assets, kit) {
   for (let v = 0; v < 2; v++) t.make(`dn_seafood${v}`, (b) => seafood(b, sg[v ? 6 : 4], rng(345 + v)));
   t.make('dn_eat', (b) => eatery(b, rng(348)));
   t.make('dn_cart', (b) => foodCart(b, sg[2], rng(349)));
-  parts.dn_bikes = bikeRow(rng(350), 7);
+  parts.dn_bikes = bikeRow(rng(350), 5);
   t.small('dn_lamp', (b) => streetLamp(b, { h: 8, arm: 1.8 }));
   t.make('dn_wall', (b) => {
     b.box(-0.35, -2.4, -10, 0.35, 0.45, 10, 'stone#c4bcae');
@@ -2706,6 +2742,7 @@ function dnInit(assets, kit) {
     const r = f.rnd;
     for (let s = f.s0; s < f.s0 + f.length; s += 1) {
       const seg = f.segmentAt(s), id = seg.id, edge = f.half + seg.pavement;
+      if (id === 'bachdang' && s < 3405) continue; // the ramp off Cầu Rồng: open air on both sides
       if (id === 'mykhe' || id === 'sontra' || id === 'bachdang') {
         if (s % 20 === 10) f.put('dn_wall', s, edge + 4.6, { y: f.roadY(s) - 0.15, rot: f.heading(s) });
         if (s % 24 === 5) f.put('dn_lamp', s, edge - 0.5, { y: f.roadY(s), rot: f.heading(s) + Math.PI * 1.5 });
@@ -2723,7 +2760,7 @@ function dnInit(assets, kit) {
           const d = -(edge + 4.4);
           if (f.free(s, d, 3)) { f.put(`dn_house${(r() * 4) | 0}`, s, d - 1, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 6, d + 4); }
         }
-        if (s % 11 === 6 && r() < 0.45) f.put(r() < 0.6 ? `dn_thung${(r() * 2) | 0}` : 'dn_thungup', s, 34 + r() * 9, { y: f.groundY(s, 38) - 0.05, rot: r() * TAU });
+        if (s % 11 === 6 && r() < 0.45) { const d = 34 + r() * 9; f.put(r() < 0.6 ? `dn_thung${(r() * 2) | 0}` : 'dn_thungup', s, d, { y: f.groundY(s, d) - 0.1, rot: r() * TAU }); }
         if (s % 17 === 3 && r() < 0.6) { const d = 24 + r() * 10; if (f.free(s, d, 3)) f.put(`dn_para${(r() * 3) | 0}`, s, d, { y: f.groundY(s, d) + 0.02, rot: f.heading(s) - Math.PI / 2 }); }
         if (s % 130 === 77) f.put(`dn_boat${(r() * 2) | 0}`, s, 90 + r() * 90, { y: f.level - 0.2, rot: r() * TAU });
       }
@@ -2904,7 +2941,7 @@ function dnInit(assets, kit) {
     market(f) { f.put('dn_market', f.at + 16, -(f.half + 16), { face: 'road', y: f.roadY(f.at) - 0.15 }); f.put('dn_cart', f.at - 2, -(f.half + 3), { face: 'road', y: f.roadY(f.at) + 0.1 }); f.reserve(f.at - 6, f.at + 36, -28, -7); },
     miquang(f) { for (let i = 0; i < 4; i++) f.put('dn_eat', f.at + i * 6.6, f.half + 3.4, { face: 'road', y: f.roadY(f.at + i * 6.6) + 0.06 }); f.put('dn_cart', f.at + 29, f.half + 2.8, { face: 'road', y: f.roadY(f.at + 29) + 0.1 }); },
     banhtrang(f) { for (let i = 0; i < 3; i++) f.put('dn_eat', f.at + i * 7, -(f.half + 3.4), { face: 'road', y: f.roadY(f.at + i * 7) + 0.06 }); f.put('dn_house1', f.at + 9, f.half + 8, { face: 'road', y: f.roadY(f.at + 9) }); },
-    bikerow(f) { for (let i = 0; i < 8; i++) f.put('dn_bikes', f.at + i * 7, (i % 2 ? 1 : -1) * (f.half + 1.5), { y: f.roadY(f.at + i * 7) + 0.1, rot: f.heading(f.at) }); },
+    bikerow(f) { for (let i = 0; i < 5; i++) f.put('dn_bikes', f.at + i * 9, (i % 2 ? 1 : -1) * (f.half + 1.5), { y: f.roadY(f.at + i * 7) + 0.1, rot: f.heading(f.at) }); },
     towers(f) { for (const [ds, d, v] of [[0, -52, 2], [40, 58, 0], [80, -46, 1], [120, 70, 2], [160, -60, 0]]) f.put(`dn_tower${v}`, f.at + ds, d, { face: 'road', y: f.roadY(f.at) - 0.3 }); },
   };
 
@@ -3432,7 +3469,7 @@ function waterBus(b, flag) {
   b.beam(V(-9.2, 1.4, 0), V(-9.2, 4.8, 0), 0.06, 'metal#c8ccd0');
 }
 // motorbikes without end: near ones in full, the rest as light shapes
-function swarm(f, variants, { lanes, spacing = 6.5, back = 90, front = 300, near = 55, seed = 4 }) {
+function swarm(f, variants, { lanes, spacing = 6.5, back = 60, front = 220, near = 55, seed = 4 }) {
   const r = rng(seed), L = back + front, bikes = [];
   for (const [d, dir] of lanes) for (let u = r() * spacing; u < L; u += spacing * (0.45 + r() * 1.1)) {
     bikes.push({ u, d: d + (r() - 0.5) * 0.55, dir, v: (dir > 0 ? 8.4 : 8.8) + r() * 3.4, k: (r() * variants.length) | 0, phase: r() * 6 });
@@ -3454,7 +3491,7 @@ function swarm(f, variants, { lanes, spacing = 6.5, back = 90, front = 300, near
       const rel = ((((q.u + q.dir * q.v * t - here) % L) + L) % L) - back;
       const s = here + rel;
       if (s < 0) continue;
-      const m = meshes[q.k][rel > -6 && rel < 12 ? 0 : rel > -20 && rel < Math.min(near, 42) ? 1 : 2];
+      const m = meshes[q.k][rel > -5 && rel < 8 ? 0 : rel > -16 && rel < Math.min(near, 32) ? 1 : 2];
       o.position.set(f.roadX(s) + q.d + Math.sin(t * 0.7 + q.phase) * 0.12, f.roadY(s) + 0.01, -(s - f.zero));
       o.rotation.set(0, f.heading(s) + (q.dir > 0 ? Math.PI : 0), 0);
       o.updateMatrix();
@@ -3519,7 +3556,7 @@ function sgInit(assets, kit) {
   t.make('sg_eat', (b) => eatery(b, rng(452)));
   t.make('sg_cart', (b) => foodCart(b, sg[4], rng(453)));
   t.make('sg_cart2', (b) => foodCart(b, sg[3], rng(454)));
-  parts.sg_bikes = bikeRow(rng(455), 8);
+  parts.sg_bikes = bikeRow(rng(455), 5);
   t.make('sg_pole', utilityPole);
   t.small('sg_lamp', (b) => streetLamp(b, { h: 8, arm: 1.8 }));
   t.make('sg_flag', (b) => flagPole(b, flag, 6));
@@ -3572,7 +3609,7 @@ function sgInit(assets, kit) {
         f.put('sg_pole', s, side * (edge - 0.3), { y: f.roadY(s) - 0.1, rot: f.heading(s) });
       }
       if (id === 'hem' && s % 34 === 12) for (const side of [-1, 1]) for (let i = 0; i < 7; i++) f.cable([s, side * (edge - 0.3 + (i % 3 - 1) * 0.4), f.roadY(s) + 7.6 + (i % 4) * 0.3], [s + 34, side * (edge - 0.3 + ((i + 1) % 3 - 1) * 0.4), f.roadY(s + 34) + 7.5 + ((i + 2) % 4) * 0.3], { sag: 0.4 + (i % 3) * 0.3, radius: 0.016, color: '#151515', parts: 7 });
-      if ((id === 'hem' || id === 'benthanh' || id === 'bason') && s % 37 === 17) f.put('sg_bikes', s, -(edge - 0.9), { y: f.roadY(s) + 0.1, rot: f.heading(s) });
+      if ((id === 'hem' || id === 'benthanh' || id === 'bason') && s % 53 === 17) f.put('sg_bikes', s, -(edge - 0.9), { y: f.roadY(s) + 0.1, rot: f.heading(s) });
       if ((id === 'dongkhoi' || id === 'moi') && s % 110 === 41) for (const side of [-1, 1]) f.put('sg_tower' + ((r() * 3) | 0), s + r() * 30, side * (60 + r() * 70), { y: f.roadY(s) - 0.3, rot: r() * 0.6 });
       if (id === 'moi' && s % 46 === 7) for (const side of [-1, 1]) if (f.free(s, side * (edge + 24), 14)) {
         const k = Math.round((s - 7) / 46), v = (((k * 2 + (side > 0 ? 1 : 0)) % 3) + 3) % 3, d = side * (edge + 25 + r() * 16);
@@ -3639,7 +3676,7 @@ function sgInit(assets, kit) {
     pho(f) { for (let i = 0; i < 4; i++) f.put('sg_eat', f.at + i * 6, f.half + 2.9, { face: 'road', y: f.roadY(f.at + i * 6) + 0.06 }); f.put('sg_cart', f.at + 26, f.half + 2.6, { face: 'road', y: f.roadY(f.at + 26) + 0.1 }); },
     comtam(f) { for (let i = 0; i < 3; i++) f.put('sg_eat', f.at + i * 6.5, -(f.half + 2.9), { face: 'road', y: f.roadY(f.at + i * 6.5) + 0.06 }); },
     banhmi(f) { f.put('sg_cart', f.at, f.half + 2.2, { face: 'road', y: f.roadY(f.at) + 0.1 }); f.put('sg_cart2', f.at + 16, -(f.half + 2.2), { face: 'road', y: f.roadY(f.at + 16) + 0.1 }); },
-    bikeshop(f) { for (let i = 0; i < 4; i++) f.put('sg_bikes', f.at + i * 7, f.half + 1.4, { y: f.roadY(f.at + i * 7) + 0.1, rot: f.heading(f.at) }); f.build((b) => { for (let k = 0; k < 4; k++) b.cyl(0.7, k * 0.12, 0.2, 0.28, 0.28, 0.11, 'paint#151515', { seg: 14 }); b.box(-0.5, 0, -0.2, 0.1, 0.34, 0.2, 'paint#b8281c'); }, f.at + 12, f.half + 2.6, { y: f.roadY(f.at + 12) + 0.1, rot: -1.5 }); },
+    bikeshop(f) { for (let i = 0; i < 2; i++) f.put('sg_bikes', f.at + i * 7, f.half + 1.4, { y: f.roadY(f.at + i * 7) + 0.1, rot: f.heading(f.at) }); f.build((b) => { for (let k = 0; k < 4; k++) b.cyl(0.7, k * 0.12, 0.2, 0.28, 0.28, 0.11, 'paint#151515', { seg: 14 }); b.box(-0.5, 0, -0.2, 0.1, 0.34, 0.2, 'paint#b8281c'); }, f.at + 12, f.half + 2.6, { y: f.roadY(f.at + 12) + 0.1, rot: -1.5 }); },
     skytower(f) { f.put('sg_tower1', f.at + 60, -(f.half + 34), { face: 'road', y: f.roadY(f.at) - 0.3, scale: 1.35 }); f.put('sg_tower0', f.at + 130, f.half + 36, { face: 'road', y: f.roadY(f.at) - 0.3 }); f.reserve(f.at + 30, f.at + 160, -60, -20); },
     fireworks(f) {
       const up = fireworks(f, [{ s: f.at + 110, d: -60, y: 105 }, { s: f.at + 180, d: 40, y: 125 }, { s: f.at + 260, d: -20, y: 95 }, { s: f.at + 150, d: 90, y: 90 }]);
@@ -3990,7 +4027,7 @@ function dlInit(assets, kit) {
   t.make('dl_milk', (b) => grill(b, sg[0], rng(554)));
   t.make('dl_eat', (b) => eatery(b, rng(555)));
   t.make('dl_lights', (b) => lights(b));
-  parts.dl_bikes = bikeRow(rng(556), 6);
+  parts.dl_bikes = bikeRow(rng(556), 5);
   t.small('dl_lamp', (b) => streetLamp(b, { h: 5.5, arm: 0.8 }));
   t.make('dl_flag', (b) => flagPole(b, flag, 6));
   t.make('dl_fence', (b) => { for (let z = -10; z <= 10; z += 2) b.beam(V(0, -0.4, z), V(0, 0.95, z), 0.12, 'wood#f0ece0'); for (const y of [0.45, 0.82]) b.beam(V(0, y, -10), V(0, y, 10), 0.08, 'wood#f0ece0'); });
@@ -4331,7 +4368,7 @@ function dieselCoach(b) {
 }
 // Hải Vân Quan: the brick gate of the Nguyễn dynasty on the crest, with its carved plaque
 function hvGate(b, plaque) {
-  const brick = 'brick#a25a3a', stone = 'stone#9c968a';
+  const brick = 'brick#c4805a', stone = 'stone#bcb6a6';
   b.box(-10, -3, -3.6, 10, 0.4, 3.6, stone);
   for (const s of [-1, 1]) {
     b.box(s > 0 ? 2.0 : -8, 0.4, -3, s > 0 ? 8 : -2.0, 6.4, 3, brick);
@@ -4378,7 +4415,7 @@ function shrine(b) {
 }
 // touring bikes drawn up together, some still loaded (the traffic's own models)
 function tourers(rnd) {
-  return vehicleRow(Array.from({ length: 4 }, (_, i) => [i % 2 ? 'cubCargo' : 'cub', { x: i * 1.05 - 1.6, z: rnd() * 0.3, ry: rnd() * 0.36 - 0.18, paint: pick(rnd, BODIES), parked: true, face: 1, lod: 1 }]));
+  return parkedRow(Array.from({ length: 4 }, (_, i) => [i % 2 ? 'cubCargo' : 'cub', { x: i * 1.05 - 1.6, z: rnd() * 0.3, ry: rnd() * 0.36 - 0.18, paint: pick(rnd, BODIES) }]));
 }
 
 function hvInit(assets, kit) {
@@ -4413,7 +4450,7 @@ function hvInit(assets, kit) {
   t.make('hv_board', (b) => { for (const x of [-1.5, 1.5]) b.cyl(x, -0.3, 0, 0.07, 0.07, 2.6, 'wood#5a4028', { seg: 7 }); b.sign(board, 0, 1.9, 0.02, { width: 3.6, back: true, edge: 'wood#3a2814' }); });
   t.make('hv_bunker', bunker);
   t.make('hv_shrine', shrine);
-  for (let v = 0; v < 2; v++) t.make(`hv_tour${v}`, (b) => tourers(b, rng(620 + v)));
+  for (let v = 0; v < 2; v++) parts[`hv_tour${v}`] = tourers(rng(620 + v));
   for (let v = 0; v < 3; v++) t.make(`hv_stall${v}`, (b) => marketStall(b, sg[[1, 2, 1][v]], rng(622 + v), v));
   t.make('hv_eat', (b) => eatery(b, rng(626)));
   for (let v = 0; v < 2; v++) t.make(`hv_thung${v}`, (b) => thung(b, rng(627 + v)));
@@ -4444,7 +4481,12 @@ function hvInit(assets, kit) {
       if (climb) {
         if (s % 20 === 10) f.put('hv_posts', s, f.half + 2.0, { y: f.roadY(s) - 0.12, rot: f.heading(s) });
         if (s % 20 === 4) f.put('hv_rail', s, 29, { y: HV_RAIL(s) - 0.3, rot: f.heading(s) });
-        if (s % 17 === 5 && r() < 0.5 && Math.abs(s - 1068) > 22 && Math.abs(s - 3858) > 22) f.put('hv_cliff', s, -(10 + r() * 3), { y: f.roadY(s) - 0.6, rot: r() * 6, scale: 0.6 + r() * 0.7 });
+        // outcrops of the cut face, kept clear of the carriageway, the falls and the old gate
+        if (s % 17 === 5 && r() < 0.5 && Math.abs(s - 1068) > 22 && Math.abs(s - 3858) > 22 && Math.abs(s - 2890) > 85) {
+          const sc = 0.6 + r() * 0.6, d = -(f.half + 1.6 + 6 * sc + r() * 2);
+          f.put('hv_cliff', s, d, { y: f.roadY(s) - 0.9, rot: (r() < 0.5 ? 0 : Math.PI) + r() * 0.3 - 0.15, scale: sc });
+          for (let i = 0; i < 4; i++) f.put('hv_bush', s + (i - 1.5) * 3.6 * sc, d - (i % 2) * 2 * sc, { y: f.roadY(s) - 0.9 + (3.6 + r() * 2) * sc, rot: r() * TAU, scale: 0.7 + r() * 0.8 });
+        }
         if (s % 13 === 2 && r() < 0.6) f.put('hv_searock', s, 50 + HV_RAIL(s) * 1.1 + r() * 8, { y: -0.6, rot: r() * 6, scale: 0.6 + r() * 0.9 });
         if (s % 40 === 20) f.put('hv_surf', s, 55 + HV_RAIL(s) * 1.1, { y: f.level + 0.07, rot: f.heading(s) });
       }
@@ -4459,7 +4501,7 @@ function hvInit(assets, kit) {
       }
       if (id === 'langco' && s % 18 === 6 && r() < 0.6) f.put('hv_pen', s, -(46 + r() * 130), { y: f.level - 0.15, rot: r() * 0.5 });
       // the forest on the mountain wall
-      if (climb && s % 3 === 0 && !(Math.abs(s - 1068) < 16 || Math.abs(s - 3858) < 16)) { const d = -(19 + r() * r() * 120); f.put('hv_forest', s, d, { y: f.groundY(s, d) - 1.6, rot: r() * TAU, scale: 0.7 + r() * 0.8 }); }
+      if (climb && s % 3 === 0 && !(Math.abs(s - 1068) < 16 || Math.abs(s - 3858) < 16 || (s > 2840 && s < 2950))) { const d = -(19 + r() * r() * 120); f.put('hv_forest', s, d, { y: f.groundY(s, d) - 1.6, rot: r() * TAU, scale: 0.7 + r() * 0.8 }); }
     }
   };
 
@@ -4508,9 +4550,9 @@ function hvInit(assets, kit) {
     bunker(f) { f.put('hv_bunker', f.at, -(f.half + 7), { y: f.roadY(f.at) - 0.2, rot: 0.4 }); f.put('hv_bunker', f.at + 34, f.half + 7.5, { y: f.roadY(f.at + 34) - 1.0, rot: -0.3, scale: 0.85 }); f.reserve(f.at - 6, f.at + 6, -16, -5); f.reserve(f.at + 28, f.at + 40, 5, 14); },
     haivanquan(f) {
       // the gate stands on the crest just above the road, its plaque towards the Đà Nẵng side
-      const s = f.at + 26, y = f.roadY(s);
-      f.put('hv_gate', s, -(f.half + 12), { y: y + 0.4, rot: f.heading(s) + 0.42, scale: 1.1 });
-      f.put('hv_board', s - 24, -(f.half + 3.4), { y: y - 0.05, rot: f.heading(s) + 0.5 });
+      const s = f.at + 68, y = f.roadY(s);
+      f.put('hv_gate', s, -(f.half + 9.5), { y: y + 0.2, rot: f.heading(s) + 0.3, scale: 1.25 });
+      f.put('hv_board', s - 34, f.half + 2.6, { y: f.roadY(s - 34) - 0.05, rot: f.heading(s - 34) - 0.35 });
       f.reserve(s - 30, s + 26, -38, -4);
     },
     hangrong(f) { for (let i = 0; i < 4; i++) f.put(`hv_stall${i % 3}`, f.at + i * 6, f.half + 3.4, { y: f.roadY(f.at + i * 6) - 0.02, rot: f.heading(f.at) - Math.PI / 2 }); f.put('hv_tour1', f.at + 28, -(f.half + 1.5), { y: f.roadY(f.at + 28) - 0.05, rot: f.heading(f.at) + Math.PI / 2 }); f.reserve(f.at - 6, f.at + 26, 4, 9); },
@@ -4609,7 +4651,7 @@ const HAIVAN = {
           { kind: 'hv_grass', per100: 80, d: [4.6, 12], scale: [0.6, 1.1] },
           { kind: 'hv_tree', per100: 5, d: [8, 16], side: 'left', scale: [0.5, 0.8] },
         ] },
-      { at: 2650, id: 'dinh', name: 'Đỉnh đèo · Hải Vân Quan', terrain: sides(gorge(hvCliffL, [[1068, 24], [3858, 24]]), hvCliffR), ground: HV_GROUND, pavement: 1.6, verge: 1,
+      { at: 2650, id: 'dinh', name: 'Đỉnh đèo · Hải Vân Quan', terrain: sides(gorge(hvCliffL, [[2900, 24, -0.55, 30, 56]]), hvCliffR), ground: HV_GROUND, pavement: 1.6, verge: 1,
         plants: [
           { kind: 'hv_bush', per100: 36, d: [5, 20], scale: [0.5, 1.1] },
           { kind: 'hv_tree', per100: 7, d: [13, 26], side: 'left', scale: [0.5, 0.9] },
@@ -4644,7 +4686,7 @@ const HAIVAN = {
       { at: 2180, span: 100, kind: 'lau', name: 'Cỏ lau trắng' },
       { at: 2420, span: 90, kind: 'train', name: 'Tàu qua khúc cua', lead: 500, trail: 320, params: { dir: -1 } },
       { at: 2640, span: 40, kind: 'bunker', name: 'Lô cốt cũ' },
-      { at: 2880, span: 40, kind: 'haivanquan', name: 'Hải Vân Quan', lead: 900, trail: 180, clear: [-30, -5] },
+      { at: 2838, span: 82, kind: 'haivanquan', name: 'Hải Vân Quan', lead: 900, trail: 180, clear: [-34, -5] },
       { at: 3060, span: 34, kind: 'hangrong', name: 'Hàng quán đỉnh đèo', clear: [[4, 9], [-7, -3]] },
       { at: 3100, span: 100, kind: 'maydinh', name: 'Biển mây đỉnh đèo', lead: 1000 },
       { at: 3450, span: 30, kind: 'vongcanh', name: 'Nhìn về Lăng Cô', clear: [4, 12] },

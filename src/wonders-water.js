@@ -128,7 +128,7 @@ function person(x, y, z, { shirt = '#2c4a6e', trousers = '#2a2a30', hat, hatColo
   const head = [x, y + top + 0.215, z + zs + 0.018];
   limb([[0, top, zs], [0, top + 0.12, zs + 0.012]], [0.052, 0.047], flesh);
   parts.push(P(new THREE.SphereGeometry(0.1, 8, 6).scale(0.93, 1.14, 1).translate(...head), flesh));
-  parts.push(P(new THREE.SphereGeometry(0.107, 8, 4, 0, TAU, 0, Math.PI * 0.6).scale(0.97, 1.12, 1.03).rotateX(-0.5).translate(head[0], head[1] + 0.006, head[2] - 0.008), hair));
+  parts.push(P(new THREE.SphereGeometry(0.113, 8, 4, 0, TAU, 0, Math.PI * 0.6).scale(0.97, 1.11, 1.03).rotateX(-0.5).translate(head[0], head[1] + 0.006, head[2] - 0.008), hair));
   const crown = head[1] + 0.115;
   if (hat === 'conical') parts.push(P(new THREE.ConeGeometry(0.27, 0.16, 14, 1, true).translate(head[0], crown + 0.015, head[2]), '#dcc896'));
   else if (hat === 'straw') {

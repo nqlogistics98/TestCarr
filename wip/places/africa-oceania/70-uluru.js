@@ -1,4 +1,3 @@
-
 /* ################################ RED CENTRE: a cattle station, spinifex dunes, Kata Tjuta and Uluru ################################ */
 function windpump(b) {
   // the steel wind pump of an outback bore: lattice tower, tail vane, tank and trough
@@ -36,7 +35,7 @@ function roadhouse(b, sign) {
   // the only fuel for two hundred kilometres: a low iron building with a deep veranda
   b.facade({ x0: -9, x1: 9, y0: 0.15, z: 3, floors: 1, fh: 3.2, bays: 6, wall: 'metal#d8c8a8', win: 'window', ww: 0.55, wh: 0.55, frame: 'wood#5a3a22', door: 2, doorFill: 'shop', cornice: false });
   b.box(-9, -0.3, -5, 9, 3.35, 2.98, 'metal#cbbb9a');
-  b.gable(0, 3.35, -1, 18, 8, 1.7, 'metal#8a9498', 'metal#d8c8a8', { over: 0.3 });
+  b.gable(0, 3.35, -1, 18, 8, 1.7, 'metal#8a9498', { wall: 'metal#d8c8a8', over: 0.3 });
   b.quad(V(-9.5, 2.85, 6.6), V(9.5, 2.85, 6.6), V(9.5, 3.4, 3), V(-9.5, 3.4, 3), 'metal#a84a30', { double: true });
   for (let x = -9; x <= 9; x += 3) b.cyl(x, 0, 6.4, 0.07, 0.07, 2.85, 'wood#5a3a22', { seg: 6 });
   b.box(-9.4, -0.3, 3, 9.4, 0.16, 6.8, 'concrete#a89a88');
@@ -62,54 +61,75 @@ function emuSkin() {
     { a: [s * 0.14, 0.62, -0.14], b: [s * 0.14, 0.05, -0.02], r: [0.034, 0.028], k: 0.015, c: '#4a4238', rig: [0, s > 0 ? 1 : 2, 1, 0] },
     { a: [s * 0.14, 0.03, -0.02], b: [s * 0.14, 0.02, 0.16], r: [0.028, 0.018], k: 0.015, c: '#4a4238', rig: [0, s > 0 ? 1 : 2, 1, 0] },
   );
-  return beast(prims, [-1, 1].map((s) => rigged(new THREE.IcosahedronGeometry(0.014, 1).translate(s * 0.06, 1.82, 0.57), '#c8641c', [1, 0, 0, 0])), 0.022);
+  return beast(prims, [-1, 1].map((s) => rigged(new THREE.IcosahedronGeometry(0.014, 1).translate(s * 0.06, 1.82, 0.57), '#c8641c', [1, 0, 0, 0])), 0.031);
 }
-function spinifex(b, v) {
+function spinifex(b, v, far) {
   // a porcupine-grass hummock: a dome of stiff straw needles, seed heads standing above
   const r = rng(70 + v);
-  for (let i = 0; i < 420; i++) {
+  const needles = far ? 34 : 230, wide = far ? 0.075 : 0.02;
+  for (let i = 0; i < needles; i++) {
     const a = r() * TAU, e = Math.acos(r() * 0.96), len = 0.5 + r() * 0.3;
     const d = V(Math.cos(a) * Math.sin(e), Math.cos(e) * 0.85, Math.sin(a) * Math.sin(e));
     const base = V(Math.cos(a) * 0.12, 0.05, Math.sin(a) * 0.12), tip = base.clone().addScaledVector(d, len);
-    const side = V(-Math.sin(a) * 0.012, 0, Math.cos(a) * 0.012);
+    const side = V(-Math.sin(a) * wide, 0, Math.cos(a) * wide);
     b.blade(base.clone().sub(side), base.clone().add(side), tip, pick(r, ['paint#b8b468', 'paint#a0a258', 'paint#c8b870', 'paint#8a9450']));
   }
-  for (let i = 0; i < 22; i++) {
+  if (far) return;
+  for (let i = 0; i < 12; i++) {
     const a = r() * TAU, k = r() * 0.45, p = V(Math.cos(a) * k, 0.3, Math.sin(a) * k), tip = V(p.x * 1.4, 0.95 + r() * 0.3, p.z * 1.4);
-    b.beam(p, tip, 0.006, 'paint#c8ac64');
-    ball(b, tip.x, tip.y, tip.z, 0.022, 'paint#e0c478', { seg: 5, steps: 3, sy: 3 });
+    b.blade(V(p.x - 0.007, p.y, p.z), V(p.x + 0.007, p.y, p.z), tip, 'paint#c8ac64');
+    ball(b, tip.x, tip.y, tip.z, 0.022, 'paint#e0c478', { seg: 3, steps: 2, sy: 3 });
   }
 }
-// The great rock: a sandstone monolith with rounded shoulders, its flanks cut by upright gullies.
+// a sharp crease wherever the noise passes its middle: 1 in the bottom of a gully, 0 on the rib between
+const crease = (x, y, sharp = 0.42) => 1 - Math.abs(noise(x, y) * 2 - 1) ** sharp;
+// The great rock: a long sandstone monolith whose tilted beds weather into ribs running side by side up
+// the walls and on over the top, with a few deep chutes, hollows along the foot and dark water streaks.
 function monolith(L, H, D, seed) {
-  const g = surface(360, 56, (u, v) => {
-    const a = u * TAU, c = Math.cos(a), s = Math.sin(a);
-    // plan: a rounded, irregular triangle-ish mass
-    const plan = 1 + 0.1 * Math.cos(3 * a + 0.7) + 0.07 * fbm(Math.cos(a) * 2.2 + seed, Math.sin(a) * 2.2) + 0.035 * noise(Math.cos(a) * 9, Math.sin(a) * 9);
-    // profile: steep flanks rolling over into a broad, gently humped top
-    const t = v, prof = t < 0.62 ? 1 - 0.17 * (t / 0.62) ** 2 : 0.83 * Math.sqrt(Math.max(0, 1 - ((t - 0.62) / 0.38) ** 2.4));
-    const y0 = t < 0.62 ? (t / 0.62) * 0.78 : 0.78 + 0.22 * Math.sin(((t - 0.62) / 0.38) * Math.PI / 2);
-    const rib = Math.pow(Math.abs(noise(Math.cos(a) * 17 + seed, Math.sin(a) * 17)), 0.55), fine = noise(Math.cos(a) * 55, Math.sin(a) * 55 + t * 1.5);
-    const gully = 1 - (0.15 * (1 - rib) + 0.03 * fine) * (1 - smooth(0.8, 1, t));
-    const foot = 1 + 0.07 * (1 - smooth(0, 0.09, t));
-    const R = plan * prof * gully * foot;
-    const top = 1 + 0.09 * fbm(c * 3.1 * R + seed, s * 3.1 * R) * smooth(0.55, 0.9, t) - 0.03 * (1 - rib) * smooth(0.6, 0.85, t);
-    return V(c * R * L / 2, y0 * H * top - 6 * (1 - smooth(0, 0.05, t)), s * R * D / 2);
+  const bed = (x, z, y) => x * 0.93 + z * 0.37 + 16 * noise(y / 34, seed) + 9 * noise(z / 90, seed + 4);
+  const g = surface(300, 50, (u, v) => {
+    const a = u * TAU, c = Math.cos(a), s = Math.sin(a), k = 2 / 2.7;
+    const plan = 1 + 0.11 * fbm(c * 1.7 + seed, s * 1.7) + 0.05 * noise(c * 7 + seed, s * 7) + 0.04 * Math.cos(3 * a + 0.7);
+    const t = v < 0.6 ? v / 0.6 : (v - 0.6) / 0.4;
+    const r = (v < 0.6 ? 1 - 0.11 * t * t : 0.89 * Math.sqrt(Math.max(0, 1 - t ** 2.3))) * (1 + 0.07 * (1 - smooth(0, 0.09, v)));
+    let x = Math.sign(c) * Math.abs(c) ** k * (L / 2) * plan * r;
+    let z = Math.sign(s) * Math.abs(s) ** k * (D / 2) * plan * r * (1 - 0.22 * smooth(0.2, 1, c));
+    let y = H * (v < 0.6 ? 0.7 * t : 0.7 + 0.3 * Math.sin(t * Math.PI / 2)) * (1 + 0.07 * c);
+    const w = bed(x, z, y);
+    const rib = crease(w / 15, seed * 3.1), chute = crease(w / 52, seed * 5.7, 0.3);
+    const hollow = Math.max(0, noise(w / 11, y / 7 + seed) - 0.68) * (1 - smooth(0.06, 0.18, v));
+    const depth = 13 * rib * rib + 30 * chute ** 3 + 34 * hollow + 3 * Math.max(0, fbm(w / 6, y / 13)) - 2 * Math.exp(-(((v - 0.2 - 0.03 * fbm(w / 40)) / 0.025) ** 2));
+    const len = Math.hypot(x / (L * L), z / (D * D)) || 1, side = smooth(0.015, 0.09, v) * (1 - smooth(0.72, 0.9, v));
+    x -= (x / (L * L) / len) * depth * side;
+    z -= (z / (D * D) / len) * depth * side;
+    y -= (depth * 0.5 * smooth(0.55, 0.72, v)) * (1 - smooth(0.93, 1, v));
+    y += 7 * fbm(x / 90 + seed, z / 90) * smooth(0.6, 0.85, v);
+    return V(x, y - 7 * (1 - smooth(0, 0.05, v)), z);
   }, '#c05a2c', { tint: (col, p, u, v) => {
-    const a = u * TAU, rib = Math.abs(noise(Math.cos(a) * 17 + seed, Math.sin(a) * 17));
-    // dark water streaks running down, paler patches where the skin has flaked
-    const streak = smooth(0.55, 0.85, noise(Math.cos(a) * 34, Math.sin(a) * 34)) * smooth(0.15, 0.7, v) * (1 - smooth(0.75, 0.95, v));
-    col.multiplyScalar(0.62 + 0.55 * Math.pow(rib, 0.5) + 0.1 * noise(p.x * 0.04, p.y * 0.09) - 0.42 * streak);
+    const w = bed(p.x, p.z, p.y), rib = crease(w / 15, seed * 3.1), chute = crease(w / 52, seed * 5.7, 0.3);
+    // black streaks where water runs off the top, rust and paler flakes between
+    const streak = smooth(0.56, 0.78, noise(w / 8, seed + 11)) * smooth(0.12, 0.45, v) * (1 - smooth(0.66, 0.8, v));
+    const hollow = smooth(0.62, 0.74, noise(w / 11, p.y / 7 + seed)) * (1 - smooth(0.06, 0.18, v));
+    col.multiplyScalar((1.04 - 0.36 * rib * rib - 0.3 * chute ** 3 - 0.4 * streak - 0.45 * hollow) * (0.9 + 0.24 * noise(p.x * 0.031, p.y * 0.07 + p.z * 0.02)));
   } });
   return g;
 }
+// one head of Kata Tjuta: a great rounded mass of red conglomerate, its own shape on every side, split
+// from the crown by a few narrow clefts and weathered into shallow pockets
 function dome(rx, h, rz, seed) {
-  return surface(96, 30, (u, v) => {
-    const a = u * TAU, e = v * Math.PI / 2;
-    const rib = Math.pow(Math.abs(noise(Math.cos(a) * 9 + seed, Math.sin(a) * 9)), 0.6);
-    const R = Math.pow(Math.cos(e), 0.72) * (1 + 0.2 * Math.pow(1 - v, 5)) * (1 + 0.16 * fbm(Math.cos(a) * 2 + seed, Math.sin(a) * 2) - 0.07 * (1 - rib) * (1 - v));
-    return V(Math.cos(a) * R * rx, Math.pow(Math.sin(e), 0.75) * h * (1 + 0.1 * fbm(Math.cos(a) * R * 3 + seed, Math.sin(a) * R * 3)) - 4 * (1 - smooth(0, 0.08, v)), Math.sin(a) * R * rz);
-  }, '#b4552e', { tint: (col, p, u, v) => col.multiplyScalar(0.86 + 0.2 * noise(p.x * 0.07 + seed, p.y * 0.12) - 0.18 * smooth(0.6, 0.85, noise(u * 120, v * 2))) });
+  const clefts = [0, 1, 2].map((i) => ({ a: (hash(seed + i * 7.3) + i) * TAU / 3, d: 0.1 + 0.16 * hash(seed + i * 3.1) }));
+  const gap = (a) => clefts.reduce((m, q) => { const t = Math.atan2(Math.sin(a - q.a), Math.cos(a - q.a)); return m + q.d * Math.exp(-((t / 0.085) ** 2)); }, 0);
+  return surface(128, 34, (u, v) => {
+    const a = u * TAU, c = Math.cos(a), s = Math.sin(a), e = v * Math.PI / 2;
+    const steep = 0.26 + 0.24 * noise(c * 1.3 + seed, s * 1.3);
+    let R = Math.cos(e) ** steep * (1 + 0.12 * (1 - v) ** 5) * (1 + 0.24 * fbm(c * 1.4 + seed, s * 1.4) + 0.035 * fbm(c * 7 + seed, s * 7 + v * 5));
+    R *= 1 - 0.03 * crease(c * 2.6 + seed, s * 2.6, 0.5) * (1 - v * 0.6) - gap(a) * smooth(0.12, 0.5, v) * (1 - smooth(0.74, 0.9, v)) - 0.035 * Math.max(0, noise(u * 70 + seed, v * 19) - 0.6) - 0.005 * Math.sin(v * 40 + 3 * noise(c * 2, s * 2));
+    const crown = 1 + 0.16 * fbm(c * R * 2.2 + seed, s * R * 2.2);
+    return V(c * R * rx, Math.max(0, Math.sin(e)) ** 0.82 * h * crown * (1 - gap(a) * 0.55 * smooth(0.55, 0.85, v) * (1 - smooth(0.9, 1, v))) - 5 * (1 - smooth(0, 0.08, v)), s * R * rz);
+  }, '#b4552e', { tint: (col, p, u, v) => {
+    const a = u * TAU, streak = smooth(0.55, 0.8, noise(Math.cos(a) * 17 + seed, Math.sin(a) * 17)) * smooth(0.1, 0.4, v) * (1 - smooth(0.7, 0.92, v));
+    col.multiplyScalar((0.82 + 0.3 * noise(p.x * 0.05 + seed, p.y * 0.1) + 0.12 * noise(p.x * 0.19, p.z * 0.19 + p.y * 0.23) - 0.3 * streak - 1.6 * gap(a) * smooth(0.12, 0.5, v)) * (1 + 0.07 * Math.sin(p.y * 0.36 + p.x * 0.05)));
+  } });
 }
 
 async function uluruInit(assets, kit) {
@@ -132,7 +152,7 @@ async function uluruInit(assets, kit) {
     b.box(-9.2, -0.3, -6.3, 9.2, 0.5, 6.3, 'wood#9a7a5a');
   });
   await kit.breathe();
-  for (let v = 0; v < 3; v++) { P.add(`spini${v}`, (b) => spinifex(b, v), { castShadow: false }); await kit.breathe(); }
+  for (let v = 0; v < 3; v++) { P.lod(`spini${v}`, (b, far) => spinifex(b, v, far), { castShadow: false }); await kit.breathe(); }
   P.mesh('emu', emuSkin(), mats.walk);
   await kit.breathe();
 
@@ -140,7 +160,7 @@ async function uluruInit(assets, kit) {
   const conglom = rockMat({ key: 'olga', bed: 0.1, bedScale: 0.18, grain: 0.75, streak: 0.2, streakScale: [0.3, 0.02, 0.3], lichen: 0.12, scale: 0.8 });
   P.mesh('uluru', monolith(760, 122, 420, 4), red, { castShadow: false });
   await kit.breathe();
-  for (let i = 0; i < 3; i++) P.mesh(`olga${i}`, dome([140, 112, 90][i], [112, 90, 66][i], [110, 92, 84][i], 11 + i * 7), conglom);
+  for (let i = 0; i < 3; i++) P.mesh(`olga${i}`, dome([105, 84, 70][i], [150, 126, 96][i], [95, 82, 72][i], 11 + i * 7), conglom);
   await kit.breathe();
   const redrock = rockMat({ key: 'ulstone', bed: 0.3, grain: 0.7, streak: 0.1, scale: 2.4 });
   for (let i = 0; i < 2; i++) P.mesh(`stone${i}`, boulder(181 + i, 1, 0.7, 1, { colour: ['#a8502c', '#b86034'][i], facets: 0.55, rough: 0.18 }), redrock);
@@ -205,13 +225,35 @@ async function uluruInit(assets, kit) {
     katatjuta: (f) => {
       // the domes standing shoulder to shoulder
       const y = f.roadY(f.at) - 2;
-      const list = [[0, -300, 0, 1], [130, -330, 1, 1.1], [-130, -310, 2, 1.1], [235, -290, 2, 0.95], [-70, -430, 0, 1.25], [110, -470, 1, 1.3], [330, -370, 0, 0.8], [-240, -400, 1, 1]];
-      for (const [ds, d, i, k] of list) f.put(`ul_olga${i}`, f.at + 260 + ds, d, { y, scale: k, rot: f.rnd() * 6 });
+      const list = [[0, -300, 0, 1], [122, -318, 1, 1.05], [-118, -305, 2, 1.1], [205, -300, 2, 0.95], [-70, -410, 0, 1.2], [90, -450, 1, 1.3], [285, -350, 0, 0.62], [-210, -370, 1, 0.8]];
+      for (const [ds, d, i, k] of list) {
+        f.put(`ul_olga${i}`, f.at + 260 + ds, d, { y, scale: k, rot: f.rnd() * 6 });
+        const R = [105, 84, 70][i] * k;
+        for (let n = 0; n < 16; n++) {
+          const a = f.rnd() * TAU, ss = f.at + 260 + ds + Math.cos(a) * R * rr(f.rnd, 0.98, 1.2), dd = d + Math.sin(a) * R * 0.8 * rr(f.rnd, 0.98, 1.2);
+          if (dd > -90) continue;
+          if (n % 3) f.put(n % 2 ? 'ul_mulga' : 'ul_shrub', ss, dd, { rot: f.rnd() * 6, scale: rr(f.rnd, 1.2, 2.2) });
+          else f.put(`ul_stone${n % 2}`, ss, dd, { y: f.roadY(ss) - 1, scale: rr(f.rnd, 3, 8), rot: f.rnd() * 6 });
+        }
+      }
     },
-    walpa: (f) => { for (const [ds, d, i, k] of [[0, -160, 2, 0.8], [55, -215, 1, 0.8], [90, 215, 1, 0.6], [140, 235, 2, 0.6]]) f.put(`ul_olga${i}`, f.at + ds, d, { y: f.roadY(f.at) - 3, scale: k, rot: f.rnd() * 6 }); },
+    walpa: (f) => {
+      // two great heads close on either hand, the road running through the gap between them
+      for (const [ds, d, i, k] of [[170, -105, 0, 0.7], [215, 100, 1, 0.75], [330, -150, 1, 0.8], [400, 135, 2, 0.8], [520, -110, 2, 0.6]]) {
+        f.put(`ul_olga${i}`, f.at + ds, d, { y: f.roadY(f.at) - 3, scale: k, rot: f.rnd() * 6 });
+        const R = [105, 84, 70][i] * k;
+        for (let n = 0; n < 12; n++) {
+          const a = f.rnd() * TAU, ss = f.at + ds + Math.cos(a) * R * rr(f.rnd, 0.95, 1.15), dd = d + Math.sin(a) * R * rr(f.rnd, 0.95, 1.15);
+          if (Math.abs(dd) < 9) continue;
+          if (n % 2) f.put(n % 4 === 1 ? 'ul_mulga' : 'ul_shrub', ss, dd, { rot: f.rnd() * 6, scale: rr(f.rnd, 1, 2) });
+          else f.put(`ul_stone${n % 4 ? 1 : 0}`, ss, dd, { y: f.roadY(ss) - 1, scale: rr(f.rnd, 2, 6), rot: f.rnd() * 6 });
+        }
+      }
+    },
     uluru: (f) => {
       // seen whole, across the plain, from a respectful distance
-      f.put('ul_uluru', f.at + 1100, -400, { y: f.roadY(f.at) - 1.5, rot: Math.PI / 2 - 0.55 });
+      // near enough that the desert haze does not swallow it, broadside on so that its whole back shows
+      f.put('ul_uluru', f.at + 920, -340, { y: f.roadY(f.at) - 1.5, rot: 0.22 });
       for (let i = 0; i < 80; i++) f.put(i % 4 ? 'ul_mulga' : 'ul_oak', f.at + rr(f.rnd, 150, 800), -rr(f.rnd, 70, 180), { rot: f.rnd() * 6, scale: rr(f.rnd, 0.8, 1.3) });
     },
     viewing: (f) => {
@@ -245,14 +287,16 @@ async function uluruInit(assets, kit) {
 
 const ulFlat = sides(flat({ drop: 0.25, rough: 0.5, scale: 30 }));
 const ulDunes = sides(dunes({ from: 16, height: 8, length: 130 }));
-const ulPan = sides(flat({ drop: 0.5, rough: 0.05 }), lake({ from: 16, shore: 30, width: 420, depth: 0.6, far: 8 }));
-const UL_RED = { verge: ['sand', [1.34, 0.72, 0.5]], land: ['sand', [1.28, 0.66, 0.44]], shore: ['sand', [1.9, 1.7, 1.55]] };
+// a dry salt lake: a dead-level white crust reaching away from the road
+const ulPan = sides(flat({ drop: 0.5, rough: 0.05 }), (s, a, ry, level) => lerp(ry - 0.3, level + 0.14, smooth(16 + 5 * fbm(s / 60), 46, a)) + 0.05 * fbm(s / 17, a / 23));
+// low ground stays red; only the dry lake has a pale salt rim
+const UL_RED = { verge: ['sand', [1.34, 0.72, 0.5]], land: ['sand', [1.28, 0.66, 0.44]], shore: ['sand', [1.3, 0.7, 0.48]] };
 
 const ULURU = {
   id: 'au-uluru', country: 'Úc', name: 'Uluru – Kata Tjuta', flag: '🇦🇺', continent: 'oceania',
   blurb: 'Trại chăn bò, đụn cát đỏ, hoa dại sa mạc, mái vòm Kata Tjuta và khối đá thiêng Uluru',
   leftHand: true, kind: ['desert'], season: 'spring',
-  road: { lanes: 2, laneWidth: 3.3, shoulder: 0.6, surface: 'asphalt', tint: [2.1, 1.45, 1.25], markings: { centre: 'dashed-white', edge: 'white' }, bend: 0.2, height: (s) => 6 + 1.6 * Math.sin(s / 260) + 0.7 * Math.sin(s / 97) },
+  road: { lanes: 2, laneWidth: 3.3, shoulder: 0.6, surface: 'asphalt', tint: '#ffd9c6', markings: { centre: 'dashed-white', edge: 'white' }, bend: 0.2, height: (s) => 6 + 1.6 * Math.sin(s / 260) + 0.7 * Math.sin(s / 97) },
   water: { level: 2.6, color: '#c8b8b0', mix: 0.85, waves: 0.05 },
   times: { sunset: 6, day: 3, night: 2, dawn: 3 },
   weather: { clear: 9, overcast: 0.6, storm: 0.3 },
@@ -289,7 +333,7 @@ const ULURU = {
       { at: 3000, id: 'katatjuta', name: 'Dưới chân Kata Tjuta', terrain: ulFlat, ground: UL_RED, plants: [
         { kind: 'ul_mulga', per100: 12, d: [8, 130] }, { kind: 'ul_spini0', per100: 10, d: [4.5, 26] }, { kind: 'ul_buffel', per100: 100, d: [4.5, 50] }, { kind: 'ul_shrub', per100: 8, d: [8, 80] }, { kind: 'ul_gum', per100: 0.8, d: [14, 60] },
       ] },
-      { at: 4350, id: 'claypan', name: 'Hồ muối cạn', terrain: ulPan, ground: UL_RED, plants: [
+      { at: 4350, id: 'claypan', name: 'Hồ muối cạn', terrain: ulPan, ground: { ...UL_RED, shore: ['sand', [1.9, 1.7, 1.55]] }, plants: [
         { kind: 'ul_saltbush', per100: 26, d: [5, 18] }, { kind: 'ul_spini1', per100: 6, d: [5, 40], side: 'left' }, { kind: 'ul_oak2', per100: 2, d: [8, 60], side: 'left' }, { kind: 'ul_buffel', per100: 30, d: [4, 16] },
       ] },
       { at: 5200, id: 'uluru', name: 'Uluṟu lúc hoàng hôn', terrain: ulFlat, ground: UL_RED, plants: [
@@ -313,7 +357,7 @@ const ULURU = {
       { at: 3100, span: 60, kind: 'katatjuta', name: 'Kata Tjuta', lead: 1300, trail: 900 },
       { at: 3330, span: 80, kind: 'wildflowers', name: 'Thảm cúc giấy', clear: [-4, 4] },
       { at: 3560, span: 60, kind: 'animals', name: 'Kangaroo dưới mái vòm', params: { species: 'kangaroo', d: -17, count: 8 }, clear: [-32, -7] },
-      { at: 3800, span: 100, kind: 'walpa', name: 'Giữa hai vòm đá', lead: 700, clear: [-30, -6] },
+      { at: 3800, span: 100, kind: 'walpa', name: 'Giữa hai vòm đá', lead: 900, trail: 700, clear: [-30, -6] },
       { at: 4040, span: 40, kind: 'birds', name: 'Đàn nhạn lượn', params: { species: 'swallow', d: -10, count: 30 } },
       { at: 4230, span: 80, kind: 'oaks', name: 'Rừng mulga và sồi', clear: [-4, 4] },
       { at: 4480, span: 40, kind: 'emus', name: 'Emu bên hồ muối', clear: [-26, -6] },
@@ -331,3 +375,4 @@ const ULURU = {
   },
   init: uluruInit,
 };
+

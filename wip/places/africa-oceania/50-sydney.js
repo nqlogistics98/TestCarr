@@ -1,6 +1,5 @@
-
 /* ################################ SYDNEY: Paddington, The Rocks, the Harbour Bridge, Circular Quay and Bondi ################################ */
-const SY_WALL = ['#e8dcc4', '#c8d4cc', '#e4c8b8', '#f0ead8', '#b8c4d0', '#d8b88c'];
+const SY_WALL = ['#f6ecd4', '#dce8e0', '#f6dccb', '#fdf8ea', '#cfdce8', '#ecd0a4'];
 function terrace(b, v, rnd) {
   // a Paddington terrace: two floors of iron-lace verandah between party walls
   const w = 5.2, d = 7, wall = v % 3 === 2 ? 'brick#c87858' : `plaster${SY_WALL[v]}`, white = 'paint#f4f0e6';
@@ -47,11 +46,17 @@ function terrace(b, v, rnd) {
 // sandstone warehouses and old pubs of The Rocks
 function rocksHouse(b, v, rnd) {
   const w = [11, 9, 13][v], floors = [3, 2, 4][v], fh = 3.4, H = floors * fh, d = 9;
-  const stone = ['stone#d8b47c', 'stone#c89c68', 'stone#e0c28c'][v];
+  const stone = tinted(['stone#d8b47c', 'stone#c89c68', 'stone#e0c28c'][v]);
   b.facade({ x0: -w / 2, x1: w / 2, y0: 0, z: 0, floors, fh, bays: [4, 3, 5][v], wall: stone, win: v === 1 ? 'window' : 'archwindow', ww: 0.46, wh: 0.64, frame: 'wood#f0ead8', door: 1, doorFill: v === 1 ? 'shop' : 'door#2a4438', cornice: true });
-  for (const s of [-1, 1]) b.quad(V(s * w / 2, -0.4, s > 0 ? 0 : -d), V(s * w / 2, -0.4, s > 0 ? -d : 0), V(s * w / 2, H, s > 0 ? -d : 0), V(s * w / 2, H, s > 0 ? 0 : -d), stone);
+  // the gable walls carry windows too: they show over every lower neighbour and down every lane
+  for (const s of [-1, 1]) b.at(s * w / 2, 0, -d / 2, s * Math.PI / 2, () => b.facade({ x0: -d / 2, x1: d / 2, y0: 0, z: 0, floors, fh, bays: 3, wall: stone, win: 'window', ww: 0.34, wh: 0.52, frame: 'wood#f0ead8', cornice: true }));
   b.quad(V(w / 2, -0.4, -d), V(-w / 2, -0.4, -d), V(-w / 2, H, -d), V(w / 2, H, -d), stone);
-  b.gable(0, H, -d / 2, w, d, 2.6, v === 1 ? 'metal#8a4a3a' : 'metal#6a747a', stone, { over: 0.2 });
+  b.box(-w / 2 - 0.05, -0.4, -d - 0.05, w / 2 + 0.05, 0.25, 0.06, 'stone#8a7458');
+  b.gable(0, H, -d / 2, w, d, 2.6, v === 1 ? 'metal#8a4a3a' : 'metal#6a747a', { wall: stone, over: 0.2 });
+  for (const x of [-w / 2 + 0.7, w / 2 - 1.3]) {
+    b.box(x, H + 0.4, -d / 2 - 0.8, x + 0.6, H + 3.6, -d / 2 - 0.2, 'brick#a86048');
+    for (const dx of [0.16, 0.44]) b.cyl(x + dx, H + 3.6, -d / 2 - 0.5, 0.09, 0.07, 0.34, 'paint#b8603a', { seg: 6 });
+  }
   if (v === 1) {
     // the pub's wide awning on posts, and its lamps
     b.quad(V(-w / 2 - 0.2, 3.0, 2.4), V(w / 2 + 0.2, 3.0, 2.4), V(w / 2 + 0.2, 3.7, 0.02), V(-w / 2 - 0.2, 3.7, 0.02), 'metal#3a5a48', { double: true });
@@ -111,13 +116,23 @@ function operaShell(W, H, L) {
   for (const side of [-1, 1]) {
     const tail = V(0, H * 0.16, -L * 0.62), prow = V(0, H, L * 0.42), foot = V(side * W / 2, 0, -L * 0.06);
     const ridge = (u) => V(0, lerp(tail.y, prow.y, u) + Math.sin(u * Math.PI) * H * 0.2, lerp(tail.z, prow.z, u));
-    const g = surface(22, 14, (u, v) => {
+    const at = (u, v) => {
       const top = ridge(u), p = foot.clone().lerp(top, v), bulge = Math.sin(v * Math.PI) * W * 0.16;
       p.x += side * bulge * (0.35 + 0.65 * u); p.y += bulge * 0.35;
       return p;
-    }, '#f2ece0', { tint: (c, p, u, v) => c.multiplyScalar((Math.floor(u * 22 + v * 9) % 2) ? 1 : 0.92) });
+    };
+    // glazed tile lids fanning out from the foot: cream and white in a fine chevron, a joint between lids
+    const g = surface(24, 16, at, '#f4efe4', { tint: (c, p, u, v) => {
+      const lid = (Math.round(u * 24) % 3 === 0) ? 0.87 : 1, chevron = ((Math.round(v * 16) + Math.abs((Math.round(u * 24) % 6) - 3)) % 2) ? 1 : 0.94;
+      c.multiplyScalar(lid * chevron);
+    } });
     if (side > 0) { const i = g.index.array; for (let k = 0; k < i.length; k += 3) { const t = i[k + 1]; i[k + 1] = i[k + 2]; i[k + 2] = t; } g.computeVertexNormals(); }
     out.push(g);
+    // the precast ribs show as a pale edge round each sail
+    for (const edge of [(t) => at(t, 1), (t) => at(1, t), (t) => at(0, t)]) {
+      const pts = Array.from({ length: 11 }, (_, i) => edge(i / 10));
+      out.push(painted(loftTube(pts, pts.map(() => W * 0.017), { sides: 4 }), '#dcd2bc'));
+    }
   }
   return out;
 }
@@ -127,9 +142,18 @@ function operaHouse(b, shells) {
   b.box(-44, -6, -74, 44, 3, 58, podium);
   b.box(-38, 3, -68, 38, 7, 34, podium);
   b.box(-32, 7, -62, 32, 9, 20, podium);
+  // precast granite panels down every face, a shadowed terrace band, glass balustrades along the top
+  for (const [x, y0, y1, z0, z1] of [[44, -2, 3, -74, 58], [38, 3, 7, -68, 34], [32, 7, 9, -62, 20]]) {
+    for (const s of [-1, 1]) {
+      for (let z = z0 + 1; z < z1 - 1; z += 3.2) b.box(s * x - 0.12, y0, z, s * x + 0.12, y1 - 0.5, z + 2.4, 'stone#b08062');
+      b.box(s * x - 0.18, y1 - 0.45, z0, s * x + 0.18, y1 - 0.15, z1, 'stone#d8ac88');
+      b.railing(V(s * x, y1, z0), V(s * x, y1, z1), 1.1, 'metal#8a8478', { gap: 3, post: 0.12 });
+    }
+    b.railing(V(-x, y1, z1), V(x, y1, z1), 1.1, 'metal#8a8478', { gap: 3, post: 0.12 });
+  }
   for (let i = 0; i < 12; i++) b.box(-30, -1, 58 + i * 1.1, 30, 3 - i * 0.34, 59.1 + i * 1.1, 'stone#cca080');
   for (let x = -40; x <= 40; x += 5) b.box(x - 1.4, 0.2, 57.9, x + 1.4, 2.2, 58.1, { l: 'glass', c: '#5a4a3a', glow: 0.8, glowColor: '#ffc870' });
-  const white = 'paint#f4efe2';
+  const white = { l: 'paint', c: '#f4efe2', glow: 0.3, glowColor: '#f4ead8' };
   const group = (x, z, k, ry) => {
     // three sails facing the water one behind another, and one looking back
     const list = [[15, 0, 1], [-4, 1, 0.82], [-20, 2, 0.62]];
@@ -159,14 +183,149 @@ function sydneyTower(b) {
   b.cyl(0, 219, 0, 15.6, 15.6, 6, { l: 'glass', c: '#c8a860', glow: 0.6 }, { seg: 24 });
   b.cyl(0, 241, 0, 1.2, 0.3, 40, 'metal#c8c8c4', { seg: 8 });
 }
+// a flat-sided drum or slab: corners of the plan, pushed up from y0 to y1
+function storeys(b, plan, y0, y1, mat, top) {
+  for (let i = 0; i < plan.length; i++) {
+    const [ax, az] = plan[i], [bx, bz] = plan[(i + 1) % plan.length];
+    b.quad(V(ax, y0, az), V(bx, y0, bz), V(bx, y1, bz), V(ax, y1, az), mat);
+  }
+  if (top) for (let i = 1; i < plan.length - 1; i++) b.tri(V(plan[0][0], y1, plan[0][1]), V(plan[i][0], y1, plan[i][1]), V(plan[i + 1][0], y1, plan[i + 1][1]), top);
+}
+const planBox = (w, d, c = 0) => [[-w / 2 + c, d / 2], [w / 2 - c, d / 2], [w / 2, d / 2 - c], [w / 2, -d / 2 + c], [w / 2 - c, -d / 2], [-w / 2 + c, -d / 2], [-w / 2, -d / 2 + c], [-w / 2, d / 2 - c]];
+// the lines where one floor meets the next, and the piers between the windows
+function floorLines(b, plan, y0, y1, step, out, h, mat) {
+  const grown = plan.map(([x, z]) => [x * (1 + out / Math.max(6, Math.abs(x))), z * (1 + out / Math.max(6, Math.abs(z)))]);
+  for (let y = y0; y <= y1 + 0.01; y += step) storeys(b, grown, y - h / 2, y + h / 2, mat);
+}
+function piers(b, plan, y0, y1, every, size, mat) {
+  for (let i = 0; i < plan.length; i++) {
+    const [ax, az] = plan[i], [bx, bz] = plan[(i + 1) % plan.length];
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / every));
+    for (let k = 0; k < n; k++) b.beam(V(lerp(ax, bx, k / n), y0, lerp(az, bz, k / n)), V(lerp(ax, bx, k / n), y1, lerp(az, bz, k / n)), size, mat);
+  }
+}
 function cbdTower(b, v, rnd) {
-  const w = [22, 18, 26][v], h = [96, 128, 74][v], glass = ['#5a7a92', '#6a8a8a', '#8a7a68'][v];
-  b.box(-w / 2, -4, -w / 2, w / 2, h, w / 2, { l: 'glass', c: glass });
-  for (let y = 4; y < h; y += 4) b.box(-w / 2 - 0.1, y, -w / 2 - 0.1, w / 2 + 0.1, y + 0.5, w / 2 + 0.1, v === 2 ? 'concrete#d8ccb4' : 'metal#c8ced2');
-  for (let x = -w / 2; x <= w / 2; x += w / 6) for (const z of [-w / 2 - 0.15, w / 2 + 0.15]) b.box(x - 0.18, 0, z - 0.18, x + 0.18, h, z + 0.18, 'metal#b8c0c4');
-  b.box(-w / 4, h, -w / 4, w / 4, h + 7, w / 4, 'concrete#b8b4ac');
-  b.cyl(0, h + 7, 0, 0.4, 0.1, 16, 'metal#c8c8c4', { seg: 6 });
-  for (let i = 0; i < 40; i++) { const y = 4 * (1 + (rnd() * (h / 4 - 2) | 0)) + 0.8, x = rr(rnd, -w / 2 + 1, w / 2 - 3), s = rnd() < 0.5 ? -1 : 1; b.box(x, y, s * (w / 2 + 0.02) - 0.03, x + 2.4, y + 2.6, s * (w / 2 + 0.02) + 0.03, { l: 'glass', c: '#e8d0a0', glow: 0.9, glowColor: '#ffd890' }); }
+  const roofPlant = (w, y) => {
+    b.box(-w * 0.3, y, -w * 0.24, w * 0.3, y + 3.2, w * 0.24, 'concrete#b8b4ac');
+    for (let i = 0; i < 4; i++) b.box(rr(rnd, -w * 0.4, w * 0.3), y, rr(rnd, -w * 0.4, w * 0.3), rr(rnd, -w * 0.1, w * 0.4), y + rr(rnd, 1, 2), rr(rnd, -w * 0.1, w * 0.4), 'metal#8a9096');
+  };
+  // every tower stands on a podium of stone with tall shop windows and an awning over the footpath
+  const pod = [26, 24, 24, 28, 22][v];
+  storeys(b, planBox(pod, pod), -4, 7.5, ['stone#c8b08c', 'marble#c8c0b4', 'stone#b89c7c', 'concrete#c8c0b0', 'marble#a8a098'][v], 'concrete#9a968c');
+  for (let i = 0; i < 4; i++) b.at(0, 0, 0, (i * Math.PI) / 2, () => {
+    for (let x = -pod / 2 + 1.2; x < pod / 2 - 2; x += 3.6) b.quad(V(x, 0.2, pod / 2 + 0.03), V(x + 2.6, 0.2, pod / 2 + 0.03), V(x + 2.6, 4.2, pod / 2 + 0.03), V(x, 4.2, pod / 2 + 0.03), 'shop');
+    b.box(-pod / 2, 4.6, pod / 2, pod / 2, 4.9, pod / 2 + 1.8, 'metal#3a4046', { bottom: true });
+    b.box(-pod / 2 - 0.1, 7.1, pod / 2, pod / 2 + 0.1, 7.7, pod / 2 + 0.2, 'stone#e0d4bc');
+  });
+  if (v === 0) { // green-blue glass slab with cut corners, fins and an open crown
+    const plan = planBox(21, 17, 3.5);
+    storeys(b, plan, 7.5, 116, { l: 'glass', c: '#5a8494' }, 'concrete#8a8c8c');
+    floorLines(b, plan, 11, 115, 3.8, 0.16, 0.28, 'metal#c8d0d4');
+    piers(b, plan, 7.5, 121, 3.4, 0.26, 'metal#dce0e2');
+    floorLines(b, plan, 121, 121, 1, 0.2, 0.7, 'metal#dce0e2');
+    roofPlant(14, 116);
+  } else if (v === 1) { // stepped sandstone and glass, piers running up into pinnacles
+    const tiers = [[20, 7.5, 70], [16, 70, 100], [11, 100, 122]];
+    for (const [w, y0, y1] of tiers) {
+      storeys(b, planBox(w, w), y0, y1, { l: 'glass', c: '#4a5a68' }, 'concrete#a8a094');
+      floorLines(b, planBox(w, w), y0 + 3.6, y1, 3.6, 0.1, 0.9, 'stone#d8bc90');
+      piers(b, planBox(w, w), y0, y1 + 2.2, 2.7, 0.75, 'stone#e0c89c');
+    }
+    b.pyramid(0, 122, 0, 11, 11, 9, 'metal#5a8a7a');
+    b.cyl(0, 130, 0, 0.25, 0.06, 13, 'metal#d8d8d4', { seg: 5 });
+  } else if (v === 2) { // dark bronze glass drum with a band of light at the top
+    const plan = Array.from({ length: 14 }, (_, i) => [Math.sin((i / 14) * TAU) * 11, Math.cos((i / 14) * TAU) * 11]);
+    storeys(b, plan, 7.5, 138, { l: 'glass', c: '#7a6a58' }, 'concrete#7a766c');
+    for (let y = 11.4; y < 136; y += 3.9) storeys(b, plan.map(([x, z]) => [x * 1.022, z * 1.022]), y, y + 0.3, 'metal#b8a88c');
+    storeys(b, plan.map(([x, z]) => [x * 1.05, z * 1.05]), 138, 141, { l: 'glass', c: '#e8d8b0', glow: 0.5 }, 'metal#8a8478');
+    for (let i = 0; i < 14; i++) b.beam(V(plan[i][0] * 1.03, 7.5, plan[i][1] * 1.03), V(plan[i][0] * 1.03, 141, plan[i][1] * 1.03), 0.3, 'metal#cabca0');
+    roofPlant(12, 141);
+  } else if (v === 3) { // white concrete of the seventies: deep sunshades floor by floor
+    const plan = planBox(22, 20);
+    storeys(b, plan, 7.5, 80, { l: 'glass', c: '#3c4a54' }, 'concrete#c8c4b8');
+    floorLines(b, plan, 10.8, 80, 3.3, 0.9, 1.15, 'concrete#e4ddcc');
+    piers(b, planBox(23, 21), 7.5, 82, 5.4, 0.55, 'concrete#e8e2d2');
+    b.box(-11.6, 80, -10.6, 11.6, 82.6, 10.6, 'concrete#e4ddcc');
+    roofPlant(18, 82.6);
+  } else { // a slender tapering tower braced across its faces, with a mast
+    const sec = (y, w) => planBox(w, w, w * 0.18).map(([x, z]) => V(x, y, z));
+    const levels = [[7.5, 19], [45, 18.4], [83, 16.6], [118, 13.6], [146, 9]];
+    for (let k = 0; k < levels.length - 1; k++) {
+      const lo = sec(...levels[k]), hi = sec(...levels[k + 1]);
+      for (let i = 0; i < 8; i++) {
+        const j = (i + 1) % 8;
+        b.quad(lo[i], lo[j], hi[j], hi[i], { l: 'glass', c: '#6a86a4' });
+        b.beam(lo[i], hi[i], 0.4, 'metal#e0e4e6');
+        if (i % 2 === 0) { b.beam(lo[i], hi[j], 0.3, 'metal#c8d0d6'); b.beam(lo[j], hi[i], 0.3, 'metal#c8d0d6'); }
+      }
+      for (let y = levels[k][0] + 3.8; y < levels[k + 1][0]; y += 3.8) {
+        const u = (y - levels[k][0]) / (levels[k + 1][0] - levels[k][0]), ring = sec(y, lerp(levels[k][1], levels[k + 1][1], u) + 0.18);
+        for (let i = 0; i < 8; i += 2) b.beam(ring[i], ring[i + 1], 0.22, 'metal#b8c2ca');
+      }
+    }
+    b.cyl(0, 146, 0, 0.5, 0.1, 22, 'metal#d8d8d4', { seg: 6 });
+    roofPlant(8, 146);
+  }
+}
+// the far side of the harbour: red tiled roofs, a few pale apartment blocks, figs and gums between
+function farShore(b, rnd, low) {
+  const leaf = () => pick(rnd, ['leaf#3e5c34', 'leaf#4a6a38', 'leaf#35502c', 'leaf#56743c']);
+  for (let i = 0; i < (low ? 6 : 13); i++) {
+    const x = -38 + (i % 7) * 12 + rr(rnd, -3, 3), z = -22 + ((i * 5) % 4) * 13 + rr(rnd, -3, 3);
+    const w = rr(rnd, 7, 11), d = rr(rnd, 6, 9), h = rr(rnd, 3.4, 6.4), wall = pick(rnd, ['plaster#e8ddc4', 'plaster#f2ece0', 'brick#b87858', 'plaster#c8d0d0']);
+    b.box(x - w / 2, -3, z - d / 2, x + w / 2, h, z + d / 2, wall);
+    for (let k = -1; k <= 1; k += 1) for (const y of h > 5 ? [1.2, 4] : [1.2]) b.quad(V(x + k * w * 0.28 - 0.7, y, z + d / 2 + 0.05), V(x + k * w * 0.28 + 0.7, y, z + d / 2 + 0.05), V(x + k * w * 0.28 + 0.7, y + 1.3, z + d / 2 + 0.05), V(x + k * w * 0.28 - 0.7, y + 1.3, z + d / 2 + 0.05), 'window');
+    b.hip(x, h, z, w, d, rr(rnd, 2, 3), pick(rnd, ['tile#b85a38', 'tile#a84c30', 'tile#c06a44', 'metal#8a9298']), { over: 0.5, ridge: false });
+  }
+  for (let i = 0; i < (low ? 1 : 2); i++) {
+    const x = -24 + i * 46 + rr(rnd, -6, 6), z = rr(rnd, -26, -16), h = rr(rnd, 16, 30);
+    b.box(x - 6, -3, z - 5, x + 6, h, z + 5, pick(rnd, ['plaster#eee6d4', 'concrete#d8cfc0', 'brick#c89878']));
+    if (!low) for (let y = 3; y < h - 2; y += 3.2) b.box(x - 5.4, y, z - 5.06, x + 5.4, y + 1.5, z + 5.06, { l: 'glass', c: '#5a6c7c' });
+  }
+  for (let i = 0; i < (low ? 14 : 34); i++) {
+    const x = rr(rnd, -42, 42), z = rr(rnd, -30, 30), r = rr(rnd, 1.8, 4.2), y = rr(rnd, 0.6, 2.6);
+    b.lathe(x, y - r * 0.8, z, [[0.2, 0], [r * 0.85, r * 0.35], [r, r * 0.85], [r * 0.72, r * 1.35], [0.05, r * 1.6]], leaf(), { seg: low ? 5 : 7, flat: true });
+  }
+}
+// a Norfolk Island pine: a straight mast of a trunk with level tiers of upturned boughs
+function norfolkPine(b, rnd, low) {
+  const H = 15;
+  b.cyl(0, -0.4, 0, 0.34, 0.05, H + 0.4, 'bark#6a5440', { seg: low ? 5 : 8 });
+  const tiers = low ? 8 : 14;
+  for (let t = 0; t < tiers; t++) {
+    const u = t / (tiers - 1), y = lerp(3.2, H - 0.5, u), L = lerp(4.1, 0.75, u ** 0.9), n = low ? 4 : 6, turn = t * 0.55;
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i / n) * TAU + rr(rnd, -0.15, 0.15), dir = V(Math.cos(a), 0, Math.sin(a)), side = V(-dir.z, 0, dir.x), len = L * rr(rnd, 0.85, 1.12);
+      const at = (k) => V(0, y, 0).addScaledVector(dir, len * k).add(V(0, len * (0.3 * k * k - 0.1 * k), 0));
+      const wide = [0.12, 0.5, 0.42, 0.06].map((w) => w * Math.min(1.2, len * 0.42));
+      const tone = `leaf#${pick(rnd, ['2e4a2a', '385832', '2a4226', '406038'])}`;
+      for (let k = 0; k < 3; k++) {
+        const p = at(k / 3), q = at((k + 1) / 3);
+        b.quad(p.clone().addScaledVector(side, -wide[k]), p.clone().addScaledVector(side, wide[k]), q.clone().addScaledVector(side, wide[k + 1]), q.clone().addScaledVector(side, -wide[k + 1]), tone, { double: true });
+        if (!low) b.quad(p.clone().add(V(0, -wide[k] * 0.6, 0)), q.clone().add(V(0, -wide[k + 1] * 0.6, 0)), q.clone().add(V(0, wide[k + 1] * 0.7, 0)), p.clone().add(V(0, wide[k] * 0.7, 0)), tone, { double: true });
+      }
+    }
+  }
+  b.blade(V(-0.3, H - 0.6, 0), V(0.3, H - 0.6, 0), V(0, H + 0.9, 0), 'leaf#385832');
+  b.blade(V(0, H - 0.6, -0.3), V(0, H - 0.6, 0.3), V(0, H + 0.9, 0), 'leaf#385832');
+}
+// a moored yacht: white hull, mast, boom with the sail furled along it
+function yacht(b, rnd) {
+  b.hull(0, -0.35, 0, 11, 3.1, 1.15, 'paint#f2f0ea', { sheer: 0.35, rim: pick(rnd, ['paint#1c4a7a', 'paint#8a2420', 'paint#2a3a34']), deck: 'wood#c8a878' });
+  b.box(-2.4, 0.8, -0.9, 0.9, 1.45, 0.9, 'paint#f4f2ec');
+  b.box(-2.2, 1.05, -0.93, 0.7, 1.3, 0.93, { l: 'glass', c: '#2a3a48' });
+  b.cyl(0.8, 0.8, 0, 0.09, 0.05, 13, 'metal#d8d8d4', { seg: 6 });
+  b.beam(V(0.8, 2.1, 0), V(-3.8, 1.95, 0), 0.12, 'metal#c8c8c4');
+  b.beam(V(0.6, 2.32, 0), V(-3.5, 2.18, 0), 0.3, pick(rnd, ['fabric#1c4a7a', 'fabric#e8e2d0', 'fabric#2a5a48']));
+  b.beam(V(0.8, 13.6, 0), V(5.4, 1.0, 0), 0.025, 'metal#8a8c8e');
+  b.beam(V(0.8, 13.6, 0), V(-5.3, 1.1, 0), 0.025, 'metal#8a8c8e');
+}
+// iron garden railings on a low sandstone kerb, one 4 m length
+function ironFence(b) {
+  b.box(-2, -0.3, -0.16, 2, 0.28, 0.16, 'stone#c8a878');
+  for (let x = -1.9; x < 2; x += 0.2) { b.box(x, 0.28, -0.012, x + 0.024, 1.45, 0.012, 'metal#1c2422'); b.pyramid(x + 0.012, 1.45, 0, 0.06, 0.04, 0.1, 'metal#c8a03c'); }
+  for (const y of [0.45, 1.3]) b.box(-2, y, -0.02, 2, y + 0.035, 0.02, 'metal#1c2422');
+  b.box(-2.08, -0.3, -0.12, -1.92, 1.6, 0.12, 'stone#d0b488');
 }
 function lifesaverFlag(b) {
   b.cyl(0, -0.3, 0, 0.035, 0.035, 2.9, 'wood#d8c8a0', { seg: 6 });
@@ -214,22 +373,35 @@ function quayShelter(b) {
   b.facade({ x0: -6, x1: 6, y0: 0.2, z: 3, floors: 1, fh: 3.6, bays: 4, wall: 'paint#e8e0c4', win: 'window', ww: 0.7, wh: 0.62, frame: 'wood#2a5a48', door: 1, doorFill: 'shop', cornice: false });
   b.at(0, 0, 0, Math.PI, () => b.facade({ x0: -6, x1: 6, y0: 0.2, z: 3, floors: 1, fh: 3.6, bays: 4, wall: 'paint#e8e0c4', win: 'window', ww: 0.7, wh: 0.62, frame: 'wood#2a5a48', cornice: false }));
   for (const x of [-6, 6]) b.quad(V(x, 0.2, x > 0 ? 3 : -3), V(x, 0.2, x > 0 ? -3 : 3), V(x, 3.8, x > 0 ? -3 : 3), V(x, 3.8, x > 0 ? 3 : -3), 'paint#e8e0c4');
-  b.gable(0, 3.8, 0, 12, 6, 1.5, 'metal#2a5a48', 'paint#e8e0c4', { over: 0.5 });
+  b.gable(0, 3.8, 0, 12, 6, 1.5, 'metal#2a5a48', { wall: 'paint#e8e0c4', over: 0.5 });
 }
 
 async function sydneyInit(assets, kit) {
   const P = partsFor(kit, 'sy'), parts = P.parts;
   const mats = { stand: coat('systand') };
   for (let v = 0; v < 6; v++) { P.add(`terr${v}`, (b) => terrace(b, v, kit.rng(301 + v))); await kit.breathe(); }
-  for (let v = 0; v < 3; v++) P.add(`rock${v}`, (b) => rocksHouse(b, v, kit.rng(311 + v)));
+  for (let v = 0; v < 3; v++) {
+    P.add(`rock${v}`, (b) => rocksHouse(b, v, kit.rng(311 + v)));
+    P.add(`rockfar${v}`, (b) => {
+      const w = [11, 9, 13][v], H = [3, 2, 4][v] * 3.4, stone = ['stone#d8b47c', 'stone#c89c68', 'stone#e0c28c'][v];
+      b.box(-w / 2, -0.4, -9, w / 2, H, 0, stone);
+      for (let y = 1; y < H - 2; y += 3.4) for (let x = -w / 2 + 1; x < w / 2 - 1.6; x += 2.6) b.quad(V(x, y, 0.03), V(x + 1.1, y, 0.03), V(x + 1.1, y + 1.9, 0.03), V(x, y + 1.9, 0.03), 'window');
+      flank(b, w + 0.01, 9, H - 0.1, stone, [3, 2, 4][v], 3.4);
+      b.gable(0, H, -4.5, w, 9, 2.6, v === 1 ? 'metal#8a4a3a' : 'metal#6a747a', { wall: stone, over: 0.2 });
+    });
+  }
   await kit.breathe();
   const shells = [operaShell(30, 52, 46), operaShell(26, 44, 38), operaShell(22, 34, 30)];
   P.add('opera', (b) => operaHouse(b, shells));
   shells.flat().forEach((g) => g.dispose());
   await kit.breathe();
   P.add('sytower', (b) => sydneyTower(b));
-  for (let v = 0; v < 3; v++) P.add(`cbd${v}`, (b) => cbdTower(b, v, kit.rng(321 + v)));
+  for (let v = 0; v < 5; v++) { P.add(`cbd${v}`, (b) => cbdTower(b, v, kit.rng(321 + v))); await kit.breathe(); }
+  for (let v = 0; v < 2; v++) P.add(`shore${v}`, (b) => farShore(b, kit.rng(331 + v), true), { castShadow: false });
   await kit.breathe();
+  P.lod('norfolk', (b) => norfolkPine(b, kit.rng(341), false), (b) => norfolkPine(b, kit.rng(341), true));
+  P.add('yacht', (b) => yacht(b, kit.rng(342)));
+  P.add('fence', (b) => ironFence(b));
   P.add('flag', (b) => lifesaverFlag(b));
   P.add('lifetower', (b) => lifeTower(b));
   P.add('pavilion', (b) => pavilion(b));
@@ -249,7 +421,7 @@ async function sydneyInit(assets, kit) {
     b.cyl(0, -0.2, 0, 0.03, 0.03, 2.2, 'wood#d8c8a8', { seg: 6 });
     for (let i = 0; i < 10; i++) { const a0 = (i / 10) * TAU, a1 = ((i + 1) / 10) * TAU, R = 1.3; b.tri(V(0, 2.3, 0), V(Math.sin(a0) * R, 1.85, Math.cos(a0) * R), V(Math.sin(a1) * R, 1.85, Math.cos(a1) * R), i % 2 ? 'fabric#f4f0e6' : 'fabric#1c6ac8', null); b.tri(V(0, 2.3, 0), V(Math.sin(a1) * R, 1.85, Math.cos(a1) * R), V(Math.sin(a0) * R, 1.85, Math.cos(a0) * R), 'fabric#b8c0c8', null); }
   });
-  P.add('lamp', (b) => { b.cyl(0, 0, 0, 0.1, 0.07, 4.6, 'metal#24403a', { seg: 8 }); b.lathe(0, 4.6, 0, [[0.06, 0], [0.22, 0.2], [0.26, 0.42], [0.04, 0.62]], { l: 'paint', c: '#ffe0a8', glow: 2 }, { seg: 8 }); });
+  P.add('lamp', (b) => { b.cyl(0, 0, 0, 0.1, 0.07, 4.6, 'metal#24403a', { seg: 8 }); b.lathe(0, 4.6, 0, [[0.06, 0], [0.22, 0.2], [0.26, 0.42], [0.04, 0.62]], { l: 'paint', c: '#ffe0a8', glow: 1.3 }, { seg: 8 }); });
   await kit.breathe();
   const sandstone = rockMat({ key: 'sysand', bed: 0.5, bedScale: 0.8, grain: 0.65, streak: 0.28, lichen: 0.2, scale: 2.2 });
   for (let i = 0; i < 2; i++) P.mesh(`crag${i}`, boulder(151 + i * 3, 1.2, 0.85, 1, { colour: ['#c89a62', '#b88a58'][i], facets: 0.6, rough: 0.14 }), sandstone);
@@ -259,7 +431,6 @@ async function sydneyInit(assets, kit) {
   P.forest('fig', { species: 'broad', h: 11, w: 1.65, tint: '#7a9a58' });
   P.forest('palm', { species: 'palm', h: 11, tint: '#c8d8a0' });
   P.forest('frangi', { species: 'frangipani', h: 4.5 });
-  P.forest('norfolk', { species: 'fir', h: 14, w: 0.8, tint: '#8aa878' });
   P.forest('gum', { species: 'airy', h: 10, tint: '#b0c4a0' });
   P.forest('shrub', { species: 'bush', h: 1.2, tint: '#90b060' });
   P.tuft('lawn', { clump: 'grass_a', h: 0.18, w: 1.2, tint: '#b8e880' });
@@ -267,8 +438,23 @@ async function sydneyInit(assets, kit) {
   P.tuft('petals', { clump: 'daisy', h: 0.06, w: 1.5, tint: '#b48cf0' });
   P.tuft('flowers', { clump: 'daisy', h: 0.34, tint: '#ffb0c0' });
 
+  // the land across the water, where the terrain rises again
+  const farSide = (f, side, edge) => {
+    for (let s = f.s0 + 20; s < f.s0 + 80; s += 62) for (let row = 0; row < 3; row++) {
+      const d = side * (edge(s, side) + 52 + row * 62 + f.rnd() * 14);
+      f.put(`sy_shore${(row + f.k) & 1}`, s + row * 23, d, { y: f.groundY(s + row * 23, d) - 0.3, rot: side * Math.PI / 2 + rr(f.rnd, -0.25, 0.25) });
+    }
+  };
+  const moorings = (f, near, far) => {
+    for (let s = f.s0 + 9; s < f.s0 + 80; s += 37) {
+      const d = -rr(f.rnd, near, far);
+      f.put('sy_yacht', s, d, { y: f.level, rot: rr(f.rnd, 0.9, 2.2) });
+    }
+  };
   const populate = (f) => {
     const id = f.segmentAt(f.s0 + 40).id;
+    if (id === 'bridge') { for (const side of [-1, 1]) farSide(f, side, (s, k) => 290 + 90 * fbm(s / 260, k * 2)); if (f.k % 2) moorings(f, 150, 250); }
+    else if (id === 'quay' || id === 'gardens') { farSide(f, -1, () => 340); moorings(f, 18, id === 'quay' ? 60 : 90); }
     if (id === 'paddington') {
       for (const side of [-1, 1]) {
         let s = f.s0 + 0.2, v = ((f.k * 5 + (side > 0 ? 3 : 0)) % 6 + 6) % 6;
@@ -281,20 +467,31 @@ async function sydneyInit(assets, kit) {
       }
     } else if (id === 'rocks') {
       for (const side of [-1, 1]) {
-        let s = f.s0 + 1;
-        while (s < f.s0 + 76) {
-          const i = f.rnd() * 3 | 0, w = [11, 9, 13][i], d = side * (f.half + 5.4);
-          if (side > 0 || f.rnd() < 0.6) { if (f.free(s + w / 2, d, 1)) f.put(`sy_rock${i}`, s + w / 2, d, { face: 'road', y: f.roadY(s + w / 2) + 0.02 }); }
-          s += w + 0.4;
+        for (const [off, dy] of [[5.4, 0.02], [20, -0.3], [36, -0.5]]) {
+          let q = f.s0 + 0.6 + (off > 6 ? f.rnd() * 3 : 0);
+          while (q < f.s0 + 80) {
+            const i = f.rnd() * 3 | 0, w = [11, 9, 13][i], d = side * (f.half + off + (off > 6 ? f.rnd() * 3 : 0));
+            if (side > 0 && off > 30) break; // the sandstone rise takes over on the right
+            if (f.free(q + w / 2, d, 1)) f.put(`sy_rock${off > 6 ? 'far' : ''}${i}`, q + w / 2, d, { face: 'road', y: f.roadY(q + w / 2) + dy, color: ['#ffffff', '#f2e6d4', '#e6d8c8'][f.rnd() * 3 | 0] });
+            q += w + (off > 6 ? 2.2 : 0.4);
+          }
         }
+        if (side < 0 && f.k % 2 === 0) f.put(`sy_cbd${f.rnd() * 5 | 0}`, f.s0 + 30, -rr(f.rnd, 80, 130), { y: f.roadY(f.s0) - 2, scale: rr(f.rnd, 0.6, 0.85) });
       }
       // the sandstone the settlers cut through, rising behind on the inland side
-      for (let q = f.s0 + 5; q < f.s0 + 80; q += 12) if (f.free(q, 20, 4)) f.put(`sy_crag${f.rnd() * 2 | 0}`, q, rr(f.rnd, 17, 22), { y: f.roadY(q) - 1, scale: [rr(f.rnd, 3, 5), rr(f.rnd, 4, 8), rr(f.rnd, 5, 7)], rot: f.heading(q) });
+      for (let q = f.s0 + 5; q < f.s0 + 80; q += 12) if (f.free(q, 36, 4)) f.put(`sy_crag${f.rnd() * 2 | 0}`, q, rr(f.rnd, 36, 44), { y: f.roadY(q) - 1, scale: [rr(f.rnd, 3, 5), rr(f.rnd, 4, 8), rr(f.rnd, 5, 7)], rot: f.heading(q) });
+      every(f, 27, 13, (q) => { if (f.free(q, f.half + 2.2, 1)) f.put('sy_lamp', q, f.half + 1.0, { y: f.roadY(q) + 0.12 }); });
     } else if (id === 'quay' || id === 'gardens') {
       for (let s = f.s0 + 2; s < f.s0 + 80; s += 4) f.put('sy_seawall', s, -(f.half + (id === 'quay' ? 5.6 : 7.6)), { rot: Math.PI / 2 + f.heading(s), y: f.roadY(s) });
       every(f, 28, 10, (s) => f.put('sy_lamp', s, -(f.half + 4.6), { y: f.roadY(s) }));
+      if (id === 'gardens') {
+        for (let s = f.s0 + 2; s < f.s0 + 80; s += 4) if (f.free(s, f.half + 3.4, 0.3)) f.put('sy_fence', s, f.half + 3.0, { rot: Math.PI / 2 + f.heading(s), y: f.roadY(s) });
+        // the city stands behind the park
+        if (f.k % 3 === 0) f.put(`sy_cbd${f.rnd() * 5 | 0}`, f.s0 + 40, rr(f.rnd, 190, 260), { y: f.roadY(f.s0) - 2, rot: f.rnd() });
+      }
       if (id === 'quay') for (let s = f.s0 + 14; s < f.s0 + 80; s += 27) {
-        if (f.free(s, 22, 10)) f.put(`sy_cbd${f.rnd() * 3 | 0}`, s, rr(f.rnd, 30, 46), { rot: rr(f.rnd, -0.2, 0.2), y: f.roadY(s) });
+        if (f.free(s, 22, 10)) f.put(`sy_cbd${f.rnd() * 5 | 0}`, s, rr(f.rnd, 34, 52), { rot: rr(f.rnd, -0.2, 0.2), y: f.roadY(s) });
+        if (f.rnd() < 0.6 && f.free(s, 90, 10)) f.put(`sy_cbd${f.rnd() * 5 | 0}`, s + 9, rr(f.rnd, 75, 130), { rot: f.rnd(), y: f.roadY(s) - 2 });
         if (f.free(s, 10, 4)) f.put(`sy_rock${f.rnd() * 3 | 0}`, s - 6, f.half + 9, { face: 'road', y: f.roadY(s) + 0.02 });
       }
     } else if (id === 'bondi') {
@@ -309,14 +506,14 @@ async function sydneyInit(assets, kit) {
   const events = {
     jacarandas: (f) => {
       // a whole stretch roofed in purple, petals on the footpath
-      for (let i = 0; i < 6; i++) for (const side of [-1, 1]) f.put('sy_jacaranda', f.at + i * 13 + (side > 0 ? 6 : 0), side * (f.half + 1.8), { rot: f.rnd() * 6, scale: rr(f.rnd, 0.85, 1.05), y: f.roadY(f.at + i * 13) });
+      for (let i = 0; i < 5; i++) for (const side of [-1, 1]) f.put('sy_jacaranda', f.at + i * 16 + (side > 0 ? 8 : 0), side * (f.half + 1.8), { rot: f.rnd() * 6, scale: rr(f.rnd, 0.76, 0.94), y: f.roadY(f.at + i * 16) });
     },
     pub: (f, q) => { f.put('sy_rock1', f.at + 8, q.side * (f.half + 5), { face: 'road', y: f.roadY(f.at + 8) + 0.03 }); f.put('sy_umbrella', f.at + 2, q.side * (f.half + 2.2), {}); f.put('sy_umbrella', f.at + 14, q.side * (f.half + 2.2), {}); },
     bridge: (f) => {
       const edge = f.half + 2.3;
       f.build((b) => harbourArch(b, f, f.half, edge), f.at, 0, { y: f.roadY(f.at) });
       // the city on both shores, seen from the deck
-      for (let i = 0; i < 26; i++) { const side = i % 2 ? 1 : -1; f.put(`sy_cbd${i % 3}`, f.at + rr(f.rnd, 120, 560), side * rr(f.rnd, 390, 560), { y: f.level + 6, rot: f.rnd(), scale: rr(f.rnd, 0.6, 1) }); }
+      for (let i = 0; i < 26; i++) { const side = i % 2 ? 1 : -1; f.put(`sy_cbd${i % 5}`, f.at + rr(f.rnd, 120, 560), side * rr(f.rnd, 390, 560), { y: f.level + 6, rot: f.rnd(), scale: rr(f.rnd, 0.6, 1) }); }
     },
     opera: (f) => {
       const s = f.at + 190, d = -150;
@@ -325,7 +522,7 @@ async function sydneyInit(assets, kit) {
     wharf: (f) => { for (let i = 0; i < 4; i++) f.put('sy_wharf', f.at + i * 20, -(f.half + 17), { rot: Math.PI / 2 + f.heading(f.at), y: f.level + 0.6 }); },
     skyline: (f) => {
       f.put('sy_sytower', f.at + 260, 170, { y: f.roadY(f.at) - 2 });
-      for (let i = 0; i < 12; i++) f.put(`sy_cbd${i % 3}`, f.at + 40 + i * 34 + f.rnd() * 20, rr(f.rnd, 80, 210), { rot: f.rnd(), y: f.roadY(f.at) - 2 });
+      for (let i = 0; i < 12; i++) f.put(`sy_cbd${i % 5}`, f.at + 40 + i * 34 + f.rnd() * 20, rr(f.rnd, 80, 210), { rot: f.rnd(), y: f.roadY(f.at) - 2 });
     },
     figs: (f, q) => { for (let i = 0; i < 7; i++) f.put('sy_fig', f.at + i * 12, q.side * (f.half + (q.side < 0 ? 4.6 : 7)) , { rot: f.rnd() * 6, scale: rr(f.rnd, 0.85, 1.15) }); },
     garden: (f) => {
@@ -340,7 +537,7 @@ async function sydneyInit(assets, kit) {
     boards: (f, q) => { for (let i = 0; i < 3; i++) f.put('sy_boards', f.at + i * 6, q.side * (f.half + 5), { face: 'road' }); },
     pavilion: (f) => {
       f.put('sy_pavilion', f.at + 30, f.half + 14, { face: 'road', y: f.roadY(f.at + 30) });
-      for (let i = 0; i < 8; i++) f.put('sy_norfolk', f.at + i * 10 - 5, f.half + 4.5, { rot: f.rnd() * 6 });
+      for (let i = 0; i < 6; i++) f.put('sy_norfolk', f.at + i * 14 - 5, f.half + 4.9, { rot: f.rnd() * 6, scale: rr(f.rnd, 0.7, 0.85) });
     },
     icebergs: (f) => {
       f.put('sy_pool', f.at + 40, -(f.half + 52), { rot: Math.PI / 2 - 0.5, y: f.level + 0.3 });
@@ -369,8 +566,8 @@ const syBridge = sides(syHarbour);
 const syQuayWater = (s, a, ry, level) => (a < 8.8 ? ry - 0.2 : a < 9.6 ? level - 2 : a < 330 ? level - 6 : lerp(level - 6, level + 10 + 10 * fbm(s / 130, a / 90), smooth(330, 380, a)));
 const syQuay = sides(syQuayWater, flat({ drop: 0.15, rough: 0.2 }));
 const syGarden = sides((s, a, ry, level) => (a < 11 ? ry - 0.2 : a < 12 ? level - 2 : a < 330 ? level - 6 : lerp(level - 6, level + 12, smooth(330, 390, a))), hills({ amp: 4, from: 14, reach: 70, scale: 70, rise: 5 }));
-const syBondi = sides(coast({ from: 9, beach: 44, depth: 5 }), hills({ amp: 6, from: 12, reach: 80, scale: 80, rise: 14 }));
-const SY_GREEN = { verge: ['meadow', [0.95, 1.2, 0.7]], land: ['meadow', [0.95, 1.18, 0.7]], shore: ['soil', [0.9, 0.8, 0.66]] };
+const syBondi = sides(openBeach(9, 36), hills({ amp: 6, from: 12, reach: 80, scale: 80, rise: 14 }));
+const SY_GREEN = { verge: ['meadow', [0.66, 1.22, 0.5]], land: ['meadow', [0.66, 1.18, 0.5]], shore: ['soil', [0.9, 0.8, 0.66]] };
 
 const SYDNEY = {
   id: 'au-sydney', country: 'Úc', name: 'Sydney', flag: '🇦🇺', continent: 'oceania',
@@ -407,15 +604,15 @@ const SYDNEY = {
   route: {
     length: 6600, limit: 50, blend: 100,
     segments: [
-      { at: 0, id: 'paddington', name: 'Phố Paddington mùa phượng tím', terrain: sySuburb, pavement: 2.8, kerb: '#c8c0b0', ground: { land: ['paving', [0.96, 0.92, 0.88]], pave: ['paving', [1.02, 0.96, 0.9]] }, plants: [{ kind: 'sy_jacaranda', every: 24, d: [5.2, 5.5], scale: [0.7, 0.9] }, { kind: 'sy_petals', per100: 50, d: [3.6, 6] }] },
-      { at: 1100, id: 'rocks', name: 'Khu cổ The Rocks', terrain: syRocks, pavement: 2.8, kerb: '#c8c0b0', ground: { land: ['paving', [1.0, 0.86, 0.68]], pave: ['paving', [1.08, 0.94, 0.74]] }, plants: [{ kind: 'sy_plane', every: 26, d: [5.2, 5.6], side: 'left' }] },
-      { at: 2050, id: 'bridge', name: 'Qua cầu Cảng Sydney', terrain: syBridge, pavement: 1.6, kerb: '#c8c0b0', bridge: { rail: 'iron', color: '#8a9298', pier: 420 }, ground: { land: ['soil', [0.9, 0.85, 0.7]], shore: ['soil', [0.9, 0.8, 0.66]] }, plants: [] },
-      { at: 3000, id: 'quay', name: 'Bến Circular Quay', terrain: syQuay, pavement: 3.4, kerb: '#c8c0b0', ground: { land: ['paving', [1.02, 0.94, 0.84]], pave: ['paving', [1.08, 0.98, 0.86]], shore: ['soil', [0.8, 0.74, 0.62]] }, plants: [{ kind: 'sy_palm', every: 21, d: [7.6, 8], side: 'right' }] },
+      { at: 0, id: 'paddington', name: 'Phố Paddington mùa phượng tím', people: { density: 0.5 }, terrain: sySuburb, pavement: 2.8, kerb: '#c8c0b0', ground: { land: ['paving', [0.96, 0.92, 0.88]], pave: ['paving', [1.02, 0.96, 0.9]] }, plants: [{ kind: 'sy_jacaranda', every: 34, d: [5.2, 5.5], scale: [0.64, 0.8] }, { kind: 'sy_petals', per100: 50, d: [3.6, 6] }] },
+      { at: 1100, id: 'rocks', name: 'Khu cổ The Rocks', people: { density: 0.6 }, terrain: syRocks, pavement: 2.8, kerb: '#c8c0b0', ground: { land: ['paving', [0.8, 0.76, 0.72]], pave: ['paving', [1.04, 0.94, 0.8]] }, plants: [{ kind: 'sy_plane', every: 26, d: [5.2, 5.6], side: 'left' }] },
+      { at: 2050, id: 'bridge', name: 'Qua cầu Cảng Sydney', terrain: syBridge, pavement: 1.6, kerb: '#c8c0b0', bridge: { rail: 'iron', color: '#8a9298', pier: 420 }, ground: { land: ['meadow', [0.62, 0.92, 0.5]], shore: ['meadow', [0.58, 0.82, 0.48]] }, plants: [] },
+      { at: 3000, id: 'quay', name: 'Bến Circular Quay', people: { density: 0.75 }, terrain: syQuay, pavement: 3.4, kerb: '#c8c0b0', ground: { land: ['paving', [1.02, 0.94, 0.84]], pave: ['paving', [1.08, 0.98, 0.86]], shore: ['soil', [0.8, 0.74, 0.62]] }, plants: [{ kind: 'sy_palm', every: 21, d: [7.6, 8], side: 'right' }] },
       { at: 4150, id: 'gardens', name: 'Vườn Bách Thảo Hoàng Gia', terrain: syGarden, pavement: 2.4, kerb: '#c8c0b0', ground: SY_GREEN, plants: [
-        { kind: 'sy_fig', per100: 3, d: [16, 90], side: 'right' }, { kind: 'sy_gum', per100: 3, d: [14, 120], side: 'right' }, { kind: 'sy_palm', per100: 2.5, d: [9, 30], side: 'right' }, { kind: 'sy_frangi', per100: 2, d: [8, 20], side: 'right' }, { kind: 'sy_lawn', per100: 260, d: [7, 30], side: 'right' }, { kind: 'sy_shrub', per100: 8, d: [20, 60], side: 'right' },
+        { kind: 'sy_fig', per100: 7, d: [14, 100], side: 'right' }, { kind: 'sy_gum', per100: 6, d: [12, 160], side: 'right' }, { kind: 'sy_palm', per100: 3.5, d: [9, 30], side: 'right' }, { kind: 'sy_frangi', per100: 4, d: [8, 24], side: 'right' }, { kind: 'sy_lawn', per100: 300, d: [8, 30], side: 'right' }, { kind: 'sy_shrub', per100: 16, d: [10, 60], side: 'right' }, { kind: 'sy_flowers', per100: 70, d: [7.4, 9.5], side: 'right' }, { kind: 'sy_plane', per100: 1.6, d: [30, 90], side: 'right' },
       ] },
-      { at: 5200, id: 'bondi', name: 'Bãi biển Bondi', terrain: syBondi, pavement: 2.6, kerb: '#d0c8b8', ground: { verge: ['meadow', [1.0, 1.16, 0.72]], land: ['meadow', [1.05, 1.14, 0.74]], shore: ['sand', [1.38, 1.26, 1.04]] }, plants: [
-        { kind: 'sy_norfolk', every: 19, d: [7, 7.4], side: 'right' }, { kind: 'sy_dune', per100: 40, d: [7, 10], side: 'left' }, { kind: 'sy_shrub', per100: 7, d: [12, 80], side: 'right' }, { kind: 'sy_gum', per100: 2, d: [30, 120], side: 'right' },
+      { at: 5200, id: 'bondi', name: 'Bãi biển Bondi', people: { density: 0.65 }, terrain: syBondi, pavement: 2.6, kerb: '#d0c8b8', ground: { verge: ['meadow', [1.0, 1.16, 0.72]], land: ['meadow', [1.05, 1.14, 0.74]], shore: ['sand', [1.38, 1.26, 1.04]], at: (s, d) => (d < -9.4 - 0.8 * Math.sin(s / 31) ? ['sand', [1.58, 1.45, 1.16]] : null) }, plants: [
+        { kind: 'sy_norfolk', every: 19, d: [7.4, 7.8], side: 'right', scale: [0.75, 0.95] }, { kind: 'sy_dune', per100: 40, d: [7, 10], side: 'left' }, { kind: 'sy_shrub', per100: 7, d: [12, 80], side: 'right' }, { kind: 'sy_gum', per100: 2, d: [30, 120], side: 'right' },
       ] },
     ],
     events: [
@@ -454,3 +651,4 @@ const SYDNEY = {
   },
   init: sydneyInit,
 };
+

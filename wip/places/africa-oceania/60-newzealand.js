@@ -1,4 +1,3 @@
-
 /* ################################ NEW ZEALAND, SOUTH ISLAND: Canterbury, Tekapo, Aoraki, Lindis, Wakatipu, Milford ################################ */
 function woolshed(b) {
   // the shearing shed: long, corrugated iron, rusty red roof, ramp and holding pens
@@ -6,7 +5,7 @@ function woolshed(b) {
   b.facade({ x0: -11, x1: 11, y0: 0.9, z: 5, floors: 1, fh: 3.2, bays: 7, wall: 'metal#b0b8b8', win: 'window', ww: 0.34, wh: 0.34, frame: 'wood#e8e4d8', door: 2, doorFill: 'door#7a3a2a', cornice: false });
   for (let x = -10.8; x < 11; x += 0.3) b.box(x, 0.9, 5.0, x + 0.07, 4.1, 5.03, 'metal#9aa4a6');
   b.box(-11, 0.9, -5, 11, 4.1, 4.98, 'metal#a8b0b0');
-  b.gable(0, 4.1, 0, 22, 10, 2.8, 'metal#9a4a34', 'metal#a8b0b0', { over: 0.4 });
+  b.gable(0, 4.1, 0, 22, 10, 2.8, 'metal#9a4a34', { wall: 'metal#a8b0b0', over: 0.4 });
   for (let x = -10.5; x < 11; x += 0.9) { b.beam(V(x, 4.16, 5.42), V(x, 6.96, 0.02), 0.06, 'metal#8a3a26'); }
   for (let x = -16; x <= -11.4; x += 1.5) for (const z of [-4, 0, 4]) b.box(x, 0, z, x + 0.14, 1.15, z + 0.14, 'wood#8a7458');
   for (const z of [-4, 0, 4]) for (const y of [0.45, 0.75, 1.05]) b.box(-16, y, z + 0.03, -11.2, y + 0.09, z + 0.1, 'wood#9a8468');
@@ -24,57 +23,95 @@ function homestead(b) {
   b.box(2.6, 4.4, -1.4, 3.3, 7, -0.7, 'brick#a85a44');
 }
 function church(b) {
-  // the little stone church on the lake shore: rough river stones, steep roof, a bell-cote on the porch gable
-  const stone = 'rubble#b4aa98', quoin = 'stone#d8d0bc', roof = 'tile#6a605a';
+  // the little stone church on the lake shore: rough river stones, a steep roof running away from the
+  // gable end, a porch on one side, a bell-cote at the far end
+  const stone = 'rubble#b4aa98', quoin = 'stone#d8d0bc', roof = 'darktile#7a6a5a';
   b.box(-4, -1, -8, 4, 3.6, 4, stone);
-  b.gable(0, 3.6, -2, 12, 8, 4.2, roof, stone, { over: 0.35, axis: 'z' });
-  // the porch
-  b.box(3.9, -1, 0.2, 6.4, 2.6, 3.2, stone);
-  b.gable(5.2, 2.6, 1.7, 3.0, 2.5, 1.7, roof, stone, { over: 0.25 });
-  b.opening(4.65, 0.02, 5.75, 2.2, 3.22, 'door#5a3a22', { wall: stone, depth: 0.2 });
-  // the end wall: three tall narrow windows and the cross
-  for (const [x, h] of [[-1.5, 2.2], [0, 2.9], [1.5, 2.2]]) b.opening(x - 0.42, 1.2, x + 0.42, 1.2 + h, 4.01, 'archwindow', { wall: stone, depth: 0.25 });
-  wallWithHoles(b, [[-4, 3.6], [4, 3.6], [0, 7.8]], [], 3.75, 4.0, stone);
-  b.box(-0.09, 7.8, 3.8, 0.09, 8.9, 3.95, quoin); b.box(-0.42, 8.35, 3.8, 0.42, 8.55, 3.95, quoin);
+  b.at(0, 0, -2, Math.PI / 2, () => b.gable(0, 3.6, 0, 12, 8, 4.6, roof, { wall: stone, over: 0.35 }));
+  // verge stones up both slopes of each end, and the stone cross
+  for (const z of [4.1, -8.1]) for (const s of [-1, 1]) b.beam(V(s * 4.35, 3.35, z), V(0, 8.32, z), 0.22, quoin);
+  b.box(-0.09, 8.2, 4.02, 0.09, 9.3, 4.18, quoin); b.box(-0.4, 8.75, 4.02, 0.4, 8.95, 4.18, quoin);
+  // the porch with its own little roof
+  b.box(3.9, -1, 0, 6.2, 2.5, 3, stone);
+  b.gable(5.15, 2.5, 1.5, 2.4, 3, 1.7, roof, { wall: stone, over: 0.25 });
+  b.opening(4.55, 0.02, 5.75, 2.1, 3.22, 'door#5a3a22', { wall: quoin, frame: quoin, depth: 0.2 });
+  b.box(4.3, -0.4, 3.0, 6.0, 0.02, 3.9, 'stone#a89c88');
+  // three tall lancets looking over the lake, two more down each side
+  for (const [x, h] of [[-1.7, 2.1], [0, 2.9], [1.7, 2.1]]) b.opening(x - 0.42, 1.2, x + 0.42, 1.2 + h, 4.2, 'archwindow', { wall: quoin, frame: quoin, depth: 0.18 });
+  for (const s of [-1, 1]) for (const z of s > 0 ? [-6, -3] : [-6, -3, 1]) b.at(s * 4, 0, z, s * Math.PI / 2, () => b.opening(-0.4, 1.1, 0.4, 2.9, 0.2, 'archwindow', { wall: quoin, frame: quoin, depth: 0.18 }));
   // bell-cote
-  for (const x of [-0.75, 0.55]) b.box(x, 6.0, -8.2, x + 0.22, 8.3, -7.9, quoin);
-  b.gable(0, 8.3, -8.05, 1.8, 0.5, 0.8, roof, stone, { over: 0.12 });
-  b.lathe(0, 6.8, -8.05, [[0.32, 0], [0.26, 0.15], [0.16, 0.45], [0.03, 0.56]], 'metal#8a6a2c', { seg: 10 });
-  // buttresses and quoins
-  for (const z of [-6.5, -3, 0.5]) for (const s of [-1, 1]) if (!(s > 0 && z > 0)) prism(b, [[z - 0.3, -1], [z + 0.3, -1], [z + 0.3, 2.6], [z - 0.3, 2.6]], s * 4 + (s > 0 ? 0 : -0.6), s * 4 + (s > 0 ? 0.6 : 0), quoin);
-  for (let y = 0; y < 3.4; y += 0.5) for (const x of [-4.02, 3.62]) b.box(x, y, 3.6 + (y % 1) * 0.3, x + 0.4, y + 0.42, 4.03, quoin);
+  for (const x of [-0.75, 0.53]) b.box(x, 6.6, -8.3, x + 0.22, 9.3, -8.0, quoin);
+  b.gable(0, 9.3, -8.15, 1.8, 0.5, 0.8, roof, { wall: stone, over: 0.12 });
+  b.lathe(0, 8.1, -8.15, [[0.32, 0], [0.26, 0.15], [0.16, 0.45], [0.03, 0.56]], 'metal#8a6a2c', { seg: 10 });
+  // buttresses, stepped, and the dressed corner stones
+  for (const z of [-4.5, -1.5]) for (const s of [-1, 1]) {
+    prism(b, [[z - 0.3, -1], [z + 0.3, -1], [z + 0.3, 1.6], [z - 0.3, 1.6]], s * 4 + (s > 0 ? 0 : -0.65), s * 4 + (s > 0 ? 0.65 : 0), stone);
+    prism(b, [[z - 0.28, 1.6], [z + 0.28, 1.6], [z + 0.28, 2.7], [z - 0.28, 2.7]], s * 4 + (s > 0 ? 0 : -0.35), s * 4 + (s > 0 ? 0.35 : 0), stone);
+  }
+  for (let y = 0; y < 3.4; y += 0.5) for (const x of [-4.02, 3.62]) for (const z of [3.6 + (y % 1) * 0.3, -8.03]) b.box(x, y, z, x + 0.4, y + 0.42, z + 0.43, quoin);
 }
 function collieStatue(b) {
-  // the bronze working collie on its cairn of lake stones
-  const r = rng(9);
-  for (let i = 0; i < 46; i++) { const a = r() * TAU, k = r() * (1.2 - 0.5 * (i / 46)), y = (i / 46) * 1.4; ball(b, Math.cos(a) * k, y, Math.sin(a) * k, 0.34 - y * 0.08, pick(r, ['rubble#9a9488', 'rubble#8a8478', 'rubble#aaa498']), { seg: 8, steps: 5, sy: 0.7 }); }
-  const br = 'metal#6a5030', y = 1.55;
-  tube(b, [V(0, y + 0.4, -0.35), V(0, y + 0.46, 0), V(0, y + 0.55, 0.28)], 0.17, 0.2, br, 9);
-  ball(b, 0, y + 0.52, 0.22, 0.21, br, { seg: 10, steps: 7 });
-  tube(b, [V(0, y + 0.6, 0.3), V(0, y + 0.85, 0.45)], 0.12, 0.085, br, 8);
-  ball(b, 0, y + 0.9, 0.48, 0.11, br, { seg: 9, steps: 6 });
-  tube(b, [V(0, y + 0.88, 0.52), V(0, y + 0.83, 0.72)], 0.06, 0.035, br, 7);
-  for (const s of [-1, 1]) { b.pyramid(s * 0.07, y + 0.97, 0.45, 0.07, 0.05, 0.12, br); tube(b, [V(s * 0.12, y + 0.45, 0.24), V(s * 0.13, y, 0.3)], 0.065, 0.045, br, 6); tube(b, [V(s * 0.12, y + 0.42, -0.3), V(s * 0.16, y + 0.2, -0.22), V(s * 0.14, y, -0.34)], 0.085, 0.04, br, 6); }
-  tube(b, [V(0, y + 0.45, -0.45), V(0, y + 0.32, -0.66), V(0, y + 0.45, -0.82)], 0.07, 0.02, br, 6);
+  // the bronze working collie standing alert on its cairn of fitted lake stones
+  const r = rng(9), base = new THREE.IcosahedronGeometry(1, 0);
+  b.lathe(0, -0.3, 0, [[1.12, 0], [0.98, 0.6], [0.82, 1.2], [0.72, 1.75]], 'rubble#6a645a', { seg: 14 });
+  for (let row = 0; row < 6; row++) {
+    const y = 0.08 + row * 0.27, R = 1.08 - row * 0.068, n = Math.round(R * 14);
+    for (let i = 0; i < n; i++) {
+      const a = ((i + (row % 2) * 0.5) / n) * TAU + rr(r, -0.05, 0.05);
+      const m = new THREE.Matrix4().compose(V(Math.sin(a) * R, y + rr(r, -0.03, 0.03), Math.cos(a) * R), new THREE.Quaternion().setFromEuler(new THREE.Euler(rr(r, -0.2, 0.2), a, rr(r, -0.15, 0.15))), V(rr(r, 0.23, 0.3), rr(r, 0.15, 0.2), rr(r, 0.17, 0.23)));
+      const g = base.clone().applyMatrix4(m);
+      g.computeVertexNormals();
+      b.mesh(g, pick(r, ['rubble#9a9488', 'rubble#857f74', 'rubble#aca69a', 'rubble#928878']));
+      g.dispose();
+    }
+  }
+  base.dispose();
+  b.cyl(0, 1.55, 0, 0.82, 0.78, 0.16, 'stone#a49c8e', { seg: 16 });
+  const c = '#6a5030', prims = [
+    { a: [0, 0.47, -0.26], b: [0, 0.49, 0.14], r: [0.125, 0.155], sx: 0.82, k: 0.09, c },
+    { a: [0, 0.47, 0.19], r: [0.165], sx: 0.82, k: 0.07, c },
+    { a: [0, 0.54, 0.22], b: [0, 0.73, 0.37], r: [0.115, 0.07], sx: 0.85, k: 0.05, c },
+    { a: [0, 0.8, 0.42], r: [0.083], sx: 0.95, k: 0.03, c },
+    { a: [0, 0.775, 0.47], b: [0, 0.745, 0.6], r: [0.048, 0.03], k: 0.02, c },
+    { a: [0, 0.45, -0.38], b: [0, 0.29, -0.52], r: [0.055, 0.05], k: 0.03, c }, { a: [0, 0.29, -0.52], b: [0, 0.25, -0.68], r: [0.05, 0.025], k: 0.02, c },
+  ];
+  for (const s of [-1, 1]) prims.push(
+    { a: [s * 0.048, 0.86, 0.4], b: [s * 0.085, 0.96, 0.39], r: [0.03, 0.008], k: 0.012, c },
+    { a: [s * 0.085, 0.45, 0.2], b: [s * 0.09, 0.25, 0.22], r: [0.06, 0.035], k: 0.03, c }, { a: [s * 0.09, 0.25, 0.22], b: [s * 0.09, 0.04, 0.24], r: [0.033, 0.028], k: 0.015, c }, { a: [s * 0.09, 0.03, 0.24], b: [s * 0.09, 0.028, 0.29], r: [0.032, 0.028], k: 0.012, c },
+    { a: [s * 0.085, 0.47, -0.25], b: [s * 0.11, 0.29, -0.17], r: [0.085, 0.045], k: 0.04, c }, { a: [s * 0.11, 0.29, -0.17], b: [s * 0.1, 0.14, -0.3], r: [0.038, 0.03], k: 0.015, c }, { a: [s * 0.1, 0.14, -0.3], b: [s * 0.1, 0.035, -0.27], r: [0.03, 0.028], k: 0.012, c },
+  );
+  const dog = beast(prims, [], 0.022);
+  dog.scale(1.35, 1.35, 1.35).translate(0, 1.71, 0);
+  b.mesh(dog, 'metal#6a4c28');
+  dog.dispose();
+  b.box(-0.3, 0.75, 1.02, 0.3, 1.2, 1.08, 'metal#4a3a1c');
 }
-function lupin(b, v) {
+function lupin(b, v, far) {
   // Russell lupins: fingered leaves below, tall spikes of flower above
   const r = rng(60 + v);
   const hues = [['#7a3ac8', '#5a2aa8', '#9a5ae0'], ['#e8559a', '#c8347a', '#f48ac0'], ['#4a5ad8', '#6a3ac0', '#8a9af0']][v];
-  for (let i = 0; i < 26; i++) {
-    const a = r() * TAU, k = r() * 0.55, c = V(Math.cos(a) * k, 0.1 + r() * 0.28, Math.sin(a) * k);
-    for (let j = 0; j < 6; j++) { const q = (j / 6) * TAU + i; b.blade(c.clone().add(V(Math.cos(q + 1.4) * 0.025, 0, Math.sin(q + 1.4) * 0.025)), c.clone().add(V(Math.cos(q - 1.4) * 0.025, 0, Math.sin(q - 1.4) * 0.025)), c.clone().add(V(Math.cos(q) * 0.17, 0.03, Math.sin(q) * 0.17)), j % 2 ? 'paint#4a7a32' : 'paint#5a8a3a'); }
+  if (far) {
+    for (let k = 0; k < 6; k++) {
+      const a = r() * TAU, q = r() * 0.45, x = Math.cos(a) * q, z = Math.sin(a) * q, h = 0.6 + r() * 0.5;
+      b.blade(V(x - 0.07, h * 0.45, z), V(x + 0.07, h * 0.45, z), V(x, h, z), `paint${hues[k % 3]}`);
+      b.blade(V(x - 0.16, 0, z + 0.05), V(x + 0.16, 0, z - 0.05), V(x, h * 0.5, z), 'paint#4a7a32');
+    }
+    return;
   }
-  for (let s = 0; s < 11; s++) {
+  for (let i = 0; i < 12; i++) {
+    const a = r() * TAU, k = r() * 0.55, c = V(Math.cos(a) * k, 0.1 + r() * 0.28, Math.sin(a) * k);
+    for (let j = 0; j < 6; j++) { const q = (j / 6) * TAU + i; b.blade(c.clone().add(V(Math.cos(q + 1.4) * 0.035, 0, Math.sin(q + 1.4) * 0.035)), c.clone().add(V(Math.cos(q - 1.4) * 0.035, 0, Math.sin(q - 1.4) * 0.035)), c.clone().add(V(Math.cos(q) * 0.21, 0.03, Math.sin(q) * 0.21)), j % 2 ? 'paint#4a7a32' : 'paint#5a8a3a'); }
+  }
+  for (let s = 0; s < 8; s++) {
     const a = r() * TAU, k = r() * 0.48, x = Math.cos(a) * k, z = Math.sin(a) * k, h = 0.55 + r() * 0.55, lean = V(x * 0.18, 0, z * 0.18);
-    b.beam(V(x, 0, z), V(x + lean.x, h, z + lean.z), 0.014, 'paint#5a7a3a');
+    b.blade(V(x - 0.012, 0, z), V(x + 0.012, 0, z), V(x + lean.x, h, z + lean.z), 'paint#5a7a3a');
     const own = hues[(r() * 3) | 0];
-    for (let t = 0; t < 11; t++) {
-      const u = t / 11, y = h * (0.45 + u * 0.55), R = 0.062 * (1 - u * 0.75);
-      for (let j = 0; j < 4; j++) {
-        const q = (j / 4) * TAU + t * 0.8, p = V(x + lean.x * (y / h) + Math.cos(q) * R, y, z + lean.z * (y / h) + Math.sin(q) * R);
-        const side = V(-Math.sin(q) * R * 0.6, 0, Math.cos(q) * R * 0.6);
-        b.quad(p.clone().sub(side), p.clone().add(side), p.clone().add(V(side.x * 0.6, 0.05, side.z * 0.6)), p.clone().sub(V(side.x * 0.6, -0.05, side.z * 0.6)), `paint${u > 0.82 ? '#e8e0f0' : own}`, { double: true });
+    for (let t = 0; t < 7; t++) {
+      const u = t / 7, y = h * (0.45 + u * 0.55), R = 0.072 * (1 - u * 0.7);
+      for (let j = 0; j < 3; j++) {
+        const q = (j / 3) * TAU + t * 1.1, p = V(x + lean.x * (y / h) + Math.cos(q) * R, y, z + lean.z * (y / h) + Math.sin(q) * R);
+        const side = V(-Math.sin(q) * R * 0.75, 0, Math.cos(q) * R * 0.75);
+        b.blade(p.clone().sub(side), p.clone().add(side), p.clone().add(V(Math.cos(q) * R * 0.3, 0.085, Math.sin(q) * R * 0.3)), `paint${u > 0.8 ? '#e8e0f0' : own}`);
       }
     }
   }
@@ -122,12 +159,32 @@ function kawarauBridge(b) {
   b.box(4, 0, -1.9, 6.6, 0.12, 1.9, 'paint#d8a81c');
 }
 function lodge(b, v, rnd) {
-  // the lake town: schist stone and timber, steep roofs
-  const w = [10, 8, 12][v], h = [6.2, 3.4, 6.4][v];
-  b.facade({ x0: -w / 2, x1: w / 2, y0: 0, z: 4, floors: h > 5 ? 2 : 1, fh: h > 5 ? 3.1 : 3.4, bays: Math.round(w / 2.6), wall: ['rubble#8a8076', 'wood#8a6444', 'rubble#94887a'][v], win: 'window', ww: 0.62, wh: 0.66, frame: 'wood#2a2420', door: 1, doorFill: 'door#3a2a1c', cornice: false });
-  b.box(-w / 2, -0.5, -4, w / 2, h, 3.98, ['rubble#847a70', 'wood#7a5638', 'rubble#8e8274'][v]);
-  b.gable(0, h, 0, w, 8, 3.0, v === 1 ? 'metal#3a4440' : 'metal#4a4e54', 'wood#6a4a30', { over: 0.6 });
-  if (rnd() < 0.7) b.box(w / 4, h + 0.5, -1.6, w / 4 + 1, h + 3.6, -0.6, 'rubble#8a8076');
+  // the lake town: schist stone, cedar and painted weatherboard, steep iron roofs, big windows to the view
+  const k = v % 5;
+  const w = [10, 8.5, 12, 9, 11][k], d = [8, 7, 8, 9, 7][k], h = [6, 3.4, 6.2, 5.8, 3.6][k], two = h > 5;
+  const wall = tinted(['rubble#a89a88', 'wood#b8845a', 'wood#e8e2d2', 'wood#7a5a44', 'plaster#d8d4cc'][k]);
+  const stone = 'rubble#94887a', trim = k === 2 ? 'wood#3a4a52' : 'wood#e8e4d8';
+  const roof = ['metal#4a5058', 'metal#3a5248', 'metal#8a3a2a', 'metal#3a3c40', 'metal#66747c'][k];
+  const fh = two ? h / 2 : h;
+  b.box(-w / 2 - 0.3, -2.5, -d / 2 - 0.3, w / 2 + 0.3, 0.05, d / 2 + 0.3, stone);
+  b.facade({ x0: -w / 2, x1: w / 2, y0: 0, z: d / 2, floors: two ? 2 : 1, fh, bays: Math.round(w / 2.8), wall, win: 'window', ww: 0.66, wh: 0.68, frame: trim, door: 1, doorFill: 'door#5a3a24', cornice: false });
+  for (const s of [-1, 1]) b.at(s * w / 2, 0, 0, s * Math.PI / 2, () => b.facade({ x0: -d / 2, x1: d / 2, y0: 0, z: 0, floors: two ? 2 : 1, fh, bays: 3, wall: s > 0 && k % 2 ? stone : wall, win: 'window', ww: 0.42, wh: 0.52, frame: trim, cornice: false }));
+  b.quad(V(w / 2, 0, -d / 2), V(-w / 2, 0, -d / 2), V(-w / 2, h, -d / 2), V(w / 2, h, -d / 2), wall);
+  const rise = [2.9, 2.2, 3.2, 2.6, 2.0][k];
+  if (k === 3) { // the roof turned so the glazed gable looks out over the lake
+    b.at(0, 0, 0, Math.PI / 2, () => b.gable(0, h, 0, d, w, rise, roof, { wall, over: 0.7 }));
+    b.tri(V(-w * 0.3, h + 0.15, d / 2 + 0.03), V(w * 0.3, h + 0.15, d / 2 + 0.03), V(0, h + rise * 0.72, d / 2 + 0.03), { l: 'glass', c: '#5a7a8a', glow: 0.5, glowColor: '#ffd090' });
+    for (const x of [-w * 0.1, w * 0.1]) b.beam(V(x, h + 0.15, d / 2 + 0.06), V(x, h + rise * 0.5, d / 2 + 0.06), 0.07, trim);
+  } else b.gable(0, h, 0, w, d, rise, roof, { wall, over: 0.7 });
+  // a deck or balcony across the front
+  const y = two ? fh : 0.35;
+  b.box(-w / 2 - 0.2, y - 0.16, d / 2, w / 2 + 0.2, y, d / 2 + 1.5, 'wood#8a6a48', { bottom: true });
+  b.quad(V(-w / 2, y + 0.05, d / 2 + 1.45), V(w / 2, y + 0.05, d / 2 + 1.45), V(w / 2, y + 0.95, d / 2 + 1.45), V(-w / 2, y + 0.95, d / 2 + 1.45), { l: 'glass', c: '#b8d0d8' }, { double: true });
+  b.box(-w / 2 - 0.05, y + 0.95, d / 2 + 1.41, w / 2 + 0.05, y + 1.02, d / 2 + 1.49, 'metal#3a3e42');
+  if (two) for (const x of [-w / 2 + 0.2, 0, w / 2 - 0.2]) b.cyl(x, 0, d / 2 + 1.35, 0.08, 0.08, fh - 0.16, 'wood#6a4a32', { seg: 6 });
+  // chimney of the same schist as the footings, and shrubs against the wall
+  if (rnd() < 0.8) { const x = rnd() < 0.5 ? -w / 2 - 0.45 : w / 2 - 0.25; b.box(x, -0.5, -1.4, x + 0.7, h + rise + 0.5, -0.5, stone); b.box(x - 0.06, h + rise + 0.5, -1.46, x + 0.76, h + rise + 0.66, -0.44, 'concrete#6a665e'); }
+  for (let i = 0; i < 7; i++) { const x = rr(rnd, -w / 2, w / 2), r = rr(rnd, 0.3, 0.6); b.lathe(x, -0.1, d / 2 + 1.9, [[r * 0.5, 0], [r, r * 0.7], [r * 0.75, r * 1.3], [0.04, r * 1.6]], pick(rnd, ['leaf#3e6a34', 'leaf#5a7a38', 'leaf#2e5430', 'leaf#8a5a3a']), { seg: 6, flat: true }); }
 }
 function homerSign(b) {
   b.box(-0.08, 0, -0.08, 0.08, 1.7, 0.08, 'wood#5a4632');
@@ -143,11 +200,11 @@ async function newzealandInit(assets, kit) {
   P.add('church', (b) => church(b));
   P.add('collie', (b) => collieStatue(b));
   await kit.breathe();
-  for (let v = 0; v < 3; v++) { P.add(`lupin${v}`, (b) => lupin(b, v), { castShadow: false }); await kit.breathe(); }
+  for (let v = 0; v < 3; v++) { P.lod(`lupin${v}`, (b, far) => lupin(b, v, far), { castShadow: false }); await kit.breathe(); }
   P.add('fence', (b) => fence(b), { castShadow: false });
   P.add('steamer', (b) => steamer(b));
   P.add('bridge', (b) => kawarauBridge(b));
-  for (let v = 0; v < 3; v++) P.add(`lodge${v}`, (b) => lodge(b, v, kit.rng(401 + v)));
+  for (let v = 0; v < 5; v++) { P.add(`lodge${v}`, (b) => lodge(b, v, kit.rng(401 + v))); await kit.breathe(); }
   const lindis = board(['LINDIS PASS', 'Ōmarama · Tarras'], { w: 3, h: 0.9, bg: '#2a5a3a', fg: '#f4f0e0', lit: 0.2 });
   P.add('lindis', (b) => { homerSign(b); b.sign(lindis, 0, 1.75, 0.07, { width: 2.9 }); });
   await kit.breathe();
@@ -156,7 +213,7 @@ async function newzealandInit(assets, kit) {
   const wet = rockMat({ key: 'fiord', bed: 0.15, grain: 0.7, streak: 0.5, streakScale: [0.9, 0.06, 0.9], lichen: 0.55, scale: 2.4 });
   for (let i = 0; i < 2; i++) {
     P.mesh(`schist${i}`, boulder(161 + i, 1.1, 0.8, 1, { colour: ['#968a78', '#a89880'][i], facets: 0.65, rough: 0.17 }), schist);
-    P.mesh(`wetrock${i}`, boulder(171 + i, 1, 1.1, 1, { colour: ['#545c58', '#4a524e'][i], facets: 0.45, rough: 0.2 }), wet);
+    P.mesh(`wetrock${i}`, boulder(171 + i, 1, 1.1, 1, { colour: ['#6a726c', '#5e6660'][i], facets: 0.8, rough: 0.26, mesh: 14 }), wet);
   }
 
   P.forest('shelter', { species: 'cypress', h: 9, w: 2.6, tint: '#7a986a' });
@@ -173,6 +230,9 @@ async function newzealandInit(assets, kit) {
   P.tuft('buttercup', { clump: 'yellow', h: 0.3, tint: '#ffe030' });
   P.tuft('daisy', { clump: 'daisy', h: 0.3, tint: '#ffffff' });
 
+  const milk = kit.own(sheetMaterial());
+  const glacial = (f, from) => waterSheet(f, milk, (s) => from + 4 * fbm(s / 70, -1),
+    [[-1.5, '#8fe0e0', 0.0], [1, '#6fd6dc', 0.66], [30, '#34bcd0', 0.8], [140, '#1ea6c6', 0.78], [360, '#2490bc', 0.6], [505, '#2a80b0', 0.0]], 0.34);
   const fences = (f, d) => { for (let s = f.s0 + 4; s < f.s0 + 80; s += 8) if (f.free(s, d, 0.5)) f.put('nz_fence', s, d, { rot: Math.PI / 2 + f.heading(s), y: f.groundY(s, d) }); };
   const scatter = (f, name, n, d0, d1, s0, s1, side = 0) => { for (let i = 0; i < n; i++) { const s = f.s0 + f.rnd() * 80, d = (side || (f.rnd() < 0.5 ? -1 : 1)) * rr(f.rnd, d0, d1); if (f.free(s, d, 2)) f.put(name, s, d, { y: f.groundY(s, d) - 0.25, scale: rr(f.rnd, s0, s1), rot: f.rnd() * 6 }); } };
   const populate = (f) => {
@@ -180,11 +240,13 @@ async function newzealandInit(assets, kit) {
     if (id === 'canterbury') {
       for (const side of [-1, 1]) fences(f, side * (f.half + 3));
       // the tall clipped shelter belts that stripe the plains
-      if (f.k % 3 === 1) for (let d = 14; d < 120; d += 3.4) { const side = f.k % 2 ? 1 : -1; if (f.free(f.s0 + 40, side * d, 2)) f.put('nz_shelter', f.s0 + 40 + f.rnd(), side * d, { scale: [1, rr(f.rnd, 0.95, 1.1), 1] }); }
+      if (f.k % 3 === 1) for (let d = 14; d < 120; d += 2.1) { const side = f.k % 2 ? 1 : -1; if (f.free(f.s0 + 40, side * d, 2)) f.put(f.rnd() < 0.75 ? 'nz_shelter' : 'nz_pine', f.s0 + 40 + rr(f.rnd, -0.8, 0.8), side * d, { scale: [1.15, rr(f.rnd, 0.82, 1.18), 1.15], rot: f.rnd() * 6 }); }
     } else if (id === 'tekapo') {
+      glacial(f, 24 + 12);
       fences(f, f.half + 3);
       scatter(f, 'nz_schist0', 4, 16, 50, 0.3, 1.4, -1);
     } else if (id === 'pukaki') {
+      glacial(f, 13 + 8);
       fences(f, f.half + 3);
       scatter(f, 'nz_schist1', 5, 8, 40, 0.3, 1.6);
     } else if (id === 'lindis') {
@@ -192,9 +254,11 @@ async function newzealandInit(assets, kit) {
       scatter(f, 'nz_schist0', 7, 8, 70, 0.4, 2.6);
       every(f, 40, 5, (s) => f.put('nz_fence', s, f.half + 0.9, { scale: [0.02, 1, 1] }));
     } else if (id === 'wakatipu') {
-      for (let s = f.s0 + 9; s < f.s0 + 80; s += 16) for (let row = 0; row < 2; row++) {
-        const d = f.half + 10 + row * 17 + f.rnd() * 5, ss = s + row * 7;
-        if (f.rnd() < 0.7 - row * 0.2 && f.free(ss, d, 6)) f.put(`nz_lodge${f.rnd() * 3 | 0}`, ss, d, { face: 'road', y: f.groundY(ss, d) - 0.3 });
+      // houses scattered up the slope in their gardens, no two quite in line
+      for (let s = f.s0 + 9; s < f.s0 + 80; s += 19) for (let row = 0; row < 3; row++) {
+        const d = f.half + 11 + row * 17 + f.rnd() * 8, ss = s + row * 7 + rr(f.rnd, -4, 4);
+        if (f.rnd() < 0.62 - row * 0.12 && f.free(ss, d, 6)) f.put(`nz_lodge${f.rnd() * 5 | 0}`, ss, d, { face: 'road', rot: rr(f.rnd, -0.55, 0.55), y: f.groundY(ss, d) - 0.15, color: ['#ffffff', '#efe4d8', '#dde4ea', '#e8dccc'][f.rnd() * 4 | 0] });
+        else if (f.free(ss, d, 3)) for (let k = 0; k < 2; k++) f.put(k ? 'nz_poplar' : 'nz_pine', ss + rr(f.rnd, -5, 5), d + rr(f.rnd, -3, 3), { rot: f.rnd() * 6, scale: k ? rr(f.rnd, 0.45, 0.75) : rr(f.rnd, 0.6, 1.1) });
       }
       scatter(f, 'nz_schist1', 5, 9, 15, 0.4, 1.4, -1);
     } else if (id === 'milford') {
@@ -236,15 +300,16 @@ async function newzealandInit(assets, kit) {
       f.put('nz_bridge', f.at + 24, d, { y: f.level + 13, rot: 0.12 });
     },
     lodges: (f) => {
-      for (let i = 0; i < 6; i++) f.put(`nz_lodge${i % 3}`, f.at + i * 12, f.half + 9, { face: 'road', y: f.roadY(f.at + i * 12) });
+      for (let i = 0; i < 5; i++) { const s = f.at + i * 15 + rr(f.rnd, -2, 2), d = f.half + 9.5 + rr(f.rnd, 0, 4); f.put(`nz_lodge${i}`, s, d, { face: 'road', rot: rr(f.rnd, -0.3, 0.3), y: f.groundY(s, d) - 0.15 }); }
       for (let i = 0; i < 5; i++) f.put('nz_willow', f.at + i * 14 + 5, -(f.half + 6), { rot: f.rnd() * 6 });
     },
     ferns: (f, q) => { for (let i = 0; i < 26; i++) f.put('nz_fern', f.at + rr(f.rnd, -10, 60), (f.rnd() < 0.5 ? -1 : 1) * (f.half + 2.5 + f.rnd() * 6), { rot: f.rnd() * 6, scale: rr(f.rnd, 0.7, 1.25) }); },
     cliffs: (f) => {
       // the wet granite walls of the fiord road
       for (let i = 0; i < 16; i++) {
-        const s = f.at + i * 5.5 + rr(f.rnd, -2, 2), d = f.half + 10 + f.rnd() * 6;
-        f.put(`nz_wetrock${i % 2}`, s, d, { y: f.groundY(s, d) + rr(f.rnd, 0, 5), scale: [rr(f.rnd, 4, 7), rr(f.rnd, 7, 16), rr(f.rnd, 4, 7)], rot: f.rnd() * 6 });
+        const s = f.at + i * 5.5 + rr(f.rnd, -2, 2), d = f.half + 11 + f.rnd() * 6, up = rr(f.rnd, 7, 16), foot = f.groundY(s, d) + rr(f.rnd, 0, 5);
+        f.put(`nz_wetrock${i % 2}`, s, d, { y: foot, scale: [rr(f.rnd, 4, 7), up, rr(f.rnd, 4, 7)], rot: f.rnd() * 6 });
+        for (let k = 0; k < 3; k++) f.put(k ? 'nz_fern' : 'nz_matagouri', s + rr(f.rnd, -3, 3), d - rr(f.rnd, 3.6, 5.2), { y: foot + rr(f.rnd, 0, up * 0.6), rot: f.rnd() * 6, scale: rr(f.rnd, 0.5, 1) });
       }
     },
   };
@@ -375,3 +440,4 @@ const NEWZEALAND = {
   },
   init: newzealandInit,
 };
+

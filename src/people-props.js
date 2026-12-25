@@ -47,9 +47,12 @@ export function localProps({ part, box, cyl, ball, soft, leaf, rod, gores, FIXED
     part(cyl(1.6, 1.65, 0.09, 0, 0.36, 0, 20), '#ffffff', { ...HEAD, code: TINT }),
     part(cyl(0.97, 0.97, 0.18, 0, 0.5, 0, 16), '#1c1a18', HEAD),
   ]);
-  // cloth face mask, ear loops and all
-  const mask = new THREE.CylinderGeometry(1, 1, 0.62, 12, 3, true, -0.85, 1.7);
-  add('facemask', [part(mask.scale(0.92, 1, 0.3).translate(0, 0, 0.82), '#ffffff', { ...HEAD, code: TINT, tex: 'cloth' })]);
+  // cloth face mask, ear loops and all: drawn round the cheeks and narrower under the chin
+  const mask = new THREE.CylinderGeometry(1, 0.8, 0.6, 12, 3, true, -1.25, 2.5);
+  add('facemask', [
+    part(mask.scale(0.8, 1, 0.62).translate(0, 0, 0.46), '#ffffff', { ...HEAD, code: TINT, tex: 'cloth' }),
+    ...[-1, 1].map((side) => part(rod([side * 0.76, 0.24, 0.66], [side * 0.98, 0.2, 0.02], 0.025, 3), '#d8d8d4', HEAD)),
+  ]);
 
   /* ----- carried ----- */
   // quang gánh: a sprung bamboo pole on the right shoulder with a flat basket hanging at each end
@@ -176,16 +179,40 @@ export function localProps({ part, box, cyl, ball, soft, leaf, rod, gores, FIXED
   const ring = (r, t, y, z = 0, n = 20) => new THREE.TorusGeometry(r, t, 4, n).rotateX(Math.PI / 2).translate(0, y, z);
   // the fall of a head cloth: behind and beside the face, open in front
   const fall = (r0, r1, h, top) => new THREE.CylinderGeometry(r0, r1, h, 18, 3, true, Math.PI * 0.33, Math.PI * 1.34).translate(0, top - h / 2, -0.08);
-  // headscarf, odhni, veil
-  add('veil', [
-    part(dome(1.12, 0.98).translate(0, 0.13, -0.05), '#ffffff', cloth()),
-    part(fall(1.12, 1.55, 1.9, 0.16), '#ffffff', cloth()),
-  ]);
+  // headscarf, odhni, veil: one cloth over the head and down the back, open in an oval round the face,
+  // drawn close under the chin and spread on the shoulders
+  const scarf = new THREE.BufferGeometry();
+  const rows_ = [[1.12, 0.05], [0.92, 0.72], [0.45, 1.08], [0.18, 1.13], [-0.2, 1.15], [-0.6, 1.14], [-1.05, 1.09], [-1.42, 0.97], [-1.85, 1.04], [-2.5, 1.4], [-3.05, 1.34]];
+  const around = 12, sv = [], su = [], si = [];
+  for (const [y, r] of rows_) {
+    const t = (y + 0.6) / 0.83, open = Math.abs(t) < 1 ? Math.PI * 0.29 * Math.sqrt(1 - t * t) : 0;
+    const wide = 1 + 0.2 * Math.min(1, Math.max(0, (-1.4 - y) / 0.8));
+    for (let i = 0; i <= around; i++) {
+      const a = open + (i / around) * (Math.PI * 2 - open * 2);
+      sv.push(Math.sin(a) * r * wide, y, Math.cos(a) * r * 0.93 - 0.08);
+      su.push(i / around, (y + 3.05) / 4.2);
+    }
+  }
+  for (let j = 0; j < rows_.length - 1; j++) for (let i = 0; i < around; i++) {
+    const a = j * (around + 1) + i, b = a + around + 1;
+    si.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  scarf.setAttribute('position', new THREE.Float32BufferAttribute(sv, 3));
+  scarf.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2));
+  scarf.setIndex(si);
+  scarf.computeVertexNormals();
+  add('veil', [part(scarf, '#ffffff', cloth())]);
   // the red-and-white shemagh with its black cords
   add('shemagh', [
-    part(dome(1.11, 0.95).translate(0, 0.12, -0.04), '#ffffff', { ...HEAD, print: 0 }),
-    part(fall(1.11, 1.48, 1.6, 0.16), '#ffffff', { ...HEAD, print: 0 }),
-    ...[0.42, 0.58].map((y) => part(ring(1.03, 0.07, y, -0.04), '#111111', HEAD)),
+    part(new THREE.SphereGeometry(1.11, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.95, 1).translate(0, 0.12, -0.04), '#ffffff', { ...HEAD, print: 0 }),
+    part(new THREE.CylinderGeometry(1.11, 1.48, 1.6, 12, 2, true, Math.PI * 0.33, Math.PI * 1.34).translate(0, -0.64, -0.08), '#ffffff', { ...HEAD, print: 0 }),
+    ...[0.42, 0.58].map((y) => part(new THREE.TorusGeometry(1.03, 0.07, 3, 14).rotateX(Math.PI / 2).translate(0, y, -0.04), '#111111', HEAD)),
+  ]);
+  // the open half helmet of a motorbike rider, with its chin strap
+  add('motohelmet', [
+    part(new THREE.SphereGeometry(1.06, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(1, 0.98, 1.1).translate(0, 0.1, -0.05), '#ffffff', { ...HEAD, code: TINT }),
+    part(box(1.1, 0.1, 0.34, 0, 0.14, 1.1), '#1c1d20', HEAD),
+    ...[-1, 1].map((side) => part(rod([side * 0.98, 0.05, -0.12], [side * 0.5, -1.38, 0.42], 0.024, 3), '#17181a', HEAD)),
   ]);
   add('fez', [
     part(tube(0.78, 0.94, 0.95, 0.83, -0.05, 16, false), '#ffffff', cloth()),
@@ -200,9 +227,9 @@ export function localProps({ part, box, cyl, ball, soft, leaf, rod, gores, FIXED
   add('dhaka', [part(topi.translate(0, 0.72, -0.05), '#ffffff', { ...HEAD, print: 3 })]);
   // gaucho boina, the Provençal béret
   add('beret', [
-    part(dome(1.3, 0.36).translate(0.14, 0.62, -0.08), '#ffffff', cloth()),
-    part(tube(1.3, 0.98, 0.16, 0.56, -0.06, 18), '#ffffff', cloth()),
-    part(rod([0.14, 1.06, -0.08], [0.16, 1.24, -0.08], 0.05, 4), '#101012', HEAD),
+    part(dome(1.3, 0.4).translate(0.14, 0.38, -0.08), '#ffffff', cloth()),
+    part(tube(1.3, 1.02, 0.2, 0.3, -0.06, 18), '#ffffff', cloth()),
+    part(rod([0.14, 0.86, -0.08], [0.16, 1.02, -0.08], 0.05, 4), '#101012', HEAD),
   ]);
   // felt stockman's hat with a wide brim; also the straw trilby of Lisbon
   add('felthat', [
@@ -226,10 +253,10 @@ export function localProps({ part, box, cyl, ball, soft, leaf, rod, gores, FIXED
   ]);
   // the flat montera of Chinchero
   add('montera', [
-    part(tube(1.62, 1.72, 0.2, 0.62, 0, 20, false), '#ffffff', cloth()),
-    part(tube(1.05, 1.1, 0.42, 0.42, 0, 16), '#161214', HEAD),
-    part(ring(1.62, 0.09, 0.74), '#d8b23a', HEAD),
-    part(tube(0.5, 0.95, 0.2, 0.8, 0, 14, false), '#ffffff', cloth()),
+    part(tube(1.62, 1.72, 0.2, 0.42, 0, 20, false), '#ffffff', cloth()),
+    part(tube(1.05, 1.1, 0.42, 0.24, 0, 16), '#161214', HEAD),
+    part(ring(1.62, 0.09, 0.54), '#d8b23a', HEAD),
+    part(tube(0.5, 0.95, 0.2, 0.6, 0, 14, false), '#ffffff', cloth()),
   ]);
   // the tall white stovepipe hat of Cusco's market women
   add('tallhat', [
@@ -257,9 +284,9 @@ export function localProps({ part, box, cyl, ball, soft, leaf, rod, gores, FIXED
   }));
   // the wide beaded collar of the Maasai
   add('beads', [[0.092, '#f2efe6', 0.176], [0.108, '#1d4a9a', 0.162], [0.124, '#c22a1c', 0.15], [0.138, '#f2efe6', 0.14], [0.15, '#e8a51a', 0.132]].map(([r, hex, y]) =>
-    part(new THREE.TorusGeometry(r, 0.0085, 3, 18).rotateX(Math.PI / 2 - 0.24).scale(1, 1, 0.98).translate(0, y, -0.02), hex, BACK)));
+    part(new THREE.TorusGeometry(r, 0.0085, 3, 14).rotateX(Math.PI / 2 - 0.24).scale(1, 1, 0.98).translate(0, y, -0.02), hex, BACK)));
   // the hood of a djellaba, lying down the back
-  add('hood', [part(new THREE.ConeGeometry(0.14, 0.34, 10, 3, true).rotateX(Math.PI - 0.12).scale(1, 1, 0.55).translate(0, -0.02, -0.17), '#ffffff', { ...BACK, code: TINT, tex: 'cloth' })]);
+  add('hood', [part(new THREE.ConeGeometry(0.11, 0.25, 10, 3, true).rotateX(Math.PI - 0.1).scale(1, 1, 0.36).translate(0, 0.01, -0.135), '#ffffff', { ...BACK, code: TINT, tex: 'cloth' })]);
   // a baby or a load carried in the woven lliclla
   add('manta', [
     part(soft(0.34, 0.3, 0.2, 0.09, 0, -0.06, -0.2, { taper: 0.12, crumple: 0.012, n: 4 }), '#ffffff', { ...BACK, print: 3 }),
@@ -268,7 +295,7 @@ export function localProps({ part, box, cyl, ball, soft, leaf, rod, gores, FIXED
 
   /* ----- in the hand ----- */
   // herding staff, planted at the walker's side
-  add('staff', [part(rod([0.0, -1.0, 0.06], [-0.02, 0.62, -0.02], 0.017, 5), '#7a5a34', { ...HANDR, tex: 'wood' })], [[-1, -0.2, -1], [1, 2.6, 1]]);
+  add('staff', [part(rod([0.0, -0.9, 0.06], [-0.02, 0.68, -0.02], 0.017, 5), '#7a5a34', { ...HANDR, tex: 'wood' })], [[-1, -0.2, -1], [1, 2.6, 1]]);
   // a falcon on the glove
   add('falcon', [
     part(soft(0.1, 0.075, 0.085, 0.035, 0.0, 0.0, 0.02, { n: 3, crumple: 0 }), '#4a3520', HANDR),

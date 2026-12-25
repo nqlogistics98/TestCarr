@@ -1,0 +1,700 @@
+// The roadside in photo-scans (CC0, Poly Haven; tools/process-scans.mjs): patches of real grass, weeds,
+// flowers, ferns and shrubs, and real rocks and dead wood, from the edge of the road to some forty metres.
+//
+//   plantScans(args)                    one per chunk: decides what grows there (a little each frame)
+//   updateScans(scene, camera, chunks)  once a frame: draws what is near in the full model, further off in
+//                                       a light one, everything else not at all
+//
+// What grows where is in scans-places.js, by destination; how much, by the same grid the ground is drawn
+// from, so plants stand in the soil they are coloured after. Each kind of patch is one instanced mesh for
+// the whole world, refilled as the car moves on.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { wind } from './vegetation.js';
+import { noise, smooth, rng } from './places/terrain.js';
+import { SURF } from './ground.js';
+import { weatherize } from './weather.js';
+import { quality } from './perf.js';
+import { BIOMES, biomeFor, SEASONAL } from './scans-places.js';
+import means from '../assets/ground/ground.json';
+import meta from '../assets/scans/scans.json';
+import leafUrl from '../assets/scans/leaf.webp';
+import solidUrl from '../assets/scans/solid.webp';
+import solidNormalUrl from '../assets/scans/solid_n.webp';
+import plantsGlb from '../assets/scans/plants.glb';
+import solidsGlb from '../assets/scans/solids.glb';
+
+/* ---------- how far each kind is drawn: [full model up to, gone at] (metres from the camera) ---------- */
+const RANGE = {
+  turf: [17, 40], dryturf: [17, 40], clover: [16, 34], star: [19, 46], weeds: [20, 44], succulent: [22, 48],
+  tuft: [21, 66], lush: [23, 70], tall: [25, 76], straw: [23, 70], drytuft: [22, 68], nettles: [22, 50], fern: [25, 64], broadleaf: [28, 72],
+  yellow: [23, 68], daisy: [23, 70], poppy: [25, 78], orange: [23, 68], blue: [23, 66], pink: [23, 68], skyflower: [23, 68], lavender: [25, 76],
+  heather: [22, 62], bush: [42, 120], shrublet: [30, 66], lowbush: [30, 66], rooibos: [34, 90], scrub: [40, 100],
+  mossrock: [46, 150], boulder: [46, 160], dryrock: [46, 160], cliff: [90, 320], drycliff: [90, 320],
+  stone: [17, 34], drystone: [17, 34], stump: [34, 84], log: [36, 90], twigs: [24, 46], snag: [32, 80],
+};
+// kinds that are still worth having in the middle distance
+const FAR_PLANTS = new Set(['tuft', 'lush', 'tall', 'straw', 'drytuft', 'fern', 'broadleaf', 'yellow', 'daisy', 'poppy', 'orange', 'blue', 'pink', 'skyflower', 'lavender']);
+const BLOOMS = new Set(['yellow', 'daisy', 'poppy', 'orange', 'blue', 'pink', 'skyflower', 'lavender', 'star', 'clover']);
+const CASTERS = new Set(['bush', 'scrub', 'rooibos', 'mossrock', 'boulder', 'dryrock', 'cliff', 'drycliff', 'stump', 'log', 'snag']);
+const HARD = new Set(Object.keys(meta.solids));
+const GRAIN = 26; // floats of one record: matrix 16, colour 3, soil 3, thinning number 1, spare 3
+
+/* ================================ materials ================================ */
+const shared = { uWindTime: wind.uWindTime, uWind: wind.uWind };
+
+const VERT_PARS = /* glsl */`
+  attribute float hn; attribute vec3 aSoil;
+  uniform vec2 uLod; uniform float uWindTime, uWind, uBend;
+  varying float vIn, vHn; varying vec3 vSoil;`;
+const VERT_MAIN = /* glsl */`
+  vHn = hn; vSoil = aSoil; vIn = 0.;
+  #ifdef USE_INSTANCING
+  {
+    vec4 foot = modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.);
+    float away = distance(foot.xz, cameraPosition.xz);
+    vIn = smoothstep(uLod.x - 3., uLod.x + 3., away);
+    if (uBend > 0.) {
+      // the wind, in the plant's own turned frame: gusts cross the land as waves
+      vec3 ix = normalize(instanceMatrix[0].xyz), iz = normalize(instanceMatrix[2].xyz), blow = vec3(.86, 0., .5);
+      vec2 d = vec2(dot(ix, blow), dot(iz, blow));
+      float t = uWindTime, travel = foot.x * .061 + foot.z * .043, own = fract(foot.x * 1.37 + foot.z * 2.11) * 6.28;
+      float gust = .65 + .35 * sin(t * .83 - travel) * sin(t * .31 - travel * .5) + .25 * sin(t * 1.47 - travel * 1.9 + own);
+      float bend = uBend * (.25 + 1.1 * uWind) * hn * hn;
+      transformed.xz += d * bend * (.05 * gust + .025 * sin(t * 1.9 + own));
+      float ph = position.x * 23. + position.z * 31.;
+      transformed.xz += vec2(sin(t * 4.3 + ph), sin(t * 3.7 + ph * 1.3)) * bend * .012;
+    }
+    // the far end of its range: it sinks into the ground instead of popping out
+    transformed *= 1. - smoothstep(uLod.y * .84, uLod.y, away);
+  }
+  #endif`;
+const FRAG_PARS = /* glsl */`
+  uniform float uSide, uGain; varying float vIn, vHn; varying vec3 vSoil;`;
+// screen-door cross-fade: the full model keeps what the light one does not
+const DITHER = /* glsl */`
+  {
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    if (uSide > .5 ? n < vIn : uSide < -.5 ? n >= vIn : false) discard;
+  }`;
+
+// foliage lends snow a clumpy normal for a moment, so that it lies in tufts and not as one white cap
+const CLUMPED_SNOW = /* glsl */`
+  vec3 litNormal = normal;
+  {
+    vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
+    float clump = scHash(floor(vMapUv * vec2(260., 195.))) * .7 + vHn * .3;
+    float lie = clamp(.3 + (clump - .5) * 1.2 + vHn * .25, 0., 1.);
+    vec3 level = normalize(normal - up * dot(normal, up) + 1e-4);
+    normal = normalize(up * lie + level * sqrt(1. - lie * lie));
+  }
+  #include <lights_physical_fragment>`;
+
+const TRANSLUCENT = /* glsl */`#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+  {
+    float back = pow(saturate(dot(geometryViewDir, -directionalLights[0].direction)), 4.);
+    reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * RECIPROCAL_PI * (back * .85 + .16) * vHn;
+  }
+  #endif`;
+
+function decorate(material, { leaf, lod, side, gain, bend }) {
+  const uniforms = { uLod: { value: new THREE.Vector2(...lod) }, uSide: { value: side }, uGain: { value: gain }, uBend: { value: bend }, ...shared };
+  material.userData.lod = uniforms.uLod.value;
+  material.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${VERT_PARS}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>${VERT_MAIN}`);
+    // blades and petals are lit as the ground they stand on is, with some shape of their own
+    if (leaf) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(objectNormal, vec3(0., 1., 0.), .58));');
+    let f = sh.fragmentShader
+      .replace('#include <common>', `#include <common>${FRAG_PARS}\nfloat scHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${DITHER}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= uGain;
+        {
+          // the foot takes the colour of the soil and the shade of what stands around it
+          float soil = step(.001, vSoil.r + vSoil.g) * (1. - smoothstep(0., ${leaf ? '.45' : '.34'}, vHn));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vSoil, soil * ${leaf ? '.5' : '.6'});
+          diffuseColor.rgb *= mix(${leaf ? '.6' : '.55'}, ${leaf ? '1.12' : '1.'}, smoothstep(0., ${leaf ? '.55' : '.3'}, vHn));
+        }`);
+    if (leaf) {
+      f = f
+        // thin blades would melt away in the smaller copies of the picture
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          {
+            vec2 q = vMapUv * vec2(${meta.leaf[0]}., ${meta.leaf[1]}.);
+            diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))))) * .28;
+          }`)
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal); nonPerturbedNormal = normal;')
+        .replace('#include <lights_fragment_end>', TRANSLUCENT)
+        .replace('#include <lights_physical_fragment>', CLUMPED_SNOW)
+        .replace('#include <lights_fragment_begin>', 'normal = litNormal;\n#include <lights_fragment_begin>');
+    }
+    sh.fragmentShader = f;
+  };
+  material.customProgramCacheKey = () => `scans1-${leaf ? 'leaf' : 'solid'}`;
+  weatherize(material);
+  return material;
+}
+
+let textures = null;
+function loadTextures() {
+  const loader = new THREE.TextureLoader();
+  const load = (url, srgb) => {
+    const t = loader.load(url);
+    t.flipY = false;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  return textures ||= { leaf: load(leafUrl, true), solid: load(solidUrl, true), normal: load(solidNormalUrl, false) };
+}
+
+function makeMaterial(kind, lod, side) {
+  const t = loadTextures();
+  if (HARD.has(kind)) {
+    const m = new THREE.MeshStandardMaterial({ map: t.solid, normalMap: t.normal, roughness: 0.93, envMapIntensity: 0.6 });
+    m.normalScale.set(1.1, -1.1);
+    return decorate(m, { leaf: false, lod, side, gain: 1.05, bend: 0 });
+  }
+  const m = new THREE.MeshStandardMaterial({
+    map: t.leaf, side: THREE.DoubleSide, alphaTest: 0.32, alphaToCoverage: true, roughness: 0.82, envMapIntensity: 0.5,
+  });
+  const stiff = kind === 'bush' || kind === 'scrub' || kind === 'rooibos' || kind === 'heather' || kind === 'succulent';
+  return decorate(m, { leaf: true, lod, side, gain: 1.25, bend: stiff ? 0.45 : 1 });
+}
+
+/* ================================ geometry ================================ */
+const geometries = new Map(); // 'kind~v~lod' -> BufferGeometry
+function withHeight(geometry, top) {
+  const p = geometry.attributes.position, hn = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) hn[i] = Math.min(1, Math.max(0, p.getY(i) / top));
+  geometry.setAttribute('hn', new THREE.BufferAttribute(hn, 1));
+  return geometry;
+}
+let loaded = false;
+async function loadModels() {
+  const loader = new GLTFLoader();
+  for (const [bytes, info] of [[plantsGlb, meta.plants], [solidsGlb, meta.solids]]) {
+    const gltf = await loader.parseAsync(bytes.slice().buffer, '');
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const [kind, v] = o.name.split('~');
+      const top = info[kind].variants[v].h;
+      o.geometry.computeBoundingBox();
+      o.geometry.computeBoundingSphere();
+      geometries.set(o.name, withHeight(o.geometry, Math.max(0.1, HARD.has(kind) ? top : top * 0.85)));
+    });
+  }
+  loaded = true;
+}
+loadModels().catch((e) => console.warn('scanned plants', e));
+
+/* ================================ planting a chunk ================================ */
+const box = new THREE.Box3(), inverse = new THREE.Matrix4(), at = new THREE.Vector3(), size = new THREE.Vector3();
+// where buildings, walls and the like stand: (x, y, z) => taken?
+function footprints(solids) {
+  const list = [];
+  for (const { geometry, matrix } of solids) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const b = geometry.boundingBox;
+    size.setFromMatrixScale(matrix);
+    const tall = (b.max.y - b.min.y) * size.y;
+    if (tall < 0.6) continue;
+    const reach = Math.hypot(Math.max(-b.min.x, b.max.x) * size.x, Math.max(-b.min.z, b.max.z) * size.z) + 2;
+    if (reach > 60) continue;
+    at.setFromMatrixPosition(matrix);
+    list.push({ x: at.x, z: at.z, reach, box: b, inv: matrix.clone().invert(), pad: 0.6 / Math.max(0.05, size.x) });
+  }
+  return (x, y, z) => list.some((q) => {
+    if (Math.abs(x - q.x) > q.reach || Math.abs(z - q.z) > q.reach) return false;
+    at.set(x, y + 0.4, z).applyMatrix4(q.inv);
+    const b = q.box, p = q.pad;
+    return at.x > b.min.x - p && at.x < b.max.x + p && at.z > b.min.z - p && at.z < b.max.z + p;
+  });
+}
+
+// Fields the packs have sown (rice, lavender, tulips, wheat, vines, flower beds): many low things set out
+// in one instanced mesh. Returns (x, z) => does a crop stand there? Real grass must not grow through them.
+const SPARSE = /^(grass|fern|lupine|poppy|daisy|yellow|rock|palm|barrier|post|marker|pool|lamp|scan)/;
+const own = new THREE.Matrix4();
+function fieldsOf(group, floor) {
+  const cells = new Set();
+  const key = (x, z) => Math.round(x) * 4096 + Math.round(z);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3();
+  // cycle tracks, yards, boardwalks, ponds: flat things laid on the ground by a pack
+  for (const mesh of group.children) {
+    if (!mesh.isMesh || mesh.isInstancedMesh || mesh.userData.road || mesh.geometry.getAttribute('aW0')) continue;
+    const p = mesh.geometry.getAttribute('position'), index = mesh.geometry.index;
+    if (!p) continue;
+    const count = index ? index.count : p.count;
+    mesh.updateMatrix();
+    for (let t = 0; t + 2 < count && t < 90000; t += 3) {
+      a.fromBufferAttribute(p, index ? index.getX(t) : t).applyMatrix4(mesh.matrix);
+      b.fromBufferAttribute(p, index ? index.getX(t + 1) : t + 1).applyMatrix4(mesh.matrix);
+      c.fromBufferAttribute(p, index ? index.getX(t + 2) : t + 2).applyMatrix4(mesh.matrix);
+      ab.subVectors(b, a); ac.subVectors(c, a);
+      const nx = ab.y * ac.z - ab.z * ac.y, ny = ab.z * ac.x - ab.x * ac.z, nz = ab.x * ac.y - ab.y * ac.x;
+      const area = Math.hypot(nx, ny, nz);
+      if (area < 0.05 || Math.abs(ny) < area * 0.8) continue; // walls, and trifles
+      const cx = (a.x + b.x + c.x) / 3, cy = (a.y + b.y + c.y) / 3, cz = (a.z + b.z + c.z) / 3;
+      const over = cy - floor(cx, cz);
+      if (over > 0.6 || over < -0.15) continue; // roofs and decks
+      const long = Math.max(ab.length(), ac.length(), b.distanceTo(c));
+      const n = Math.min(60, Math.ceil(long / 0.8));
+      for (let i = 0; i <= n; i++) {
+        for (let j = 0; j <= n - i; j++) cells.add(key(a.x + (ab.x * i + ac.x * j) / n, a.z + (ab.z * i + ac.z * j) / n));
+      }
+    }
+  }
+  for (const mesh of group.children) {
+    if (!mesh.isInstancedMesh || mesh.count < 40 || SPARSE.test(mesh.name) || /^ground-/.test(mesh.name)) continue;
+    const g = mesh.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const tall = g.boundingBox.max.y - g.boundingBox.min.y;
+    if (tall > 2.2 || tall < 0.08) continue;
+    const reach = Math.min(1.6, Math.max(g.boundingBox.max.x, g.boundingBox.max.z, 0.4));
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, own);
+      const x = own.elements[12], z = own.elements[14], r = Math.round(reach * Math.hypot(own.elements[0], own.elements[2]));
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) cells.add(key(x + a, z + b));
+    }
+  }
+  return (x, z) => cells.size > 0 && cells.has(key(x, z));
+}
+
+const LAYER_NAMES = Object.keys(SURF);
+const up = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3(), turn = new THREE.Quaternion(), spin = new THREE.Quaternion();
+const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3();
+const SEASON = { autumn: [1.14, 0.98, 0.76], winter: [1.08, 0.96, 0.8], spring: [0.97, 1.05, 0.93] };
+const mixIn = (mix, r) => {
+  let total = 0;
+  for (const k in mix) total += mix[k];
+  let x = r * total;
+  for (const k in mix) if ((x -= mix[k]) < 0) return k;
+  return null;
+};
+
+function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 'europe', season = '', skip = null, lift = null, solids = [] }) {
+  const name = biomeFor(place, segment, continent), B = BIOMES[name] || BIOMES.meadow;
+  const rnd = rng(k * 911 + 53), { half, offsets, step, level } = terrain;
+  const taken = footprints(solids);
+  const sown = fieldsOf(group, (x, z) => {
+    const s = s0 - z, d = x - terrain.roadX(s);
+    return terrain.surfaceY(s, d) + (lift && Math.abs(d) > half ? lift(s) : 0);
+  });
+  const lists = new Map();
+  const year = SEASONAL.has(name) && SEASON[season] || [1, 1, 1];
+  const cover = { lush: 1, dry: 0.92, wood: 0.85, bare: 0.4, ...({
+    desert: { bare: 0.16 }, drymed: { bare: 0.26 }, outback: { bare: 0.34 }, steppe: { bare: 0.62, dry: 0.85 }, blacksand: { bare: 0.1 },
+    savanna: { bare: 0.55 }, aegean: { bare: 0.3 }, city: { bare: 0.08, dry: 0.5 }, drytown: { bare: 0.1, dry: 0.3, lush: 0.5 }, moor: { bare: 0.65 },
+    fynbos: { bare: 0.65 }, volcanic: { bare: 0.3 }, med: { bare: 0.5 }, tuscany: { bare: 0.5 }, mexico: { bare: 0.5 },
+  })[name] };
+
+  const column = (d) => {
+    let lo = 0, hi = offsets.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (d >= offsets[m]) lo = m; else hi = m - 1; }
+    return lo < offsets.length - 1 && d - offsets[lo] > offsets[lo + 1] - d ? lo + 1 : lo;
+  };
+  const stand = (s, d) => terrain.surfaceY(s, d) + (lift && Math.abs(d) > half ? lift(s) : 0);
+
+  // what lies on the ground at (s, d): the shares of each sort and the colour it is drawn in
+  const spot = (s, d) => {
+    const row = terrain.row(Math.round(s / step)), j = column(d), w = j * 12;
+    const W = (n) => row.w[w + SURF[n]];
+    return {
+      row, j, paving: W('paving'), snow: W('snow'), canopy: W('canopy'), verge: row.verge[j],
+      lush: W('grass') + W('rough'), dry: W('dry'), wood: W('forest') + W('canopy') * 0.6,
+      bare: W('soil') + W('stony') + W('sand') + (W('rock') + W('rock2')) * 0.25,
+      rock: W('rock') + W('rock2') + W('stony') * 0.4, sand: W('sand'),
+    };
+  };
+  const soilOf = (q) => {
+    const c = [0, 0, 0], w = q.j * 12;
+    for (let L = 0; L < 12; L++) {
+      const share = q.row.w[w + L];
+      if (share <= 0.01) continue;
+      const mean = means[LAYER_NAMES[L]];
+      for (let i = 0; i < 3; i++) {
+        const tint = L === SURF.rock || L === SURF.rock2 ? q.row.stone[q.j * 4 + i] : L === SURF.snow ? 1 : q.row.tint[q.j * 3 + i];
+        c[i] += share * mean[i] * (L === SURF.grass ? 0.6 * tint + 0.4 : tint);
+      }
+    }
+    return c;
+  };
+
+  const set = (kind, s, d, y, yaw, wide, tall, lean, colour, soil) => {
+    const v = Math.floor(rnd() * (meta.plants[kind] || meta.solids[kind]).variants.length);
+    const e = 0.45;
+    normal.set(-(stand(s, d + e) - stand(s, d - e)) / (2 * e) * lean, 1, (stand(s + e, d) - stand(s - e, d)) / (2 * e) * lean).normalize();
+    turn.setFromUnitVectors(up, normal);
+    turn.multiply(spin.setFromAxisAngle(up, yaw));
+    matrix.compose(position.set(terrain.roadX(s) + d, y, -(s - s0)), turn, scale.set(wide, tall, wide));
+    const key = `${kind}~${v}`;
+    let list = lists.get(key);
+    if (!list) lists.set(key, list = []);
+    const n = list.length;
+    for (let i = 0; i < 16; i++) list[n + i] = matrix.elements[i];
+    list[n + 16] = colour[0]; list[n + 17] = colour[1]; list[n + 18] = colour[2];
+    list[n + 19] = soil[0]; list[n + 20] = soil[1]; list[n + 21] = soil[2];
+    list[n + 22] = rnd(); list[n + 23] = 0; list[n + 24] = 0; list[n + 25] = 0;
+  };
+
+  // The colour a plant is given: its own, drawn towards that of the ground it stands on (by `lean`, so that
+  // meadow and soil read as one growth), then the season's and a little chance.
+  const tone = (kind, soil, lean, extra) => {
+    // (a tint named for this planting stands for the country's usual one, it is not laid on top of it)
+    const own = extra || B.tints?.[kind] || [1, 1, 1], shade = 0.84 + rnd() * 0.32, warm = (rnd() - 0.5) * 0.12;
+    const bloom = BLOOMS.has(kind), seen = (meta.plants[kind] || meta.solids[kind]).tone;
+    const bright = 0.3 * soil[0] + 0.6 * soil[1] + 0.1 * soil[2], mine = 0.3 * seen[0] + 0.6 * seen[1] + 0.1 * seen[2];
+    return [0, 1, 2].map((i) => {
+      // hue after the ground, brightness half way there
+      const hue = Math.min(1.6, Math.max(0.6, (soil[i] / Math.max(0.01, bright)) / Math.max(0.05, seen[i] / mine)));
+      const light = Math.min(1.35, Math.max(0.7, Math.sqrt((bright * 1.1) / Math.max(0.01, mine * 1.25))));
+      return (1 + (hue - 1) * (bloom ? lean * 0.35 : lean)) * (bloom ? 1 : light * year[i]) * own[i] * shade * (i === 0 ? 1 + warm : i === 2 ? 1 - warm : 1);
+    });
+  };
+
+  /* -- the sward, the drifts of flowers -- */
+  const F = B.flowers, D = B.drifts;
+  const threshold = (share) => 0.5 + (0.5 - share) * 0.46;
+  const density = B.density ?? 1;
+  let tries = 0;
+  // [from, to (metres from the road edge), spacing, share of plants]
+  // (the last pass lays low turf between the tufts beside the road, where the eye is closest to the soil)
+  for (const [from, to, cell, keep, far, under] of [[0.25, 7.2, 0.76, 1, 0], [7.2, 16, 1.24, 0.9, 0], [16, 40, 2.4, 0.75, 1], [0.25, 8, 1.1, 0.8, 0, 1]]) {
+    for (const side of [-1, 1]) {
+      for (let a = from; a < to; a += cell) {
+        for (let t = 0; t < length; t += cell) {
+          if ((++tries & 63) === 0) yield;
+          const s = s0 + t + rnd() * cell, out = a + rnd() * cell, d = side * (half + out);
+          const roll = rnd(), pickClass = rnd(), pickKind = rnd(), r4 = rnd();
+          const q = spot(s, d);
+          if (q.paving > 0.25 || q.snow > 0.55) continue;
+          const lush = q.lush * cover.lush, dry = q.dry * cover.dry, wood = q.wood * cover.wood, bare = q.bare * cover.bare;
+          const total = lush + dry + wood + bare;
+          // thick in places and thin in others
+          const clump = smooth(0.3, 0.72, noise(s / 4.6 + side * 9, out / 3.4));
+          let p = total * density * keep * (0.3 + 1.25 * clump);
+          const shoulder = q.verge > 0.3 && out < 1 + noise(s / 6, side * 3) * 0.7;
+          if (shoulder) p *= 0.18;
+          if (roll > p) continue;
+          const sum = lush + dry + wood + bare || 1;
+          let x = pickClass * sum, kind = null;
+          const cls = (x -= lush) < 0 ? 'lush' : (x -= dry) < 0 ? 'dry' : (x -= wood) < 0 ? 'wood' : 'bare';
+          let flower = false;
+          if (under) {
+            if (cls !== 'bare') kind = dry > lush ? 'dryturf' : B.lush.turf || !B.lush.dryturf ? 'turf' : 'dryturf';
+            if (!kind) continue;
+          }
+          if (!under && F && !shoulder && q.sand < 0.5 && (cls !== 'bare' || F.share > 0.5)) {
+            const run = F.run || 12;
+            if (noise(s / run * 1.7 + side * 31, out / 3.6 + side) > threshold(F.share) && r4 < 0.86) {
+              const which = noise(s / (run * 2.2) + side * 13 + 5, out / 11 + 3) * F.kinds.length * 2.2;
+              kind = F.kinds[Math.floor(which) % F.kinds.length];
+              flower = true;
+            }
+          }
+          if (!under && !flower && D && !shoulder && out > 1.6 && noise(s / 19 + side * 23, out / 8 + 1) > threshold(D.share)) {
+            kind = D.kinds[Math.floor(rnd() * D.kinds.length)];
+          }
+          kind ||= mixIn(B[cls], pickKind);
+          if (!kind) continue;
+          if (far && !FAR_PLANTS.has(kind) && kind !== 'rooibos' && kind !== 'heather') continue;
+          if (skip?.(s, d)) continue;
+          const y = stand(s, d);
+          if (y < level + (q.sand > 0.5 ? 1.7 : 0.4)) continue;
+          if (Math.abs(stand(s, d + 0.7) - y) > 0.8) continue;
+          // flower beds, paddies and terraces made by hand are left to their crops
+          if (B.fields && out > 3.5 && terrain.stepped(terrain.baseRow(Math.round(s / step)), q.j)) continue;
+          const xw = terrain.roadX(s) + d, z = -(s - s0);
+          if (taken(xw, y, z) || (out > 1.2 && sown(xw, z))) continue;
+          const soil = soilOf(q);
+          // taller and shorter stretches; short by the road, as if mown now and then
+          const swell = noise(s / 8.5 + side * 41, out / 5.5 + 7);
+          const nearRoad = 0.66 + 0.34 * smooth(0.4, B.mown ? 9 : 2.6, out);
+          let h = (0.78 + 0.66 * rnd()) * (0.78 + 0.56 * swell) * nearRoad * (shoulder ? 0.6 : 1) * (under ? 0.75 : 1);
+          if (B.mown) h *= 0.7;
+          let w = (0.92 + 0.46 * rnd()) * (far ? 1.35 : 1) * Math.max(0.8, Math.min(1.1, nearRoad + 0.25));
+          if (flower) h *= 0.95 + 0.3 * rnd();
+          if (D && D.kinds.includes(kind)) { h *= D.scale; w *= D.scale * 1.2; }
+          if (kind === 'fern' || kind === 'broadleaf') { h *= 1.05; w *= 1.05; }
+          set(kind, s, d, y - 0.015 - 0.02 * h, rnd() * 6.283, w, h, 0.7, tone(kind, soil, kind === 'fern' || kind === 'broadleaf' ? 0.2 : 0.55), soil);
+        }
+      }
+    }
+  }
+
+  /* -- rocks, bushes, dead wood -- */
+  for (const [kind, per100, from, to, o = {}] of B.extras) {
+    const [lo, hi] = o.scale || [0.7, 1.15], herd = o.herd || 1, hard = HARD.has(kind);
+    const many = per100 * ((to - from) * length * 2 / 100) / ((herd + 1) / 2);
+    const count = Math.floor(many) + (rnd() < many % 1 ? 1 : 0);
+    for (let i = 0; i < count; i++) {
+      if ((++tries & 15) === 0) yield;
+      // (more of them near the road, where they are seen)
+      const s = s0 + rnd() * length, side = rnd() < 0.5 ? -1 : 1, out = from + Math.pow(rnd(), 1.35) * (to - from);
+      const members = 1 + Math.floor(rnd() * rnd() * herd * 1.6), big = rnd();
+      for (let n = 0; n < members; n++) {
+        const grow = n ? 0.35 + rnd() * 0.45 : 1;
+        const sc = (lo + (hi - lo) * big * big) * grow;
+        const spread = hard && kind !== 'stone' ? 1.5 * sc + 0.2 : kind === 'stone' ? 0.5 : 1.1;
+        const sn = s + (n ? (rnd() - 0.5) * spread * 2.4 : 0), on = out + (n ? (rnd() - 0.5) * spread * 2 : 0);
+        const info = (meta.plants[kind] || meta.solids[kind]).variants[0];
+        const clear = kind === 'stone' ? 0.15 : Math.min(3.5, info.r * sc * 0.9);
+        if (on < Math.max(from, clear * 0.9)) continue;
+        const d = side * (half + on), q = spot(sn, d);
+        if (q.paving > 0.25 || q.snow > 0.6) continue;
+        if (o.on === 'wood' && q.wood + q.canopy < 0.22) continue;
+        if (o.on === 'steep' && (q.row.stone[q.j * 4 + 3] < 0.5 || Math.abs(stand(sn, d + side * 2) - stand(sn, d - side * 2)) < 2.2)) continue;
+        if (skip?.(sn, d)) continue;
+        const y = stand(sn, d);
+        if (y < level + 0.3) continue;
+        if (B.fields && on > 3.5 && terrain.stepped(terrain.baseRow(Math.round(sn / step)), q.j)) continue;
+        const xw = terrain.roadX(sn) + d, z = -(sn - s0);
+        if (taken(xw, y, z) || (on > 1.2 && sown(xw, z))) continue;
+        const soil = soilOf(q);
+        const tall = sc * (hard ? 0.75 + rnd() * 0.45 : 0.85 + rnd() * 0.35);
+        const sink = hard ? (o.sink ?? 0.1) * info.h * tall : 0.03;
+        const tint = o.tint || (hard && kind !== 'log' && kind !== 'stump' && kind !== 'twigs' && kind !== 'snag' ? B.rockTint : null);
+        const colour = hard
+          ? [0, 1, 2].map((c) => (tint?.[c] ?? 1) * (0.84 + 0.3 * rnd()))
+          : tone(kind, soil, 0.25, o.tint);
+        set(kind, sn, d, y - sink, rnd() * 6.283, sc, tall, hard ? 0.85 : 0.35, colour, soil);
+      }
+    }
+  }
+
+  const data = [];
+  for (const [key, list] of lists) data.push({ key, kind: key.split('~')[0], values: Float32Array.from(list) });
+  return { data, biome: name, rock: B.rock || 'mossrock', rockTint: B.rockTint || null, cards: B.cards ?? (name === 'city' ? 0.8 : 0.55) };
+}
+
+/* ---------- a little at a time ---------- */
+let jobs = [], serial = 0;
+// args: { terrain, k, s0, length, group, place, segment, continent, season, skip, lift, solids }
+export function plantScans(args) {
+  const job = { work: grow(args), group: args.group };
+  jobs.push(job);
+  return job;
+}
+function pump(budget, camera) {
+  if (!jobs.length) return;
+  // (a chunk that has been dropped is no longer in the scene)
+  jobs = jobs.filter((j) => j.work && j.group.parent);
+  if (!jobs.length) return;
+  // nearest first
+  jobs.sort((a, b) => b.group.position.z - a.group.position.z);
+  const until = performance.now() + budget;
+  for (const job of jobs) {
+    // (a chunk far down the road can wait; what is already close, at a start or after a jump, cannot)
+    const ahead = camera.position.z - job.group.position.z;
+    const now = ahead < 160;
+    if (!now && performance.now() >= until) continue;
+    let step;
+    do step = job.work.next(); while (!step.done && (now || performance.now() < until));
+    if (!step.done) continue;
+    job.work = null;
+    step.value.id = ++serial;
+    job.group.userData.scans = step.value;
+  }
+}
+
+/* ================================ drawing ================================ */
+const root = new THREE.Group();
+root.name = 'scans';
+root.userData.plants = []; // (the forest looks through the groups of the scene for things to grow: not here)
+const pools = new Map(); // 'kind~v~lod' -> pool
+const materials = new Map(); // 'kind~lod' -> material
+
+function material(kind, lod) {
+  const key = `${kind}~${lod}`;
+  let m = materials.get(key);
+  if (!m) materials.set(key, m = makeMaterial(kind, RANGE[kind] || [24, 60], lod ? -1 : 1));
+  return m;
+}
+
+function pool(key, kind, lod, need) {
+  const id = `${key}~${lod}`;
+  let p = pools.get(id);
+  if (p && p.capacity >= need) return p;
+  const geometry = geometries.get(id);
+  if (!geometry) return null;
+  const capacity = Math.max(32, 2 ** Math.ceil(Math.log2(need + 8)));
+  p?.dispose();
+  const g = new THREE.BufferGeometry();
+  g.index = geometry.index;
+  for (const [name, a] of Object.entries(geometry.attributes)) g.setAttribute(name, a);
+  const soil = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('aSoil', soil);
+  const mesh = new THREE.InstancedMesh(g, material(kind, lod), capacity);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  mesh.name = `scan-${id}`;
+  mesh.frustumCulled = false; // only what can be seen is put in
+  mesh.receiveShadow = true;
+  mesh.castShadow = !lod && CASTERS.has(kind);
+  mesh.count = 0;
+  root.add(mesh);
+  p = {
+    mesh, soil, capacity, count: 0,
+    dispose() { root.remove(mesh); mesh.dispose(); g.dispose(); },
+  };
+  pools.set(id, p);
+  return p;
+}
+
+const eye = new THREE.Vector3(), facing = new THREE.Vector3(), lastEye = new THREE.Vector3(1e9, 0, 0), lastFacing = new THREE.Vector3();
+let signature = '';
+const staged = new Map(); // 'key~lod' -> [record offsets...] reused each time
+
+function fill(camera, chunks) {
+  const reach = quality.lodDistance, share = Math.min(1, quality.vegetation + 0.05);
+  camera.getWorldDirection(facing);
+  const fl = Math.hypot(facing.x, facing.z) || 1, fx = facing.x / fl, fz = facing.z / fl;
+  // a wide lens sees further round to the sides
+  const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.22;
+  const cone = Math.cos(Math.min(Math.PI * 0.9, half));
+  for (const s of staged.values()) s.n = 0;
+  const list = (key, kind, lod) => {
+    let s = staged.get(`${key}~${lod}`);
+    if (!s) staged.set(`${key}~${lod}`, s = { key, kind, lod, n: 0, values: [], index: [], offset: [] });
+    return s;
+  };
+  for (const c of chunks.values()) {
+    const scans = c.group.userData.scans;
+    if (!scans) continue;
+    const off = c.group.position;
+    const gap = Math.max(0, eye.z - off.z, off.z - 80 - eye.z); // along the road
+    if (gap > 330 * reach) continue;
+    for (const { key, kind, values } of scans.data) {
+      const range = RANGE[kind] || [24, 60];
+      const near = range[0] * reach, far = range[1] * reach;
+      if (gap > far) continue;
+      const soft = !HARD.has(kind);
+      const a = list(key, kind, 0), b = list(key, kind, 1);
+      for (let i = 0; i < values.length; i += GRAIN) {
+        const dx = values[i + 12] + off.x - eye.x, dz = values[i + 14] + off.z - eye.z, d2 = dx * dx + dz * dz;
+        if (d2 > far * far) continue;
+        if (soft && values[i + 22] > share) continue;
+        const d = Math.sqrt(d2);
+        if (d > 11 && dx * fx + dz * fz < cone * d) continue;
+        // (a band is in both: the shader shares it out between them, pixel by pixel)
+        if (d < near + 5) { a.values[a.n] = values; a.index[a.n] = i; a.offset[a.n++] = off; }
+        if (d > near - 5) { b.values[b.n] = values; b.index[b.n] = i; b.offset[b.n++] = off; }
+      }
+    }
+  }
+  for (const [id, s] of staged) {
+    const p = s.n ? pool(s.key, s.kind, s.lod, s.n) : pools.get(id);
+    if (!p) continue;
+    const m = p.mesh.instanceMatrix.array, c = p.mesh.instanceColor.array, soil = p.soil.array;
+    for (let n = 0; n < s.n; n++) {
+      const values = s.values[n], i = s.index[n], off = s.offset[n];
+      for (let k = 0; k < 16; k++) m[n * 16 + k] = values[i + k];
+      m[n * 16 + 12] += off.x; m[n * 16 + 13] += off.y; m[n * 16 + 14] += off.z;
+      for (let k = 0; k < 3; k++) { c[n * 3 + k] = values[i + 16 + k]; soil[n * 3 + k] = values[i + 19 + k]; }
+    }
+    p.mesh.count = s.n;
+    p.mesh.visible = s.n > 0;
+    for (const a of [p.mesh.instanceMatrix, p.mesh.instanceColor, p.soil]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, Math.max(1, s.n) * a.itemSize);
+      a.needsUpdate = true;
+    }
+    // (nothing of a dropped chunk is kept alive)
+    s.values.length = s.index.length = s.offset.length = s.n;
+  }
+}
+
+/* ---------- rocks the packs have set down, in scanned shapes ---------- */
+const ROCKISH = /boulder|^rock(~\d+)?$|_rock\d*$|_gran\d*$/;
+const fitted = new Map();
+let plain = null;
+// a scanned rock stretched over the box of the stone it replaces
+function fit(original, kind, v, lod) {
+  const key = `${original.uuid}/${kind}/${v}/${lod}`;
+  let g = fitted.get(key);
+  if (g) return g;
+  const source = geometries.get(`${kind}~${v}~${lod}`);
+  if (!source) return null;
+  if (!original.boundingBox) original.computeBoundingBox();
+  const to = original.boundingBox, from = geometries.get(`${kind}~${v}~0`).boundingBox;
+  const sx = (to.max.x - to.min.x) / (from.max.x - from.min.x), sy = (to.max.y - to.min.y) / (from.max.y - from.min.y), sz = (to.max.z - to.min.z) / (from.max.z - from.min.z);
+  const mean = Math.cbrt(sx * sy * sz), limit = (s) => Math.min(mean * 1.5, Math.max(mean * 0.66, s));
+  g = source.clone();
+  g.scale(limit(sx), limit(sy), limit(sz));
+  g.translate((to.min.x + to.max.x) / 2 - ((from.min.x + from.max.x) / 2) * limit(sx), to.min.y - from.min.y * limit(sy), (to.min.z + to.max.z) / 2 - ((from.min.z + from.max.z) / 2) * limit(sz));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  fitted.set(key, g);
+  return g;
+}
+function swapRocks(group, scans) {
+  if (scans.swapped || !loaded) return;
+  scans.swapped = true;
+  if (!plain) {
+    plain = new Map();
+  }
+  const kind = scans.rock, variants = meta.solids[kind].variants.length;
+  let material = plain.get(kind);
+  if (!material) plain.set(kind, material = makeMaterial(kind, [1e6, 2e6], 0));
+  const rocks = group.children.filter((m) => m.isInstancedMesh && ROCKISH.test(m.name));
+  for (const mesh of rocks) {
+    let h = 0;
+    for (const ch of mesh.name) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    const v = Math.abs(h) % variants;
+    // the lighter twin that world.js draws at a distance shares the same transforms
+    const twins = group.children.filter((m) => m !== mesh && m.isInstancedMesh && m.instanceMatrix === mesh.instanceMatrix);
+    const source = mesh.userData.near || mesh.geometry;
+    if (!source.boundingBox) source.computeBoundingBox();
+    const b = source.boundingBox;
+    // (a landform that happens to be called a rock stays as its pack made it)
+    if (Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) > 9) continue;
+    const near = fit(source, kind, v, 0), far = fit(source, kind, v, 1);
+    if (!near || !far) continue;
+    if (mesh.userData.lod) { mesh.userData.near = near; mesh.userData.lod = far; }
+    mesh.geometry = near;
+    mesh.material = material;
+    for (const twin of twins) { twin.geometry = far; twin.material = material; }
+  }
+}
+
+export function updateScans(scene, camera, chunks) {
+  // the small cube camera of the car's reflections takes what is there
+  if (!(camera.fov > 0 && camera.fov < 89)) return;
+  if (root.parent !== scene) scene.add(root);
+  pump(1.6, camera);
+  if (!loaded) return;
+  let now = '';
+  for (const c of chunks.values()) {
+    const scans = c.group.userData.scans;
+    if (!scans) continue;
+    swapRocks(c.group, scans);
+    now += `${scans.id},${Math.round(c.group.position.z)};`;
+    // the flat cards of ground-cover.js step back where real plants stand
+    for (const m of c.detail) if (m.name === 'ground-cover') m.count = Math.ceil(m.instanceMatrix.count * scans.cards);
+  }
+  now += `${quality.level}/${camera.fov | 0}`;
+  eye.setFromMatrixPosition(camera.matrixWorld);
+  camera.getWorldDirection(facing);
+  if (now === signature && eye.distanceToSquared(lastEye) < 6.5 && facing.dot(lastFacing) > 0.992) return;
+  signature = now;
+  lastEye.copy(eye);
+  lastFacing.copy(facing);
+  fill(camera, chunks);
+}
+
+// counts for tests and the frame budget
+export function scanStats() {
+  let instances = 0, triangles = 0, draws = 0;
+  for (const p of pools.values()) {
+    if (!p.mesh.count) continue;
+    draws++;
+    instances += p.mesh.count;
+    triangles += p.mesh.count * p.mesh.geometry.index.count / 3;
+  }
+  return { instances, triangles, draws };
+}

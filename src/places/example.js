@@ -474,7 +474,7 @@ function init(assets, kit) {
   const populate = (f) => {
     for (let s = f.s0; s < f.s0 + f.length; s += 1) {
       const seg = f.segmentAt(s), id = seg.id, pave = f.half + seg.pavement;
-      if (s % 40 === 8 && id !== 'oldtown' && !seg.bridge) {
+      if (s % 40 === 8 && id !== 'oldtown' && !seg.bridge && (s < 4780 || s > 5300)) {
         f.put('vn1_pole', s, f.half + 0.9, { y: f.roadY(s) - 0.1 });
         for (const [dx, h] of [[-0.5, 7.65], [0.5, 7.65], [0, 8.15]]) f.cable([s, f.half + 0.9 + dx, f.roadY(s) + h], [s + 40, f.half + 0.9 + dx, f.roadY(s + 40) + h], { sag: 0.35 });
       }
@@ -487,6 +487,7 @@ function init(assets, kit) {
         }
       }
       // old town: shophouses shoulder to shoulder on both sides
+      if (id === 'riverside' && s > 4795) continue; // the ramp up to Cẩm Nam bridge
       if (id === 'oldtown' || id === 'riverside') {
         const step = 8;
         if (s % step === 4) {
@@ -698,7 +699,7 @@ export const PLACES = [{
   },
   route: {
     length: 5600, limit: 45,
-    zones: [{ from: 0, limit: 45 }, { from: 2450, limit: 30 }, { from: 4850, limit: 40 }],
+    zones: [{ from: 0, limit: 45 }, { from: 2450, limit: 30 }, { from: 4780, limit: 40 }],
     blend: 110,
     segments: [
       {
@@ -724,9 +725,9 @@ export const PLACES = [{
           { kind: 'vn1_rice', per100: 420, d: [9, 34], wet: true, y: 'water', scale: [0.8, 1.2], bias: 1 },
           { kind: 'vn1_rice', per100: 160, d: [34, 90], wet: true, y: 'water', scale: [1.2, 1.7], bias: 1 },
           { kind: 'vn1_bamboo0', per100: 2.2, d: [8, 14], wet: true, scale: [0.8, 1.1] },
-          { kind: 'vn1_bamboo1', per100: 4, d: [65, 130], wet: true, scale: [0.9, 1.4] },
-          { kind: 'vn1_areca', per100: 2.5, d: [70, 120], wet: true, scale: [0.9, 1.25] },
-          { kind: 'broad', per100: 4, d: [110, 200], h: [6, 10], wet: true },
+          { kind: 'vn1_bamboo1', per100: 3, d: [65, 130], wet: true, scale: [0.9, 1.4] },
+          { kind: 'vn1_areca', per100: 2, d: [70, 120], wet: true, scale: [0.9, 1.25] },
+          { kind: 'broad', per100: 2.5, d: [110, 200], h: [6, 10], wet: true },
           { kind: 'grass', per100: 110, d: [4, 8], h: [0.25, 0.55], tint: '#c4d488' },
         ],
       },
