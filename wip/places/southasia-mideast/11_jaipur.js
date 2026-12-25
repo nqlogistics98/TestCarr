@@ -393,7 +393,7 @@ async function jaipurInit(assets, kit) {
     list.forEach((k, i) => mesh.setColorAt(i, c.set(k.c)));
     const lines = new Float32Array(count * 6), lineGeo = f.own(new THREE.BufferGeometry());
     lineGeo.setAttribute('position', new THREE.BufferAttribute(lines, 3));
-    const line = new THREE.LineSegments(lineGeo, f.own(new THREE.LineBasicMaterial({ color: '#d8d4cc', transparent: true, opacity: 0.45 })));
+    const line = new THREE.LineSegments(lineGeo, f.own(new THREE.LineBasicMaterial({ color: '#9a948c', transparent: true, opacity: 0.16 })));
     mesh.frustumCulled = line.frustumCulled = false;
     f.group.add(mesh, line);
     const o = new THREE.Object3D();
@@ -477,9 +477,9 @@ async function jaipurInit(assets, kit) {
     parts, populate, events,
     backdrop(b) {
       // the Aravalli: old rounded rocky ridges with scrub, crowned here and there by walls
-      for (const [r0, r1, h, haze, order, seed] of [[950, 1200, 120, 0.42, -22, 0], [1500, 1950, 210, 0.62, -30, 5]]) {
+      for (const [r0, r1, h, haze, order, seed] of [[950, 1200, 85, 0.26, -22, 0], [1500, 1950, 135, 0.42, -30, 5]]) {
         b.range({ r0, r1, na: 720, nr: 16, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.4) * h * Math.max(0.1, b.fbm(x / 260 + seed, z / 260) * 0.9 + 0.55 + 0.18 * b.ridged(x / 90, z / 90)) },
-          { rock: '#9a7458', rock2: '#b08a68', veg: '#6a6a3c', vegLine: h * 0.7, vegAmt: 0.75, haze, bump: 0.8, mist: 0.45, tint: [1.02, 0.97, 0.94] }, order);
+          { rock: '#5e4434', rock2: '#7a5a42', veg: '#44462a', vegLine: h * 0.8, vegAmt: 0.85, haze, bump: 0.8, mist: 0.22 }, order);
       }
       b.skyline({ seed: 9, count: 150, height: [6, 16], width: [10, 22], colours: ['#c9795c', '#d89880', '#b86a52', '#e8d0c0'], haze: 0.6, near: 850, depth: 380, spread: 2.2 });
     },

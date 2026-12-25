@@ -33,7 +33,7 @@ const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 white.needsUpdate = true;
 
 // Soft key from the upper front plus darkening with depth, so overlapping parts stay legible.
-function material(name, { depth = 0.35, floor = 0.55, flat: even = false } = {}) {
+function material(name, { depth = 0.35, floor = 0.55, flat: even = false, deep = [1, 1, 1] } = {}) {
   const tx = name ? textures[name] : { map: white, alpha: null };
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -41,18 +41,19 @@ function material(name, { depth = 0.35, floor = 0.55, flat: even = false } = {})
     uniforms: {
       map: { value: tx.map }, mask: { value: tx.alpha || white }, depth: { value: depth }, lo: { value: floor },
       // petals are thin and let light through, so they are photographed almost without shading
-      amb: { value: even ? 0.86 : 0.62 }, key: { value: even ? 0.18 : 0.5 },
+      amb: { value: even ? 0.77 : 0.62 }, key: { value: even ? 0.29 : 0.5 }, deep: { value: new THREE.Vector3(...deep) },
     },
     vertexShader: `varying vec2 vUv; varying vec3 vN, vC; varying float vZ;
       void main(){ vUv = uv; vC = color; vN = normalize(normal); vZ = position.z;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: `uniform sampler2D map, mask; uniform float depth, lo, amb, key; varying vec2 vUv; varying vec3 vN, vC; varying float vZ;
+    fragmentShader: `uniform sampler2D map, mask; uniform float depth, lo, amb, key; uniform vec3 deep; varying vec2 vUv; varying vec3 vN, vC; varying float vZ;
       void main(){
         if (texture2D(mask, vUv).g < .5) discard;
         vec3 n = normalize(vN) * (vN.z < 0. ? -1. : 1.);
         float d = max(dot(n, normalize(vec3(-.35, .65, .7))), 0.);
-        float ao = mix(lo, 1.08, smoothstep(-depth, depth, vZ));
-        gl_FragColor = vec4(texture2D(map, vUv).rgb * vC * (amb + key * d) * ao, 1.);
+        float front = smoothstep(-depth, depth, vZ);
+        float ao = mix(lo, 1.08, front);
+        gl_FragColor = vec4(texture2D(map, vUv).rgb * vC * (amb + key * d) * ao * mix(deep, vec3(1.), front), 1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -314,7 +315,7 @@ function flower(out, at, facing, size) {
     g.rotateZ(turn + (i / 5) * Math.PI * 2 + range(-0.09, 0.09));
     parts.push(g);
   }
-  parts.push(flat(new THREE.CircleGeometry(size * 0.19, 8).translate(0, 0, size * 0.09), tint(0.95, 0.6, range(0.48, 0.62))));
+  parts.push(flat(new THREE.CircleGeometry(size * 0.14, 8).translate(0, 0, size * 0.09), tint(0.95, 0.52, range(0.6, 0.72))));
   for (let i = 0; i < 13; i++) {
     const a = range(0, 6.3), r = size * range(0.1, 0.46), h = size * range(0.3, 0.62);
     const end = V(Math.cos(a) * r, Math.sin(a) * r, h);
@@ -345,7 +346,7 @@ function umbel(wood, petals, at, away, { n, reach, size, buds = 0.1 }) {
     else flower(petals, end, dir.clone().multiplyScalar(0.8).add(V(range(-0.45, 0.45), range(-0.45, 0.45), range(0.3, 1.25))), s);
   }
 }
-const cherryLayers = (wood, petals) => [[wood, null, { depth: 0.3, floor: 0.75 }], [petals, null, { depth: 0.34, floor: 0.8, flat: true }]];
+const cherryLayers = (wood, petals) => [[wood, null, { depth: 0.3, floor: 0.75 }], [petals, null, { depth: 0.3, floor: 0.64, flat: true, deep: [1, 0.9, 0.935] }]];
 
 // A blossoming twig as it grows on a Somei Yoshino: umbels sit close along the dark wood, with
 // a stretch of bare bark here and there, so the branch shows through.

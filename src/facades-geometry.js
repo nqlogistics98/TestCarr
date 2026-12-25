@@ -48,7 +48,7 @@ export function dressBuilder(Builder) {
   const P = Builder.prototype;
   if (P.facadesDressed) return;
   P.facadesDressed = true;
-  const { quad, box, opening, part } = P;
+  const { quad, box, opening, part, facade } = P;
 
   Object.defineProperty(P, 'fsw', { get() { return this.swayList || (this.swayList = []); } });
 
@@ -140,10 +140,26 @@ export function dressBuilder(Builder) {
       airConditioner(this, box, x0, y0, z0, x1, y1, z1);
       return this;
     }
-    return box.call(this, x0, y0, z0, x1, y1, z1, mat, o);
+    // shop goods: shelf blocks carry a faint glow, counter and hanging ones are plain paint strings
+    const goods = typeof mat === 'string' ? mat.slice(0, 6) === 'paint#' && mat.slice(5) : mat.l === 'paint' && mat.glow === 0.12 && mat.c;
+    const is = (v, t) => Math.abs(v - t) < 0.002;
+    const shelf = typeof mat !== 'string' && is(d, 0.18) && w < 0.6 && h < 0.56;
+    const counter = typeof mat === 'string' && is(d, 0.22) && w > 0.155 && w < 0.245 && h < 0.25;
+    const hung = typeof mat === 'string' && is(w, 0.09) && is(d, 0.05);
+    if (goods && GOODS.has(goods) && (shelf || counter || hung)) {
+      stockGoods(this, box, x0, y0, z0, x1, y1, z1, goods);
+      return this;
+    }
+    const from = this.p.length / 3;
+    box.call(this, x0, y0, z0, x1, y1, z1, mat, o);
+    if (WALLS.has(parse(mat).l) && h > 1.8 && Math.max(w, d) > 1.5 && Math.min(w, d) > 0.3) {
+      (this.solids || (this.solids = [])).push({ m: this.matrix.clone(), inv: this.matrix.clone().invert(), lo: [x0, y0, z0], hi: [x1, y1, z1], from, to: this.p.length / 3 });
+    }
+    return this;
   };
 
   P.opening = function (x0, y0, x1, y1, z, fill, o = {}) {
+    unbury(this, (x0 + x1) / 2, (y0 + y1) / 2, z - (o.depth ?? 0.16));
     opening.call(this, x0, y0, x1, y1, z, fill, o);
     const f = parse(fill), depth = o.depth ?? 0.16, wall = parse(o.wall ?? 'plaster'), frame = o.frame && parse(o.frame);
     const w = x1 - x0, h = y1 - y0;
@@ -169,12 +185,126 @@ export function dressBuilder(Builder) {
     return this;
   };
 
+  // Tube houses set their ground-floor front half a metre ahead of the side walls, which left a slot
+  // to see through at each end. Two return walls close it; where a wall is already there they are inside it.
+  P.facade = function (o) {
+    const out = facade.call(this, o);
+    const { x0, x1, y0 = 0, z, fh = 3, wall = 'plaster', shop, door, floors = 2 } = o;
+    if (y0 < 0.6 && floors === 1 && (shop || door !== undefined)) {
+      const top = y0 + fh, back = z - 0.6;
+      const L = x0 + 0.015, R = x1 - 0.015;
+      this.quad(V(R, y0, z), V(R, y0, back), V(R, top, back), V(R, top, z), wall);
+      this.quad(V(L, y0, back), V(L, y0, z), V(L, top, z), V(L, top, back), wall);
+    }
+    return out;
+  };
+
   P.part = function (kit) {
     const out = part.call(this, kit);
     const material = Array.isArray(out[1]) ? out[1][0] : out[1];
     if (material.userData.facades) shade(this, out[0]);
     return out;
   };
+}
+
+/* ============================= buried windows ============================= */
+// Several packs draw a solid wall box first and then set windows back into its face, which hides every
+// pane, door and shutter behind the plaster: the house comes out as a blank block. When a pane would lie
+// inside an earlier box, that face of the box is pushed back behind the pane.
+function unbury(B, x, y, z) {
+  if (!B.solids) return;
+  const at = V(x, y, z).applyMatrix4(B.matrix), out = V(0, 0, 1).transformDirection(B.matrix);
+  for (const r of B.solids) {
+    const q = at.clone().applyMatrix4(r.inv).toArray();
+    if (q.some((v, k) => v <= r.lo[k] + 1e-4 || v >= r.hi[k] - 1e-4)) continue;
+    const dir = out.clone().transformDirection(r.inv).toArray();
+    const axis = [0, 1, 2].reduce((a, k) => (Math.abs(dir[k]) > Math.abs(dir[a]) ? k : a), 0);
+    const side = Math.sign(dir[axis]);
+    if (axis === 1 || Math.abs(dir[axis]) < 0.99) continue;
+    const face = side > 0 ? r.hi : r.lo, old = face[axis], now = q[axis] - side * 0.04;
+    if (side * (old - q[axis]) > 0.7) continue; // deep inside the block: not this face's window
+    for (let i = r.from; i < r.to; i++) {
+      const p = V(B.p[i * 3], B.p[i * 3 + 1], B.p[i * 3 + 2]).applyMatrix4(r.inv).toArray();
+      if (Math.abs(p[axis] - old) > 1e-3) continue;
+      const n = V(B.n[i * 3], B.n[i * 3 + 1], B.n[i * 3 + 2]).transformDirection(r.inv).toArray();
+      if (n[axis] * side < 0.9) continue;
+      p[axis] = now;
+      const w = V(...p).applyMatrix4(r.m);
+      B.p[i * 3] = w.x; B.p[i * 3 + 1] = w.y; B.p[i * 3 + 2] = w.z;
+    }
+    face[axis] = now;
+    B.unburied = (B.unburied || 0) + 1;
+  }
+}
+
+/* ================================ shop goods ================================ */
+// The open shop fronts of the packs stock their shelves with flat bright blocks. Those blocks are
+// recognised (their paint list, and a shelf or counter size) and become what stands on such shelves:
+// jars with lids, stacked tins, labelled cartons, sacks, trays of produce and strings of packets.
+const GOODS = new Set(['#c8342a', '#e8b02a', '#2a6a9a', '#e8e0cc', '#3a7a4a', '#a85a2a', '#d87a9a', '#6a4a8a', '#f4f0e4', '#4a3420']);
+const mixed = new Map();
+const muted = (c, k = 0.45) => {
+  const key = c + k;
+  if (!mixed.has(key)) mixed.set(key, new THREE.Color(c).lerp(new THREE.Color('#8a765a'), k));
+  return mixed.get(key);
+};
+const chance = (x, y, i) => Math.abs(Math.sin(x * 127.1 + y * 311.7 + i * 74.7) * 43758.5453) % 1;
+
+function stockGoods(B, box, x0, y0, z0, x1, y1, z1, c) {
+  const w = x1 - x0, h = y1 - y0, d = z1 - z0, cz = (z0 + z1) / 2;
+  const paint = (col, rough = 0.6, metal = 0) => ({ l: 'paint', c: col, rough, metal });
+  if (w < 0.11 && d < 0.08) { // hung from the lintel: a cord of packets
+    const cx = (x0 + x1) / 2;
+    B.blade(V(cx - 0.004, y0, cz), V(cx + 0.004, y0, cz), V(cx, y1, cz), 'paint#3a3026');
+    for (let y = y1 - 0.11, i = 0; y > y0 - 0.02; y -= 0.14, i++) {
+      const lean = (chance(x0, y, i) - 0.5) * 0.03, a = cx - 0.038 + lean, b = cx + 0.038 + lean;
+      B.quad(V(a, y, cz + 0.006), V(b, y, cz + 0.006), V(b, y + 0.095, cz + 0.006), V(a, y + 0.095, cz + 0.006), paint(muted(c, i % 2 ? 0.55 : 0.25), 0.35));
+    }
+    return;
+  }
+  const pickOne = chance(x0, y0, 1);
+  if (h < 0.26 && d > 0.19) { // counter: a shallow tray with a heap of produce
+    box.call(B, x0, y0, z0, x1, y0 + 0.035, z1, 'wood#8a6a44');
+    const n = Math.max(2, Math.round(w / 0.075));
+    for (let i = 0; i < n; i++) {
+      const r = 0.034 + chance(x0, y0, i + 7) * 0.016;
+      const px = x0 + r + (w - 2 * r) * ((i + 0.5) / n), pz = z0 + 0.06 + chance(x0, i, 3) * (d - 0.12);
+      B.lathe(px, y0 + 0.03, pz, [[r, 0], [r * 0.8, r], [0.002, r * 1.5]], paint(muted(c, 0.15 + 0.35 * chance(i, x0, 2)), 0.45), { seg: 5 });
+    }
+    return;
+  }
+  if (pickOne < 0.3) { // a row of jars
+    const n = Math.max(1, Math.round(w / 0.16)), r = Math.min(0.068, (w / n) * 0.46);
+    const glass = ['#b8862c', '#7a8a4a', '#d8ceb0', '#8a3a22'][Math.floor(chance(x1, y0, 2) * 4)];
+    for (let i = 0; i < n; i++) {
+      const px = x0 + (w / n) * (i + 0.5), top = Math.min(h, 0.18 + 0.1 * chance(px, y0, i));
+      B.lathe(px, y0, cz + 0.02, [[r * 0.86, 0], [r, top * 0.6], [r * 0.6, top * 0.84]], paint(glass, 0.12, 0.3), { seg: 5 });
+      B.lathe(px, y0 + top * 0.84, cz + 0.02, [[r * 0.68, 0], [r * 0.68, 0.03], [0.002, 0.034]], paint(muted(c, 0.2), 0.35, 0.4), { seg: 5 });
+    }
+  } else if (pickOne < 0.48) { // tins, stacked
+    const n = Math.max(1, Math.round(w / 0.13)), r = Math.min(0.058, (w / n) * 0.46), tall = 0.13;
+    for (let i = 0; i < n; i++) {
+      const px = x0 + (w / n) * (i + 0.5), stack = h - chance(px, y0, i) * 0.14 > tall * 2 ? 2 : 1;
+      for (let k = 0; k < stack; k++) {
+        B.lathe(px, y0 + k * (tall + 0.006), cz + 0.02, [[r, 0], [r, tall], [0.002, tall + 0.002]], paint(muted(c, k % 2 ? 0.55 : 0.2), 0.35, 0.3), { seg: 5 });
+      }
+    }
+  } else if (pickOne < 0.86) { // cartons of uneven height, each with its paper label
+    const n = Math.max(1, Math.round(w / 0.17));
+    for (let i = 0; i < n; i++) {
+      const a = x0 + (w / n) * i + 0.006, b = x0 + (w / n) * (i + 1) - 0.006;
+      const top = y0 + h * (0.6 + 0.4 * chance(a, y0, i)), front = z1 - 0.06 * chance(a, i, 9);
+      box.call(B, a, y0, z0, b, top, front, paint(muted(c, 0.4 + 0.25 * chance(a, y0, 5)), 0.75));
+      const ly = y0 + (top - y0) * 0.28, lh = (top - y0) * 0.34;
+      B.quad(V(a + 0.015, ly, front + 0.003), V(b - 0.015, ly, front + 0.003), V(b - 0.015, ly + lh, front + 0.003), V(a + 0.015, ly + lh, front + 0.003), paint(muted('#e8e0cc', 0.15), 0.7));
+    }
+  } else { // sacks slumped against each other
+    const n = Math.max(1, Math.round(w / 0.26)), r = Math.min(0.12, (w / n) * 0.52);
+    for (let i = 0; i < n; i++) {
+      const px = x0 + (w / n) * (i + 0.5), top = Math.min(h, 0.2 + 0.14 * chance(px, y0, i));
+      B.lathe(px, y0, cz + 0.02, [[r * 0.8, 0], [r, top * 0.35], [r * 0.3, top * 0.86], [r * 0.42, top]], paint(muted('#c8b488', 0.2 + 0.4 * chance(px, i, 4)), 0.95), { seg: 6 });
+    }
+  }
 }
 
 /* ================================ baked occlusion ================================ */

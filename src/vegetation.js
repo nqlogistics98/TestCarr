@@ -81,13 +81,15 @@ vec3 blossomLight(vec3 c, vec3 albedo, vec3 view) {
     sunC = directionalLights[0].color;
     back = pow(saturate(dot(view, -directionalLights[0].direction)), 3.);
   #endif
-  c += albedo * sunC * (.07 + .09 * back);
+  c += albedo * sunC * (.05 + .09 * back);
+  // petals pass light on from flower to flower: the shaded side never sinks to grey
+  c = sqrt(c * c + pow(albedo * sunC * .13, vec3(2.)));
   float dim = saturate((sunC.b - sunC.r) / max(sunC.b, 1e-4) * 1.8);
   // pale pink always; under a warm lamp at night it may stay warm
-  c.b = clamp(c.b, c.g * mix(.93, .6, dim), c.g * 1.02);
+  c.b = clamp(c.b, c.g * mix(.93, .94, dim), c.g * 1.06);
   // moonlight alone would turn it grey-green: keep the faint pink the eye knows is there
-  c.r = clamp(c.r, c.g * mix(1.06, 1.1, dim), c.g * mix(1.24, 1.3, dim));
-  c *= 1. + .2 * dim;
+  c.r = clamp(c.r, c.g * mix(1.06, 1.15, dim), c.g * mix(1.24, 1.32, dim));
+  c *= 1. + .04 * dim;
   return mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))) * vec3(1.07, .99, 1.), dim * .3);
 }`;
 
@@ -113,11 +115,32 @@ function addSettling(sh, uv) {
     .replace('#include <lights_fragment_begin>', 'normal = litNormal;\n#include <lights_fragment_begin>');
 }
 
-export function plantMaterial(opts, { leaves = false, fade = false } = {}) {
+// Cherry bark: rows of short pale lenticels round the trunk, deep contrast and crusts of lichen.
+const CHERRY_BARK = `#include <map_fragment>
+  {
+    float lum = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
+    diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, .55) * clamp(pow(lum / .15, 1.3), .4, 2.2);
+    vec2 g = vMapUv * vec2(4., 17.);
+    // no two rows run quite level
+    g.y += .35 * sin(vMapUv.x * 9. + vMapUv.y * 4.) + .2 * sin(vMapUv.x * 23. - vMapUv.y * 7.);
+    float row = floor(g.y);
+    g.x += fract(sin(row * 91.7) * 43758.5);
+    float h = fract(sin(floor(g.x) * 12.9 + row * 78.2) * 43758.5);
+    float len = fract(h * 17.3);
+    float dash = step(.68, h) * (1. - smoothstep(.06, .2, abs(fract(g.y) - .5))) * (1. - smoothstep(.1 + .25 * len, .2 + .3 * len, abs(fract(g.x) - .5)));
+    float near = 1. - smoothstep(.3, .9, fwidth(g.y));
+    diffuseColor.rgb *= 1. + (dash * .8 - .05) * near;
+    vec2 q = vMapUv * vec2(3., 5.);
+    float crust = sin(q.x * 6.2832 + sin(q.y * 2.3) * 2.) * sin(q.y * 1.7 + q.x * 3.1) + .35 * sin(q.x * 25.1327 + q.y * 11.);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .22, .18) * (.6 + lum * 3.), smoothstep(.55, .95, crust) * .55);
+  }`;
+
+export function plantMaterial(opts, { leaves = false, fade = false, cherry = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: leaves ? 0.78 : 0.95, envMapIntensity: leaves ? 0.55 : 0.7, ...opts });
   m.onBeforeCompile = (sh) => {
     addWind(sh);
     if (fade) addFade(sh);
+    if (cherry) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', CHERRY_BARK);
     // foliage is lit as a rounded volume, so back faces must not flip their normals
     if (leaves) {
       sh.fragmentShader = sh.fragmentShader
@@ -138,7 +161,7 @@ export function plantMaterial(opts, { leaves = false, fade = false } = {}) {
       addSettling(sh, 'vMapUv');
     }
   };
-  m.customProgramCacheKey = () => `veg2${leaves ? '-leaf' : ''}${fade ? '-fade' : ''}`;
+  m.customProgramCacheKey = () => `veg2${leaves ? '-leaf' : ''}${fade ? '-fade' : ''}${cherry ? '-cherry' : ''}`;
   return m;
 }
 
@@ -286,13 +309,18 @@ class Builder {
 const bend = (y) => clamp01(y) ** 2;
 
 // A tapering limb along a smooth curve. radius(t) in plant units, swing = how freely it bobs.
-function limb(b, curve, radius, sides, segments, { tint = [1, 1, 1], swing = 0, swayAt, phase = 0, repeat = 1, stiff = 1, lumps = 0, roots = 0 } = {}) {
+function limb(b, curve, radius, sides, segments, { tint = [1, 1, 1], swing = 0, swayAt, phase = 0, repeat = 1, stiff = 1, lumps = 0, roots = 0, crook = 0 } = {}) {
   const frames = curve.computeFrenetFrames(segments, false);
   const length = curve.getLength();
   const first = b.p.length / 3;
   const p = V(), n = V();
   for (let i = 0; i <= segments; i++) {
     const t = i / segments, c = curve.getPointAt(t), r = radius(t);
+    // old boughs grow in kinks, not in smooth bends (the ends stay where the next piece joins)
+    if (crook) {
+      const k = crook * r * Math.sin(t * Math.PI);
+      c.addScaledVector(frames.normals[i], k * Math.sin(t * 8.5 + phase * 43)).addScaledVector(frames.binormals[i], k * Math.sin(t * 12.5 + phase * 17));
+    }
     const around = Math.max(1, Math.round((6.283 * radius(0.3)) / 0.07));
     for (let j = 0; j <= sides; j++) {
       const a = (j / sides) * Math.PI * 2;
@@ -312,7 +340,7 @@ function limb(b, curve, radius, sides, segments, { tint = [1, 1, 1], swing = 0, 
 
 // One photographed card: starts at `base`, grows along `dir`, facing roughly `face`.
 function card(b, cell, base, dir, len, width, opts) {
-  const { face = UP, roll = 0, droop = 0, fold = 0, rows = 1, cols = 1, volume, tint = [1, 1, 1], swing = 0, swayAt, flutter = 1, phase = 0, along = false, stiff = 1 } = opts;
+  const { face = UP, roll = 0, droop = 0, fold = 0, rows = 1, cols = 1, volume, tint = [1, 1, 1], swing = 0, swayAt, flutter = 1, phase = 0, along = false, stiff = 1, spine } = opts;
   const [x, y, w, h] = atlas.cells[cell];
   const inset = 2;
   const d = dir.clone().normalize();
@@ -321,7 +349,7 @@ function card(b, cell, base, dir, len, width, opts) {
   normal.normalize().applyAxisAngle(d, roll);
   const side = d.clone().cross(normal).normalize();
   const first = b.p.length / 3;
-  const p = V(), n = V();
+  const p = V(), n = V(), bough = V();
   for (let r = 0; r <= rows; r++) {
     const t = r / rows;
     for (let c = 0; c <= cols; c++) {
@@ -341,6 +369,15 @@ function card(b, cell, base, dir, len, width, opts) {
         n.y += 0.35;
         n.addScaledVector(normal, normal.dot(n) < 0 ? -0.28 : 0.28).normalize();
       } else n.copy(normal);
+      // blossom lies on its bough in a thick pad: bright on top, shaded and pinker underneath
+      if (spine) {
+        bough.copy(p).sub(spine);
+        const lift = clamp01(0.5 + bough.y / 0.13);
+        ao *= lerp(0.7, 1.12, lift);
+        blush *= lerp(0.955, 1, lift);
+        bough.y = bough.y * 1.7 + 0.015;
+        n.addScaledVector(bough.normalize(), 1.15).normalize();
+      }
       const u = along ? x + inset + t * (w - 2 * inset) : x + inset + (s + 0.5) * (w - 2 * inset);
       const v = along ? y + inset + (s + 0.5) * (h - 2 * inset) : y + inset + (1 - t) * (h - 2 * inset);
       b.vertex(p, n, u / atlas.size, v / atlas.size, [tint[0] * ao, tint[1] * ao * blush, tint[2] * ao * blush],
@@ -481,12 +518,13 @@ function sakura(seed, lod, style) {
   const { fork, reach, top, limbs, lean = 0.03, droop = 0.04 } = style;
   const j = (a) => bone.range(-a, a);
   const swayAt = (p) => clamp01(Math.hypot(p.x, p.z) / reach) ** 1.4 * 0.95 + clamp01((p.y - fork) / 0.7) * 0.2;
-  const BARK = [0.56, 0.49, 0.47], YOUNG = [0.46, 0.35, 0.35];
+  // cherry bark is a dark grey-brown, almost black on the young wood
+  const BARK = [0.43, 0.43, 0.45], YOUNG = [0.34, 0.29, 0.3];
   const crown = { centre: V(0, fork + (top - fork) * 0.42, 0), radii: V(reach, (top - fork) * 0.62, reach), core: 0.52, under: 0.8, blush: 0.09 };
   const cy = crown.centre.y;
   // keeps a branch tip under the flattened dome of the crown
   // every cluster a little paler or pinker than its neighbours
-  const blush = () => { const v = rnd.range(0, 1); return shade(rnd, [1, 0.94 - v * v * 0.1, 0.966 - v * v * 0.07], 0.05); };
+  const blush = () => { const v = rnd.range(0, 1); return shade(rnd, [0.99, 0.945 - v * v * 0.11, 0.968 - v * v * 0.075], 0.085); };
   const inside = (p) => {
     const d = Math.hypot(p.x / (reach * 1.04), (p.y - cy) / (top - cy), p.z / (reach * 1.04));
     if (d > 1) { p.x /= d; p.z /= d; p.y = cy + (p.y - cy) / d; }
@@ -495,8 +533,8 @@ function sakura(seed, lod, style) {
 
   const head = V(j(lean), fork, j(lean));
   const trunk = curve3(V(0, -0.035, 0), V(head.x * 0.2 + j(0.006), fork * 0.34, head.z * 0.2 + j(0.006)), V(head.x * 0.55 + j(0.007), fork * 0.7, head.z * 0.55 + j(0.007)), head);
-  limb(wood, trunk, (t) => 0.043 * (1 - t * 0.27) + 0.02 * Math.max(0, 1 - t * 5) ** 2,
-    lod ? 8 : 14, lod ? 4 : 11, { tint: BARK, lumps: 0.13, roots: 0.45, swayAt, phase: bone() });
+  limb(wood, trunk, (t) => (0.043 * (1 - t * 0.27) + 0.02 * Math.max(0, 1 - t * 5) ** 2) * (1 - 0.35 * clamp01((t - 0.82) / 0.18)),
+    lod ? 8 : 14, lod ? 4 : 14, { tint: BARK, lumps: 0.19, roots: 0.5, swayAt, phase: bone() });
 
   // one string of blossom lying along a twig
   const string = (at, along, len) => {
@@ -506,7 +544,7 @@ function sakura(seed, lod, style) {
     const face = out.add(V(rnd.range(-0.9, 0.9), rnd.range(-0.2, 1.1), rnd.range(-0.9, 0.9)));
     const cell = `cherry_${'abc'[Math.floor(rnd() * 3)]}`;
     const base = at.clone().addScaledVector(dir, -len * 0.3);
-    const opts = { face, roll: rnd.range(-0.4, 0.4), volume: crown, tint: blush(), swayAt, phase: rnd(), flutter: 1.5 };
+    const opts = { face, roll: rnd.range(-0.4, 0.4), volume: crown, tint: blush(), swayAt, phase: rnd(), flutter: 1.5, spine: V(at.x, at.y - 0.012, at.z) };
     card(leaves, cell, base, dir, len, len * 0.62, opts);
     // a second card across the first, so the cluster is round from every side
     if (!lod && rnd() < 0.5) card(leaves, cell, base, dir, len * 0.92, len * 0.55, { ...opts, roll: opts.roll + Math.PI / 2 });
@@ -517,7 +555,7 @@ function sakura(seed, lod, style) {
     const face = out.clone().add(V(rnd.range(-0.7, 0.7), rnd.range(-0.3, 0.8), rnd.range(-0.7, 0.7)));
     const dir = V(rnd.range(-1, 1), rnd.range(0.1, 1), rnd.range(-1, 1)).normalize();
     card(leaves, rnd() < 0.6 ? 'cherry_t' : 'cherry_u', at.clone().addScaledVector(dir, -len * 0.55), dir, len, len,
-      { face, roll: rnd.range(-0.6, 0.6), volume: crown, tint: blush(), swayAt, phase: rnd(), flutter: 1.5 });
+      { face, roll: rnd.range(-0.6, 0.6), volume: crown, tint: blush(), swayAt, phase: rnd(), flutter: 1.5, spine: V(at.x, at.y - 0.02, at.z) });
   };
   const dress = (curve, count, len, from = 0.12) => {
     for (let i = 0; i < count; i++) {
@@ -534,7 +572,7 @@ function sakura(seed, lod, style) {
       dress(path, 3, 0.14);
       tuft(tip, rnd.range(0.095, 0.13));
       tuft(path.getPointAt(rnd.range(0.3, 0.75)), rnd.range(0.08, 0.11));
-    } else tuft(tip, rnd.range(0.15, 0.2));
+    } else tuft(tip, rnd.range(0.19, 0.245));
   };
 
   // a side branch off a limb, itself carrying twigs
@@ -544,7 +582,7 @@ function sakura(seed, lod, style) {
     inside(tip);
     const path = curve3(from, from.clone().lerp(tip, 0.34).add(V(j(0.03), len * 0.14, j(0.03))),
       from.clone().lerp(tip, 0.68).add(V(j(0.03), len * 0.15, j(0.03))), tip);
-    limb(wood, path, (t) => r * (1 - t * 0.75) + 0.0018, lod ? 3 : 5, lod ? 3 : 6, { tint: BARK, swayAt, repeat: 1.8, lumps: 0.1, phase: bone() });
+    limb(wood, path, (t) => r * (1 - t * 0.75) + 0.0018, lod ? 3 : 5, lod ? 3 : 6, { tint: BARK, swayAt, repeat: 1.8, lumps: 0.1, crook: 0.9, phase: bone() });
     for (let k = 0; k < 3; k++) {
       const t = 0.3 + k * 0.24 + j(0.08);
       twig(path.getPointAt(clamp01(t)), yaw + (k % 2 ? 1 : -1) * bone.range(0.5, 1.5), len * bone.range(0.3, 0.55), bone.range(-0.35, 0.7), r * 0.4);
@@ -556,8 +594,8 @@ function sakura(seed, lod, style) {
         tuft(path.getPointAt(rnd.range(0.2, 0.9)).add(V(rnd.range(-0.035, 0.035), rnd.range(-0.01, 0.045), rnd.range(-0.035, 0.035))), rnd.range(0.085, 0.125));
       }
     } else {
-      dress(path, 3, 0.22);
-      tuft(tip, rnd.range(0.17, 0.22));
+      dress(path, 4, 0.245);
+      tuft(tip, rnd.range(0.2, 0.26));
     }
   };
 
@@ -565,28 +603,29 @@ function sakura(seed, lod, style) {
   for (let i = 0; i < limbs; i++) {
     const yaw = turn + (i / limbs) * Math.PI * 2 + j(0.3);
     const far = reach * bone.range(0.72, 1.0);
-    const start = trunk.getPointAt(bone.range(0.8, 0.96));
+    const root = trunk.getPointAt(bone.range(0.62, 0.74)), start = trunk.getPointAt(bone.range(0.88, 0.98));
+    start.x += Math.cos(yaw) * 0.012; start.z += Math.sin(yaw) * 0.012;
     const high = fork + (top - fork) * (i % 2 ? bone.range(0.24, 0.48) : bone.range(0.45, 0.72));
     const rise = high - start.y;
     const point = (out, up, side = 0.05) => V(start.x + Math.cos(yaw) * far * out + j(side), start.y + rise * up, start.z + Math.sin(yaw) * far * out + j(side));
-    const path = curve3(start, point(0.14, 0.46, 0.02), point(0.37, 0.86), point(0.66, 1.05), inside(point(0.95, 0.96 - (droop / rise) * 1.4)));
+    const path = curve3(root, start, point(0.14, 0.46, 0.02), point(0.37, 0.86), point(0.66, 1.05), inside(point(0.95, 0.96 - (droop / rise) * 1.4)));
     const r = bone.range(0.026, 0.033);
-    limb(wood, path, (t) => r * (1 - t * 0.82) + 0.0022 + 0.008 * Math.max(0, 1 - t * 6), lod ? 5 : 8, lod ? 6 : 13,
-      { tint: BARK, swayAt, lumps: 0.13, repeat: 1.5, phase: bone() });
+    limb(wood, path, (t) => (r * (1 - t * 0.82) + 0.0022) * lerp(0.7, 1, clamp01(t * 7)), lod ? 5 : 9, lod ? 7 : 15,
+      { tint: BARK, swayAt, lumps: 0.16, crook: 0.75, repeat: 1.5, phase: bone() });
     for (let k = 0; k < 5; k++) {
-      const t = 0.25 + k * 0.165 + j(0.05);
+      const t = 0.32 + k * 0.15 + j(0.05);
       const side = (k + i) % 2 ? 1 : -1;
       branch(path.getPointAt(clamp01(t)), yaw + side * bone.range(0.55, 1.35), reach * bone.range(0.26, 0.45) * (1 - t * 0.3),
         bone.range(-0.1, 0.55) - t * 0.2, r * 0.45 * (1 - t * 0.5));
     }
     // upright shoots that fill the top of the umbrella
     for (let k = 0; k < 2; k++) {
-      const t = 0.3 + k * 0.28 + j(0.08);
-      branch(path.getPointAt(clamp01(t)), yaw + j(1.6), reach * bone.range(0.2, 0.34), bone.range(0.75, 1.5), r * 0.36);
+      const t = 0.38 + k * 0.27 + j(0.08);
+      branch(path.getPointAt(clamp01(t)), yaw + j(1.6), reach * bone.range(0.2, 0.34), bone.range(0.6, 1.15), r * 0.36);
     }
     branch(path.getPointAt(1), yaw + j(0.4), reach * 0.16, -0.1, r * 0.2);
     if (!lod) dress(path, 7, 0.14, 0.3);
-    else dress(path, 3, 0.21, 0.35);
+    else dress(path, 4, 0.23, 0.35);
   }
   // the leader, going up through the middle
   const lead = curve3(head, V(head.x + j(0.06), fork + (top - fork) * 0.4, head.z + j(0.06)), V(j(0.1), fork + (top - fork) * 0.82, j(0.1)));
@@ -807,7 +846,7 @@ export function clumpGeometry(cell, width = 0.5) {
 /* ---------- far billboards ---------- */
 const CELL_W = 256, CELL_H = 384, COLS = 8, PAD = 6;
 
-const bakeShader = (map, cutout, normals) => new THREE.ShaderMaterial({
+const bakeShader = (map, cutout, normals, cherry = false) => new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
   uniforms: { map: { value: map }, cutout: { value: cutout ? 0.5 : -1 } },
   vertexShader: `attribute vec3 color; varying vec2 vUv; varying vec3 vN, vC;
@@ -818,7 +857,9 @@ const bakeShader = (map, cutout, normals) => new THREE.ShaderMaterial({
       if (t.a < cutout) discard;
       ${normals ? `vec3 n = normalize(vN);
       if (cutout < 0. && !gl_FrontFacing) n = -n;
-      gl_FragColor = vec4(n * .5 + .5, 1.);` : 'gl_FragColor = vec4(t.rgb * vC, 1.);'}
+      gl_FragColor = vec4(n * .5 + .5, 1.);` : `${cherry ? `float lum = dot(t.rgb, vec3(.2126, .7152, .0722));
+      t.rgb = mix(vec3(lum), t.rgb, .55) * clamp(pow(lum / .15, 1.3), .4, 2.2) * .55;` : ''}
+      gl_FragColor = vec4(t.rgb * vC, 1.);`}
     }`,
 });
 
@@ -882,11 +923,11 @@ const PETAL_TREES = 20, PETALS_EACH = 70, PETAL_REACH = 75;
 function petalFall() {
   // a single petal: rounded, with the notch at its tip
   const outline = [[0, -0.5], [-0.27, -0.24], [-0.4, 0.08], [-0.33, 0.38], [-0.14, 0.5], [0, 0.34], [0.14, 0.5], [0.33, 0.38], [0.4, 0.08], [0.27, -0.24]];
-  const pos = [0, 0, 0], col = [0.92, 0.66, 0.72], idx = [];
+  const pos = [0, 0, 0], col = [0.9, 0.73, 0.77], idx = [];
   for (const [x, y] of outline) {
     pos.push(x, y, x * x * 0.7 + y * y * 0.25);
     const t = clamp01(y + 0.5);
-    col.push(lerp(0.82, 1, t), lerp(0.42, 0.87, t), lerp(0.52, 0.89, t));
+    col.push(lerp(0.86, 0.97, t), lerp(0.58, 0.87, t), lerp(0.66, 0.89, t));
   }
   for (let i = 0; i < outline.length; i++) idx.push(0, 1 + i, 1 + ((i + 1) % outline.length));
   const geometry = new THREE.InstancedBufferGeometry();
@@ -928,7 +969,7 @@ function petalFall() {
         float turn = landed > .5 ? seed.z * 3. : seed.z + t * (fract(seed.w * 3.1) - .5) * 2.;
         mat3 tumble = mat3(cos(turn), 0., -sin(turn), 0., 1., 0., sin(turn), 0., cos(turn))
           * mat3(1., 0., 0., 0., cos(roll), sin(roll), 0., -sin(roll), cos(roll));
-        float size = (.055 + .025 * fract(seed.y * 9.1)) * step(.01, tree.w) * smoothstep(0., .03, cycle) * (1. - smoothstep(.95, 1., cycle));
+        float size = (.036 + .02 * fract(seed.y * 9.1)) * step(.01, tree.w) * smoothstep(0., .03, cycle) * (1. - smoothstep(.95, 1., cycle));
         vec3 objectNormal = tumble * normal;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = petalAt + tumble * position * size;');
     sh.fragmentShader = sh.fragmentShader
@@ -966,7 +1007,7 @@ export class Forest {
 
     const wood = {};
     for (const [name, maps] of Object.entries(barks)) {
-      wood[name] = plantMaterial({ map: maps.map, normalMap: maps.normal || null, vertexColors: true }, { fade: true });
+      wood[name] = plantMaterial({ map: maps.map, normalMap: maps.normal || null, vertexColors: true }, { fade: true, cherry: name === 'sakura' });
       // old cherry bark is deeply ridged
       if (name === 'sakura') wood[name].normalScale.set(1.8, 1.8);
     }
@@ -1063,14 +1104,14 @@ export class Forest {
     camera.position.set(0, 0, 5);
     for (const [rt, normals] of [[this.albedo, false], [this.normals, true]]) {
       const materials = new Map();
-      const material = (map, cutout) => {
-        if (!materials.has(map)) materials.set(map, bakeShader(map, cutout, normals));
+      const material = (map, cutout, cherry) => {
+        if (!materials.has(map)) materials.set(map, bakeShader(map, cutout, normals, cherry));
         return materials.get(map);
       };
       rt.scissorTest = true;
       for (const v of this.variants) {
         const scene = new THREE.Scene();
-        scene.add(new THREE.Mesh(v.lods[0].wood, material(this.barks[v.bark].map, false)),
+        scene.add(new THREE.Mesh(v.lods[0].wood, material(this.barks[v.bark].map, false, v.bark === 'sakura')),
           new THREE.Mesh(v.lods[0].leaves, material(this.cards, true)));
         camera.left = -v.radius; camera.right = v.radius; camera.top = v.top; camera.bottom = 0;
         camera.updateProjectionMatrix();

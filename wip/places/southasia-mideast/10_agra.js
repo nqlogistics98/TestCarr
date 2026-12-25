@@ -325,8 +325,6 @@ async function agraInit(assets, kit) {
   const { parts, make, small, lod } = partsFor(kit, 'ag');
   const sg = agraSigns(kit);
   const halfRoad = 3.75;
-  lod('ashoka0', (b) => ashoka(b, rng(11)), (b) => ashoka(b, rng(11), 1));
-  lod('ashoka1', (b) => ashoka(b, rng(12)), (b) => ashoka(b, rng(12), 1));
   make('bouga', (b) => { const r = rng(5); tuftCloud(b, r, V(0, 0.9, 0), 1.2, 0.85, 1.2, 190, 0.24, ['leaf#d5247a', 'leaf#e8489a', 'leaf#4a7a2c', 'leaf#3e6a26'], 0.2); });
   small('mustard', (b) => flowerTuft(b, rng(8), { heads: ['leaf#f4d40a', 'leaf#ffe52a'], h: 0.95, n: 12, size: 0.085 }));
   small('marigold', (b) => flowerTuft(b, rng(9), { heads: ['leaf#f28a0a', 'leaf#f8b018'], h: 0.4, n: 14, size: 0.09 }));
@@ -558,7 +556,6 @@ async function agraInit(assets, kit) {
   const populate = (f) => {
     for (let s = f.s0; s < f.s0 + f.length; s += 1) {
       const seg = f.segmentAt(s), id = seg.id, pave = f.half + seg.pavement;
-      if (id === 'fatehabad' && s % 9 === 4) for (const side of [-1, 1]) if (f.free(s, side * (f.half + 1.4), 0.6)) f.put(`ag_ashoka${(s / 9) & 1}`, s, side * (f.half + 1.5), { y: f.roadY(s) - 0.05, rot: f.rnd() * 6, scale: 0.72 + f.rnd() * 0.16 });
       if (id === 'fatehabad' && s % 3 === 0) f.put('ag_marigold', s, (s % 2 ? -1 : 1) * (f.half + 2.4), { y: f.roadY(s) - 0.05, rot: f.rnd() * 6, scale: 0.8 });
       if (id === 'tajganj' && s % 8 === 2) {
         for (const side of [-1, 1]) {
@@ -723,6 +720,8 @@ const AGRA = {
       { at: 0, id: 'fatehabad', name: 'Đại lộ cây xanh vào Agra', pavement: 2.6, kerb: '#c9a93a', terrain: sides(flat({ drop: 0.2, rough: 0.2 })),
         ground: { verge: ['soil', [1.1, 0.92, 0.72]], land: ['meadow', [1.05, 0.98, 0.62]], pave: ['paving', [0.95, 0.68, 0.55]], shore: ['soil', [0.8, 0.7, 0.55]] },
         plants: [
+          // the avenue of false ashoka columns
+          { kind: 'cypress', every: 9, d: [5.3, 5.5], h: [6, 7.2], tint: '#d8f0a8', width: 1.2 },
           { kind: 'broad', per100: 8, d: [9, 34], h: [6, 10], tints: ['#b8c890', '#a8c080', '#cad49c'] },
           { kind: 'broad', per100: 8, d: [34, 90], h: [7, 12], tint: '#a8b888' },
           { kind: 'ag_bouga', per100: 5, d: [7.5, 12], scale: [0.7, 1.25] },
@@ -739,7 +738,7 @@ const AGRA = {
           { kind: 'broad', per100: 7, d: [44, 90], side: 'right', h: [7, 12], tint: '#9ab078' },
           { kind: 'broad', per100: 9, d: [9, 40], side: 'left', h: [6, 10], tint: '#b0c088' },
           { kind: 'ag_bouga', per100: 7, d: [7, 9.5], scale: [0.6, 1] },
-          { kind: 'ag_ashoka0', per100: 4, d: [8.5, 10], side: 'right', scale: [0.6, 0.8] },
+          { kind: 'cypress', per100: 4, d: [8.5, 10], side: 'right', h: [5, 7], tint: '#d8f0a8', width: 1.15 },
           { kind: 'grass', per100: 60, d: [6.5, 13], h: [0.2, 0.4], tint: '#b8cc80' },
         ] },
       { at: 3350, id: 'yamuna', name: 'Bờ sông Yamuna nhìn sang Taj Mahal', pavement: 0, verge: 1.8,

@@ -91,6 +91,7 @@ FacRoom facRoom(vec2 p, vec3 d, vec2 size, vec2 id, float kind, float px) {
       col = high < 1.05 ? vec3(0.24, 0.13, 0.06) * (0.8 + 0.35 * step(0.12, fract(along / 0.16))) : mix(wallC, vec3(0.62, 0.45, 0.28), 0.45);
       float bay = floor(along / 1.3 + h4), bx = fract(along / 1.3 + h4) - 0.5;
       float frame = step(abs(bx), 0.24 + 0.1 * fHash(vec2(bay, 1.0))) * step(abs(high - 1.85), 0.34);
+      col = mix(col, vec3(0.3, 0.17, 0.07), step(abs(bx), 0.28 + 0.1 * fHash(vec2(bay, 1.0))) * step(abs(high - 1.85), 0.39));
       col = mix(col, fHash(vec2(bay, 2.0)) < 0.45 ? vec3(0.035, 0.05, 0.045) + 0.45 * step(0.82, fNoise(vec2(along * 22.0, high * 9.0))) * step(0.55, fract(high * 7.0)) * step(px, 0.025)
         : (0.22 + 0.2 * cos(6.2832 * (fHash(vec2(bay, 3.0)) + vec3(0.0, 0.33, 0.67)))) * (0.7 + 0.6 * fNoise(vec2(along, high) * 7.0)), frame);
       float bottle = step(2.45, high) * step(high, 2.66 + 0.09 * fHash(vec2(floor(along / 0.12), 5.0))) * step(0.3, fract(along / 0.12));
@@ -99,10 +100,14 @@ FacRoom facRoom(vec2 p, vec3 d, vec2 size, vec2 id, float kind, float px) {
     } else if (trade < 2.5) { // clothes: two rails of hanging garments
       col = mix(wallC, vec3(0.72, 0.68, 0.6), 0.5);
       for (float rl = 1.45; rl < 2.6; rl += 1.0) {
-        float x = along / 0.14 + rl * 9.0 + 0.3 * sin(along * 5.0), item = floor(x), k = fHash(vec2(item, rl));
-        float drop = 0.5 + 0.35 * fHash(vec2(item * 1.9, rl));
-        float cloth = step(rl - drop, high) * step(high, rl - 0.04 - 0.08 * abs(fract(x) - 0.5));
-        col = mix(col, (0.24 + 0.22 * cos(6.2832 * (k * 0.8 + h1 + vec3(0.0, 0.33, 0.67)))) * (0.6 + 0.5 * sin(fract(x) * 3.14)), cloth * step(0.1, k));
+        float x = along / 0.2 + rl * 9.0 + 0.3 * sin(along * 5.0), item = floor(x), k = fHash(vec2(item, rl));
+        float drop = 0.45 + 0.5 * fHash(vec2(item * 1.9, rl)), fx = fract(x) - 0.5;
+        float hem = rl - drop + 0.03 * sin(x * 11.0);
+        float wide = 0.34 + 0.14 * clamp((rl - high) / drop, 0.0, 1.0);
+        float cloth = step(hem, high) * step(high, rl - 0.04 - 0.3 * abs(fx) * abs(fx)) * step(abs(fx), wide);
+        vec3 dye = 0.2 + 0.18 * cos(6.2832 * (k * 0.8 + h1 + vec3(0.0, 0.33, 0.67)));
+        dye = mix(dye, k > 0.55 ? vec3(0.42, 0.38, 0.3) : vec3(0.06, 0.07, 0.1), 0.55);
+        col = mix(col, dye * (0.6 + 0.4 * cos(fx * 4.5) + 0.12 * sin(fx * 30.0 + k * 9.0)), cloth * step(0.1, k));
         col = mix(col, vec3(0.3), step(abs(high - rl), 0.012));
       }
     } else { // market shop: baskets and crates stacked low, packets strung up above
@@ -137,8 +142,6 @@ FacRoom facRoom(vec2 p, vec3 d, vec2 size, vec2 id, float kind, float px) {
     } else if (shop && kind2 > 0.5 && abs(fx) < 0.4 && my > 0.0 && my < 0.45 + (kind2 - 0.5) * 1.2) {
       col = mix(vec3(0.12, 0.07, 0.04), 0.32 + 0.24 * cos(6.2832 * (fHash(vec2(floor(m.x / 0.13), floor(my / 0.2))) + vec3(0.0, 0.33, 0.67))), step(0.12, fract(my / 0.2)) * step(0.1, fract(m.x / 0.13)) * step(0.3, my));
     } else if (!shop && kind2 > 0.62 && abs(fx) < 0.42 && my > 0.0 && my < 0.72) col = vec3(0.14, 0.08, 0.04);
-    if (kind2 < (shop ? 0.13 : 0.05) && (length(vec2(fx * 0.8, my - 1.55)) < 0.12 || (abs(fx) * 0.8 < 0.2 - 0.05 * step(my, 0.85) && my > 0.0 && my < 1.4)))
-      col = vec3(0.035, 0.03, 0.04) + 0.09 * h4 * step(0.85, my);
   }
   // lamp on the ceiling: the room is brightest near it, never one flat colour
   vec3 lp = vec3((lo.x + hi.x) * 0.5 + (h1 - 0.5), hi.y - 0.12, -D * 0.45);
@@ -178,6 +181,11 @@ if (uFacReady > 0.5) {
   float up = fLocalN.y / max(length(fLocalN), 1e-4);
   float along = dot(fLocal.xz, vec2(-fLocalN.z, fLocalN.x)) / max(length(fLocalN.xz), 1e-3);
 
+  // corners of a recessed pane are all in shade; spread over the whole pane that reads as a black hole
+  if (kind >= 4) facOcc *= 0.2;
+  // some houses were painted last year, others not since they were built
+  float worn = 0.2 + 0.8 * fHash(bid + 5.0) * fHash(bid + 5.0);
+
   if (kind >= 1 && kind <= 3) { // scanned walls, roofs and painted things
     vec2 uv = vTuv * fmap.y + fract(vec2(seed * 0.137, seed * 0.713));
     int s = int(fmap.x + 0.5);
@@ -192,19 +200,19 @@ if (uFacReady > 0.5) {
     if (kind == 1) { // walls: patched paint, rain streaks, splashed foot
       float side = 1.0 - smoothstep(0.35, 0.65, abs(up));
       if (lid == 0) { // old render has lost its skin in places, mostly low down
-        float peel = smoothstep(0.66, 0.7, n1 * 0.62 + n2 * 0.26 + n3 * 0.12) * (0.25 + 0.75 * smoothstep(3.0, 0.3, fLocal.y)) * side;
+        float peel = smoothstep(0.66, 0.7, n1 * 0.62 + n2 * 0.26 + n3 * 0.12) * (0.25 + 0.75 * smoothstep(3.0, 0.3, fLocal.y)) * side * smoothstep(0.35, 0.7, worn);
         vec3 under = texture(uFacAlb, vec3(uv * 1.3, 1.0)).rgb / uFacMean[1];
         c = mix(c, mix(vec3(0.3, 0.27, 0.22), c * 0.75, 0.3) * under, peel * 0.85);
         rough = mix(rough, 1.0, peel);
       }
-      c *= 0.91 + 0.18 * n1 + 0.05 * (n2 - 0.5);
+      c *= 1.0 + (n1 - 0.5) * (0.08 + 0.1 * worn) + 0.04 * (n2 - 0.5);
       float run = fNoise(vec2(along * 4.3 + seed * 5.0 + n2 * 1.4, fLocal.y * 0.45)) * 0.7 + fNoise(vec2(along * 11.0 - seed, fLocal.y * 0.9)) * 0.3;
       float streak = smoothstep(0.52, 0.85, run) * smoothstep(0.42, 0.8, fNoise(vec2(along * 0.8 + 3.0, fLocal.y * 0.6 + seed))) * side;
-      c *= 1.0 - 0.24 * streak * vec3(0.85, 0.95, 1.1);
+      c *= 1.0 - 0.26 * worn * streak * vec3(0.85, 0.95, 1.1);
       float foot = smoothstep(1.35, 0.05, fLocal.y + (n2 - 0.5) * 0.9 + (n3 - 0.5) * 0.25) * side * step(-2.0, fLocal.y);
-      c = mix(c, c * vec3(0.55, 0.5, 0.4), foot * 0.8);
+      c = mix(c, c * vec3(0.55, 0.5, 0.4), foot * (0.35 + 0.45 * worn));
       float moss = foot * smoothstep(0.55, 0.8, n1) + facOcc * smoothstep(0.6, 0.85, n2) * 0.5;
-      c = mix(c, c * vec3(0.55, 0.72, 0.4), moss * 0.55);
+      c = mix(c, c * vec3(0.55, 0.72, 0.4), moss * 0.55 * worn);
       if (seed > 0.0) c *= (0.9 + 0.2 * fHash(bid)) * mix(vec3(1.04, 1.0, 0.94), vec3(0.95, 1.0, 1.05), fHash(bid + 7.0));
     } else if (kind == 2) { // roofs: odd tiles, moss, soot running down the slope
       c *= 0.78 + 0.45 * n1 + 0.16 * (n3 - 0.5);
@@ -382,22 +390,33 @@ if (uFacReady > 0.5) {
       }
     } else if (kind == 7) { // wooden lattice over paper or glass
       float border = 1.0 - fBand(edge, 0.085, 1e3);
-      vec2 g = (p - size * 0.5) / 0.17;
+      vec2 g = (p - size * 0.5) / vec2(0.15, 0.19);
       vec2 gf = abs(fract(g) - 0.5);
-      float bars = max(1.0 - fBand(gf.x, -1.0, 0.41), 1.0 - fBand(gf.y, -1.0, 0.41));
-      if (h2 > 0.55) bars = max(bars, fBand(abs(gf.x - gf.y), -0.05, 0.05) * fBand(max(gf.x, gf.y), 0.2, 0.5));
-      float post = fBand(p.x - size.x * 0.5, -0.04, 0.04);
+      float bars = max(1.0 - fBand(gf.x, -1.0, 0.44), 1.0 - fBand(gf.y, -1.0, 0.45));
+      if (h2 > 0.55) bars = max(bars, fBand(abs(gf.x - gf.y), -0.04, 0.04) * fBand(max(gf.x, gf.y), 0.2, 0.5));
+      float post = fBand(p.x - size.x * 0.5, -0.045, 0.045);
+      // upper lattice, lower boards, as on the old timber doors of China and Viet Nam
+      float low = size.y > 1.6 ? 0.34 * size.y : 0.0;
+      float under = 1.0 - smoothstep(low - 0.006, low + 0.006, p.y);
+      bars = max(bars * (1.0 - under), max(fBand(p.y - low, -0.05, 0.05) * step(1.6, size.y), under));
       float wood = max(border, max(bars, post));
       vec3 woodC = uFacTone[lid] * base * (0.7 + 1.5 * grain);
       FacRoom room = facRoom(p, d, size, id, 0.0, px);
-      vec3 behind = vec3(0.045, 0.036, 0.026) + room.col * 0.03;
+      vec3 behind = vec3(0.07, 0.065, 0.055) + room.col * 0.06;
+      // boards with a raised panel in each leaf
+      float leafW = size.x * 0.5, lx = abs(mod(p.x, leafW) - leafW * 0.5);
+      float panel = under * fBand(lx, -1.0, leafW * 0.5 - 0.09) * fBand(p.y, 0.14, low - 0.11);
+      woodC *= 1.0 + under * (0.16 * panel - 0.12) + under * 0.1 * sin(p.x * 57.0 + fNoise(p * 9.0) * 4.0) * fNoise(p * vec2(20.0, 1.5));
       c = mix(behind, woodC, wood);
       vec2 away = (p - size * vec2(0.3 + 0.4 * h1, 0.55 + 0.3 * h3)) / size.y;
       float pool = 0.12 + 0.7 / (1.0 + 5.0 * dot(away, away));
       float shape = 1.0 - 0.65 * smoothstep(0.55, 0.35, fNoise(p * vec2(2.6, 1.4) + h1 * 20.0)) * smoothstep(size.y * 0.75, size.y * 0.2, p.y);
       em = vec3(1.0, 0.6, 0.27) * pool * shape * (0.8 + 0.3 * fNoise(p * 9.0)) * (lit ? night * 0.34 : 0.0) * (1.0 - wood);
+#ifdef USE_FOG
+      em += fogColor * (0.02 + 0.08 * smoothstep(0.0, size.y, p.y + p.x * 0.4)) * (1.0 - night) * (1.0 - wood);
+#endif
       rough = mix(0.8, 0.55, wood);
-      tilt = (fract(g) - 0.5) * step(0.3, max(gf.x, gf.y)) * 0.8 * bars * (1.0 - border);
+      tilt = (fract(g) - 0.5) * step(0.3, max(gf.x, gf.y)) * 0.6 * bars * (1.0 - border) * (1.0 - under);
       if (border > 0.5) tilt = vec2(p.x < 0.04 ? -0.5 : p.x > size.x - 0.04 ? 0.5 : 0.0, p.y < 0.04 ? -0.5 : p.y > size.y - 0.04 ? 0.5 : 0.0);
     } else if (kind == 9) { // panelled timber door, two leaves when wide
       bool twin = size.x > 1.1;
@@ -428,11 +447,14 @@ if (uFacReady > 0.5) {
     normal = normalize(N + T * tilt.x + B * tilt.y);
     totalEmissiveRadiance = em + emissive * vGlow;
   }
-  diffuseColor.rgb *= 1.0 - 0.34 * facOcc;
+#ifdef USE_FOG
+  totalEmissiveRadiance += diffuseColor.rgb * (1.0 - metalnessFactor) * fogColor * (0.2 * (1.0 - night) * max(0.0, 1.0 - up * up) * (1.0 - 0.7 * facOcc));
+#endif
+  diffuseColor.rgb *= 1.0 - 0.18 * facOcc;
 }
 `;
 
 export const AO_MAIN = `
-reflectedLight.indirectDiffuse *= 1.0 - 0.55 * facOcc;
+reflectedLight.indirectDiffuse *= 1.0 - 0.42 * facOcc;
 reflectedLight.indirectSpecular *= 1.0 - 0.45 * facOcc;
 `;

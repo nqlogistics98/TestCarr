@@ -90,7 +90,7 @@ export class Glows {
             if (uDrops > .01) {
               float n = gwNoise(vec2(dot(q.xz, vec2(9., 4.)), q.y * 1.3 + uTime * 9.));
               float m = gwNoise(vec2(dot(q.xz, vec2(-5., 13.)), q.y * .9 + uTime * 11.));
-              amount *= 1. + uDrops * 1.5 * (smoothstep(.66, .95, n) + smoothstep(.7, .95, m) - .16);
+              amount *= 1. + uDrops * .6 * (smoothstep(.66, .95, n) + smoothstep(.7, .95, m) - .16);
             }
             if (uFlakes > .01) {
               float n = gwNoise(vec2(dot(q.xz, vec2(5., 3.)) + sin(uTime + q.y), q.y * 5. + uTime * 4.));

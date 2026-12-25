@@ -473,7 +473,7 @@ export class Lighting {
     const glare = 0.25 + 0.75 * dark;
 
     // lit air: how much of a lamp's light the weather scatters back to the eye
-    const scatter = 0.0007 + 0.024 * haze * haze + 0.01 * rain + 0.016 * snow + 0.026 * sand;
+    const scatter = 0.0007 + 0.009 * haze * haze + 0.005 * rain + 0.009 * snow + 0.014 * sand;
     const extinct = scatter * 0.3;
     this.glows.uniforms.uScatter.value = 1;
     this.glows.uniforms.uExtinct.value = extinct;
@@ -649,7 +649,7 @@ export class Lighting {
     this.uniforms.uLfMisc.value.set(q.spec, this.stats.binned ? q.reach : 0, t % 600, origin);
 
     // fog and haze over a town take the colour of its lamps
-    const fog = lit * (haze * 0.05 + rain * 0.012 + snow * 0.02) * (0.25 + here);
+    const fog = lit * (haze * 0.012 + rain * 0.004 + snow * 0.008) * (0.25 + here);
     this.fogAdd.setRGB(tone[0] * fog, tone[1] * fog, tone[2] * fog);
 
     /* a calm camera: the eye adapts slowly, and only bright sources bloom */
