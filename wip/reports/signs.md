@@ -5,7 +5,7 @@
   billboards, street plates, road signs. src/signs.js, signs-kinds.js, signs-geo.js, signs-content.js.
 - Destination road signs for every destination in src/places, one atlas per country (36):
   - East and South East Asia, London, Agra, Jaipur: src/signs-places-content.js.
-  - The other 34 (Europe, Africa, Oceania, the Americas, Middle East, Nepal, Kerala): signs-places-world.js.
+  - The other 33 (Europe, Africa, Oceania, the Americas, Middle East, Nepal, Kerala): signs-places-world.js.
 - National forms: warning triangle or diamond (yellow ground for Greece and Cuba), speed limit plates of
   each style (mph for USA and UK, MAXIMUM in Canada, Arabic digits in Egypt), guide boards in the national
   colours with route numbers, entry signs, brown (blue in Mexico) tourist signs, street plates, milestones
@@ -14,9 +14,11 @@
 - Scripts: Arabic, Malayalam, Devanagari, Greek, Latin with diacritics; the bake fails on a missing glyph.
 
 ## How they stand (signs-road.js)
-- Driver's side; planting is kept back 18 m in front of a board (6 m for slim posts).
+- Driver's side; planting is kept clear round each sign, and for boards also in the strip between the road
+  and the board for 18 m on the approach.
 - A speed limit sign slides on by 36 m if another sign already stands where the zone begins.
 - `beside: {near, far}` on a place moves boards past something running along the road (Dutch cycle track).
+- On a bridge segment a sign is pulled in so that it stands on the deck.
 
 ## Adding or changing wording
 Edit the content file, then `node tools/make-signs.mjs` (behind a proxy add `NODE_USE_ENV_PROXY=1`;

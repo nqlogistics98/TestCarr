@@ -3,8 +3,8 @@
    WADI RUM: the old Hejaz railway, Rum village under its mountain, red sand between sheer
    sandstone massifs, the rock bridge, and a Bedouin camp of black goat-hair tents.
    ==================================================================================== */
-const SANDSTONE = ['#b8603a', '#c87048', '#a85236', '#d0845a', '#9a4a34', '#c46a40'];
-const PALE = ['#dcae84', '#e4bc94', '#cf9a70'];
+const SANDSTONE = ['#9e5a3e', '#ac6a4a', '#8e4c36', '#b47656', '#7c4232', '#a46046'];
+const PALE = ['#c89c7c', '#d4ac8c', '#bc8a6a'];
 // streaked red walls under paler, weathered crowns
 const rumColor = (seed, crown) => {
   const low = bands(SANDSTONE, 9, 4, seed), high = bands(PALE, 5, 2, seed + 3);
@@ -14,39 +14,114 @@ const rumColor = (seed, crown) => {
   };
 };
 
-// a mountain of several fused buttresses, fluted by water, with rounded domes on top
-function massif(b, seed, { w = 60, h = 70, lumps = 7, hi = 1 } = {}) {
+// One block of a jebel: an irregular footprint raised as sheer wall on a skirt of rubble, cut by deep
+// clefts and strata ledges, its crown broken and weathered round. Not a column: walls run for tens of metres.
+function jebel(b, { x = 0, y = -3, z = 0, rx = 30, rz = 16, h = 60, seed = 1, nu = 128, nv = 36, clefts, color, ry = 0 } = {}) {
+  const r = rng(seed * 29 + 5);
+  const cuts = clefts || Array.from({ length: 7 }, (_, i) => ({ a: (i + r() * 0.8) / 7 * TAU, w: 0.07 + r() * 0.12, d: 0.08 + r() * 0.2, from: r() * 0.45 }));
+  const angle = (a, c) => Math.abs(((a - c + Math.PI * 3) % TAU) - Math.PI);
+  const ledges = [0.24 + r() * 0.08, 0.5 + r() * 0.08, 0.72 + r() * 0.06];
+  const at = (i, j) => {
+    const t = j / nv, a = (i / nu) * TAU, sa = Math.sin(a), ca = Math.cos(a);
+    // footprint: a squarish oval, never a circle
+    let k = 1 / Math.pow(Math.pow(Math.abs(sa), 2.8) + Math.pow(Math.abs(ca), 2.8), 1 / 2.8);
+    k *= 1 + 0.2 * fbm(sa * 1.7 + seed * 3.3, ca * 1.7) + 0.09 * fbm(sa * 5.1, ca * 5.1 + seed);
+    // profile: rubble skirt, near-vertical wall, stepped shoulder, rounded crown
+    let p = t < 0.15 ? 1.38 - (t / 0.15) * 0.36 : t < 0.74 ? 1.02 - (t - 0.15) * 0.07 : t < 0.9 ? 0.98 - ((t - 0.74) / 0.16) * 0.2 : 0.78 * Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.9) / 0.1, 2)));
+    for (const L of ledges) p *= 1 - 0.045 * smooth(L - 0.012, L + 0.012, t + 0.03 * fbm(sa * 3 + seed, ca * 3));
+    // rounded buttresses between tight water-cut joints
+    const flute = Math.pow(Math.abs(Math.sin(a * 11 + 5 * fbm(sa * 2.3, ca * 2.3 + seed))), 0.35);
+    p *= 1 - 0.075 * (1 - flute) * smooth(0.1, 0.2, t) * (1 - smooth(0.86, 0.98, t));
+    for (const c of cuts) {
+      const q = 1 - angle(a, c.a) / c.w;
+      if (q > 0) p *= 1 - c.d * Math.pow(q, 0.8) * smooth(c.from, c.from + 0.16, t) * smooth(0.02, 0.14, t);
+    }
+    p *= 1 + 0.035 * fbm(sa * 13 + t * 7, ca * 13 + t * 19 + seed);
+    // the skyline is broken: the top stands higher on some walls than on others
+    const lift = 1 + 0.24 * fbm(sa * 2.4 + seed * 1.7, ca * 2.4 + seed);
+    let yy = t * h * lerp(1, lift, smooth(0.45, 0.85, t));
+    yy = lerp(yy, h * (1.02 + 0.06 * fbm(seed, t * 9)), smooth(0.93, 1, t));
+    if (t > 0.86 && j < nv) yy += h * 0.035 * fbm(sa * 9 + seed, ca * 9 + t * 30);
+    const lx = sa * k * p * rx, lz = ca * k * p * rz, c = Math.cos(ry), sn = Math.sin(ry);
+    return V(x + lx * c + lz * sn, y + yy, z - lx * sn + lz * c);
+  };
+  grid(b, nu, nv, at, 'rock', { wrap: true, color });
+  return at;
+}
+// red walls with dark desert varnish running down them and pale crowns
+const jebelColor = (seed, crown) => {
+  const base = rumColor(seed, crown);
+  return (i, j, p, n) => {
+    const c = base(i, j, p, n);
+    const streak = smooth(0.56, 0.8, noise(p.x / 2.6 + p.z / 2.9 + seed * 7, p.y / 46));
+    // great pale scars where slabs have fallen from the face, then the dark varnish running down
+    c.lerp(col('#d2a682'), 0.75 * smooth(0.66, 0.74, noise(p.x / 17 + seed * 3, (p.y + p.z * 0.4) / 23)) * (p.y < crown ? 1 : 0));
+    if (p.y > 6 && p.y < crown) c.multiplyScalar(1 - 0.34 * streak);
+    // thin beds, one upon another
+    const bed = (p.y + 1.4 * noise(p.x / 13, p.z / 13)) / 3.1;
+    if (bed - Math.floor(bed) < 0.18) c.multiplyScalar(0.84);
+    if (p.y < 7) c.lerp(col('#c47248'), 0.45 * (1 - smooth(2, 7, p.y)));
+    return c.multiplyScalar(1.12);
+  };
+};
+function talus(b, r, seed, n, spread, depth, color) {
+  for (let i = 0; i < n; i++) {
+    const s = 0.7 + Math.pow(r(), 2.2) * 3.6, x = (r() - 0.5) * spread, z = depth * (0.95 + r() * 0.6);
+    crag(b, { x, y: -0.8, z, r: s, sx: 1 + r() * 0.8, h: s * (0.7 + r() * 0.7), seg: 7, rings: 4, seed: seed + 40 + i, rough: 0.55, mat: 'rock', color, profile: (t) => (t > 0.99 ? 0.05 : 1 - t * t * 0.55) });
+  }
+}
+
+// a whole mountain: a main wall with a lower shoulder block standing against it and domes on the crown
+function massif(b, seed, { w = 60, h = 70, hi = 1 } = {}) {
   const r = rng(seed * 17 + 1);
-  const crown = h * 0.68;
-  for (let i = 0; i < lumps; i++) {
-    const x = (i / (lumps - 1) - 0.5) * w + (r() - 0.5) * 6, z = (r() - 0.5) * 16, rr = w / lumps * (1.0 + r() * 0.6), hh = h * (0.55 + 0.45 * r()) * (1 - Math.abs(i / (lumps - 1) - 0.5) * 0.5);
-    crag(b, { x, y: -3, z, r: rr, h: hh, seg: hi ? 24 : 8, rings: hi ? 18 : 5, seed: seed + i, rough: 0.16, fluting: 0.16, mat: 'plaster', color: rumColor(seed, crown),
-      profile: (t) => (t < 0.14 ? 1.45 - t * 2.8 : t < 0.8 ? 1.06 - (t - 0.14) * 0.22 : Math.max(0.05, 0.915 * Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.8) / 0.2, 2))))) });
+  const color = jebelColor(seed, h * 0.72);
+  const nu = hi ? 132 : 36, nv = hi ? 36 : 12;
+  jebel(b, { x: -w * 0.08, rx: w * 0.4, rz: w * 0.2, h, seed, nu, nv, color });
+  jebel(b, { x: w * (r() < 0.5 ? 0.34 : -0.42), z: (r() - 0.3) * 8, rx: w * 0.19, rz: w * 0.15, h: h * (0.48 + r() * 0.2), seed: seed + 9, nu: hi ? 64 : 18, nv: hi ? 24 : 8, color, ry: r() * 0.6 - 0.3 });
+  if (r() < 0.7) jebel(b, { x: w * (r() - 0.5) * 0.7, z: w * 0.17, rx: w * 0.14, rz: w * 0.09, h: h * (0.26 + r() * 0.16), seed: seed + 17, nu: hi ? 48 : 14, nv: hi ? 18 : 6, color, ry: r() - 0.5 });
+  // low weathered domes sunk into the summit plateau
+  for (let i = 0; i < (hi ? 6 : 3); i++) {
+    const s = w * (0.05 + r() * 0.06);
+    crag(b, { x: -w * 0.08 + (r() - 0.5) * w * 0.36, y: h * 0.82, z: (r() - 0.5) * w * 0.1, r: s, h: h * 0.14 + s * (0.3 + r() * 0.6), seg: hi ? 16 : 8, rings: hi ? 9 : 4, seed: seed + 70 + i, rough: 0.2, fluting: 0.1, mat: 'rock', color,
+      profile: (t) => Math.max(0.04, Math.sqrt(Math.max(0, 1 - Math.pow(t, 2.8)))) * (1.12 - t * 0.2) });
   }
-  // fallen blocks at the foot
-  for (let i = 0; i < (hi ? 22 : 6); i++) { const s = 0.8 + r() * 2.6, x = (r() - 0.5) * w * 1.15, z = w / lumps * (1.1 + r() * 0.9); crag(b, { x, y: -0.6, z, r: s, h: s * 1.1, seg: 8, rings: 4, seed: seed + 40 + i, rough: 0.5, mat: 'plaster', color: rumColor(seed, crown), profile: (t) => 1 - t * t * 0.7 }); }
+  talus(b, r, seed, hi ? 26 : 6, w * 1.05, w * 0.22, color);
 }
 
-// the Seven Pillars of Wisdom: a wall of rounded organ-pipe buttresses
+// the Seven Pillars of Wisdom: one long mountain whose face is split into seven tall buttresses
 function sevenPillars(b) {
-  for (let i = 0; i < 7; i++) {
-    const x = (i - 3) * 11.5, h = [44, 54, 62, 66, 58, 52, 40][i];
-    crag(b, { x, y: -3, z: Math.abs(i - 3) * -1.2, r: 7.4, h, seg: 26, rings: 20, seed: 50 + i, rough: 0.1, fluting: 0.13, mat: 'plaster', color: rumColor(51, h * 0.72),
-      profile: (t) => (t < 0.12 ? 1.35 - t * 2.4 : t < 0.83 ? 1.06 - (t - 0.12) * 0.2 : Math.max(0.05, 0.92 * Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.83) / 0.17, 2))))) });
-  }
-  crag(b, { y: -3, z: -9, r: 40, h: 36, sz: 0.3, seg: 40, rings: 12, seed: 58, rough: 0.15, fluting: 0.12, mat: 'plaster', color: rumColor(51, 30), profile: (t) => 1.05 - t * t * 0.5 });
+  const r = rng(51), color = jebelColor(51, 46);
+  const rx = 42, clefts = [-27, -16, -5.5, 5.5, 16, 27].map((x) => ({ a: Math.asin(x / (rx * 1.04)), w: 0.11, d: 0.42, from: 0.12 }));
+  clefts.push({ a: Math.PI - 0.5, w: 0.2, d: 0.2, from: 0.3 }, { a: Math.PI + 0.7, w: 0.16, d: 0.25, from: 0.2 });
+  jebel(b, { rx, rz: 14, h: 58, seed: 58, nu: 168, nv: 38, clefts, color });
+  // each buttress ends in its own rounded head
+  [44, 55, 61, 66, 59, 53, 42].forEach((h, i) => {
+    const x = (i - 3) * 10.8;
+    crag(b, { x, y: h * 0.64, z: 1.5 - Math.abs(i - 3) * 1.1, r: 5.9, h: h * 0.4, seg: 22, rings: 14, seed: 80 + i, rough: 0.16, fluting: 0.14, mat: 'rock', color,
+      profile: (t) => (t < 0.62 ? 1.06 - t * 0.14 : Math.max(0.04, 0.97 * Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.62) / 0.38, 2))))) });
+  });
+  talus(b, r, 52, 30, 96, 15, color);
 }
 
-// Um Fruth: a natural rock bridge you can walk over
+// Um Fruth: a natural rock bridge you can walk over, two weathered stacks still joined at the top
 function rockBridge(b) {
-  const color = rumColor(62, 17);
+  const color = jebelColor(62, 30);
   for (const s of [-1, 1]) {
-    crag(b, { x: s * 11, y: -2, r: 5.2, h: 17, seg: 22, rings: 16, seed: 63 + s, rough: 0.18, fluting: 0.08, mat: 'plaster', color, lean: -s * 0.14, profile: (t) => (t < 0.2 ? 1.5 - t * 3 : t < 0.7 ? 0.9 - (t - 0.2) * 0.4 : 0.7 + (t - 0.7) * 1.4) });
-    crag(b, { x: s * 16, y: -2, z: -2, r: 4.5, h: 8, seg: 14, rings: 8, seed: 66 + s, rough: 0.3, mat: 'plaster', color, profile: (t) => 1 - t * 0.7 });
+    // each pier: a fluted stack that swells into the shoulder of the arch
+    jebel(b, { x: s * 12.2, y: -2, rx: 4.6, rz: 4.2, h: 17.5, seed: 63 + s, nu: 56, nv: 22, color, ry: s * 0.5 });
+    jebel(b, { x: s * 16.5, y: -2, z: -1.5, rx: 4.4, rz: 3.4, h: 8.5 + s, seed: 66 + s, nu: 36, nv: 12, color, ry: -s * 0.3 });
   }
-  const n = 26;
-  tube(b, Array.from({ length: n + 1 }, (_, i) => { const u = i / n * 2 - 1; return V(u * 11, 13.6 + 3.8 * (1 - u * u) + 0.4 * noise(i * 0.7, 3), 0.5 * noise(i * 0.4, 9)); }), Array.from({ length: n + 1 }, (_, i) => { const u = i / n * 2 - 1; return 1.35 + 1.6 * u * u + 0.45 * noise(i * 0.9, 5); }), 'plaster', { seg: 12, color });
-  folk(b, [{ x: 0.6, y: 18.7, outfit: 'thobe', top: '#e8e0d0', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[0], seed: 4 }, { x: -1.6, y: 18.4, ry: 0.7, outfit: 'shirt', top: '#2a6a8a', bottom: '#5a5248', head: 'cap', skin: SKIN.west[0], seed: 5 }]);
+  // the span: thick and ragged at the roots, worn thin in the middle, its top flat enough to cross
+  const n = 34, rows = 14;
+  grid(b, rows, n, (i, k) => {
+    const u = k / n * 2 - 1, a = (i / rows) * TAU, x = u * 12.4;
+    const thick = 2.05 + 2.6 * Math.pow(Math.abs(u), 2.2), deep = 2.7 + 1.6 * u * u;
+    const rough = 1 + 0.24 * fbm(x / 3.1 + 7, a * 1.7) + 0.14 * fbm(x * 0.9, a * 3.3);
+    const cy = 13.3 + 2.8 * (1 - u * u) + 0.6 * fbm(x / 4, 3);
+    const sa = Math.sin(a), ca = Math.cos(a);
+    return V(x + 0.3 * fbm(x, a * 2), cy + (ca > 0 ? Math.min(ca * thick, thick * 0.62) : ca * thick) * rough, sa * deep * rough + 0.6 * fbm(x / 5, 9));
+  }, 'rock', { wrap: true, color });
+  folk(b, [{ x: 0.6, y: 17.35, outfit: 'thobe', top: '#e8e0d0', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[0], seed: 4 }, { x: -1.6, y: 17.3, ry: 0.7, outfit: 'shirt', top: '#2a6a8a', bottom: '#5a5248', head: 'cap', skin: SKIN.west[0], seed: 5 }]);
 }
 
 // black goat-hair tent, long and low, open along the front, with its woven dividing curtain
@@ -114,7 +189,6 @@ function rumHouse(b, v, r) {
   turned(b, -W / 4, 3.78, -2, [[0.55, 0], [0.55, 1.1], [0.01, 1.3]], 'paint#e8e8e4', { seg: 10 });
   for (const x of [W / 4, W / 2 - 0.2]) b.beam(V(x, 3.6, -3), V(x, 4.9, -3), 0.12, 'concrete#b8a488');
   b.box(-W / 2 - 0.3, -0.3, 2.0, -0.6, 1.3, 2.3, wall);
-  if (v !== 1) folk(b, [{ x: 0.2, z: 2.7, ry: 0.2, outfit: v ? 'abaya' : 'thobe', top: v ? '#1c1c22' : '#f2ece0', head: v ? 'hijab' : 'shemagh', headColor: v ? '#1c1c22' : '#b02a20', skin: SKIN.arab[v % 3], seed: 20 + v }]);
 }
 
 function rumSigns(kit) {
@@ -128,9 +202,14 @@ function rumSigns(kit) {
 async function rumInit(assets, kit) {
   const { parts, make, small, lod } = partsFor(kit, 'wr');
   const sg = rumSigns(kit);
-  for (let v = 0; v < 3; v++) lod(`massif${v}`, (b) => massif(b, 3 + v * 11, { w: [64, 48, 90][v], h: [72, 92, 56][v], lumps: [7, 5, 9][v] }), (b) => massif(b, 3 + v * 11, { w: [64, 48, 90][v], h: [72, 92, 56][v], lumps: [7, 5, 9][v], hi: 0 }));
+  // broad mountains, longer than they are tall
+  const JEBELS = [{ w: 120, h: 68 }, { w: 100, h: 68 }, { w: 170, h: 58 }];
+  for (let v = 0; v < 3; v++) lod(`massif${v}`, (b) => massif(b, 3 + v * 11, JEBELS[v]), (b) => massif(b, 3 + v * 11, { ...JEBELS[v], hi: 0 }));
   await kit.breathe();
-  lod('boulder', (b) => { for (const [x, z, s] of [[0, 0, 3.2], [3.6, 1.2, 1.7], [-3, 1.6, 1.3], [1.4, 3, 0.8]]) crag(b, { x, y: -0.5, z, r: s, h: s * 1.3, seg: 14, rings: 9, seed: 7 + x, rough: 0.36, fluting: 0.1, mat: 'plaster', color: rumColor(9, 99), profile: (t) => (t < 0.3 ? 0.8 + t : 1.1 - (t - 0.3) * (t - 0.3) * 1.6) }); }, (b) => { crag(b, { y: -0.5, r: 3.2, h: 4.2, seg: 7, rings: 4, seed: 7, rough: 0.3, mat: 'plaster', color: rumColor(9, 99), profile: (t) => 1 - t * t * 0.6 }); });
+  const fallen = (b, seg, rings, list) => {
+    for (const [x, z, sc] of list) jebel(b, { x, y: -0.5, z, rx: sc * 1.05, rz: sc * 0.85, h: sc * (0.9 + hash(x + 3) * 0.6), seed: 7 + x, nu: seg, nv: rings, ry: hash(x + 9) * 3, color: jebelColor(9, 99) });
+  };
+  lod('boulder', (b) => fallen(b, 30, 9, [[0, 0, 3.0], [3.9, 1.4, 1.6], [-3.4, 1.7, 1.3], [1.4, 3.4, 0.8]]), (b) => fallen(b, 10, 4, [[0, 0, 3.0]]));
   make('pillars', sevenPillars);
   make('bridge', rockBridge);
   await kit.breathe();
@@ -145,7 +224,6 @@ async function rumInit(assets, kit) {
     b.hip(0, 4.4, -2, 12, 4, 1.4, 'tile#a0503a', { over: 0.7 });
     b.sign(sg.station, 0, 4.0, 0.6, { width: 5 });
     turned(b, 8.6, 0, -1, [[0.2, 0], [0.18, 3.6]], 'metal#3a3a3e', { seg: 8 }); turned(b, 8.6, 3.6, -1, [[1.1, 0], [1.1, 1.3], [0.9, 1.45]], 'metal#5a4a3a', { seg: 14 });
-    folk(b, [{ x: -3.6, y: 0.5, z: 1.4, outfit: 'thobe', top: '#e8e2d4', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[0], seed: 31 }, { x: 2.2, y: 0.5, z: 1.6, ry: 0.4, outfit: 'shirt', top: '#c8b488', bottom: '#8a7a58', head: 'cap', headColor: '#c8b488', skin: SKIN.west[1], seed: 32 }, { x: 3.2, y: 0.5, z: 1.5, ry: -0.5, outfit: 'shirt', top: '#2a5a7a', bottom: '#3a3a44', head: 'hair', bun: true, skin: SKIN.west[0], seed: 33 }]);
   });
   for (let v = 0; v < 3; v++) make(`house${v}`, (b) => rumHouse(b, v, rng(90 + v)));
   make('visitor', (b) => {
@@ -164,7 +242,7 @@ async function rumInit(assets, kit) {
     turned(b, 7.4, -1, -1, [[0.95, 0], [0.8, 11], [1.2, 11.4], [1.2, 12.4], [0.65, 12.45], [0.6, 14.4], [0.75, 14.6], [0.5, 15.2], [0.02, 16.6]], w, { seg: 12 });
     ball(b, 7.4, 15.9, -1, 0.18, 0.18, 0.18, 'metal#d8b048');
   });
-  make('tents', (b) => { b.at(-8, 0, -1, 0.16, () => beitShaar(b, 41, 12)); b.at(7, 0, -2, -0.2, () => beitShaar(b, 47, 9)); b.at(-0.5, 0, 3.2, 0, () => hearth(b)); folk(b, [{ x: -1.9, z: 3.4, ry: 1.5, pose: 'ground', outfit: 'thobe', top: '#6a5a48', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[1], beard: '#1a1410', hold: true, seed: 50 }, { x: 1.1, z: 3.9, ry: -2.0, pose: 'ground', outfit: 'shirt', top: '#c8501c', bottom: '#3a3a44', head: 'scarf', headColor: '#e8e4da', skin: SKIN.west[0], seed: 51 }]); });
+  make('tents', (b) => { b.at(-8, 0, -1, 0.16, () => beitShaar(b, 41, 12)); b.at(7, 0, -2, -0.2, () => beitShaar(b, 47, 9)); b.at(-0.5, 0, 3.2, 0, () => hearth(b)); });
   make('camp', (b) => {
     // the guests' dome tents and lanterns on the sand
     for (const [x, z, rr] of [[-9, 0, 3.2], [0, -5, 3.4], [9.5, 1, 3]]) {
@@ -174,7 +252,7 @@ async function rumInit(assets, kit) {
     for (let i = 0; i < 9; i++) { const x = -10 + i * 2.5, z = 4.6 + Math.sin(i * 1.7); b.beam(V(x, 0, z), V(x, 0.7, z), 0.05, 'metal#4a3a2a'); ball(b, x, 0.85, z, 0.11, 0.16, 0.11, { l: 'paint', c: '#ffb050', glow: 2.6 }, { seg: 7, rings: 5 }); }
     b.sign(sg.camp, 4.8, 1.7, 4.4, { width: 2.6 }); for (const x of [3.7, 5.9]) b.beam(V(x, 0, 4.4), V(x, 1.5, 4.4), 0.08, 'wood#6a4a2c');
   });
-  make('camels', (b) => { const tones = ['#8a1c24', '#1c3a5a', '#7a2a4a']; for (let i = 0; i < 4; i++) beast(b, 'camel', { x: -4.5 + i * 3.1, z: (i % 2) * 1.2 - 0.6, ry: 1.2 + i * 0.25, seed: 55 + i, cloth: tones[i % 3], cloth2: tones[(i + 1) % 3], pose: i === 3 ? 'lie' : 'stand' }); folk(b, [{ x: -6.8, z: 0.8, ry: 1.3, outfit: 'thobe', top: '#3a3a44', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[0], seed: 61 }]); });
+  make('camels', (b) => { const tones = ['#8a1c24', '#1c3a5a', '#7a2a4a']; for (let i = 0; i < 4; i++) beast(b, 'camel', { x: -4.5 + i * 3.1, z: (i % 2) * 1.2 - 0.6, ry: 1.2 + i * 0.25, seed: 55 + i, cloth: tones[i % 3], cloth2: tones[(i + 1) % 3], pose: i === 3 ? 'lie' : 'stand' }); });
   make('caravan', (b) => {
     for (let i = 0; i < 5; i++) {
       const z = -i * 4.2;
@@ -184,7 +262,7 @@ async function rumInit(assets, kit) {
     }
     folk(b, [{ x: 0.9, z: 3.0, pose: 'walk', outfit: 'thobe', top: '#4a3a34', head: 'shemagh', headColor: '#a82418', skin: SKIN.arab[1], seed: 79 }]);
   });
-  make('goats', (b) => { const r = rng(81); for (let i = 0; i < 17; i++) beast(b, i % 4 === 3 ? 'sheep' : 'goat', { x: (r() - 0.5) * 10, z: (r() - 0.5) * 6, ry: r() * 6, coat: pick(r, ['#1c1814', '#2a201a', '#5a3a24', '#e8e0d0']), s: 0.8 + r() * 0.3, pose: r() < 0.4 ? 'walk' : 'stand', seed: 82 + i }); folk(b, [{ x: 5.5, z: 1, ry: -1.4, outfit: 'abaya', top: '#1c1c22', head: 'hijab', headColor: '#1c1c22', skin: SKIN.arab[0], hold: true, seed: 99 }]); });
+  make('goats', (b) => { const r = rng(81); for (let i = 0; i < 17; i++) beast(b, i % 4 === 3 ? 'sheep' : 'goat', { x: (r() - 0.5) * 10, z: (r() - 0.5) * 6, ry: r() * 6, coat: pick(r, ['#1c1814', '#2a201a', '#5a3a24', '#e8e0d0']), s: 0.8 + r() * 0.3, pose: r() < 0.4 ? 'walk' : 'stand', seed: 82 + i }); });
   make('pickups', (b) => {
     for (const [x, ry, c] of [[-3.4, 0.5, '#e8e4da'], [2.4, -0.35, '#8a2a1c']]) b.at(x, 0, 0, ry, () => {
       for (const s of [-1, 1]) for (const z of [-1.5, 1.5]) b.at(s * 0.95, 0, z, 0, () => wheel(b, 0, 0.45, 0, 0.45, { w: 0.3, spokes: 6 }));
@@ -193,7 +271,6 @@ async function rumInit(assets, kit) {
       b.quad(V(-0.82, 1.3, 1.37), V(0.82, 1.3, 1.37), V(0.82, 1.85, 1.37), V(-0.82, 1.85, 1.37), 'glass#8aa8b8');
       b.box(-1.0, 2.5, -2.4, 1.0, 2.58, 0.25, 'fabric#2a2320', { bottom: true });
     });
-    folk(b, [{ x: 0, z: 2.3, outfit: 'thobe', top: '#f2ece0', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[2], beard: '#1a1410', seed: 101 }, { x: 0.8, z: 2.6, ry: -2.4, outfit: 'shirt', top: '#2a7a6a', bottom: '#5a5248', head: 'cap', skin: SKIN.west[2], seed: 102 }]);
   });
   make('inscriptions', (b) => {
     // ancient drawings of camels, hunters and script pecked into a dark varnished wall
@@ -222,15 +299,14 @@ async function rumInit(assets, kit) {
     awning(b, -3.6, 3.6, 2.75, 0.1, 1.7, 'fabric#7a2a1c', { drop: 0.35 });
     const r = rng(98);
     for (let i = 0; i < 4; i++) sack(b, r, -2.6 + i * 0.6, 0, 1.0, '#c8a878');
-    folk(b, [{ x: 1.6, z: 1.0, pose: 'sit', outfit: 'thobe', top: '#8a8a90', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[1], beard: '#d8d4cc', seed: 103 }, { x: 2.7, z: 0.9, ry: -0.5, outfit: 'thobe', top: '#f2ece0', head: 'shemagh', headColor: '#e8e4da', skin: SKIN.arab[0], seed: 104 }]);
   });
 
   const populate = (f) => {
     for (let s = f.s0; s < f.s0 + f.length; s += 1) {
       const seg = f.segmentAt(s), id = seg.id;
       // the great jebels stand apart, the valley floor running between them
-      if (id !== 'village' && s % 230 === 40) for (const side of [-1, 1]) {
-        const at = s + (side > 0 ? 0 : 115), d = side * (f.half + 120 + f.rnd() * 70), k = (f.rnd() * 3) | 0;
+      if (id !== 'village' && s % 190 === 40) for (const side of [-1, 1]) {
+        const at = s + (side > 0 ? 0 : 95), d = side * (f.half + 92 + f.rnd() * 80), k = (f.rnd() * 3) | 0;
         f.put(`wr_massif${k}`, at, d, { face: 'road', y: f.groundY(at, d) - 2, rot: (f.rnd() - 0.5) * 0.7, scale: 0.8 + f.rnd() * 0.45 });
       }
       if (id === 'village' && s % 330 === 120) f.put('wr_massif1', s, -(f.half + 130), { face: 'road', y: -3, scale: 1.3 });
@@ -257,10 +333,11 @@ async function rumInit(assets, kit) {
     mosque(f) { f.put('wr_mosque', f.at, -(f.half + 15), { face: 'road', y: f.roadY(f.at) - 0.2 }); },
     shop: placer('wr')('shop', 6.5, 1),
     pickups: (f) => { const d = -(f.half + 8); f.put('wr_pickups', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
-    pillars(f) { const d = f.half + 92; f.put('wr_pillars', f.at + 30, d, { face: 'road', y: f.groundY(f.at + 30, d) - 2 }); },
+    // turned a shoulder to on-coming traffic, so the seven buttresses show on the way in
+    pillars(f) { const d = f.half + 96; f.put('wr_pillars', f.at + 70, d, { face: 'road', rot: 0.65, y: f.groundY(f.at + 70, d) - 2 }); },
     spring: (f) => { const d = f.half + 10; f.put('wr_spring', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
     inscriptions: (f) => { const d = -(f.half + 13); f.put('wr_inscriptions', f.at, d, { face: 'road', y: f.groundY(f.at, d) - 0.2 }); },
-    rockbridge: (f) => { const d = f.params.d || 42; f.put('wr_bridge', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
+    rockbridge: (f) => { const d = f.params.d || 36; f.put('wr_bridge', f.at, d, { face: 'road', rot: 0.75 * Math.sign(d), y: f.groundY(f.at, d) }); },
     goats: (f) => { const d = -(f.half + 12); f.put('wr_goats', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
     tents: (f) => { const d = (f.params.side || 1) * (f.half + 15); f.put('wr_tents', f.at, d, { face: 'road', y: f.groundY(f.at, d) - 0.03 }); },
     camp: (f) => { const d = -(f.half + 20); f.put('wr_camp', f.at, d, { face: 'road', y: f.groundY(f.at, d) - 0.03 }); },

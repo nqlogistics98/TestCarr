@@ -98,14 +98,13 @@ export const LOOKS = {
     cast: cast('m19 m21 f10 f06 m15 m17 mwood f11 fp02 mbiz', 'm17 mwood', 'cf2 cm', 'f01 f04 m01 f03'), tone: 0.45, tones: { f11: 0.95, fp02: 0.95 },
     outfits: [
       fit('tunic', 'm', 0.55, PALE, undefined, { only: ['m15', 'mwood'] }),
-      fit('gown', 'm', 0.7, [[0.92, 0.91, 0.87]], undefined, { only: ['m17'] }),
+      fit('gown', 'm', 0.7, [[0.92, 0.91, 0.87]], undefined, { only: ['m17'], hat: { prop: 'ghutra', tints: [[0.9, 0.89, 0.85]], rise: 0.108, wide: 1.12 } }),
       fit('sari', 'f', 0.85, SILK, SILK, { only: ['f11', 'fp02'] }),
       fit('gown', 'f', 1, BLACK, undefined, { own: true }),
     ],
-    hats: [
-      hat('ghutra', 0.8, { sex: 'm', tints: [[0.9, 0.89, 0.85]], rise: 0.108, wide: 1.12, only: ['m17'] }),
-    ],
-    acts: 'falcon', where: { falcon: ['desert'] }, cafe: true, scarf: 0, bags: 0.4, business: 0.25, stools: false,
+    hats: [],
+    // Gulf souks are rows of shops and counters, not goods laid out on the ground
+    acts: 'falcon', where: { falcon: ['desert'] }, mats: false, cafe: true, scarf: 0, bags: 0.4, business: 0.25, stools: false,
   },
   jo: {
     cast: cast('m19 m21 m15 m17 f10 f06', 'm17 m15', 'cf2 cm', 'f01 f04 m01 m09'), tone: 0.45,

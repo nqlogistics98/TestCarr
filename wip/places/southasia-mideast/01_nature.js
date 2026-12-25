@@ -25,13 +25,16 @@ function tuftCloud(b, r, c, rx, ry, rz, n, size, colors, droop = 0.3) {
 // false ashoka (Monoon longifolium): the tall narrow column of North Indian avenues and gardens
 function ashoka(b, r, detail = 0) {
   const h = 8.5 + r() * 1.5;
-  tube(b, [V(0, -0.2, 0), V(0, h * 0.5, 0), V(0, h * 0.92, 0)], [0.17, 0.11, 0.03], 'bark#8a7a60', { seg: 6 });
-  const n = detail ? 70 : 330;
+  tube(b, [V(0, -0.2, 0), V(0, h * 0.5, 0), V(0, h * 0.92, 0)], [0.17, 0.11, 0.03], 'bark#8a7a60', { seg: detail ? 4 : 6 });
+  // the dense dark heart of the column, ragged all the way up
+  turned(b, 0, h * 0.12, 0, [[0.14, 0], [0.62, h * 0.09], [0.6, h * 0.24], [0.52, h * 0.4], [0.46, h * 0.52], [0.34, h * 0.66], [0.2, h * 0.78], [0.04, h * 0.88]], 'leaf#294d18', { seg: detail ? 6 : 9, color: (i, j) => shade('#294d18', 0.75 + 0.55 * hash(i * 7 + j * 3)) });
+  // long narrow wavy leaves hanging straight down over it
+  const n = detail ? 90 : 430;
   for (let i = 0; i < n; i++) {
-    const t = 0.08 + 0.92 * Math.pow(r(), 0.85), a = r() * TAU, rr = (0.95 - t * 0.72) * (0.6 + r() * 0.6);
-    const p = V(Math.sin(a) * rr * 0.55, t * h, Math.cos(a) * rr * 0.55);
-    const d = V(Math.sin(a) * 0.45, -0.75 - r() * 0.3, Math.cos(a) * 0.45).multiplyScalar((detail ? 1.3 : 0.75) * (0.8 + r() * 0.4));
-    leaf(b, p.add(V(0, 0.45, 0)), d, detail ? 0.5 : 0.24, ['leaf#3f7326', 'leaf#55902c', 'leaf#35621f', 'leaf#6b9b34'][(r() * 4) | 0]);
+    const t = 0.1 + 0.9 * Math.pow(r(), 0.95), a = r() * TAU, rr = (0.82 - t * 0.66) * (0.82 + r() * 0.34);
+    const out = V(Math.sin(a), 0, Math.cos(a)), side = V(out.z, 0, -out.x).multiplyScalar(detail ? 0.14 : 0.055);
+    const p = out.clone().multiplyScalar(rr).setY(t * h + 0.3), tip = p.clone().addScaledVector(out, 0.08 + r() * 0.14).add(V(0, -(detail ? 0.9 : 0.42) * (0.8 + r() * 0.5), 0));
+    b.blade(p.clone().add(side), p.clone().sub(side), tip, ['leaf#35611f', 'leaf#43732a', 'leaf#2e541c', 'leaf#527f32'][(r() * 4) | 0]);
   }
 }
 
@@ -52,19 +55,19 @@ function datePalm(b, r, detail = 0) {
     const rise = f % 3 === 0 ? 1.9 : f % 3 === 1 ? 1.1 : 0.45, len = 3.1 + r() * 0.9;
     const rib = (t) => top.clone().addScaledVector(dir, len * t * (1 - 0.12 * t)).add(V(0, Math.sin(t * 1.9) * rise - t * t * 1.55, 0));
     for (let i = 0; i < 3; i++) b.beam(rib(i / 3), rib((i + 1) / 3), 0.055 - i * 0.013, 'leaf#a8a46a');
-    const n = detail ? 7 : 20, tone = ['leaf#6f8a4a', 'leaf#86a05c', 'leaf#5c7a3e'][f % 3];
+    const n = detail ? 7 : 16, tone = ['leaf#6f8a4a', 'leaf#86a05c', 'leaf#5c7a3e'][f % 3];
     for (let i = 0; i < n; i++) {
       const t = 0.1 + 0.88 * (i / n), p = rib(t), l = 0.85 * Math.sin(Math.PI * (0.15 + t * 0.75));
       for (const s of [-1, 1]) {
         const tip = p.clone().addScaledVector(side, s * l * 0.62).addScaledVector(dir, l * 0.62).add(V(0, l * 0.28 - t * 0.18, 0));
-        b.blade(p, rib(t + (detail ? 0.1 : 0.038)), tip, tone);
+        b.blade(p, rib(t + (detail ? 0.1 : 0.048)), tip, tone);
       }
     }
   }
   if (!detail) for (let k = 0; k < 5; k++) {
     const a = k * 1.3 + r(), p = top.clone().add(V(Math.sin(a) * 0.35, -0.2, Math.cos(a) * 0.35));
     b.beam(top, p, 0.04, 'paint#c98f2a');
-    for (let i = 0; i < 14; i++) ball(b, p.x + (r() - 0.5) * 0.22, p.y - r() * 0.45, p.z + (r() - 0.5) * 0.22, 0.05, 0.07, 0.05, 'paint#b8661e', { seg: 5, rings: 3 });
+    for (let i = 0; i < 6; i++) ball(b, p.x + (r() - 0.5) * 0.2, p.y - r() * 0.45, p.z + (r() - 0.5) * 0.2, 0.07, 0.11, 0.07, 'paint#b8661e', { seg: 4, rings: 2 });
   }
 }
 
@@ -79,13 +82,36 @@ function ghaf(b, r, detail = 0) {
   }
 }
 
-// umbrella thorn acacia of the Jordanian desert
+// umbrella thorn acacia of the Jordanian desert: a leaning, forked trunk whose boughs climb and spread
+// into one wide flat crown, dense on top and open and twiggy underneath
 function acacia(b, r, detail = 0) {
-  const h = 3 + r() * 1.3;
-  for (const [ex, ez] of [[-0.9, 0.2], [0.8, -0.5], [0.3, 0.8]]) tube(b, [V(0, -0.2, 0), V(ex * 0.35, h * 0.55, ez * 0.35), V(ex, h, ez)], [0.14, 0.085, 0.03], 'bark#6a5442', { seg: 5 });
-  for (let i = 0; i < (detail ? 4 : 9); i++) {
-    const a = i * 2.4, rr = i ? 1.3 + r() * 0.8 : 0;
-    tuftCloud(b, r, V(Math.sin(a) * rr, h + 0.15 + r() * 0.3, Math.cos(a) * rr), 1.2, 0.22, 1.2, detail ? 36 : 130, detail ? 0.6 : 0.3, ['leaf#7e8c52', 'leaf#98a466', 'leaf#6c7a44'], 0.05);
+  const h = 3.1 + r() * 1.1, bark = 'bark#5f4a3a';
+  const fork = V((r() - 0.5) * 0.5, h * 0.3, (r() - 0.5) * 0.5);
+  tube(b, [V(0, -0.3, 0), V(fork.x * 0.5, h * 0.15, fork.z * 0.5), fork], [0.27, 0.21, 0.17], bark, { seg: detail ? 4 : 7 });
+  const pads = [], crown = 3 + r() * 0.8, turn = r() * TAU;
+  for (let i = 0; i < 4; i++) {
+    const a = turn + i * 1.62 + (r() - 0.5) * 0.5, reach = crown * (0.45 + r() * 0.25);
+    const knee = V(fork.x + Math.sin(a) * reach * 0.34, h * (0.62 + r() * 0.1), fork.z + Math.cos(a) * reach * 0.34);
+    const end = V(fork.x + Math.sin(a) * reach, h * (0.96 + r() * 0.08), fork.z + Math.cos(a) * reach);
+    tube(b, [fork, knee, end], [0.13, 0.075, 0.025], bark, { seg: detail ? 3 : 5 });
+    pads.push(end);
+    for (const side of [-0.8, 0.9]) {
+      const c = a + side, q = V(knee.x + Math.sin(c) * reach * 0.6, h * (0.98 + r() * 0.1), knee.z + Math.cos(c) * reach * 0.6);
+      if (!detail) tube(b, [knee, knee.clone().lerp(q, 0.55).add(V(0, 0.18, 0)), q], [0.055, 0.035, 0.012], bark, { seg: 4 });
+      pads.push(q);
+    }
+  }
+  pads.push(V(fork.x, h * 1.1, fork.z), V(fork.x + 0.7, h * 1.07, fork.z - 0.6));
+  const tones = ['#77854a', '#8b9a58', '#65723e', '#98a262'];
+  for (const c of pads) {
+    const rx = 1.0 + r() * 0.45;
+    // the heart of each pad, so the crown has body from below and from far off
+    ball(b, c.x, c.y + 0.12, c.z, rx * 0.66, 0.14, rx * 0.66, 'leaf#5c6a38', { seg: detail ? 6 : 9, rings: 4 });
+    for (let k = 0; k < (detail ? 22 : 150); k++) {
+      const a = r() * TAU, rr = Math.sqrt(r()) * rx * 1.12, size = (detail ? 0.6 : 0.26) * (0.7 + r() * 0.6);
+      const p = V(c.x + Math.sin(a) * rr, c.y + 0.12 + (r() - 0.45) * 0.42 * (1 - rr / (rx * 1.6)), c.z + Math.cos(a) * rr), d = a + (r() - 0.5) * 2;
+      b.blade(p, p.clone().add(V(Math.sin(d) * size, (r() - 0.4) * size * 0.5, Math.cos(d) * size)), p.clone().add(V(Math.cos(d) * size * 0.6, size * 0.12, -Math.sin(d) * size * 0.6)), `leaf${tones[(r() * 4) | 0]}`);
+    }
   }
 }
 
@@ -118,17 +144,18 @@ function drybush(b, r, size = 0.6, tone = '#8a7a58') {
     if (i % 3 === 0) leaf(b, d.clone().multiplyScalar(0.8), d.clone().multiplyScalar(0.3), 0.06, `leaf${tone}`);
   }
 }
-function banana(b, r) {
-  turned(b, 0, -0.2, 0, [[0.15, 0], [0.11, 1.2], [0.08, 2.1]], 'leaf#7d8a45', { seg: 7 });
-  for (let f = 0; f < 9; f++) {
-    const yaw = f * 2.4 + r(), dir = V(Math.cos(yaw), 0, Math.sin(yaw)), side = V(-dir.z, 0, dir.x);
+function banana(b, r, detail = 0) {
+  turned(b, 0, -0.2, 0, [[0.15, 0], [0.11, 1.2], [0.08, 2.1]], 'leaf#7d8a45', { seg: detail ? 4 : 7 });
+  for (let f = 0; f < (detail ? 6 : 9); f++) {
+    const yaw = f * (detail ? 1.1 : 2.4) + r(), dir = V(Math.cos(yaw), 0, Math.sin(yaw)), side = V(-dir.z, 0, dir.x);
     const rise = 0.4 + r() * 1.3, len = 1.7 + r() * 0.7;
     const rib = (t) => dir.clone().multiplyScalar(len * t).setY(1.9 + rise * Math.sin(t * 2.1) - t * t * 0.4);
-    const half = (t) => 0.34 * Math.sin(Math.PI * clamp01(0.08 + t * 0.9));
+    const half = (t) => 0.36 * Math.sin(Math.PI * clamp01(0.08 + t * 0.9));
     // the blade is torn into ribbons by the wind, on a pale midrib
-    for (let i = 0; i < 11; i++) {
-      const t0 = i / 11, t1 = (i + 0.9) / 11, m = r() < 0.75 ? 'leaf#4f7a26' : 'leaf#6c8c2e';
-      b.beam(rib(t0), rib((i + 1) / 11), 0.035 * (1 - t0 * 0.6), 'leaf#9aaa50');
+    const n = detail ? 2 : 7;
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + (detail ? 1 : 0.9)) / n, m = r() < 0.75 ? 'leaf#4f7a26' : 'leaf#6c8c2e';
+      if (!detail) b.quad(rib(t0).addScaledVector(side, -0.018), rib(t0).addScaledVector(side, 0.018), rib((i + 1) / n).addScaledVector(side, 0.01), rib((i + 1) / n).addScaledVector(side, -0.01), 'leaf#9aaa50', { double: true });
       for (const s of [-1, 1]) {
         const droop = -0.08 - r() * 0.22, out = (t) => rib(t).addScaledVector(side, s * half(t) * (0.9 + r() * 0.15)).addScaledVector(dir, 0.14).add(V(0, droop, 0));
         b.quad(rib(t0), rib(t1), out(t1), out(t0), m, { double: true });
@@ -158,6 +185,16 @@ function flowerTuft(b, r, { stem = 'leaf#6e8c2a', heads = ['leaf#f2d21a', 'leaf#
       b.blade(p, p.clone().add(V(size, size * 0.2, 0)), p.clone().add(V(size * 0.5, size * 0.5, size * 0.7)), m);
     }
     b.blade(V(x, hh * 0.3, z), V(x + 0.14, hh * 0.52, z + 0.03), V(x + 0.02, hh * 0.46, z), stem);
+  }
+}
+
+// a clump of rice: blades fanning out of one foot, each head bowing under its grain
+function riceTuft(b, r, { stem, heads, h = 0.55, n = 14 }) {
+  for (let i = 0; i < n; i++) {
+    const a = r() * TAU, x = (r() - 0.5) * 0.8, z = (r() - 0.5) * 0.8, hh = h * (0.75 + r() * 0.4), lean = 0.08 + r() * 0.16;
+    const top = V(x + Math.sin(a) * lean, hh, z + Math.cos(a) * lean), tip = top.clone().add(V(Math.sin(a) * 0.14, -0.1 - r() * 0.08, Math.cos(a) * 0.14));
+    b.blade(V(x - 0.022, 0, z), V(x + 0.022, 0, z), top, stem);
+    b.blade(top.clone().add(V(-0.02, 0.012, 0)), top.clone().add(V(0.02, -0.02, 0)), tip, heads[(r() * heads.length) | 0]);
   }
 }
 
@@ -220,7 +257,6 @@ function stall(b, r, { w = 2.2, goods = 'fruit', colors = ['#e8a020', '#d9481c',
     } else if (goods === 'flowers') heap(b, r, x, 0.88, 0.02, c, 0.2, 30, 0.042);
     else heap(b, r, x, 0.88, 0.02, c, 0.19, 18, 0.062);
   }
-  if (vendor) person(b, { x: 0.25, z: -0.9, ...vendor });
   if (cover) {
     for (const x of [-w / 2 - 0.15, w / 2 + 0.15]) b.beam(V(x, 0, -0.75), V(x, 2.5, -0.75), 0.06, 'wood#6a4a2c');
     awning(b, -w / 2 - 0.25, w / 2 + 0.25, 2.55, -0.75, 1.55, `fabric${cloth}`, { drop: 0.38 });
@@ -232,7 +268,7 @@ function lamp(b, style = 'old', h = 4.2, glow = '#ffd9a0') {
     b.cyl(0, -0.2, 0, 0.13, 0.08, h + 0.2, 'metal#9aa0a6', { seg: 8 });
     b.beam(V(0, h, 0), V(0, h + 0.35, 1.7), 0.09, 'metal#9aa0a6');
     b.box(-0.18, h + 0.24, 1.55, 0.18, h + 0.36, 2.15, 'metal#d0d4d8', { bottom: true });
-    b.quad(V(-0.14, h + 0.235, 1.6), V(0.14, h + 0.235, 1.6), V(0.14, h + 0.235, 2.1), V(-0.14, h + 0.235, 2.1), { l: 'paint', c: glow, glow: 3 });
+    b.quad(V(-0.14, h + 0.235, 1.6), V(0.14, h + 0.235, 1.6), V(0.14, h + 0.235, 2.1), V(-0.14, h + 0.235, 2.1), { l: 'paint', c: glow, glow: 2 });
     return;
   }
   turned(b, 0, -0.1, 0, [[0.16, 0], [0.09, 0.45], [0.055, 0.7], [0.045, h - 0.5], [0.07, h - 0.35]], 'metal#2c3230', { seg: 8 });

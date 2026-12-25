@@ -2672,14 +2672,15 @@ function dnInit(assets, kit) {
   t.make('dn_netpull', (b) => netPull(b, rng(330)));
   t.make('dn_volley', (b) => volleyball(b, rng(331)));
   for (let v = 0; v < 3; v++) t.make(`dn_tower${v}`, (b) => hotelTower(b, rng(332 + v), { w: [20, 26, 16][v], floors: [22, 16, 28][v], tone: ['#eae6dc', '#d8e0e4', '#e8d8c4'][v], glass: v !== 1 }));
-  for (let v = 0; v < 4; v++) {
-    const o = { w: [4.2, 5, 4.4, 4][v], floors: [3, 4, 5, 3][v], colour: PASTEL[[4, 0, 3, 1][v]], sign: sg[[0, 1, 5, 2][v]], roof: v === 3 ? 'tile' : 'flat' };
+  for (let v = 0; v < 7; v++) {
+    const o = { w: [4.2, 5, 4.4, 4, 4.8, 3.8, 5][v], floors: [3, 4, 5, 3, 2, 4, 3][v], colour: PASTEL[[4, 0, 3, 1, 2, 7, 6][v]], sign: sg[[0, 1, 5, 2, 3, 6, 7][v]], roof: v === 3 || v === 4 ? 'tile' : 'flat' };
     t.lod(`dn_house${v}`, (b) => tubeHouse(b, rng(340 + v), o), (b) => tubeFar(b, o));
   }
   for (let v = 0; v < 2; v++) t.make(`dn_seafood${v}`, (b) => seafood(b, sg[v ? 6 : 4], rng(345 + v)));
   t.make('dn_eat', (b) => eatery(b, rng(348)));
   t.make('dn_cart', (b) => foodCart(b, sg[2], rng(349)));
   parts.dn_bikes = bikeRow(rng(350), 5);
+  t.make('dn_pole', utilityPole);
   t.small('dn_lamp', (b) => streetLamp(b, { h: 8, arm: 1.8 }));
   t.make('dn_wall', (b) => {
     b.box(-0.35, -2.4, -10, 0.35, 0.45, 10, 'stone#c4bcae');
@@ -2744,7 +2745,7 @@ function dnInit(assets, kit) {
       const seg = f.segmentAt(s), id = seg.id, edge = f.half + seg.pavement;
       if (id === 'bachdang' && s < 3405) continue; // the ramp off Cầu Rồng: open air on both sides
       if (id === 'mykhe' || id === 'sontra' || id === 'bachdang') {
-        if (s % 20 === 10) f.put('dn_wall', s, edge + 4.6, { y: f.roadY(s) - 0.15, rot: f.heading(s) });
+        if (s % 20 === 10 && id !== 'mykhe') f.put('dn_wall', s, edge + 4.6, { y: f.roadY(s) - 0.15, rot: f.heading(s) });
         if (s % 24 === 5) f.put('dn_lamp', s, edge - 0.5, { y: f.roadY(s), rot: f.heading(s) + Math.PI * 1.5 });
       }
       if (id === 'mykhe') {
@@ -2758,24 +2759,28 @@ function dnInit(assets, kit) {
         }
         if (s % 6 === 2 && r() < 0.55) {
           const d = -(edge + 4.4);
-          if (f.free(s, d, 3)) { f.put(`dn_house${(r() * 4) | 0}`, s, d - 1, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 6, d + 4); }
+          if (f.free(s, d, 3)) { f.put(`dn_house${(r() * 7) | 0}`, s, d - 1, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 6, d + 4); }
         }
         if (s % 11 === 6 && r() < 0.45) { const d = 34 + r() * 9; f.put(r() < 0.6 ? `dn_thung${(r() * 2) | 0}` : 'dn_thungup', s, d, { y: f.groundY(s, d) - 0.1, rot: r() * TAU }); }
         if (s % 17 === 3 && r() < 0.6) { const d = 24 + r() * 10; if (f.free(s, d, 3)) f.put(`dn_para${(r() * 3) | 0}`, s, d, { y: f.groundY(s, d) + 0.02, rot: f.heading(s) - Math.PI / 2 }); }
         if (s % 130 === 77) f.put(`dn_boat${(r() * 2) | 0}`, s, 90 + r() * 90, { y: f.level - 0.2, rot: r() * TAU });
       }
       if (id === 'sontra' && s % 46 === 13) f.put(`dn_boat${(r() * 2) | 0}`, s, 62 + r() * 80, { y: f.level - 0.2, rot: r() * TAU });
-      if (id === 'sontra' && s % 6 === 2 && r() < 0.7) { const d = -(edge + 4.4); if (f.free(s, d, 3)) { f.put(`dn_house${(r() * 4) | 0}`, s, d - 1, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 6, d + 4); } }
+      if (id === 'sontra' && s % 6 === 2 && r() < 0.7) { const d = -(edge + 4.4); if (f.free(s, d, 3)) { f.put(`dn_house${(r() * 7) | 0}`, s, d - 1, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 6, d + 4); } }
       if (id === 'sontra' && s % 14 === 3) for (let i = 0; i < 2; i++) { const d = 232 + r() * 150; f.put('dn_forest', s + i * 7, d, { y: f.groundY(s + i * 7, d) - 1.5, rot: r() * TAU, scale: 0.9 + r() }); }
       if ((id === 'bachdang' || id === 'phocho' || id === 'cuaso') && s % 6 === 3) {
         const d = -(edge + 4.6);
-        if (r() < 0.86 && f.free(s, d, 3)) { f.put(`dn_house${(r() * 4) | 0}`, s, d - 1, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 6, d + 4); }
+        if (r() < 0.86 && f.free(s, d, 3)) { f.put(`dn_house${(r() * 7) | 0}`, s, d - 1, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 6, d + 4); }
       }
       if (id === 'phocho' && s % 6 === 0) {
         const d = edge + 4.6;
-        if (r() < 0.86 && f.free(s, d, 3)) { f.put(`dn_house${(r() * 4) | 0}`, s, d + 1, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 4, d + 6); }
+        if (r() < 0.86 && f.free(s, d, 3)) { f.put(`dn_house${(r() * 7) | 0}`, s, d + 1, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3, s + 3, d - 4, d + 6); }
       }
       if (id === 'phocho' && s % 46 === 9) { f.put('dn_bikes', s, edge - 1.0, { y: f.roadY(s) + 0.1, rot: f.heading(s) }); }
+      if (id === 'phocho' && s % 34 === 6) for (const side of [-1, 1]) {
+        f.put('dn_pole', s, side * (f.half + 0.8), { y: f.roadY(s) - 0.1, rot: f.heading(s) });
+        for (let i = 0; i < 5; i++) { const d = side * (f.half + 0.8 + (i % 3 - 1) * 0.45), h = 7.6 + (i % 3) * 0.35; f.cable([s, d, f.roadY(s) + h], [s + 34, d, f.roadY(s + 34) + h - (i % 2) * 0.3], { sag: 0.3 + (i % 3) * 0.2, radius: 0.012 }); }
+      }
       if ((id === 'phocho' || id === 'bachdang') && s % 90 === 31) for (const d of [-(edge + 30), -(edge + 55)]) f.put(`dn_tower${(r() * 3) | 0}`, s + r() * 20, d - r() * 40, { face: 'road', y: f.roadY(s) - 0.3 });
     }
   };
@@ -2925,7 +2930,7 @@ function dnInit(assets, kit) {
     },
     cham(f) { f.put('dn_cham', f.at + 14, -(f.half + 22), { face: 'road', y: f.roadY(f.at) - 0.2 }); for (const ds of [-4, 34]) f.put('dn_flower', f.at + ds, -(f.half + 8), { y: f.roadY(f.at) - 0.2, rot: ds }); f.reserve(f.at - 8, f.at + 36, -34, -8); },
     hanbridge(f) {
-      f.put('dn_hanbridge', f.at, f.half + 26, { y: f.level, rot: f.heading(f.at) });
+      f.put('dn_hanbridge', f.at + 70, f.half + 26, { y: f.level, rot: f.heading(f.at + 70) });
       const up = boats(f, [{ part: 'dn_cruise', s: f.at - 60, d: 84, rot: along(f, f.at), y: -0.2, drift: 0.5 }]);
       return { update: up };
     },
@@ -3015,14 +3020,13 @@ const DANANG = {
     zones: [{ from: 0, limit: 45 }, { from: 2650, limit: 40 }, { from: 4500, limit: 35 }],
     blend: 70,
     segments: [
-      { at: 0, id: 'mykhe', name: 'Bãi biển Mỹ Khê', terrain: sides(dnCity, dnBeach), ground: { ...DN_GROUND, pave: ['paving', [0.9, 0.82, 0.72]] }, pavement: 4, verge: 0.8,
+      { at: 0, id: 'mykhe', name: 'Bãi biển Mỹ Khê', terrain: sides(dnCity, dnBeach), ground: { ...DN_GROUND, pave: ['paving', [0.9, 0.82, 0.72]], at: (s, d) => (d > 14 ? ['sand', [1.3, 1.2, 0.98]] : null) }, pavement: 4, verge: 0.8,
         plants: [
           { kind: 'dn_coco', per100: 12, d: [13.5, 20], side: 'right', scale: [0.8, 1.15] },
           { kind: 'dn_coco2', per100: 6, d: [14, 24], side: 'right', scale: [0.8, 1.1] },
           { kind: 'dn_coco2', per100: 8, d: [11, 14], side: 'left', scale: [0.7, 1.0] },
-          { kind: 'dn_casu', per100: 5, d: [17, 24], side: 'right', scale: [0.7, 1.0] },
-          { kind: 'dn_bush', per100: 22, d: [13, 16], side: 'right', scale: [0.6, 1.0] },
-          { kind: 'dn_dune', per100: 40, d: [15, 22], side: 'right', scale: [0.6, 1.1] },
+          { kind: 'dn_bush', per100: 5, d: [13.2, 14], side: 'right', scale: [0.5, 0.8] },
+          { kind: 'dn_dune', per100: 14, d: [15, 19], side: 'right', scale: [0.5, 0.9] },
         ] },
       { at: 1600, id: 'sontra', name: 'Chân núi Sơn Trà', terrain: sides(dnCity, dnSonTra), ground: { ...DN_GROUND, rock: { above: 30, tint: [0.45, 0.58, 0.36] } }, pavement: 4, verge: 0.8,
         plants: [
@@ -3042,14 +3046,15 @@ const DANANG = {
         bridge: { rail: 'iron', color: '#d8d4c8', pier: 48 }, plants: [] },
       { at: DN_BRIDGE[1] + 20, id: 'bachdang', name: 'Đường Bạch Đằng', terrain: sides(dnCity, dnQuay), ground: { ...DN_GROUND, pave: ['paving', [0.92, 0.84, 0.74]] }, pavement: 4.5, verge: 0.6,
         plants: [
-          { kind: 'dn_tree', per100: 8, d: [11, 14], side: 'left', scale: [0.7, 1.0] },
+          { kind: 'dn_tree', every: 19, d: [11.3, 11.8], side: 'left', onPavement: true, jitter: 4, scale: [0.6, 0.9] },
           { kind: 'dn_coco', per100: 8, d: [16, 22], side: 'right', scale: [0.7, 1.0] },
           { kind: 'dn_flower', per100: 5, d: [15, 20], side: 'right', scale: [0.7, 1.0] },
           { kind: 'dn_bush', per100: 26, d: [14, 21], side: 'right', scale: [0.6, 1.0] },
         ] },
       { at: 4500, id: 'phocho', name: 'Phố chợ trung tâm', terrain: sides(dnCity, dnCity), ground: DN_GROUND, pavement: 4, verge: 0.4,
         plants: [
-          { kind: 'dn_tree', per100: 7, d: [10.4, 11.6], scale: [0.6, 0.9] },
+          { kind: 'dn_tree', every: 17, d: [10.6, 11], onPavement: true, jitter: 4, scale: [0.6, 0.85] },
+          { kind: 'dn_flower', every: 46, phase: 8, d: [10.6, 11], onPavement: true, scale: [0.65, 0.85] },
           { kind: 'dn_tree', per100: 8, d: [24, 60], scale: [0.8, 1.2] },
         ] },
     ],
@@ -4547,7 +4552,7 @@ function hvInit(assets, kit) {
     may(f) { return clouds(f, 650 + Math.round(f.at), 240, (r) => (r() < 0.65 ? 40 + r() * 130 : -(30 + r() * 80)), -14, 14, 24); },
     maydinh(f) { return clouds(f, 660, 420, (r) => (r() < 0.5 ? 24 + r() * 90 : -(20 + r() * 70)), -6, 22, 34); },
     caphe(f) { for (let i = 0; i < 3; i++) f.put(i === 1 ? 'hv_stall2' : 'hv_eat', f.at + i * 7, -(f.half + 2.8), { face: 'road', y: f.roadY(f.at + i * 7) + 0.02 }); f.reserve(f.at - 6, f.at + 22, -10, -5); },
-    bunker(f) { f.put('hv_bunker', f.at, -(f.half + 7), { y: f.roadY(f.at) - 0.2, rot: 0.4 }); f.put('hv_bunker', f.at + 34, f.half + 7.5, { y: f.roadY(f.at + 34) - 1.0, rot: -0.3, scale: 0.85 }); f.reserve(f.at - 6, f.at + 6, -16, -5); f.reserve(f.at + 28, f.at + 40, 5, 14); },
+    bunker(f) { f.put('hv_bunker', f.at, -(f.half + 7), { y: f.roadY(f.at) - 0.2, rot: 0.4 }); f.put('hv_bunker', f.at + 34, f.half + 5.6, { y: f.groundY(f.at + 34, f.half + 6.6) - 0.2, rot: -0.3, scale: 0.85 }); f.reserve(f.at - 6, f.at + 6, -16, -5); f.reserve(f.at + 28, f.at + 40, 5, 14); },
     haivanquan(f) {
       // the gate stands on the crest just above the road, its plaque towards the Đà Nẵng side
       const s = f.at + 68, y = f.roadY(s);

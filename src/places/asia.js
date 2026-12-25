@@ -720,7 +720,7 @@ const keepClear = (f, place, prints) => {
 };
 // Houses stand in long rows as far as the eye can see. Past the near window the engine draws a part's `lod`:
 // theirs is the same house without the pieces too small to see from there (bottles, rails, glazing bars).
-function farLight(parts, pattern = /_(shop|shopb|old|office|deco|house)\d/, least = 0.22) {
+function farLight(parts, pattern = /_(shop|shopb|old|office|deco|house|neon)\d/, least = 0.22) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const [name, part] of Object.entries(parts)) {
     const g = part.geometry;
@@ -1544,7 +1544,7 @@ function greatwallInit(assets, kit) {
       };
       const near = layer(930, 1420, 190, 3, { rock: '#5c5a4c', rock2: '#6a665a', veg: '#6b5320', vegLine: 700, vegAmt: 1, haze: 0.3, bump: 0.6, mist: 0.35 }, -22);
       const mid = layer(1580, 2300, 290, 8, { rock: '#5e6058', veg: '#55522a', vegLine: 700, vegAmt: 1, haze: 0.52, bump: 0.5, mist: 0.4 }, -26);
-      layer(2450, 3200, 400, 15, { rock: '#565c66', veg: '#3e4a38', vegLine: 330, vegAmt: 0.9, haze: 0.68, bump: 0.75 }, -32);
+      layer(2450, 3200, 310, 15, { rock: '#565c66', veg: '#3e4a38', vegLine: 700, vegAmt: 1, haze: 0.7, bump: 0.5 }, -32);
       // the distant Wall follows the skyline of a ridge: a ribbon sunk into the ground it crosses
       const farWall = (height, r0, r1, a0, a1, size, haze) => {
         const geos = [], THREE_ = b.THREE, tint = new THREE_.Color('#a2927a'), shade = new THREE_.Color('#857660');
@@ -1682,6 +1682,9 @@ const GREATWALL = {
           { kind: 'gw_grove', per100: 156, d: [215, 420], side: 'left', scale: [0.9, 1.4], tints: GW_AUTUMN, bias: 1 },
           { kind: 'gw_pgrove', per100: 64, d: [215, 420], side: 'left', scale: [0.9, 1.4], bias: 1 },
           { kind: 'gw_bush', per100: 34, d: [4.6, 24], side: 'right', scale: [0.6, 1.4] },
+          // scrub and dark pines clothe the cut slope above the road
+          { kind: 'gw_bush', per100: 30, d: [20, 56], side: 'right', scale: [0.9, 1.8] },
+          { kind: 'gw_pine', per100: 8, d: [12, 46], side: 'right', scale: [0.6, 1.1] },
           { kind: 'gw_grass', per100: 50, d: [3.8, 11], scale: [0.7, 1.4] },
         ],
       },

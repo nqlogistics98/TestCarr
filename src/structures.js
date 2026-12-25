@@ -593,9 +593,9 @@ const KIT_SURFACE = `
       float k = kHash(vec2(unit, h1 * 47.0)), k2 = kHash(vec2(unit, h2 * 23.0 + 3.0));
       if (tq < t && m.x > 0.06 && m.x < size.x - 0.06 && m.y > 0.0) {
         float deck = 0.42 + 0.16 * h4;
-        vec3 tint = 0.34 + 0.28 * cos(6.2831 * (k2 * 0.6 + h1 + vec3(0.0, 0.33, 0.67)));
+        vec3 tint = 0.33 + 0.17 * cos(6.2831 * (k2 * 0.6 + h1 + vec3(0.0, 0.33, 0.67))); // quiet colours, not sweets
         if (m.y < deck) { room = mix(vec3(0.34, 0.27, 0.2), wallC, 0.3) * (0.75 + 0.25 * step(0.06, fract(m.x / 0.31))); shown = 1.0; }
-        else if (k < 0.2 && abs(fx) < 0.3 && m.y < deck + 0.2 + k * 1.3) { // cartons and tins, stacked
+        else if (k < 0.13 && abs(fx) < 0.24 && m.y < deck + 0.16 + k * 1.6) { // cartons and tins, stacked
           room = mix(tint, vec3(0.72, 0.66, 0.54), step(0.5, k2)) * (0.7 + 0.3 * step(0.1, fract((m.y - deck) / 0.17))); shown = 1.0;
         } else if (k > 0.2 && k < 0.34) { // a vase of flowers or a potted plant
           if (abs(fx) < 0.09 && m.y < deck + 0.24) { room = vec3(0.62, 0.6, 0.55); shown = 1.0; }
@@ -672,7 +672,7 @@ function kitMaterial({ map, emissive, aux, normal }) {
         reflectedLight.indirectDiffuse *= kAo;
         reflectedLight.indirectSpecular *= kGlass ? 1.0 : kAo;`);
   };
-  m.customProgramCacheKey = () => 'structure-kit-3';
+  m.customProgramCacheKey = () => 'structure-kit-4';
   return { material: m, uniforms };
 }
 
@@ -1086,10 +1086,10 @@ function medHouse(T, v, e = 0) {
 function bougainvillea(D, f, x, top, seed) {
   const r = rng(seed + 700), flower = ['#b8246e', '#d63d86', '#9c1f62', '#e0679d'], leaf = ['#3f5e2a', '#557a32'];
   const inward = seed === 0 ? -1 : 1;
-  for (let i = 0; i < 260; i++) {
-    const along2 = i > 190; // the last of it runs under the eaves
+  for (let i = 0; i < 380; i++) {
+    const along2 = i > 280; // the last of it runs under the eaves
     const t = r(), cx = along2 ? x + inward * t * 3.2 : x + (r() - 0.5) * (0.5 + t * 1.1), cy = along2 ? top - r() * r() * 0.8 : 0.15 + t * (top - 0.3);
-    const size = 0.09 + r() * 0.12, out = 0.08 + r() * 0.16, a = r() * 6.3, dx = Math.cos(a) * size, dy = Math.sin(a) * size;
+    const size = 0.07 + r() * 0.085, out = 0.08 + r() * 0.18, a = r() * 6.3, dx = Math.cos(a) * size, dy = Math.sin(a) * size;
     const tint = col(cy > 1.2 && r() < 0.68 ? pick(flower, r()) : pick(leaf, r()));
     D.quad(f.at(cx - dx, cy - dy, out), f.at(cx + dy, cy - dx, out + 0.03), f.at(cx + dx, cy + dy, out), f.at(cx - dy, cy + dx, out - 0.03), 'white', tint);
   }
@@ -1297,6 +1297,24 @@ function farBlock(T, v) {
   }
   B.mansard(0, H + 0.3, 0, w, d, 3, 0.5, 1.9, v === 2 ? 'tin' : 'slate', v === 2 ? col('#c3ccd2') : {});
   for (const x of v === 1 ? [-6, 4.5] : [-w / 2 + 0.7, -1.6, w / 2 - 1.3]) B.box(x, H + 2.4, -1.7, x + 0.65, H + 4.8, 0.2, 'brick', col('#c9a999'));
+  return prefab(B);
+}
+
+// the second rank of a Tokyo street: seen only over the roofs in front, so windows, a parapet
+// and the tank on top are all there is to it
+function farTokyo(T, v) {
+  const [w, floors, win, skin] = [[9, 9, 'winTokyo', 'tiles'], [7, 11, 'winCorr', 'concrete'], [10, 7, 'winJp', 'tiles']][v];
+  const B = new Build(T), d = 10, gh = 3.7, fh = 3, H = gh + floors * fh, x = w / 2, z = d / 2;
+  for (const [face, len] of [[B.face(V(-x, 0, z), V(1, 0, 0)), w], [B.face(V(x, 0, z), V(0, 0, -1)), d], [B.face(V(x, 0, -z), V(-1, 0, 0)), w], [B.face(V(-x, 0, -z), V(0, 0, 1)), d]]) {
+    B.rect(face, 0, -1, len, gh, 'concrete', WALL);
+    for (let j = 0; j < floors; j++) {
+      for (let i = 0; i < 2; i++) B.rect(face, (i * len) / 2, gh + j * fh, ((i + 1) * len) / 2, gh + (j + 1) * fh, win, { tint: 1, cell: B.nextCell() });
+    }
+    B.rect(face, 0, H, len, H + 0.9, skin, WALL, 0.01);
+  }
+  B.quad(V(-x, H, z), V(x, H, z), V(x, H, -z), V(-x, H, -z), 'gravel', {});
+  B.box(-w / 4, H, -3, w / 8, H + 1.2, -1, 'white', col('#b9bcbd'));
+  B.cyl(w / 4, H, -2, 0.9, 0.9, 1.8, 8, 'white', col('#9aa2a6'));
   return prefab(B);
 }
 
@@ -3525,7 +3543,7 @@ export function initStructures(assets) {
   define('ischurch', () => icelandChurch(T)); define('lighthouse', () => lighthouse(T), { footprint: false });
   for (let i = 0; i < 3; i++) define(`guard${i}`, () => lifeguard(T, i), { footprint: false });
   define('rue0', (e) => haussmann(T, 3, e)); define('rue1', (e) => haussmann(T, 4, e));
-  many('block', 3, farBlock);
+  many('block', 3, farBlock); many('mid', 3, farTokyo);
   define('subway', () => subway(T), { footprint: false }); define('cart', () => cart(T)); define('campanile', () => campanile(T));
   define('uminoie', () => beachHouse(T), { footprint: false });
   define('villa', () => villa(T));
@@ -3736,9 +3754,16 @@ export function initStructures(assets) {
           put(`st_hoodoo${Math.floor(rnd() * 3)}`, s, d, { rot: rnd() * 6.3, scale: uni(size), sink: 1 });
         }
       }
-      for (let i = 0; i < 6; i++) {
-        const s = s0 + rnd() * 80, d = (rnd() < 0.5 ? -1 : 1) * (55 + rnd() * 90);
-        if (rnd() < hills) put(`st_hoodoo${Math.floor(rnd() * 3)}`, s, d, { rot: rnd() * 6.3, scale: uni(0.8 + rnd() * 1.1), sink: 2 });
+      // further off, broad knobs and fins of rock in twos and threes (a row of like pillars looks planted)
+      for (let i = 0; i < 2; i++) {
+        const s = s0 + rnd() * 80, d = (rnd() < 0.5 ? -1 : 1) * (60 + rnd() * 85);
+        if (rnd() >= hills * 0.8) continue;
+        for (let j = 0; j < 1 + Math.floor(rnd() * 3); j++) {
+          const big = 1.1 + rnd() * 1.3;
+          put(`st_hoodoo${Math.floor(rnd() * 3)}`, s + j * (4 + rnd() * 5), d + (rnd() - 0.5) * 9, {
+            rot: rnd() * 6.3, scale: [big * (1.1 + rnd()), big * (0.45 + rnd() * 0.65), big * (0.9 + rnd() * 0.6)], sink: 2.5 + rnd() * 3,
+          });
+        }
       }
       if (k % 4 === 0 && rnd() < hills) {
         const side = k % 8 === 0 ? 1 : -1, s = s0 + 40, d = side * (170 + rnd() * 130), w = 30 + rnd() * 30;
@@ -3883,7 +3908,7 @@ export function initStructures(assets) {
         for (let i = 0; i < 4; i++) {
           if (rnd() < city * 0.7) {
             const s2 = s0 + 10 + i * 20, d = side * (36 + rnd() * 26);
-            put(`st_tokyo${Math.floor(rnd() * 8)}`, s2, d, { y: ctx.roadY(s2) - 0.5, rot: facing(ctx, s2, side), scale: [1.25, 1.1 + rnd() * 0.45, 1], color: C(pick(walls2, rnd())) });
+            put(`st_mid${Math.floor(rnd() * 3)}`, s2, d, { y: ctx.roadY(s2) - 0.5, rot: facing(ctx, s2, side), scale: [1.25, 1.1 + rnd() * 0.45, 1], color: C(pick(walls2, rnd())) });
           }
           if (rnd() < city * 0.55) {
             const s2 = s0 + rnd() * 80, d = side * (75 + rnd() * 80);
@@ -4097,7 +4122,7 @@ export function initStructures(assets) {
         const ground = shaft || ledge ? floor : stand.position.y;
         const place = (what, at) => {
           bodies.push({ g: what.base, ao: what.base.ao, m: at, color, seed, ground });
-          if (what.detail.idx.length && (pre || Math.abs(d) < 34)) details.push({ g: what.detail, ao: what.detail.ao, m: at, color, seed, ground });
+          if (what.detail.idx.length && Math.abs(d) < (pre ? 80 : 34)) details.push({ g: what.detail, ao: what.detail.ao, m: at, color, seed, ground });
           if (what.foot && !shaft && !ledge && Math.abs(d) < 120 && floor > -0.5 && stand.position.y - floor < 1.6) {
             contactShadow(shadow, { foot: what.foot, m: at }, ctx);
           }

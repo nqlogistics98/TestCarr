@@ -116,7 +116,7 @@ export const PLACE_SIGNS = {
     list: [
       km(280, 'QL 20', 'Đà Lạt', 6),
       warn(520, 'bends'),
-      warn(900, 'deer', 'RỪNG THÔNG'),
+      warn(900, 'deer', 'THÚ RỪNG'),
       dir(1400, ['u', 'Hồ Xuân Hương', '', 3], ['r', 'Trại Mát', '', 7], ['l', 'Đức Trọng', '', 30]),
       brown(1900, 'Làng hoa', 'Vườn hoa Đà Lạt', 'flower'),
       street(2500, ['Trần Quốc Toản', ''], ['Hồ Tùng Mậu', '']),
@@ -190,7 +190,7 @@ export const PLACE_SIGNS = {
     ],
   },
   'cn-shanghai': {
-    name: { top: '中国', main: '上海市', sub: 'SHANGHAI' },
+    name: { top: '欢迎您来到', main: '上海市', sub: 'SHANGHAI' },
     list: [
       street(300, ['武康路', 'WUKANG RD'], ['淮海中路', 'HUAIHAI RD (M)']),
       warn(900, 'walker'),
@@ -262,7 +262,7 @@ export const PLACE_SIGNS = {
       brown(1450, 'Jatiluwih', 'Sawah Terasering · Warisan Dunia', 'mountain'),
       warn(2000, 'bends'),
       warn(2850, 'monkey', 'AWAS MONYET'),
-      brown(3300, 'Wanara Wana', 'Monkey Forest', 'tree'),
+      brown(3300, 'Wenara Wana', 'Monkey Forest', 'tree'),
       brown(3700, 'Pura Ulun Danu Beratan', 'Danau Beratan', 'gate'),
       warn(4300, 'children', 'KURANGI KECEPATAN'),
       dir(4800, ['u', 'Bedugul', '', 4], ['l', 'Tabanan', '', 30], ['r', 'Singaraja', '', 30]),

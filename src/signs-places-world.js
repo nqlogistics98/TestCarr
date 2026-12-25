@@ -78,7 +78,7 @@ export const PLACE_SIGNS = {
       warn(2830, 'elephant', 'TEMBO'),
       brown(3420, 'Seronera', 'Kituo cha Wageni · Visitor Centre', 'house'),
       text(3790, 'USISHUKE GARINI', 'STAY IN YOUR VEHICLE', { bg: '#5b3a1f', ink: '#f4ead0' }),
-      brown(4820, 'Simba Kopjes', 'Miamba ya Granite · Granite Outcrops', 'rock'),
+      brown(4820, 'Simba Kopjes', 'Miamba ya Graniti · Granite Outcrops', 'rock'),
       dir(5620, null, ['u', 'Lobo', '', 70], ['l', 'Ikoma Gate', '', 40]),
     ],
   },
@@ -269,7 +269,7 @@ export const PLACE_SIGNS = {
     name: { top: 'PROVINCIA DE', main: 'SANTA CRUZ', sub: 'Patagonia Argentina' },
     list: [
       warn(430, 'guanaco', 'ANIMALES SUELTOS'),
-      km(770, 'RN 40', 'El Calafate', 2100, { cap: '#f4f4ee', capInk: '#14161a' }),
+      km(770, 'RN 40', 'El Calafate', 131, { cap: '#f4f4ee', capInk: '#14161a' }),
       warn(1000, 'wind', 'VIENTO FUERTE'),
       dir(1470, ['40', 'ar'], ['u', 'El Chaltén', '', 90], ['r', 'El Calafate', '', 130], ['l', 'Río Gallegos', '', 330]),
       brown(2440, 'Cerro Fitz Roy', 'Parque Nacional Los Glaciares', 'mountain'),
@@ -314,7 +314,7 @@ export const PLACE_SIGNS = {
   },
   'nl-tulips': {
     beside: { near: 0.85, far: 4.1 }, // the red cycle track runs from 1.4 to 3.8 m beyond the right-hand edge
-    name: { top: '', main: 'Lisse', sub: 'Bollenstreek' },
+    name: { top: '', main: 'Bollenstreek', sub: 'Gemeente Lisse' },
     list: [
       dir(260, ['N208', 'nl'], ['u', 'Lisse', '', 2], ['l', 'Noordwijk', '', 6], ['r', 'Haarlem', '', 16]),
       paddestoel(440, ['Hillegom', '3,2'], ['Lisse', '1,4']),
@@ -331,9 +331,9 @@ export const PLACE_SIGNS = {
     ],
   },
   'no-fjord': {
-    name: { top: '', main: 'Gudvangen', sub: 'Aurland kommune' },
+    name: { top: '', main: 'Aurland', sub: 'Vestland' },
     list: [
-      dir(280, ['E16', 'e'], ['u', 'Gudvangen', '', 14], ['r', 'Flåm', '', 6]),
+      dir(280, ['E16', 'e'], ['u', 'Gudvangen', '', 2], ['r', 'Flåm', '', 6]),
       warn(420, 'goat'),
       brown(1210, 'Nærøyfjorden', 'Verdensarv · World Heritage', 'boat'),
       dir(2250, ['E16', 'e'], ['u', 'Voss', '', 48], ['u', 'Bergen', '', 145]),
@@ -346,9 +346,9 @@ export const PLACE_SIGNS = {
     ],
   },
   'ch-lauterbrunnen': {
-    name: { top: '', main: 'Lauterbrunnen', sub: 'BE' },
+    name: { top: '', main: 'Lauterbrunnental', sub: 'Tal der 72 Wasserfälle' },
     list: [
-      dir(300, null, ['u', 'Lauterbrunnen', '', 3], ['u', 'Stechelberg', '', 8], ['r', 'Interlaken', '', 11]),
+      dir(300, null, ['u', 'Lauterbrunnen', '', 2], ['u', 'Stechelberg', '', 7], ['r', 'Interlaken', '', 11]),
       warn(590, 'rocks'),
       hike(1180, ['Staubbachfall', '25 min', 'r'], ['Wengen', '1 h 40 min', 'r'], ['Mürren', '2 h 30 min', 'l']),
       brown(1840, 'Staubbachfall', '297 m', 'falls'),
@@ -427,7 +427,7 @@ export const PLACE_SIGNS = {
     name: { top: '', main: 'VALENSOLE', sub: '' },
     list: [
       dir(290, ['D 6', 'fr'], ['u', 'Puimoisson', '', 9], ['u', 'Riez', '', 15], ['r', 'Manosque', '', 21]),
-      km(520, 'D 6', 'Valensole', 2),
+      km(520, 'D 6', 'Puimoisson', 8),
       brown(910, 'Plateau de Valensole', 'Route de la Lavande', 'lavender'),
       warn(1500, 'tractor'),
       dir(2240, null, ['u', 'Abbaye de Sénanque', '', 4], ['l', 'Gordes', '', 6]),
@@ -539,7 +539,7 @@ export const PLACE_SIGNS = {
   'jo-wadirum': {
     name: { style: 'park', top: 'أهلاً وسهلاً', main: 'وادي رم', sub: 'WADI RUM' },
     list: [
-      dir(330, null, ['u', 'وادي رم', 'Wadi Rum', 30], ['l', 'العقبة', 'Aqaba', 60], ['r', 'البتراء', 'Petra', 105]),
+      dir(330, null, ['u', 'قرية رم', 'Rum Village', 1], ['l', 'العقبة', 'Aqaba', 60], ['r', 'البتراء', 'Petra', 105]),
       brown(900, 'محمية وادي رم', 'Wadi Rum Protected Area', 'mountain'),
       brown(1130, 'مركز الزوار', 'Visitor Centre', 'house'),
       town(1300, 'قرية رم', 'Rum Village', { bg: '#10509c', ink: '#f6f7f2' }),

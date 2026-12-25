@@ -1,0 +1,39 @@
+ar-patagonia	Fitz Roy|El Chaltén|Perito Moreno Glacier|National Route 40 (Argentina)
+au-sydney	Sydney Opera House|Circular Quay|The Rocks, New South Wales|Bondi Beach
+au-uluru	Uluru|Kata Tjuta
+br-rio	Copacabana, Rio de Janeiro|Sugarloaf Mountain|Santa Teresa, Rio de Janeiro|Carioca Aqueduct
+ca-rockies	Banff, Alberta|Moraine Lake|Icefields Parkway
+cu-havana	Old Havana|Malecón, Havana|Paseo del Prado, Havana
+eg-cairo	Giza pyramid complex|Al-Mu'izz Street|Cairo
+ma-marrakech	Jemaa el-Fnaa|Koutoubia Mosque|Aït Benhaddou|Tizi n'Tichka
+mx-guanajuato	Guanajuato City|Teatro Juárez|Callejón del Beso
+nz-southisland	Lake Tekapo|Aoraki / Mount Cook|Lindis Pass|Milford Sound
+pe-cusco	Sacred Valley|Ollantaytambo|Cusco|Salineras de Maras
+pf-borabora	Bora Bora|Vaitape|Mount Otemanu
+tz-serengeti	Serengeti|Serengeti National Park|Ngorongoro Conservation Area
+us-newyork	Brooklyn Bridge|Brooklyn Heights|SoHo, Manhattan|Central Park
+za-capetown	Bo-Kaap|Camps Bay|Chapman's Peak|Muizenberg
+vn-dalat	Da Lat|Xuan Huong Lake|Da Lat station
+vn-haivan	Hải Vân Pass|Lăng Cô
+cn-shanghai	The Bund|Lujiazui|Shikumen
+kr-seoul	Gyeongbokgung|Bukchon Hanok Village|Cheonggyecheon
+th-bangkok	Rattanakosin Island|Wat Arun|Yaowarat Road|Floating market
+th-krabi	Krabi province|Railay Beach|Ko Phi Phi Le
+id-bali	Ubud|Jatiluwih|Pura Ulun Danu Bratan|Kintamani, Bali
+sg-marina	Marina Bay, Singapore|Gardens by the Bay|Shophouse
+fr-provence	Valensole|Sénanque Abbey|Gordes
+usa-miami	Ocean Drive (Miami Beach)|South Beach
+usa-city	Manhattan|Midtown Manhattan
+usa-canyon	Utah State Route 128|Red Canyon (Utah)|Monument Valley
+europe-med	Corniche (road)|French Riviera|Èze
+europe-paris	Boulevard Haussmann|Avenue des Champs-Élysées|Haussmann's renovation of Paris
+europe-alps	Stelvio Pass|Grossglockner High Alpine Road
+japan-shonan	Enoshima|Shōnan|Kamakurakōkō-Mae Station
+japan-tokyo	Shinjuku|Shibuya|Kabukichō
+japan-fuji	Mount Fuji|Lake Kawaguchi|Chureito Pagoda
+iceland-blacksand	Reynisfjara|Vík í Mýrdal
+iceland-reykjavik	Reykjavík|Laugavegur
+iceland-highland	Highlands of Iceland|Jökulsárlón|Vatnajökull
+japan-shonan-road	Kamakurakōkōmae Station|Enoshima Electric Railway|Shichirigahama|Japan National Route 134
+vn-dalat-hills	Tuyền Lâm Lake|Langbiang|Xuân Hương Lake|Lâm Đồng province
+europe-paris-street	Boulevard Haussmann|Rue de Rivoli|Montmartre|Boulevard Saint-Germain

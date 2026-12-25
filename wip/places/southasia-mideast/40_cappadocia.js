@@ -3,7 +3,7 @@
    CAPPADOCIA: Goreme among its fairy chimneys, balloons rising at dawn, the capped cones of
    Pasabag, the potters of Avanos on the red river, and Uchisar's castle rock.
    ==================================================================================== */
-const TUFF = ['#d8bc94', '#e2cca6', '#cca480', '#dcc298', '#c09476', '#e6d4b0'];
+const TUFF = ['#d4c2a6', '#dfd0b4', '#c6ae92', '#d9c9ac', '#bca088', '#e5dac2'];
 const tuffColor = (seed, height) => bands(TUFF, height, 1.4, seed);
 
 // a tuff cone with its grooves, sometimes wearing the dark basalt hat that made it
@@ -11,9 +11,30 @@ function chimney(b, x, z, h, r, { cap = true, seed = 1, seg = 18, rings = 12, le
   const profile = cap
     ? (t) => (t < 0.12 ? 1.35 - t * 2.2 : t < 0.78 ? lerp(1.08, 0.46, (t - 0.12) / 0.66) : t < 0.9 ? lerp(0.46, 0.34, (t - 0.78) / 0.12) : lerp(0.34, 0.28, (t - 0.9) / 0.1))
     : (t) => (t < 0.1 ? 1.35 - t * 2.5 : Math.max(0.04, Math.pow(1 - (t - 0.1) / 0.9, 0.82) * 1.1));
-  crag(b, { x, y: y - 0.8, z, r, h: h + 0.8, seg, rings, seed, profile, rough: 0.13, fluting: 0.1, lean, color: tuffColor(seed, 2.6), mat: 'plaster' });
+  // the cone: never round, scored by rain gullies from the shoulder down, ringed where harder beds jut
+  const H = h + 0.8, oval = 0.82 + 0.36 * hash(seed * 5.7), turn = hash(seed * 2.3) * TAU, gullies = 7 + Math.floor(hash(seed * 9.1) * 6);
+  const beds = [0.2 + 0.1 * hash(seed + 1.2), 0.45 + 0.12 * hash(seed + 4.4), 0.68 + 0.08 * hash(seed + 8.8)];
+  grid(b, Math.round(seg * 1.7), Math.round(rings * 1.5), (i, j) => {
+    const nu = Math.round(seg * 1.7), nv = Math.round(rings * 1.5), t = j / nv, a = (i / nu) * TAU, sa = Math.sin(a), ca = Math.cos(a);
+    let k = profile(t) * (1 + 0.14 * fbm(sa * 1.9 + seed * 3.1, ca * 1.9 + t * h / 6) + 0.05 * fbm(sa * 7 + seed, ca * 7 + t * h / 1.6));
+    const cut = Math.pow(Math.abs(Math.sin(a * gullies / 2 + 2.6 * fbm(sa * 2 + seed, ca * 2 - seed))), 0.3);
+    k *= 1 - 0.11 * (1 - cut) * smooth(0.05, 0.2, t) * (1 - smooth(0.7, 0.96, t));
+    for (const L of beds) k *= 1 + 0.045 * smooth(L - 0.015, L, t) * (1 - smooth(L + 0.015, L + 0.1, t));
+    const wide = 1 + (oval - 1) * Math.cos((a - turn) * 2);
+    const bend = 0.05 * r * fbm(seed * 1.7, t * 3.2) * smooth(0.1, 0.6, t);
+    return V(x + sa * r * k * wide + lean * t * t * h + bend * 4, y - 0.8 + t * H + (j && j < nv ? 0.25 * fbm(sa * 4 + t * 5, ca * 4 + seed) : 0), z + ca * r * k * wide + bend * 2);
+  }, 'plaster', { wrap: true, color: tuffColor(seed, 2.6) });
   const tx = x + lean * h;
-  if (cap) crag(b, { x: tx, y: y + h - 0.35, z, r: r * 0.56, h: r * 0.7, seg: 12, rings: 6, seed: seed + 4, profile: (t) => 0.7 + 0.55 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.08)) - 0.45 * t * t, rough: 0.2, color: bands(['#8c786a', '#9c8676', '#7a685c'], 0.6, 0.3, seed), mat: 'plaster' });
+  // the dark basalt that sheltered it: one broken boulder, sitting askew
+  if (cap) {
+    const cr = r * (0.5 + 0.16 * hash(seed * 3.9)), sq = 0.75 + 0.5 * hash(seed * 6.1), tip = 0.18 * (hash(seed * 4.3) - 0.5);
+    grid(b, 11, 6, (i, j) => {
+      const t = j / 6, a = (i / 11) * TAU, lump = 1 + 0.42 * fbm(Math.sin(a) * 2.4 + seed, Math.cos(a) * 2.4 + t * 3);
+      const k = (j === 0 ? 0.55 : j === 6 ? 0.03 : 0.72 + 0.45 * Math.sin(Math.PI * Math.min(1, t * 0.82 + 0.12))) * lump;
+      const lx = Math.sin(a) * cr * k * sq, ly = t * cr * 1.15 * (1 + 0.25 * fbm(a, seed));
+      return V(tx + lx, y + h - 0.45 + ly + lx * tip, z + Math.cos(a) * cr * k / sq);
+    }, 'rock', { wrap: true, color: bands(['#6e5a4c', '#85705f', '#5e4c40'], 0.6, 0.3, seed) });
+  }
   // cave doors and pigeon windows cut into the face towards +z
   const rr = rng(seed * 9 + 2);
   for (let i = 0; i < holes; i++) {
@@ -34,21 +55,49 @@ function caveHouse(b, v, sign, r) {
   const W = [8.6, 7.6, 9.4][v];
   b.box(-W / 2 - 0.2, -1.6, -3.4, W / 2 + 0.2, 0.25, 3.2, 'stone#b49870');
   b.box(-W / 2, 0.25, -3.2, W / 2, 3.6, 2.6, stone, { top: false });
+  // the house leans its back on the rock it grew out of
+  if (v !== 1) chimney(b, v ? -1.4 : 1.6, -7.2, v ? 13 : 11, v ? 3.6 : 3.2, { seed: 31 + v, cap: v === 2, seg: 14, rings: 9 });
+  const win = (x, y, w, h, z) => {
+    b.opening(x - w / 2, y, x + w / 2, y + h, z, 'window', { wall: stone, frame: 'wood#6a4426', depth: 0.14 });
+    b.box(x - w / 2 - 0.18, y + h + 0.02, z - 0.02, x + w / 2 + 0.18, y + h + 0.24, z + 0.08, trim);
+  };
+  const bay = (i, n, fill, w = 0.68, apex = 3.05, type = 'pointed') => archBay(b, { x0: -W / 2 + i * W / n, x1: -W / 2 + (i + 1) * W / n, y0: 0.25, y1: 3.6, z: 2.62, type, w: W / n * w, sill: 0.3, apex, depth: 0.45, wall: stone, fill, trim, trimW: 0.15 });
   const bays = 3;
-  for (let i = 0; i < bays; i++) archBay(b, { x0: -W / 2 + i * W / bays, x1: -W / 2 + (i + 1) * W / bays, y0: 0.25, y1: 3.6, z: 2.62, type: 'pointed', w: W / bays * 0.68, sill: 0.3, apex: 3.05, depth: 0.45, wall: stone, fill: i === 1 ? 'door#6a4426' : 'archwindow', trim, trimW: 0.15 });
+  if (v === 0) for (let i = 0; i < bays; i++) bay(i, bays, i === 1 ? 'door#6a4426' : 'archwindow');
+  else if (v === 1) {
+    // a carved doorway between plain walls and small shuttered windows
+    bay(1, 3, 'door#3a5a58', 0.8, 3.25, 'round');
+    for (const i of [0, 2]) { const x0 = -W / 2 + i * W / 3, x1 = x0 + W / 3; b.quad(V(x0, 0.25, 2.62), V(x1, 0.25, 2.62), V(x1, 3.6, 2.62), V(x0, 3.6, 2.62), stone); win((x0 + x1) / 2, 1.35, 0.85, 1.15, 2.64); }
+  } else {
+    // one wide cellar arch with a studded door, two narrow lancets beside it
+    archBay(b, { x0: -W / 2, x1: 0.8, y0: 0.25, y1: 3.6, z: 2.62, type: 'round', w: 3.6, sill: 0.3, apex: 3.2, depth: 0.6, wall: stone, fill: 'door#5a3418', trim, trimW: 0.3 });
+    for (let i = 0; i < 3; i++) archBay(b, { x0: 0.8 + i * 1.3, x1: 0.8 + (i + 1) * 1.3, y0: 0.25, y1: 3.6, z: 2.62, type: 'pointed', w: 0.6, sill: 1.1, apex: 2.9, depth: 0.3, wall: stone, fill: 'archwindow', trim, trimW: 0.09 });
+    b.quad(V(0.8 + 3.9, 0.25, 2.62), V(W / 2, 0.25, 2.62), V(W / 2, 3.6, 2.62), V(0.8 + 3.9, 3.6, 2.62), stone);
+  }
   b.box(-W / 2 - 0.15, 3.6, -3.3, W / 2 + 0.15, 3.85, 2.85, trim);
   // set-back upper room
   const x0 = v === 1 ? -W / 2 : -W / 2 + 2.6, x1 = v === 2 ? W / 2 - 2.4 : W / 2;
-  b.box(x0, 3.85, -3.2, x1, 6.7, 0.4, stone, { top: false });
-  for (let x = x0 + 0.6; x < x1 - 1.2; x += 1.9) archBay(b, { x0: x - 0.35, x1: x + 1.35, y0: 3.85, y1: 6.4, z: 0.42, type: 'round', w: 0.95, sill: 4.5, apex: 5.9, depth: 0.25, wall: stone, fill: 'window', trim, trimW: 0.1 });
-  b.box(x0 - 0.12, 6.7, -3.3, x1 + 0.12, 6.92, 0.58, trim);
-  b.railing(V(-W / 2, 3.85, 2.7), V(W / 2, 3.85, 2.7), 0.85, 'metal#3a3430', { gap: 0.26 });
-  // terrace life: kilim over the rail, cushions, a low table, pots of red geraniums
+  const up = v === 1 ? 2.6 : 0.4;
+  b.box(x0, 3.85, -3.2, x1, 6.7, up, stone, { top: false });
+  if (v === 1) {
+    for (const x of [-2.5, 2.5]) win(x, 4.55, 0.85, 1.25, up + 0.02);
+    // a stone bay window carried out on corbels
+    b.box(-1.15, 4.1, up, 1.15, 6.3, up + 0.65, stone, { bottom: true });
+    for (const x of [-0.95, 0, 0.95]) b.beam(V(x, 3.6, up), V(x, 4.1, up + 0.6), 0.2, trim);
+    for (const x of [-0.55, 0.55]) win(x, 4.6, 0.6, 1.2, up + 0.67);
+    b.box(-1.3, 6.3, up, 1.3, 6.48, up + 0.8, trim, { bottom: true });
+  } else for (let x = x0 + 0.6; x < x1 - 1.2; x += 1.9) archBay(b, { x0: x - 0.35, x1: x + 1.35, y0: 3.85, y1: 6.4, z: up + 0.02, type: 'round', w: v ? 0.7 : 0.95, sill: 4.5, apex: 5.9, depth: 0.25, wall: stone, fill: 'window', trim, trimW: 0.1 });
+  b.box(x0 - 0.12, 6.7, -3.3, x1 + 0.12, 6.92, up + 0.18, trim);
+  if (v !== 1) b.railing(V(-W / 2, 3.85, 2.7), V(W / 2, 3.85, 2.7), 0.85, 'metal#3a3430', { gap: 0.26 });
+  else parapet(b, -W / 2, W / 2, 6.92, up + 0.05, { mat: stone, trim, merlon: false, h: 0.5 });
+  // small deep windows in the end walls
+  for (const sd of [-1, 1]) b.at(sd * (W / 2 + 0.012), 0, -0.2, sd * HALF_PI, () => { for (const x of [-1.8, 0.7]) b.opening(x, 1.3, x + 0.8, 2.5, 0, 'window', { wall: stone, frame: 'wood#6a4426', depth: 0.03 }); });
+  // terrace life: kilim over the rail, cushions, pots of red geraniums
   const kil = pick(r, ['#a82a22', '#8a1c3a', '#1f4a6a']);
-  grid(b, 8, 6, (i, j) => V(-W / 2 + 0.4 + i * 0.22, 3.9 - j * 0.2 + (j === 0 ? 0.85 : 0.85), 2.76 + (j ? 0.04 : -0.06)), 'fabric', { color: (i, j) => col((i + j) % 4 === 0 ? '#e8c880' : Math.abs(i - 4) + Math.abs(j - 3) < 3 ? '#1c2c4a' : kil) });
-  for (let i = 0; i < 4; i++) ball(b, W / 2 - 3.2 + i * 0.75, 4.05, 1.0, 0.33, 0.2, 0.3, `fabric${pick(r, ['#a82a22', '#e8a018', '#1f6a6a', '#8a2a5a'])}`, { seg: 8, rings: 4 });
-  if (v !== 1) folk(b, [{ x: W / 2 - 1.6, y: 3.85, z: 1.7, ry: -0.6, pose: 'sit', outfit: 'shirt', top: '#e8e0d0', bottom: '#3a4a5a', head: 'hair', skin: SKIN.west[0], seed: 3 + v }]);
-  for (let i = 0; i < 4; i++) { const x = -W / 2 + 0.7 + i * (W - 1.4) / 3; turned(b, x, 0.25, 2.95, [[0.18, 0], [0.24, 0.4], [0.27, 0.44]], 'paint#a85a34', { seg: 9 }); for (let k = 0; k < 14; k++) ball(b, x + (r() - 0.5) * 0.42, 0.75 + r() * 0.25, 2.95 + (r() - 0.5) * 0.35, 0.06, 0.06, 0.06, `leaf${k % 2 ? '#d8242a' : '#3a6a2a'}`, { seg: 5, rings: 3 }); }
+  if (v === 0) grid(b, 8, 6, (i, j) => V(-W / 2 + 0.4 + i * 0.22, 4.75 - j * 0.2, 2.76 + (j ? 0.04 : -0.06)), 'fabric', { color: (i, j) => col((i + j) % 4 === 0 ? '#e8c880' : Math.abs(i - 4) + Math.abs(j - 3) < 3 ? '#1c2c4a' : kil) });
+  if (v !== 1) for (let i = 0; i < 4; i++) ball(b, W / 2 - 3.2 + i * 0.75, 4.05, 1.0, 0.33, 0.2, 0.3, `fabric${pick(r, ['#a82a22', '#e8a018', '#1f6a6a', '#8a2a5a'])}`, { seg: 8, rings: 4 });
+  const pots = [4, 2, 3][v];
+  for (let i = 0; i < pots; i++) { const x = -W / 2 + 0.7 + i * (W - 1.4) / Math.max(1, pots - 1); turned(b, x, 0.25, 2.95, [[0.18, 0], [0.24, 0.4], [0.27, 0.44]], 'paint#a85a34', { seg: 9 }); for (let k = 0; k < 14; k++) ball(b, x + (r() - 0.5) * 0.42, 0.75 + r() * 0.25, 2.95 + (r() - 0.5) * 0.35, 0.06, 0.06, 0.06, `leaf${k % 2 ? '#d8242a' : '#3a6a2a'}`, { seg: 5, rings: 3 }); }
   if (sign) b.sign(sign, W / 2 - 1.7, 3.25, 2.95, { width: 2.6 });
 }
 
@@ -82,18 +131,22 @@ function inflating(b) {
 
 // the great carved castle rock of Uchisar
 function uchisar(b) {
-  crag(b, { y: -2, r: 24, h: 50, sx: 1.25, sz: 0.8, seg: 40, rings: 24, seed: 7, rough: 0.16, fluting: 0.07, mat: 'plaster', color: tuffColor(7, 7), profile: (t) => (t < 0.3 ? 1.28 - t * 1.1 : t < 0.86 ? lerp(0.95, 0.5, (t - 0.3) / 0.56) : lerp(0.5, 0.32, (t - 0.86) / 0.14)) });
-  crag(b, { x: -18, y: -2, z: 5, r: 11, h: 26, seg: 24, rings: 14, seed: 8, rough: 0.18, fluting: 0.08, mat: 'plaster', color: tuffColor(8, 5), profile: (t) => 1.1 - 0.75 * t });
-  crag(b, { x: 22, y: -2, z: 7, r: 9, h: 21, seg: 22, rings: 12, seed: 9, rough: 0.18, fluting: 0.1, mat: 'plaster', color: tuffColor(9, 4), profile: (t) => 1.1 - 0.8 * t });
+  // one tall citadel of tuff, sheer and split, honeycombed with rooms and pigeon lofts
+  const main = jebel(b, { y: -3, rx: 27, rz: 19, h: 52, seed: 7, nu: 112, nv: 30, color: tuffColor(7, 7), clefts: [{ a: -0.75, w: 0.16, d: 0.26, from: 0.1 }, { a: 0.62, w: 0.11, d: 0.2, from: 0.35 }, { a: 2.4, w: 0.2, d: 0.22, from: 0.2 }, { a: -2.2, w: 0.14, d: 0.18, from: 0.3 }] });
+  jebel(b, { x: -24, y: -3, z: 6, rx: 11, rz: 10, h: 28, seed: 8, nu: 56, nv: 18, color: tuffColor(8, 5) });
+  jebel(b, { x: 26, y: -3, z: 8, rx: 9, rz: 9, h: 21, seed: 9, nu: 48, nv: 16, color: tuffColor(9, 4) });
   const r = rng(77);
-  for (let i = 0; i < 150; i++) {
-    const t = 0.1 + r() * 0.78, a = (r() - 0.5) * 2.2, y = -2 + t * 50;
-    const k = (t < 0.3 ? 1.28 - t * 1.1 : t < 0.86 ? lerp(0.95, 0.5, (t - 0.3) / 0.56) : 0.45) * 24;
-    b.at(Math.sin(a) * k * 1.25 * 0.985, y, Math.cos(a) * k * 0.8 * 0.985 + 0.5, a, () => {
-      const w = 0.5 + r() * 0.7, h = 0.7 + r() * 0.8;
-      b.quad(V(-w / 2, 0, 0.45), V(w / 2, 0, 0.45), V(w / 2, h * 0.7, 0.45), V(-w / 2, h * 0.7, 0.45), i % 7 === 0 ? 'window' : 'paint#2c2018');
-      b.tri(V(-w / 2, h * 0.7, 0.45), V(w / 2, h * 0.7, 0.45), V(0, h, 0.45), 'paint#2c2018');
-      b.box(-w / 2 - 0.12, -0.16, 0, w / 2 + 0.12, -0.02, 0.62, 'stone#c8a880');
+  for (let k = 0; k < 190; k++) {
+    // a doorway seated on the rock face itself, turned the way the wall looks there
+    const i = Math.round(((r() - 0.5) * 2.3 / TAU) * 112 + 112) % 112, j = 3 + Math.floor(r() * 22);
+    const p = main(i, j), du = main((i + 1) % 112, j).sub(main((i + 111) % 112, j)), dv = main(i, j + 1).sub(main(i, j - 1));
+    const n = du.cross(dv).normalize();
+    if (Math.abs(n.y) > 0.55) continue;
+    b.at(p.x, p.y - 0.4, p.z, Math.atan2(n.x, n.z), () => {
+      const w = 0.5 + r() * 0.7, h = 0.7 + r() * 0.8, o = 0.3 + Math.max(0, -n.y) * 0.4;
+      b.quad(V(-w / 2, 0, o), V(w / 2, 0, o), V(w / 2, h * 0.7, o), V(-w / 2, h * 0.7, o), k % 7 === 0 ? 'window' : 'paint#2c2018');
+      b.tri(V(-w / 2, h * 0.7, o), V(w / 2, h * 0.7, o), V(0, h, o), 'paint#2c2018');
+      b.box(-w / 2 - 0.12, -0.16, -0.35, w / 2 + 0.12, -0.02, o + 0.18, 'stone#c8a880');
     });
   }
   // flag on the summit
@@ -120,7 +173,6 @@ function caravanserai(b) {
   for (let k = 0; k < 4; k++) for (let i = 0; i <= 3 - k; i++) { const x = (i - (3 - k) / 2) * 0.82; archBay(b, { x0: x - 0.41, x1: x + 0.41, y0: 4.3 + k * 0.56, y1: 4.9 + k * 0.56, z: -0.2 - k * 0.04 + 0.25, type: 'pointed', w: 0.62, sill: 4.32 + k * 0.56, apex: 4.84 + k * 0.56, depth: 0.22, wall: k % 2 ? lt : st, fill: dk }); }
   for (const x of [-3.9, 3.9]) for (let i = 0; i < 16; i++) b.box(x - 0.45, 0.3 + i * 0.62, 1.3, x + 0.45, 0.62 + i * 0.62, 1.4, i % 2 ? dk : lt);
   turned(b, 0, 10.85, -6, [[3.0, 0], [2.6, 1.4], [1.4, 2.3], [0.05, 2.7]], st, { seg: 8 });
-  folk(b, [{ x: -5.8, z: 3.4, ry: 0.6, outfit: 'shirt', top: '#5a6a3a', bottom: '#33302c', head: 'cap', headColor: '#4a4030', skin: SKIN.turk[0], seed: 17 }]);
 }
 
 function villageMosque(b) {
@@ -161,20 +213,32 @@ async function cappadociaInit(assets, kit) {
     chimney(b, -3.6, -0.6, 12.5, 2.4, { seed: 23, lean: -0.05 });
     chimney(b, -10, 1.5, 15, 2.8, { seed: 24, holes: 2 }); chimney(b, 9.5, 0.5, 11, 2.6, { seed: 25, holes: 2 }); chimney(b, 13.5, -3, 8, 2.1, { seed: 26 }); chimney(b, -14.5, -2, 7, 2.4, { seed: 27, cap: false });
   });
-  make('cliff', (b) => {
-    // a valley wall honeycombed with old pigeon lofts, some painted white and red
-    rockFace(b, { x0: -22, x1: 22, y: -1, h: 17, depth: 2.4, back: 10, seed: 31, nu: 44, nv: 24, mat: 'plaster', color: tuffColor(31, 3.4), ledge: 5 });
+  const valleyWall = (b, near) => {
+    // a valley wall of soft tuff, fluted by rain, honeycombed with old pigeon lofts, a few still painted
+    const nu = near ? 72 : 30, face = jebel(b, { y: -2, rx: 24, rz: 8, h: 19, seed: 31, nu, nv: near ? 16 : 8, color: tuffColor(31, 3.4), clefts: Array.from({ length: 11 }, (_, k) => ({ a: -1.25 + k * 0.25 + 0.06 * Math.sin(k * 7), w: 0.05 + 0.03 * hash(k + 2), d: 0.1 + 0.16 * hash(k + 5), from: 0.05 + 0.3 * hash(k + 8) })) });
+    for (const [x, h, sc] of [[-17, 12, 1], [14, 15, 1.15], [23, 9, 0.8]]) chimney(b, x, 3 + 3 * hash(x), h, 3.2 * sc, { seed: 40 + x, cap: x !== 23, seg: near ? 10 : 6, rings: near ? 7 : 3 });
+    if (!near) return;
     const r = rng(32);
-    for (let g = 0; g < 7; g++) {
-      const gx = -18 + g * 6 + r() * 2, gy = 6 + r() * 6;
-      if (g % 2 === 0) b.quad(V(gx - 1.3, gy - 0.4, 3.1), V(gx + 1.3, gy - 0.4, 3.1), V(gx + 1.3, gy + 1.5, 2.7), V(gx - 1.3, gy + 1.5, 2.7), `plaster${g % 4 ? '#f2e8d8' : '#c8604a'}`, { double: true });
-      for (let i = 0; i < 8; i++) { const x = gx - 0.9 + (i % 4) * 0.6, y = gy + Math.floor(i / 4) * 0.62, z = 3.16 - Math.floor(i / 4) * 0.13; b.quad(V(x - 0.14, y, z), V(x + 0.14, y, z), V(x + 0.14, y + 0.26, z), V(x - 0.14, y + 0.26, z), 'paint#2a1e16'); b.tri(V(x - 0.14, y + 0.26, z), V(x + 0.14, y + 0.26, z), V(x, y + 0.42, z), 'paint#2a1e16'); }
+    for (let g = 0; g < 9; g++) {
+      // a cluster of niches seated on the rock, turned the way the wall looks there
+      const i0 = Math.round((r() - 0.5) * 2.2 / TAU * nu), j0 = 5 + Math.floor(r() * 5), paint = g % 3 === 0 ? (g % 2 ? '#f2e8d8' : '#b86a50') : null;
+      for (let n = 0; n < 8; n++) {
+        const i = (i0 + (n % 4) + nu) % nu, j = j0 + Math.floor(n / 4) * 2;
+        const p = face(i, j), du = face((i + 1) % nu, j).sub(face((i + nu - 1) % nu, j)), dv = face(i, j + 1).sub(face(i, j - 1)), m = du.cross(dv).normalize();
+        if (Math.abs(m.y) > 0.6) continue;
+        b.at(p.x, p.y, p.z, Math.atan2(m.x, m.z), () => {
+          if (paint) b.quad(V(-0.3, -0.12, 0.09), V(0.3, -0.12, 0.09), V(0.3, 0.52, 0.04), V(-0.3, 0.52, 0.04), `plaster${paint}`, { double: true });
+          b.quad(V(-0.14, 0, 0.12), V(0.14, 0, 0.12), V(0.14, 0.26, 0.11), V(-0.14, 0.26, 0.11), 'paint#2a1e16');
+          b.tri(V(-0.14, 0.26, 0.11), V(0.14, 0.26, 0.11), V(0, 0.42, 0.1), 'paint#2a1e16');
+        });
+      }
     }
-  });
+  };
+  lod('cliff', (b) => valleyWall(b, true), (b) => valleyWall(b, false));
   await kit.breathe();
   for (let v = 0; v < 3; v++) make(`house${v}`, (b) => caveHouse(b, v, sg.hotel[v], rng(60 + v)));
   for (const gold of [true, false]) lod(gold ? 'poplarG' : 'poplar', (b) => poplar(b, rng(gold ? 3 : 4), gold), (b) => poplar(b, rng(gold ? 3 : 4), gold, 1));
-  small('vine', (b) => shrub(b, rng(5), ['leaf#7a8a2a', '#a89a34', 'leaf#b87a26'].map((c) => (c[0] === '#' ? `leaf${c}` : c)), 0.75, 80));
+  small('vine', (b) => shrub(b, rng(5), ['leaf#7a8a2a', '#a89a34', 'leaf#b87a26'].map((c) => (c[0] === '#' ? `leaf${c}` : c)), 0.8, 52));
   small('dry', (b) => drybush(b, rng(6), 0.7, '#a89668'));
   small('pumpkin', (b) => { const r = rng(7); for (let i = 0; i < 7; i++) { const x = (r() - 0.5) * 2.4, z = (r() - 0.5) * 2.4, s = 0.14 + r() * 0.08; ball(b, x, s * 0.8, z, s, s * 0.85, s, `paint${pick(r, ['#e8b822', '#d89a1a', '#c8c43a'])}`, { seg: 9, rings: 5 }); b.beam(V(x, s * 1.6, z), V(x + 0.05, s * 1.6 + 0.09, z), 0.03, 'leaf#5a6a2a'); } for (let i = 0; i < 20; i++) leaf(b, V((r() - 0.5) * 2.8, 0.03, (r() - 0.5) * 2.8), V(r() - 0.5, 0.3, r() - 0.5).multiplyScalar(0.34), 0.22, 'leaf#8a8a44'); });
   make('balloonA', (b) => hotAir(b, ['#c8322a', '#f2b820', '#f2ece0']));
@@ -196,8 +260,6 @@ async function cappadociaInit(assets, kit) {
     // the master at his kick wheel with a tall wine jar growing under his hands
     b.cyl(0.3, 0.1, 0.1, 0.55, 0.55, 0.1, 'wood#6a4428', { seg: 14 }); b.cyl(0.3, 0.2, 0.1, 0.07, 0.07, 0.55, 'metal#555555'); b.cyl(0.3, 0.75, 0.1, 0.33, 0.33, 0.07, 'wood#8a6a44', { seg: 14 });
     turned(b, 0.3, 0.82, 0.1, [[0.13, 0], [0.22, 0.14], [0.2, 0.3], [0.08, 0.44], [0.12, 0.54]], 'paint#a8643c', { seg: 14 });
-    person(b, { x: -0.35, y: 0.05, z: 0.1, ry: HALF_PI, pose: 'sit', outfit: 'shirt', top: '#c8c0b0', bottom: '#4a4038', head: 'cap', headColor: '#5a5248', skin: SKIN.turk[0], beard: '#c8c4bc', hold: true, seed: 9 });
-    folk(b, [{ x: 1.7, z: 0.6, ry: -1.9, outfit: 'shirt', top: '#1f7a8a', bottom: '#3a3a48', head: 'hair', bun: true, skin: SKIN.west[0], seed: 10 }]);
     for (let i = 0; i < 6; i++) pot(b, -3.0 + i * 0.5, 0.1, 0.35 - (i % 2) * 0.3, 1 + r() * 0.6, '#b0683c');
   });
   make('pottree', (b) => {
@@ -224,7 +286,6 @@ async function cappadociaInit(assets, kit) {
     kilim(-3.2, 0, -0.9, 2.2, 3.0, 1, true); kilim(0.9, 0, -0.6, 2.0, 2.6, 3, true);
     for (let i = 0; i < 7; i++) b.at(3.5 + (i % 2) * 0.2, 0.18 + i * 0.16, 0.6 + (i % 3) * 0.1, 0.2 * i, () => tube(b, [V(-0.7, 0, 0), V(0.7, 0, 0)], [0.1, 0.1], `fabric${tones[i % 5]}`, { seg: 8 }));
     b.sign(sg.carpet, 0, 3.75, -1.85, { width: 3.2 });
-    folk(b, [{ x: -0.6, z: 0.2, ry: 0.2, pose: 'sit', outfit: 'shirt', top: '#e8e4da', bottom: '#3a3630', head: 'hair', skin: SKIN.turk[1], beard: '#2a2018', hold: true, seed: 13 }, { x: -2.2, z: -1.0, ry: 0.4, pose: 'ground', outfit: 'salwar', top: '#4a6a4a', bottom: '#8a2a3a', head: 'scarf', headColor: '#e8e0d0', skin: SKIN.turk[0], seed: 14 }]);
   });
   make('gozleme', (b) => {
     b.box(-1.6, -0.2, -1.6, 1.6, 0.06, 0.8, 'wood#8a6a44');
@@ -234,7 +295,6 @@ async function cappadociaInit(assets, kit) {
     ball(b, -0.6, 0.57, 0, 0.3, 0.02, 0.24, 'paint#e0bc78', { seg: 12, rings: 3 });
     b.box(0.35, 0.34, -0.3, 1.25, 0.4, 0.35, 'wood#c8a070');
     ball(b, 0.8, 0.45, 0, 0.3, 0.02, 0.26, 'paint#f2e2c0', { seg: 12, rings: 3 });
-    folk(b, [{ x: -0.6, z: -0.8, pose: 'ground', outfit: 'salwar', top: '#8a2a5a', bottom: '#2a4a6a', head: 'scarf', headColor: '#f2ece0', skin: SKIN.turk[0], hold: true, seed: 16 }, { x: 0.8, z: -0.75, pose: 'ground', outfit: 'salwar', top: '#2a6a5a', bottom: '#8a3a2a', head: 'scarf', headColor: '#c8a838', skin: SKIN.turk[2], hold: true, seed: 17 }]);
     b.beam(V(-2, 0, -1.6), V(-2, 2.4, -1.6), 0.08, 'wood#6a4428').beam(V(2, 0, -1.6), V(2, 2.4, -1.6), 0.08, 'wood#6a4428');
     awning(b, -2.2, 2.2, 2.45, -1.6, 2.2, 'fabric#c8861c', { drop: 0.3 });
     b.sign(sg.gozleme, 0, 2.8, -1.55, { width: 2.8 });
@@ -248,19 +308,17 @@ async function cappadociaInit(assets, kit) {
       b.cyl(x, 0.55, z, 0.45, 0.45, 0.05, 'wood#8a5a30', { seg: 14 }); b.cyl(x, 0, z, 0.05, 0.05, 0.55, 'metal#444444');
       b.box(x - 0.26, 0.6, z - 0.18, x + 0.26, 0.63, z + 0.18, 'wood#c89a58');
       for (let i = 0; i < 6; i++) b.cyl(x - 0.18 + (i % 3) * 0.18, 0.63, z - 0.08 + Math.floor(i / 3) * 0.16, 0.045, 0.045, 0.015, i % 2 ? 'paint#f2ece0' : 'paint#2a1c14', { seg: 7 });
-      for (const s of [-1, 1]) { turned(b, x + s * 0.34, 0.6, z + 0.22 * s, [[0.028, 0], [0.042, 0.04], [0.026, 0.07], [0.036, 0.11]], 'glass#b8501c', { seg: 8 }); b.box(x + s * 0.95 - 0.22, 0.42, z - 0.22, x + s * 0.95 + 0.22, 0.48, z + 0.22, 'wood#6a4428'); b.beam(V(x + s * 0.95, 0, z), V(x + s * 0.95, 0.42, z), 0.08, 'wood#5a3a22'); person(b, { x: x + s * 0.95, y: -0.03, z, ry: -s * HALF_PI, pose: 'sit', outfit: 'shirt', top: pick(r, ['#5a6a7a', '#8a7a5a', '#e8e4da', '#3a4a3a']), bottom: '#33302c', head: r() < 0.6 ? 'cap' : 'hair', headColor: '#3a3430', skin: pick(r, SKIN.turk), beard: r() < 0.4 ? '#d8d4cc' : undefined, seed: 19 + x + s }); }
+      for (const s of [-1, 1]) { turned(b, x + s * 0.34, 0.6, z + 0.22 * s, [[0.028, 0], [0.042, 0.04], [0.026, 0.07], [0.036, 0.11]], 'glass#b8501c', { seg: 8 }); b.box(x + s * 0.95 - 0.22, 0.42, z - 0.22, x + s * 0.95 + 0.22, 0.48, z + 0.22, 'wood#6a4428'); b.beam(V(x + s * 0.95, 0, z), V(x + s * 0.95, 0.42, z), 0.08, 'wood#5a3a22'); }
     }
   });
   make('dondurma', (b) => {
     b.box(-1.1, 0, -0.4, 1.1, 0.95, 0.4, 'metal#c8a860'); b.box(-1.15, 0.95, -0.45, 1.15, 1.02, 0.45, 'metal#d8c080');
     for (let i = 0; i < 4; i++) turned(b, -0.75 + i * 0.5, 1.02, 0, [[0.18, 0], [0.19, 0.06], [0.1, 0.16], [0.02, 0.2]], 'metal#c89a38', { seg: 12 });
     b.sign(sg.ice, 0, 0.55, 0.42, { width: 2.1 });
-    person(b, { x: 0.1, z: -0.75, outfit: 'kurta', top: '#a81e2a', bottom: '#2a2a30', head: 'cap', headColor: '#a81e2a', skin: SKIN.turk[1], beard: '#1a1410', hold: true, seed: 24 });
     b.beam(V(0.25, 1.2, -0.45), V(0.95, 2.1, 0.45), 0.035, 'metal#c8ccd0');
     ball(b, 0.98, 2.15, 0.48, 0.12, 0.14, 0.12, 'paint#f8f0e0', { seg: 9, rings: 6 });
     turned(b, 0, 2.55, -0.3, [[1.5, 0], [0.9, 0.38], [0.05, 0.62]], 'fabric', { seg: 12, color: (i) => col(i % 2 ? '#c8222a' : '#f2e8d0') });
     b.beam(V(0, 1.0, -0.3), V(0, 2.7, -0.3), 0.06, 'metal#888888');
-    folk(b, [{ x: 0.9, z: 1.0, ry: Math.PI + 0.4, outfit: 'shirt', top: '#e8b018', bottom: '#3a5a8a', head: 'hair', h: 1.3, skin: SKIN.west[0], seed: 25 }, { x: 1.7, z: 0.9, ry: Math.PI + 0.7, outfit: 'shirt', top: '#e8e4da', bottom: '#5a5248', head: 'hair', skin: SKIN.west[2], seed: 26 }]);
   });
   make('horses', (b) => {
     const coats = ['#6a3a1c', '#2a1c16', '#b89a70', '#8a5a34', '#d8d0c4'];
@@ -268,22 +326,19 @@ async function cappadociaInit(assets, kit) {
     for (let i = 0; i <= 8; i++) b.beam(V(-9 + i * 2.25, 0, 1.6), V(-9 + i * 2.25, 1.25, 1.6), 0.12, 'wood#7a5a38');
     for (const y of [0.7, 1.15]) b.beam(V(-9, y, 1.6), V(9, y, 1.6), 0.09, 'wood#8a6a44');
     b.sign(sg.horse, -7, 2.0, 1.62, { width: 2.8 });
-    person(b, { x: 7.6, z: 2.4, ry: -0.5, outfit: 'shirt', top: '#7a2a1c', bottom: '#3a3a44', head: 'cap', headColor: '#5a4a34', skin: SKIN.turk[0], seed: 36 });
   });
-  make('camels', (b) => { beast(b, 'camel', { x: -1.8, ry: 1.3, seed: 37, cloth: '#8a1c24', cloth2: '#1c3a5a', pose: 'lie' }); beast(b, 'camel', { x: 2.0, z: -1.0, ry: -1.2, seed: 38, cloth: '#1f5a6a' }); folk(b, [{ x: 0.2, z: 1.3, outfit: 'shirt', top: '#e8e0d0', bottom: '#3a3630', head: 'cap', headColor: '#8a2a22', skin: SKIN.turk[2], seed: 39 }]); });
+  make('camels', (b) => { beast(b, 'camel', { x: -1.8, ry: 1.3, seed: 37, cloth: '#8a1c24', cloth2: '#1c3a5a', pose: 'lie' }); beast(b, 'camel', { x: 2.0, z: -1.0, ry: -1.2, seed: 38, cloth: '#1f5a6a' }); });
   make('tractor', (b) => {
     // harvest tractor and trailer heaped with seed pumpkins
     for (const s of [-1, 1]) { b.at(s * 0.85, 0, -0.3, HALF_PI, () => wheel(b, 0, 0.75, 0, 0.75, { w: 0.3, spokes: 8, rim: 'paint#d8d0c0' })); b.at(s * 0.68, 0, 1.6, HALF_PI, () => wheel(b, 0, 0.42, 0, 0.42, { w: 0.18, spokes: 6, rim: 'paint#d8d0c0' })); }
     b.box(-0.45, 0.7, -0.6, 0.45, 1.15, 2.0, 'paint#b82a1c', { bottom: true }).box(-0.4, 1.15, 0.7, 0.4, 1.55, 1.95, 'paint#b82a1c');
     b.cyl(0.25, 1.5, 1.2, 0.06, 0.06, 0.9, 'metal#333333');
     for (const s of [-1, 1]) b.box(s * 1.0 - 0.18, 1.35, -0.85, s * 1.0 + 0.18, 1.55, 0.25, 'paint#b82a1c');
-    person(b, { y: 0.8, z: -0.45, pose: 'sit', outfit: 'shirt', top: '#4a5a4a', bottom: '#33302c', head: 'cap', headColor: '#4a4030', skin: SKIN.turk[0], seed: 40 });
     b.beam(V(0, 0.75, -0.8), V(0, 0.75, -1.8), 0.12, 'metal#444444');
     b.box(-1.05, 0.75, -4.4, 1.05, 0.9, -1.8, 'paint#2a5a8a', { bottom: true });
     for (const s of [-1, 1]) { b.box(s * 1.05 - 0.04, 0.9, -4.4, s * 1.05 + 0.04, 1.35, -1.8, 'paint#2a5a8a'); b.at(s * 1.05, 0, -3.4, HALF_PI, () => wheel(b, 0, 0.45, 0, 0.45, { w: 0.18, spokes: 6 })); }
     const r = rng(41);
     for (let i = 0; i < 46; i++) ball(b, (r() - 0.5) * 1.8, 1.25 + r() * 0.35, -4.2 + r() * 2.2, 0.17, 0.15, 0.17, `paint${pick(r, ['#e8b822', '#d89a1a', '#c8c43a'])}`, { seg: 7, rings: 5 });
-    folk(b, [{ x: 2.2, z: -3.0, ry: -1.6, pose: 'bend', outfit: 'salwar', top: '#8a2a3a', bottom: '#2a3a5a', head: 'scarf', headColor: '#e8e0d0', skin: SKIN.turk[1], seed: 42 }, { x: 2.8, z: -1.2, ry: -2.2, pose: 'ground', outfit: 'salwar', top: '#3a6a4a', bottom: '#6a2a2a', head: 'scarf', headColor: '#c84a2a', skin: SKIN.turk[0], seed: 43 }]);
   });
   make('drying', (b) => {
     const r = rng(44);
@@ -291,7 +346,6 @@ async function cappadociaInit(assets, kit) {
     b.box(-4, -0.5, -2.6, 4, 2.6, -2.3, 'stone#d0a87c');
     for (let k = 0; k < 3; k++) { b.quad(V(-3.6 + k * 2.6, 0.05, 0.8), V(-1.4 + k * 2.6, 0.05, 0.8), V(-1.4 + k * 2.6, 0.05, -1.4), V(-3.6 + k * 2.6, 0.05, -1.4), 'fabric#e8e0cc'); for (let i = 0; i < 60; i++) ball(b, -3.5 + k * 2.6 + r() * 2.0, 0.09, -1.3 + r() * 2.0, 0.055, 0.035, 0.055, `paint${[pick(r, ['#e8861a', '#f0a020']), pick(r, ['#4a1c2a', '#6a2a34']), pick(r, ['#c82a18', '#a81c10'])][k]}`, { seg: 5, rings: 3 }); }
     for (let x = -3.4; x < 3.6; x += 0.62) for (let i = 0; i < 9; i++) ball(b, x + (r() - 0.5) * 0.12, 2.3 - i * 0.12, -2.22, 0.045, 0.1, 0.045, 'paint#b01c10', { seg: 5, rings: 3 });
-    folk(b, [{ x: 0.2, z: 1.4, ry: 3.0, pose: 'bend', outfit: 'salwar', top: '#4a4a7a', bottom: '#8a3a2a', head: 'scarf', headColor: '#f2ece0', skin: SKIN.turk[0], seed: 45 }]);
   });
 
   const populate = (f) => {
@@ -300,7 +354,7 @@ async function cappadociaInit(assets, kit) {
       if (id === 'goreme' && s % 11 === 5) for (const side of [-1, 1]) {
         const d = side * (pave + 4.6 + f.rnd() * 2);
         if (!f.free(s, d, 4)) { /* an event stands here */ } else if (f.rnd() < 0.62) { f.put(`cp_house${(f.rnd() * 3) | 0}`, s, d, { face: 'road', rot: (f.rnd() - 0.5) * 0.3, y: f.roadY(s) - 0.1, scale: [1, 0.82 + f.rnd() * 0.3, 1] }); f.reserve(s - 5, s + 5, d - 4.5, d + 4.5); }
-        else { f.put(`cp_cone${[1, 2, 0][(f.rnd() * 3) | 0]}`, s, d + side * 2.5, { face: 'road', y: f.roadY(s) - 0.5, rot: (f.rnd() - 0.5) * 0.8, scale: 0.75 + f.rnd() * 0.35 }); f.reserve(s - 5, s + 5, d - 4, d + 4); }
+        else { f.put(`cp_cone${[2, 1, 2, 2, 0][(f.rnd() * 5) | 0]}`, s, d + side * 2.5, { face: 'road', y: f.roadY(s) - 0.5, rot: (f.rnd() - 0.5) * 0.8, scale: 0.75 + f.rnd() * 0.35 }); f.reserve(s - 5, s + 5, d - 4, d + 4); }
       }
       // chimneys: crowding behind the houses in town, standing free in the valleys
       const dens = { goreme: [14, 22, 46], valley: [15, 14, 62], launch: [46, 60, 120], river: [60, 70, 140], uchisar: [26, 30, 90] }[id];
@@ -363,8 +417,8 @@ async function cappadociaInit(assets, kit) {
 }
 
 // gentle dry country that lifts into valley rims
-const CP_ROLL = hills({ amp: 7, from: 34, reach: 110, scale: 120, rise: 4 });
-const CP_FLAT = flat({ drop: 0.25, rough: 0.35 });
+const CP_ROLL = hills({ amp: 13, from: 20, reach: 75, scale: 95, rise: 9 });
+const CP_FLAT = hills({ amp: 7, from: 55, reach: 130, scale: 140, rise: 6 });
 
 const CAPPADOCIA = {
   id: 'tr-cappadocia', country: 'Thổ Nhĩ Kỳ', name: 'Cappadocia', flag: '🇹🇷', continent: 'middle-east', leftHand: false,
@@ -409,7 +463,7 @@ const CAPPADOCIA = {
     zones: [{ from: 0, limit: 35 }, { from: 1300, limit: 50 }, { from: 4000, limit: 40 }, { from: 5000, limit: 55 }],
     blend: 110,
     segments: [
-      { at: 0, id: 'goreme', name: 'Phố hang Göreme', pavement: 2.4, kerb: '#d8c098', terrain: sides(hills({ amp: 4, from: 30, reach: 90, scale: 100, rise: 3 })),
+      { at: 0, id: 'goreme', name: 'Phố hang Göreme', pavement: 2.4, kerb: '#d8c098', terrain: sides(hills({ amp: 7, from: 24, reach: 70, scale: 90, rise: 8 })),
         ground: { pave: ['paving', [1.2, 0.98, 0.74]], verge: ['sand', [1.1, 0.94, 0.72]], land: ['sand', [1.14, 0.96, 0.72]] },
         plants: [
           { kind: 'cp_poplarG', per100: 3, d: [18, 40], scale: [0.7, 1.1] },

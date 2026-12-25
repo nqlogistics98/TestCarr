@@ -4715,7 +4715,7 @@ async function uluruInit(assets, kit) {
   await kit.breathe();
 
   const red = rockMat({ key: 'ulrock', bed: 0.03, grain: 0.6, streak: 0.28, streakScale: [0.16, 0.012, 0.16], scale: 0.35 });
-  const conglom = rockMat({ key: 'olga', bed: 0.1, bedScale: 0.18, grain: 0.75, streak: 0.2, streakScale: [0.3, 0.02, 0.3], lichen: 0.12, scale: 0.8 });
+  const conglom = rockMat({ key: 'olga', bed: 0.14, bedScale: 0.18, grain: 0.45, streak: 0.24, streakScale: [0.3, 0.02, 0.3], lichen: 0.08, scale: 0.55 });
   P.mesh('uluru', monolith(760, 122, 420, 4), red, { castShadow: false });
   await kit.breathe();
   for (let i = 0; i < 3; i++) P.mesh(`olga${i}`, dome([105, 84, 70][i], [150, 126, 96][i], [95, 82, 72][i], 11 + i * 7), conglom);
@@ -4797,7 +4797,7 @@ async function uluruInit(assets, kit) {
     },
     walpa: (f) => {
       // two great heads close on either hand, the road running through the gap between them
-      for (const [ds, d, i, k] of [[170, -105, 0, 0.7], [215, 100, 1, 0.75], [330, -150, 1, 0.8], [400, 135, 2, 0.8], [520, -110, 2, 0.6]]) {
+      for (const [ds, d, i, k] of [[190, -135, 0, 0.68], [250, 128, 1, 0.72], [360, -190, 1, 0.8], [430, 160, 2, 0.8], [560, -125, 2, 0.6]]) {
         f.put(`ul_olga${i}`, f.at + ds, d, { y: f.roadY(f.at) - 3, scale: k, rot: f.rnd() * 6 });
         const R = [105, 84, 70][i] * k;
         for (let n = 0; n < 12; n++) {
@@ -4834,7 +4834,13 @@ async function uluruInit(assets, kit) {
 
   return {
     parts, populate, events,
-    update: ({ t }) => { clock.value = t; },
+    update: ({ t, night = 0 }) => {
+      clock.value = t;
+      // at sunset (and only then) the red rock seems to light from within, as the real one does
+      const k = clamp01(1 - Math.abs(night - 0.3) / 0.18);
+      red.emissive.setRGB(0.2 * k, 0.042 * k, 0.008 * k);
+      conglom.emissive.setRGB(0.13 * k, 0.03 * k, 0.008 * k);
+    },
     backdrop(b) {
       // the MacDonnell ranges, long blue-purple walls low on the horizon, far behind
       b.range({ r0: 2600, r1: 3200, na: 480, nr: 14, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.6) * b.inland(th + 1.9) * Math.max(0, 26 + 70 * b.fbm(x / 1100, z / 1100)) },

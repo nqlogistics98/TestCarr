@@ -35,3 +35,7 @@
 Sheets are being downloaded (node tools/fetch-refs.mjs --pages, list in .cache/refs/pages.txt). After the running audits finish, run a round that compares each of these with its sheet and fixes mismatches:
 ar-patagonia au-sydney au-uluru br-rio ca-rockies cu-havana eg-cairo ma-marrakech mx-guanajuato nz-southisland pe-cusco pf-borabora tz-serengeti us-newyork za-capetown vn-dalat vn-haivan cn-shanghai kr-seoul th-bangkok th-krabi id-bali sg-marina fr-provence, and the 12 built-in scenes (usa-*, europe-*, japan-*, iceland-*).
 Also any other place whose audit ran before its sheet existed.
+
+Reference sheets are now complete (.cache/refs/<id>/sheet.jpg, git-ignored). For the comparison round use
+japan-shonan-road (not japan-shonan, which is mostly old prints), vn-dalat-hills together with vn-dalat,
+and europe-paris-street together with europe-paris. usa-city includes a disaster photo: ignore it, use the skyline ones.

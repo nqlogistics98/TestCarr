@@ -47,13 +47,11 @@ function pinkShop(b, v, sign, r) {
   // goods hung out at the shop mouths
   const silks = ['#c8246a', '#e88a12', '#14807a', '#e8c020', '#7a2a9a', '#d83a22'];
   for (let i = 0; i < 6; i++) if ((i + v) % 2 === 0) { const x = x0 + 0.7 + i * 1.25; b.quad(V(x, 1.2, zf + 0.32), V(x + 0.42, 1.2, zf + 0.34), V(x + 0.4, 3.1, zf + 0.3), V(x + 0.02, 3.1, zf + 0.3), `fabric${silks[(i + v * 2) % 6]}`, { double: true }); }
-  if (v === 1) { person(b, { x: -2.6, z: zf + 0.55, ry: 0.5, outfit: 'kurta', top: '#f0e8da', bottom: '#f0e8da', head: 'turban', headColor: '#e83a6a', seed: 61 }); }
-  if (v === 3) { person(b, { x: 2.3, y: 0.3, z: zf - 0.1, ry: -0.3, pose: 'ground', outfit: 'kurta', top: '#c8d0d8', bottom: '#e8e2d0', head: 'hair', seed: 62 }); }
 }
 
 // the Palace of Winds: a honeycomb of five storeys of little bay windows rising to a curved crown
 function hawaMahal(b) {
-  const wall = `plaster${PINK}`, pale = `plaster${PINK_L}`, dk = `plaster${PINK_D}`, white = `paint${CHUNA}`;
+  const wall = floodlit('plaster', PINK), pale = floodlit('plaster', PINK_L), dk = `plaster${PINK_D}`, white = `paint${CHUNA}`;
   b.box(-21, -1.5, -8, 21, 0.6, 1.2, 'stone#c49a86');
   const tiers = [[20, 0.6, 5.2], [20, 5.8, 5], [16.5, 10.8, 4.4], [12, 15.2, 4.2], [7.2, 19.4, 4]];
   tiers.forEach(([hw, y, h], t) => {
@@ -74,7 +72,7 @@ function hawaMahal(b) {
         b.quad(q[0], q[1], q[1].clone().add(up), q[0].clone().add(up), pale);
         const m = a.clone().lerp(c, 0.5), dir = c.clone().sub(a).multiplyScalar(s < 0 ? 0.27 : -0.27), nrm = V(s * 0.03, 0, 0.03);
         const wq = (k, yy) => m.clone().addScaledVector(dir, k).add(nrm).setY(yy);
-        b.quad(wq(-1, y + 1.25), wq(1, y + 1.25), wq(1, y + h - 1.55), wq(-1, y + h - 1.55), 'lattice#c58a72');
+        b.quad(wq(-1, y + 1.25), wq(1, y + 1.25), wq(1, y + h - 1.55), wq(-1, y + h - 1.55), 'shutters#3a7a5c');
       }
       // corbelled foot and the little curved roof
       for (const [k, yy] of [[0.55, 0.0], [0.8, 0.16]]) b.box(cx - edge * k, y + yy, 0, cx + edge * k, y + yy + 0.18, out * k, white, { bottom: true });
@@ -215,7 +213,7 @@ function isarlat(b) {
 }
 // Albert Hall: the Indo-Saracenic museum in cream sandstone, arcades under domed kiosks
 function albertHall(b) {
-  const S = 'stone#e8ce9e', S2 = 'stone#d2ae7c', white = 'paint#f6ead2';
+  const S = floodlit('stone', '#e8ce9e'), S2 = floodlit('stone', '#d2ae7c'), white = 'paint#f6ead2';
   b.box(-36, -1, -14, 36, 1.8, 3, S2);
   for (let i = -8; i <= 8; i++) {
     const x = i * 4;
@@ -248,6 +246,7 @@ function jaipurSigns(kit) {
     shops: [s('जयपुर बंधेज साड़ी', 'BANDHEJ & LEHERIYA'), s('राजस्थान जूती घर', 'JUTTI · MOJARI'), s('लाख की चूड़ियाँ', 'LAC BANGLES'), s('ब्लू पॉटरी', 'BLUE POTTERY')],
     gate: kit.sign({ w: 4, h: 0.55, lines: [{ t: 'त्रिपोलिया बाज़ार · TRIPOLIA BAZAR', size: 0.24 }], bg: '#f4ede0', fg: '#22160e', border: '#b9604a', lit: 0.3 }),
     kachori: s('प्याज़ कचौरी', 'MIRCHI BADA · LASSI'),
+    piyau: s('शीतल जल प्याऊ', 'DRINKING WATER'),
     puppet: s('कठपुतली', 'RAJASTHANI PUPPETS'),
     chai: s('चाय की थड़ी', 'MASALA CHAI'),
   };
@@ -266,6 +265,13 @@ async function jaipurInit(assets, kit) {
   await kit.breathe();
   make('jalmahal', jalMahal);
   make('hawa', hawaMahal);
+  make('marigoldbed', (b) => {
+    // a long stone bed of marigolds and shrubs edging the square
+    const r = rng(51);
+    b.box(-9, -0.3, -1, 9, 0.35, 1, 'stone#c8927a');
+    b.box(-8.8, 0.35, -0.82, 8.8, 0.45, 0.82, 'leaf#3c6a26');
+    for (let i = 0; i < 260; i++) { const p = V((r() - 0.5) * 17.4, 0.45 + r() * 0.18, (r() - 0.5) * 1.5); b.blade(p, p.clone().add(V(0.14, 0.02, 0.02)), p.clone().add(V(0.05, 0.1, -0.09)), r() < 0.7 ? 'leaf#f28a0a' : 'leaf#f8c018'); }
+  });
   await kit.breathe();
   make('tripolia', (b) => tripoliaGate(b, sg.gate, 4.6));
   make('isarlat', isarlat);
@@ -279,16 +285,30 @@ async function jaipurInit(assets, kit) {
   make('camels', (b) => {
     b.at(-2.6, 0, 0, Math.PI / 2, () => camelCart(b, { seed: 11 }));
     beast(b, 'camel', { x: 3.6, z: -0.6, ry: -0.9, pose: 'lie', seed: 12, cloth: '#c22a5a', cloth2: '#e8a81a' });
-    person(b, { x: 2.6, z: 1.1, ry: -0.2, outfit: 'dhoti', top: '#f0ead8', bottom: '#f0ead8', head: 'turban', headColor: '#e8461e', beard: '#c8c4bc', seed: 13 });
   });
   make('turbans', (b) => {
-    const tones = ['#e8461e', '#f0c020', '#d82a6a', '#1f8a6a'];
-    b.box(-2.4, -0.3, -0.5, 2.4, 0.45, 0.5, 'stone#d8b898');
-    for (let i = 0; i < 4; i++) person(b, { x: -1.7 + i * 1.15, y: -0.05, z: 0.1, ry: (i - 1.5) * -0.18, pose: 'sit', outfit: 'kurta', top: i % 2 ? '#f2ece0' : '#e8e0cc', bottom: '#eee8da', head: 'turban', headColor: tones[i], beard: i % 2 ? '#d0ccc4' : '#2a2018', seed: 70 + i });
+    // turban cloths, nine metres each, dyed in stripes and strung out in the sun to dry
+    const r = rng(70), tones = ['#e8461e', '#f0c020', '#d82a6a', '#1f8a6a', '#e87a12', '#7a2a9a'];
+    for (const z of [-1.4, 0.2]) {
+      for (const x of [-4.4, 4.4]) { b.beam(V(x, -0.3, z), V(x * 0.97, 4.1, z), 0.11, 'wood#8a6a44'); b.beam(V(x, 1.9, z), V(x * 1.08, -0.2, z + 0.7), 0.07, 'wood#8a6a44'); }
+      b.beam(V(-4.4, 4.0, z), V(4.4, 4.0, z), 0.08, 'wood#9a7a50');
+      for (let i = 0; i < 9; i++) {
+        const x = -3.9 + i * 0.93 + (z > 0 ? 0.3 : 0), c = tones[(i + (z > 0 ? 2 : 0)) % 6], c2 = tones[(i + 3) % 6], low = 0.35 + r() * 0.7;
+        grid(b, 2, 14, (u, v) => V(x + u * 0.29 + 0.05 * noise(v * 0.7, i), lerp(low, 4.0, v / 14), z + 0.2 * noise(i * 1.3, v * 0.35) * (1 - v / 14)), 'fabric', { color: (u, v) => col((v + i) % 4 < 2 ? c : (v + i) % 4 === 2 ? '#f4ead8' : c2) });
+      }
+    }
+    for (const [x, c] of [[-2.8, '#c22a5a'], [-0.9, '#e8a81a'], [1.5, '#1f6a8a']]) { turned(b, x, 0, 1.5, [[0.34, 0], [0.5, 0.4], [0.52, 0.46], [0.46, 0.46]], 'metal#8a6a50', { seg: 14 }); b.cyl(x, 0.4, 1.5, 0.45, 0.45, 0.03, `paint${c}`, { seg: 14 }); }
   });
   make('women', (b) => {
-    const looks = [['#d8246a', '#c2163a', '#e8c040'], ['#e88a12', '#e8461e', '#f0d060'], ['#14807a', '#1f5aa8', '#e8c040']];
-    looks.forEach(([top, skirt, edge], i) => person(b, { x: -1.3 + i * 1.3, z: (i % 2) * 0.3, ry: (i - 1) * -0.25, pose: i === 1 ? 'walk' : 'stand', outfit: 'lehenga', top, bottom: skirt, head: 'odhni', headColor: top, border: edge, load: i === 2 ? 'pot' : undefined, pot: '#c8a050', seed: 80 + i }));
+    // a piyau, the shaded stall where drinking water is given freely to passers-by
+    b.box(-1.9, -0.3, -0.9, 1.9, 0.62, 0.7, `plaster${PINK}`).box(-2.0, 0.62, -0.98, 2.0, 0.74, 0.8, 'marble#efe6d8');
+    for (let i = 0; i < 5; i++) pot(b, -1.45 + i * 0.72, 0.74, -0.35, 1.25, i % 2 ? '#a8502e' : '#b8663a');
+    for (let i = 0; i < 4; i++) turned(b, -1.1 + i * 0.7, 0.74, 0.35, [[0.07, 0], [0.13, 0.08], [0.11, 0.17], [0.05, 0.22], [0.08, 0.26]], 'metal#d0a050', { seg: 12 });
+    for (const x of [-2.1, 2.1]) for (const z of [-1.0, 0.85]) b.beam(V(x, 0, z), V(x, 2.7, z), 0.09, 'wood#6a4a2c');
+    b.hip(0, 2.7, -0.08, 4.3, 2.0, 0.85, 'thatch#c0a060', { over: 0.45, ridge: false });
+    b.sign(sg.piyau, 0, 2.42, 0.95, { width: 1.9 });
+    b.box(-1.9, 0.15, 0.7, 1.9, 0.45, 0.72, `paint${CHUNA}`);
+    for (const x of [-2.5, 2.55]) pot(b, x, 0, 0.6, 2.1, '#9a4a2a');
   });
   make('peacocks', (b) => {
     peacock(b, { x: 0, ry: 0.2, fan: true, seed: 8 }); peacock(b, { x: 2.3, z: 0.7, ry: -1.9, seed: 9 }); peacock(b, { x: -2, z: -0.4, ry: 2, seed: 10 });
@@ -303,8 +323,6 @@ async function jaipurInit(assets, kit) {
     stall(b, r, { w: 2.8, goods: 'fruit', colors: ['#c8821e', '#d89a2a', '#b8701a'], cloth: '#1f6a5a', vendor: { outfit: 'shirt', top: '#e8e4da', bottom: '#4a443a', head: 'cap', headColor: '#e8e4da' } });
     turned(b, -1.0, 0.88, -0.1, [[0.2, 0], [0.42, 0.14], [0.45, 0.17], [0.4, 0.17], [0.02, 0.04]], 'metal#2a2a2c', { seg: 14 });
     b.sign(sg.kachori, 0, 2.95, 0.82, { width: 3 });
-    person(b, { x: -0.6, z: 1.25, ry: Math.PI + 0.2, outfit: 'shirt', top: '#3a5a8a', bottom: '#2a2a30', head: 'hair', seed: 15 });
-    person(b, { x: 0.5, z: 1.35, ry: Math.PI - 0.2, outfit: 'sari', top: '#c22a5a', bottom: '#c22a5a', head: 'odhni', headColor: '#c22a5a', border: '#e8c040', seed: 16 });
   });
   make('puppets', (b) => {
     // kathputli: wooden-headed string puppets in bright skirts, hung in rows
@@ -320,14 +338,10 @@ async function jaipurInit(assets, kit) {
       turned(b, x, y - 0.78, 0.05, [[0.16 + r() * 0.02, 0], [0.09, 0.3], [0.05, 0.56]], `fabric${c}`, { seg: 10, sz: 0.55, color: (u, j) => col(j === 0 ? '#e8c040' : c) });
     }
     b.sign(sg.puppet, 0, 2.98, 0.06, { width: 3.4 });
-    person(b, { x: 2.8, z: 0.5, ry: -0.6, outfit: 'kurta', top: '#f2ead8', bottom: '#f2ead8', head: 'turban', headColor: '#d8246a', hold: true, seed: 18 });
-    person(b, { x: -2.9, y: 0, z: 0.7, ry: 0.6, pose: 'ground', outfit: 'kurta', top: '#d0a85a', bottom: '#e8e0d0', head: 'turban', headColor: '#c2242a', beard: '#1a1410', seed: 19 });
   });
   make('bangles', (b) => {
     const r = rng(20);
     stall(b, r, { w: 2.6, goods: 'bangles', colors: ['#c22a3a', '#e8a81a', '#1f8a5a', '#2a5ab0', '#a82a8a'], cloth: '#8a2a5a', vendor: { outfit: 'kurta', top: '#d8d0c0', bottom: '#d8d0c0', head: 'hair', beard: '#1a1410' } });
-    person(b, { x: -0.55, z: 1.25, ry: Math.PI + 0.25, outfit: 'lehenga', top: '#e88a12', bottom: '#1f5aa8', head: 'odhni', headColor: '#e88a12', border: '#e8c040', seed: 21 });
-    person(b, { x: 0.45, z: 1.3, ry: Math.PI - 0.25, outfit: 'sari', top: '#14807a', bottom: '#14807a', head: 'hair', seed: 22 });
   });
   make('bluepottery', (b) => {
     const r = rng(23);
@@ -341,7 +355,6 @@ async function jaipurInit(assets, kit) {
       }
     }
     for (let i = 0; i < 6; i++) pot(b, -1.8 + i * 0.7, 0.1, 0.5, 0.8 + r() * 0.3, i % 2 ? '#1f4aa8' : '#2a9aa8');
-    person(b, { x: 2.5, z: 0.3, ry: -0.8, pose: 'ground', outfit: 'kurta', top: '#f0ead8', bottom: '#d8d0c0', head: 'topi', headColor: '#ddd', hold: true, seed: 24 });
     awning(b, -2.3, 2.3, 2.75, -0.85, 1.7, 'fabric#2a5a9a', { drop: 0.35 });
   });
   make('bandhani', (b) => {
@@ -354,14 +367,11 @@ async function jaipurInit(assets, kit) {
       grid(b, 3, 12, (u, v) => V(x + u * 0.36, 4.35 - (1 - v / 12) * 3.9, -0.6 + 0.14 * Math.sin(v / 12 * 7 + wave) * (1 - v / 12)), 'fabric', { color: (u, v) => col((u + v * 2) % 5 === 0 ? '#f8eede' : c) });
       grid(b, 3, 12, (u, v) => V(x + (3 - u) * 0.36, 4.35 - (1 - v / 12) * 3.9, -0.62 + 0.14 * Math.sin(v / 12 * 7 + wave) * (1 - v / 12)), 'fabric', { color: (u, v) => col((u + v * 2) % 5 === 0 ? '#f8eede' : c) });
     }
-    person(b, { x: -3, z: 0.8, ry: 2.8, outfit: 'lehenga', top: '#e8821a', bottom: '#c2242a', head: 'odhni', headColor: '#e8821a', border: '#f0d060', seed: 26 });
-    person(b, { x: 2.4, z: 0.7, ry: 3.4, pose: 'bend', outfit: 'dhoti', top: '#d8d0c0', bottom: '#e8e0d0', head: 'turban', headColor: '#1f8a6a', tail: false, seed: 27 });
   });
   make('chai', (b) => {
     const r = rng(28);
     stall(b, r, { w: 2.2, goods: 'pots', colors: ['#b8623a'], cloth: '#7a3a12', vendor: { outfit: 'kurta', top: '#c8c0ac', bottom: '#c8c0ac', head: 'turban', headColor: '#f0c020', beard: '#2a2018' } });
     b.sign(sg.chai, 0, 2.9, 0.82, { width: 2.6 });
-    for (let i = 0; i < 2; i++) person(b, { x: -0.6 + i * 1.2, z: 1.3, ry: Math.PI + (i - 0.5) * 0.6, outfit: 'shirt', top: i ? '#8a3a2a' : '#c8c8c0', bottom: '#2a3040', head: 'hair', hold: true, seed: 29 + i });
   });
   make('cows', (b) => { beast(b, 'cow', { x: 0, ry: 1.4, pose: 'lie', coat: '#e8e2d6', seed: 30 }); beast(b, 'cow', { x: 2.6, z: -0.3, ry: -0.5, coat: '#b8a890', seed: 31 }); heap(b, rng(2), 1.4, 0, 0.8, '#8a9a34', 0.4, 36, 0.05); });
   make('pigeonsgrain', (b) => {
@@ -372,8 +382,6 @@ async function jaipurInit(assets, kit) {
       ball(b, x + Math.sin(a) * 0.11, 0.18, z + Math.cos(a) * 0.11, 0.038, 0.04, 0.042, 'paint#4a5a70', { seg: 6, rings: 3 });
       b.blade(V(x - Math.sin(a) * 0.1, 0.12, z - Math.cos(a) * 0.1), V(x - Math.sin(a) * 0.24 + 0.03, 0.09, z - Math.cos(a) * 0.24), V(x - Math.sin(a) * 0.24 - 0.03, 0.09, z - Math.cos(a) * 0.24), 'paint#5a626c');
     }
-    person(b, { x: -3.4, z: 1.0, ry: 1.2, outfit: 'kurta', top: '#e8e0d0', bottom: '#e8e0d0', head: 'turban', headColor: '#d82a6a', hold: true, seed: 33 });
-    person(b, { x: 3.6, z: 0.4, ry: -1.4, outfit: 'shirt', top: '#4a6a8a', bottom: '#2a2a34', head: 'hair', seed: 34, s: 0.72 });
   });
   make('fountain', (b) => {
     turned(b, 0, -0.3, 0, [[4.6, 0], [4.6, 0.8], [4.2, 0.85], [4.2, 0.55], [0.3, 0.5]], 'stone#d8ac94', { seg: 20 });
@@ -437,7 +445,7 @@ async function jaipurInit(assets, kit) {
   };
 
   const events = {
-    amber(f) { f.put('jp_amber', f.at, f.half + 112, { face: 'road', y: f.groundY(f.at, f.half + 100) - 4, scale: 1.15 }); },
+    amber(f) { f.put('jp_amber', f.at + 40, f.half + 108, { face: 'road', rot: 0.35, y: f.groundY(f.at + 40, f.half + 96) - 5, scale: 1.55 }); },
     peacocks: place('peacocks', 4.5, -1),
     camels: place('camels', 3.6, 1),
     monkeys: place('monkeys', 2.4, -1),
@@ -460,15 +468,19 @@ async function jaipurInit(assets, kit) {
     bandhani: place('bandhani', 3.6, -1),
     chai: place('chai', 1.6, 1),
     cows: place('cows', 3.0, -1),
-    hawamahal(f) { f.put('jp_hawa', f.at, -(f.half + 13), { face: 'road', y: f.roadY(f.at) - 0.1 }); },
+    // the palace turns a shoulder to oncoming traffic across an open square, so it is seen whole on the way in
+    hawamahal(f) { const at = f.at + 96; f.put('jp_hawa', at, -(f.half + 23), { face: 'road', rot: -0.6, y: f.roadY(at) - 0.1 }); for (const ds of [8, 40, 68]) f.put('jp_marigoldbed', f.at + ds, -(f.half + 8), { y: f.roadY(f.at + ds) - 0.05, rot: f.heading(f.at + ds) + HALF_PI }); },
     isarlat(f) {
       f.put('jp_isarlat', f.at, f.half + 17, { face: 'road', y: f.roadY(f.at) - 0.2 });
       for (let i = 0; i < 4; i++) f.put(`jp_shop${i}`, f.at - 18 + i * 12, f.half + 30, { face: 'road', y: f.roadY(f.at) - 0.1 });
     },
     fountain(f) { f.put('jp_fountain', f.at, f.half + 8, { y: f.roadY(f.at) - 0.1 }); f.put('jp_turbans', f.at + 8, f.half + 4.5, { face: 'road', y: f.roadY(f.at + 8) - 0.05 }); },
+    // the museum stands back across its lawns, turned towards traffic coming up to it
     alberthall(f) {
-      f.put('jp_albert', f.at, f.half + 30, { face: 'road', y: f.roadY(f.at) - 0.1 });
-      f.build((b) => { for (const x of [-20, 20]) b.box(x - 13, -0.6, -9, x + 13, 0.05, 9, 'leaf#5f8a36'); b.box(-6, -0.6, -12, 6, 0.08, 12, 'stone#d8b8a0'); }, f.at, f.half + 14, { face: 'road', y: f.roadY(f.at) - 0.06 });
+      const at = f.at + 90;
+      f.put('jp_albert', at, f.half + 44, { face: 'road', rot: 0.55, y: f.roadY(at) - 0.1 });
+      f.build((b) => { for (const x of [-20, 20]) b.box(x - 13, -0.6, -9, x + 13, 0.05, 9, 'leaf#5f8a36'); b.box(-6, -0.6, -12, 6, 0.08, 12, 'stone#d8b8a0'); }, at - 10, f.half + 20, { face: 'road', y: f.roadY(at) - 0.06 });
+      for (const ds of [14, 46]) f.put('jp_marigoldbed', f.at + ds, f.half + 8, { y: f.roadY(f.at + ds) - 0.05, rot: f.heading(f.at + ds) + HALF_PI });
     },
     pigeons: (f) => { place('pigeonsgrain', 3.4, 1)(f); },
   };
@@ -515,8 +527,8 @@ const JAIPUR = {
     peacocks: 'Công xanh sống hoang trên đồi Aravalli',
     camels: 'Lạc đà kéo xe là cảnh quen thuộc của Rajasthan',
     monkeys: 'Khỉ rhesus trên tường thành Amber',
-    turbans: 'Đàn ông Rajasthan quấn khăn safa nhiều màu',
-    women: 'Phụ nữ Rajasthan mặc lehenga và trùm odhni, đội bình nước',
+    turbans: 'Khăn turban dài chín mét nhuộm sọc lehariya, căng phơi ngoài trời ở Rajasthan',
+    women: 'Piyau: quầy nước uống miễn phí với nồi đất matka, quen thuộc ở Rajasthan',
     jalmahal: 'Jal Mahal, cung điện nổi giữa hồ Man Sagar',
     kites: 'Tháng Giêng Jaipur thả diều dày đặc trời mừng Makar Sankranti',
     citygate: 'Cổng ba nhịp kiểu Tripolia của thành cổ Jaipur',
@@ -583,14 +595,14 @@ const JAIPUR = {
       { at: 140, span: 8, kind: 'camels', name: 'Đoàn xe lạc đà', clear: [4, 14] },
       { at: 340, span: 8, kind: 'peacocks', name: 'Chim công trên đồi', clear: [-14, -4] },
       { at: 560, span: 40, kind: 'amber', name: 'Pháo đài Amber', lead: 1100, trail: 320, clear: [60, 180] },
-      { at: 760, span: 8, kind: 'women', name: 'Phụ nữ đội nước về làng', clear: [-10, -4] },
+      { at: 760, span: 8, kind: 'women', name: 'Quầy nước piyau bên đường', clear: [-10, -4] },
       { at: 980, span: 12, kind: 'monkeys', name: 'Khỉ trên tường đá', clear: [-10, -4] },
-      { at: 1180, span: 8, kind: 'turbans', name: 'Các cụ quấn khăn safa', clear: [4, 10] },
+      { at: 1180, span: 8, kind: 'turbans', name: 'Phơi khăn turban mới nhuộm', clear: [4, 10] },
       { at: 1390, span: 8, kind: 'camels', name: 'Lạc đà nghỉ chân', clear: [4, 14] },
       { at: 1580, span: 8, kind: 'chai', name: 'Quán chai ven hồ', clear: [4, 10] },
       { at: 1790, span: 12, kind: 'bandhani', name: 'Phơi vải bandhani', clear: [-12, -4] },
       { at: 2100, span: 40, kind: 'jalmahal', name: 'Jal Mahal giữa hồ Man Sagar', lead: 1100, trail: 300 },
-      { at: 2330, span: 8, kind: 'women', name: 'Dạo bờ hồ', clear: [-10, -4] },
+      { at: 2330, span: 8, kind: 'women', name: 'Quán nước bên hồ', clear: [-10, -4] },
       { at: 2520, span: 10, kind: 'puppets', name: 'Sạp rối kathputli', clear: [4, 12] },
       { at: 2720, span: 8, kind: 'cows', name: 'Bò thiêng nghỉ trưa', clear: [-10, -4] },
       { at: 2940, kind: 'citygate', name: 'Cổng vào Phố Hồng', clear: [[-16, -4], [4, 16]] },
@@ -598,7 +610,7 @@ const JAIPUR = {
       { at: 3270, span: 8, kind: 'bangles', name: 'Hàng vòng tay lắc', clear: [-9, -4] },
       { at: 3440, span: 8, kind: 'kachori', name: 'Hàng kachori nóng', clear: [-9, -4] },
       { at: 3610, span: 10, kind: 'bluepottery', name: 'Gốm xanh Jaipur', clear: [4, 9] },
-      { at: 3900, span: 30, kind: 'hawamahal', name: 'Hawa Mahal, Cung điện Gió', lead: 900, trail: 200, clear: [-40, -7] },
+      { at: 3810, span: 118, kind: 'hawamahal', name: 'Hawa Mahal, Cung điện Gió', lead: 900, trail: 200, clear: [-48, -4] },
       { at: 4080, span: 8, kind: 'chai', name: 'Chai nhìn sang Hawa Mahal', clear: [4, 9] },
       { at: 4240, span: 10, kind: 'puppets', name: 'Rối dây phố cổ', clear: [4, 9] },
       { at: 4400, span: 60, kind: 'kites', name: 'Diều trên mái phố' },
@@ -608,8 +620,8 @@ const JAIPUR = {
       { at: 5200, span: 8, kind: 'camels', name: 'Xe lạc đà qua quảng trường', clear: [4, 14] },
       { at: 5380, span: 8, kind: 'kachori', name: 'Sạp ăn vặt', clear: [-12, -4] },
       { at: 5640, span: 10, kind: 'pigeons', name: 'Đàn bồ câu', clear: [4, 14] },
-      { at: 5900, span: 40, kind: 'alberthall', name: 'Bảo tàng Albert Hall', lead: 800, trail: 260, clear: [4, 52] },
-      { at: 6070, span: 8, kind: 'women', name: 'Dạo vườn Ram Niwas', clear: [-10, -4] },
+      { at: 5820, span: 130, kind: 'alberthall', name: 'Bảo tàng Albert Hall', lead: 800, trail: 260, clear: [4, 70] },
+      { at: 6070, span: 8, kind: 'women', name: 'Quán nước vườn Ram Niwas', clear: [-10, -4] },
       { at: 6230, span: 8, kind: 'peacocks', name: 'Công múa trong vườn', clear: [-14, -4] },
       { at: 6340, span: 40, kind: 'kites', name: 'Diều chiều' },
     ],

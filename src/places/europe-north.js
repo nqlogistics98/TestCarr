@@ -26,8 +26,8 @@ const shapes = () => (SHAPES ||= {
 const blob = (b, x, y, z, rx, ry, rz, mat, { small = false, rot } = {}) => b.mesh(small ? shapes().ball8 : shapes().ball, mat, mtx(x, y, z, { s: [rx, ry, rz], ...rot }));
 
 // an irregular boulder: broken faces, a flat foot, and moss or lichen on what looks at the sky
-function boulder(b, rnd, x, y, z, rx, ry, rz, { stone = ['stone#a6a49c', 'stone#908e86', 'stone#b4b1a8'], moss = 'stone#737a52', mossy = 0.45 } = {}) {
-  const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, k = rnd() * 90, v = V(), lean = (rnd() - 0.5) * 0.5;
+function boulder(b, rnd, x, y, z, rx, ry, rz, { stone = ['stone#a6a49c', 'stone#908e86', 'stone#b4b1a8'], moss = 'stone#737a52', mossy = 0.45, detail = 2 } = {}) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, k = rnd() * 90, v = V(), lean = (rnd() - 0.5) * 0.5;
   const cut = [0, 1, 2].map(() => ({ n: V(rnd() - 0.5, rnd() * 0.7 - 0.2, rnd() - 0.5).normalize(), at: 0.62 + rnd() * 0.2 }));
   const pts = [];
   for (let i = 0; i < p.count; i++) {
@@ -3458,7 +3458,7 @@ async function tulipInit(assets, kit) {
     eut_bloom1: (b) => tulips(b, kit.rng(67), { n: 34, spread: 0.8, colour: BLOOM[1] }),
     eut_bloom2: (b) => tulips(b, kit.rng(68), { n: 34, spread: 0.8, colour: BLOOM[2] }),
     eut_reeds: { fn: (b) => reeds(b, kit.rng(61)), detail: true },
-    eut_rocks: (b) => { const r = kit.rng(65); for (let j = 0; j < 8; j++) boulder(b, r, (r() - 0.5) * 3, r() * 0.2, (r() - 0.5) * 3, 0.5 + r() * 0.4, 0.3, 0.45 + r() * 0.35, { stone: ['stone#a4a49e', 'stone#8c8c88', 'stone#b6b4ac'], moss: 'stone#7a7c62', mossy: 0.25 }); },
+    eut_rocks: (b) => { const r = kit.rng(65); for (let j = 0; j < 7; j++) boulder(b, r, (r() - 0.5) * 3, r() * 0.2, (r() - 0.5) * 3, 0.52 + r() * 0.42, 0.32, 0.48 + r() * 0.36, { stone: ['stone#a4a49e', 'stone#8c8c88', 'stone#b6b4ac'], moss: 'stone#7a7c62', mossy: 0.25, detail: 1 }); },
     eut_lamp: (b) => lamp(b, 'dutch'),
     eut_bike: (b) => dutchBike(b, '#14171a'),
     eut_bike2: (b) => dutchBike(b, '#7a1a1e'),
@@ -4887,7 +4887,18 @@ function pragueHouse(b, rnd, { w = 9, floors = 4, stucco = '#e8c87a', crown = 'g
   for (let i = 0; i < bays; i++) {
     const x = -w / 2 + ((i + 0.5) * w) / bays, hw = (w / bays) * 0.33, arch = ground === 'arch';
     const pts = arch ? [[x - hw, 0.42], [x + hw, 0.42], [x + hw, 2.5], [x + hw * 0.7, 2.95], [x, 3.12], [x - hw * 0.7, 2.95], [x - hw, 2.5]] : [[x - hw, 0.42], [x + hw, 0.42], [x + hw, 3.0], [x - hw, 3.0]];
-    extrude(b, pts, zf, zf + 0.05, i === (bays >> 1) ? 'door#4a2a1c' : { l: 'window', cell: 9 }, { back: false, side: stone });
+    const door = i === (bays >> 1);
+    // dark reflecting panes (lamp-lit after dark) behind painted timber frames; the door in the middle
+    extrude(b, pts, zf, zf + 0.05, door ? 'door#4a2a1c' : { l: 'glass', c: '#27323c', glow: 0.22, glowColor: '#ffc878' }, { back: false, side: stone });
+    if (!door) {
+      const frame = i % 2 ? 'wood#5a3a24' : 'wood#3c4a3a';
+      for (const x0 of [x - hw + 0.05, x, x + hw - 0.05]) b.box(x0 - 0.04, 0.42, zf + 0.05, x0 + 0.04, 2.55, zf + 0.09, frame);
+      for (const y of [0.42, 1.0, 2.45]) b.box(x - hw, y, zf + 0.05, x + hw, y + 0.09, zf + 0.1, frame);
+      b.box(x - hw, 0.42, zf + 0.05, x + hw, 1.0, zf + 0.075, frame);
+      for (const k of [-0.5, 0.5]) b.beam(V(x, 2.5, zf + 0.07), V(x + k * hw, 2.93 - Math.abs(k) * 0.06, zf + 0.07), 0.05, frame);
+    }
+    // the arch stones
+    if (arch) for (let j = 3; j < pts.length; j++) b.beam(V(pts[j - 1][0], pts[j - 1][1], zf + 0.06), V(pts[j][0], pts[j][1], zf + 0.06), 0.16, 'stone#e4dcc6');
   }
   b.box(-w / 2 - 0.12, 3.6, zf - 0.1, w / 2 + 0.12, 3.86, zf + 0.28, stone);
   for (let fl = 0; fl < floors; fl++) {
@@ -5058,6 +5069,16 @@ function rider(b) {
   b.beam(V(0.2 * k, y0 + 1.2 * k, 0.3 * k), V(0.2 * k, y0 + 3.7 * k, 0.3 * k), 0.09, bronze);
   b.tri(V(0.2 * k, y0 + 3.65 * k, 0.3 * k), V(0.2 * k, y0 + 3.2 * k, 0.3 * k), V(0.2 * k, y0 + 3.45 * k, -0.45 * k), bronze);
   b.tri(V(0.2 * k, y0 + 3.2 * k, 0.3 * k), V(0.2 * k, y0 + 3.65 * k, 0.3 * k), V(0.2 * k, y0 + 3.45 * k, -0.45 * k), bronze);
+}
+
+// the Jan Hus memorial: the reformer upright among a low bronze crowd on a broad stone base
+function husMemorial(b, rnd) {
+  const bronze = { l: 'metal', c: '#46594e', rough: 0.6, metal: 0.45 };
+  b.lathe(0, -0.2, 0, [[5.4, 0], [5.2, 0.45], [4.4, 0.55], [4.2, 0.9], [3.2, 1.05]], 'stone#a39a8a', { seg: 20 });
+  for (let i = 0; i < 46; i++) { const a = rnd() * TAU, r = 1.0 + rnd() * 2.0; blob(b, Math.cos(a) * r, 1.0 + rnd() * 0.5, Math.sin(a) * r * 0.7, 0.3 + rnd() * 0.3, 0.45 + rnd() * 0.45, 0.3 + rnd() * 0.25, bronze, { small: true }); }
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.5; person(b, { x: Math.cos(a) * 2.4, y: 0.95, z: Math.sin(a) * 1.7, ry: a + PI / 2, coat: '#46594e', legs: '#46594e', skin: '#56695e', hair: '#36493e', skirt: '#46594e', h: 2.3, arms: i % 2 ? 'front' : 'down' }); }
+  person(b, { y: 2.2, coat: '#46594e', legs: '#46594e', skin: '#56695e', hair: '#36493e', skirt: '#46594e', h: 3.6 });
+  skinned(b, [{ c: V(0, 2.2, 0), rx: 0.75, rz: 0.55 }, { c: V(0, 3.6, 0), rx: 0.55, rz: 0.4 }, { c: V(0, 4.55, 0), rx: 0.42, rz: 0.3 }], bronze, 10);
 }
 
 // a saint on the parapet of the stone bridge
@@ -5247,6 +5268,18 @@ async function pragueInit(assets, kit) {
       b.gable(0, H + 0.25, 0, w, 8, 3.6, i === 3 ? 'darktile#8a3a26' : CZ_ROOF, { over: 0.2, wall: `plaster${c}` });
       chimney(b, w * 0.28, H + 2.8, -0.5, { w: 0.7, d: 0.5, h: 0.8, mat: `plaster${c}`, pots: 1 });
     }])),
+    // a café terrace: two round tables with chairs under a square cream parasol, a planter beside
+    ecz_terrace: (b) => {
+      b.cyl(0, 0, 0, 0.04, 0.04, 2.5, 'metal#2a2e30', { seg: 6 });
+      b.pyramid(0, 2.25, 0, 3.0, 3.0, 0.55, 'fabric#e8dcc0');
+      for (const k of [-1, 1]) for (const [a, c] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) b.tri(V(a * 1.5 + c * k * 0.75, 2.26, c * 1.5 + a * k * 0.75), V(a * 1.5 - c * k * 0.75, 2.26, c * 1.5 - a * k * 0.75), V(a * 1.5, 1.98, c * 1.5), 'fabric#8a2a28');
+      for (const z of [-0.95, 0.95]) {
+        b.cyl(0, 0.72, z, 0.36, 0.36, 0.04, 'wood#8a6a48', { seg: 10 }).cyl(0, 0, z, 0.03, 0.03, 0.72, 'metal#2a2e30', { seg: 5 });
+        for (const x of [-0.65, 0.65]) b.at(x, 0, z, x < 0 ? PI / 2 : -PI / 2, () => { for (const q of [-0.18, 0.18]) b.beam(V(q, 0, -0.18), V(q, 0.92, -0.22), 0.03, 'metal#2a2e30').beam(V(q, 0, 0.18), V(q, 0.45, 0.18), 0.03, 'metal#2a2e30'); b.box(-0.21, 0.45, -0.21, 0.21, 0.49, 0.21, 'wood#6a4a30'); b.box(-0.21, 0.72, -0.24, 0.21, 0.9, -0.2, 'wood#6a4a30'); });
+      }
+      b.box(1.55, 0, -0.9, 1.95, 0.55, 0.9, 'wood#3a4a3a');
+      for (let i = 0; i < 5; i++) blob(b, 1.75, 0.68, -0.7 + i * 0.35, 0.24, 0.2, 0.2, i % 2 ? 'leaf#4a7a2e' : 'leaf#66902e', { small: true });
+    },
     ecz_lamp: (b) => lamp(b, 'ornate'),
     ecz_tram: (b) => pragueTram(b),
     ecz_saint: (b) => saint(b, kit.rng(122)),
@@ -5276,6 +5309,10 @@ async function pragueInit(assets, kit) {
       if (id === 'vinohrady' && s % 10 === 5) for (const k of [-1, 1]) wallAt(k, 5.4, house(Math.floor(s / 10) + (k > 0 ? 3 : 0)));
       if (id === 'vaclav' && s % 11 === 5) for (const k of [-1, 1]) wallAt(k, 17, house(Math.floor(s / 11) + (k > 0 ? 6 : 1)));
       if (id === 'vaclav' && s % 14 === 7) for (const k of [-1, 1]) f.build((b) => { b.box(-2.6, -0.2, -3, 2.6, 0.18, 3, 'stone#9a948a'); flowers(b, 0, 0.3, -1.6, 3.6, f.rnd, { heads: ['#d8141f', '#ffc800', '#f4efe0'], n: 90, box: null }); flowers(b, 0, 0.3, 1.0, 3.6, f.rnd, { heads: ['#ee5f96', '#64207e', '#f4efe0'], n: 90, box: null }); }, s, k * (h + 8.5), { y: f.roadY(s) - 0.2, rot: f.heading(s) });
+      if (id === 'staromak' && s % 6 === 2) for (const k of [-1, 1]) {
+        const d = k * (h + (k > 0 ? 13 : 16.5));
+        if (hash(Math.floor(s / 42) * 5.3 + k) > 0.3 && f.free(s, d, 2.4)) f.put('ecz_terrace', s, d, { rot: f.heading(s), y: f.roadY(s) - 0.17 });
+      }
       if (id === 'staromak' && s % 10 === 5) for (const k of [-1, 1]) wallAt(k, k > 0 ? 20 : 24, house(Math.floor(s / 10) + (k > 0 ? 8 : 4)));
       if (id === 'embank') {
         if (s % 10 === 5) wallAt(1, 5.6, house(Math.floor(s / 10) + 2));
@@ -5292,6 +5329,11 @@ async function pragueInit(assets, kit) {
       }
       if (id === 'mala' && s % 9 === 4) for (const k of [-1, 1]) wallAt(k, 3.6, hash(s * 2 + k) < 0.55 ? (hash(s + k) < 0.5 ? 'ecz_low' : 'ecz_low2') : house(Math.floor(s / 9) + (k > 0 ? 5 : 0)));
       if (id === 'hrad') {
+        // the red roofs of the city lie spread out below the castle road
+        if (s % 9 === 4) for (let row = 0; row < 8; row++) {
+          const d = -(62 + row * 21 + hash(s * 1.3 + row) * 12), q = s + hash(s + row * 3.7) * 6;
+          if (hash(s * 7.7 + row) > 0.18) f.put(`ecz_far${Math.floor(hash(s * 3.1 + row) * 4)}`, q, d, { rot: (hash(s * 5 + row) - 0.5) * 2.2, y: f.groundY(q, d) - 0.5, scale: 0.8 + hash(s + row) * 0.35 });
+        }
         if (s % 9 === 4) wallAt(1, 7 + hash(s) * 3, hash(s * 2) < 0.5 ? 'ecz_low' : 'ecz_low2');
         if (s % 3 === 0) f.put('ecz_bal', s, -(h + 3.2), { rot: f.heading(s), y: f.roadY(s) - 0.2 });
         if (s % 6 === 1) for (let i = 0; i < 4; i++) { const d = -(h + 9 + i * 4.2); if (f.free(s, d, 1)) f.put('ecz_vine', s, d, { rot: f.heading(s), y: f.groundY(s, d) - 0.05 }); }
@@ -5348,6 +5390,7 @@ async function pragueInit(assets, kit) {
     square(f) {
       // the Old Town Square: the clock tower close by, the twin spires across the open cobbles
       const s = f.at;
+      f.build((b) => husMemorial(b, f.rnd), s + 80, f.half + 10, { face: 'road', y: road(f, s + 80) - 0.2 });
       f.build((b) => orloj(b), s + 14, -(f.half + 14), { rot: 0.75, y: road(f, s) - 0.2 });
       f.build((b) => tynChurch(b), s + 66, f.half + 44, { face: 'road', rot: -0.35, y: road(f, s) - 0.2 });
       for (let i = 0; i < 4; i++) f.build((b) => stall(b, [i % 2 ? '#a8282a' : '#2a5a3a', '#f4ecd8'], (q) => { for (let k = 0; k < 7; k++) q.mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.45, 7).rotateZ(PI / 2 + 0.2).translate(-0.9 + k * 0.3, 0.92, 0), 'paint#8a3a1a'); person(q, { z: -0.95, coat: '#f2efe8', hat: 'cap', hatColour: '#f2efe8' }); }), s + 22 + i * 7, f.half + 9, { face: 'road', y: road(f, s) - 0.16 });
@@ -5556,8 +5599,8 @@ const PRAGUE = {
       { at: 700, id: 'vaclav', name: 'Quảng trường Wenceslas', people: { density: 0.95, dress: ['áo măng tô', 'áo len', 'khăn quàng', 'áo khoác da'], activities: ['du khách chụp ảnh', 'đi dạo', 'ngồi quán cà phê', 'uống bia'] }, pavement: 16, terrain: sides(cityFlat), ground: CZ_GROUND, plants: [{ kind: 'broad', every: 11, d: [13.5, 13.6], h: [7, 9], onPavement: true }] },
       { at: 1500, id: 'staromak', name: 'Quảng trường Phố Cổ', people: { density: 0.95, dress: ['áo măng tô', 'áo len', 'khăn quàng', 'du khách'], activities: ['du khách chụp ảnh', 'đi dạo', 'ngồi quán cà phê', 'uống bia', 'vẽ tranh'] }, pavement: 18, terrain: sides(cityFlat), ground: CZ_GROUND, plants: [] },
       { at: 2400, id: 'embank', name: 'Bờ sông Vltava', pavement: 5, terrain: sides(embankment, cityFlat), ground: { ...CZ_GROUND, at: (s, d) => (d < -224 ? ['meadow', [0.66, 0.96, 0.48]] : null) }, plants: [{ kind: 'broad', every: 12, d: [8.2, 8.4], side: 'left', h: [7, 9], onPavement: true }, { kind: 'broad', per100: 14, d: [214, 290], side: 'left', h: [9, 14] }] },
-      { at: CZ_BR_A - 100, id: 'bridge', name: 'Qua sông Vltava', pavement: 3, terrain: sides(overRiver), ground: CZ_GROUND, plants: [] },
-      { at: CZ_BR_B + 60, id: 'mala', name: 'Phố Malá Strana', pavement: 3.4, terrain: sides(cityFlat), ground: CZ_GROUND, plants: [] },
+      { at: CZ_BR_A - 26, id: 'bridge', name: 'Qua sông Vltava', pavement: 3, terrain: sides(overRiver), ground: CZ_GROUND, plants: [] },
+      { at: CZ_BR_B + 36, id: 'mala', name: 'Phố Malá Strana', pavement: 3.4, terrain: sides(cityFlat), ground: CZ_GROUND, plants: [] },
       { at: 5300, id: 'hrad', name: 'Đường lên lâu đài', pavement: 3, terrain: sides((s, a, ry) => ry - 0.2 - smooth(9, 60, a) * 22, hills({ amp: 4, from: 24, reach: 60, rise: 14 })), ground: { ...CZ_GROUND, land: ['meadow', [0.75, 1.05, 0.55]], verge: ['meadow', [0.85, 1.05, 0.6]] }, plants: [{ kind: 'broad', per100: 18, d: [36, 120], h: [7, 12] }, { kind: 'bush', per100: 8, d: [22, 50], h: [1, 2] }] },
     ],
     events: [

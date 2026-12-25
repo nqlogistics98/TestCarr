@@ -10,12 +10,12 @@ const UA = { 'User-Agent': 'chill-drive-game/1.0' };
 
 export const MODELS = [
   // turf and meadow tufts
-  'grass_medium_01', 'grass_medium_02', 'grass_bermuda_01',
+  'grass_medium_01', 'grass_medium_02',
   // weeds and wild flowers
   'weed_plant_02', 'nettle_plant', 'dandelion_01', 'celandine_01', 'periwinkle_plant', 'shrub_sorrel_01',
   'flower_gazania', 'flower_ursinia', 'flower_empodium', 'flower_heliophila',
   // ferns, leafy tropical plants, shrubs
-  'fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_01', 'shrub_02', 'shrub_03', 'shrub_04',
+  'fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_02', 'shrub_03', 'shrub_04',
   'wild_rooibos_bush', 'othonna_cerarioides', 'cheiridopsis_succulent', 'crystalline_iceplant', 'searsia_lucida',
   // rocks, boulders, cliffs
   'boulder_01', 'rock_07', 'rock_09', 'rock_face_01', 'rock_face_02', 'rock_moss_set_01', 'rock_moss_set_02', 'stone_01',

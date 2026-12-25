@@ -57,8 +57,9 @@ function snakeBoat(b, { shirt = '#e8b81a', cloth = '#c22a2a', seed = 5 } = {}) {
   }, 'wood#1c140e', { flip: true });
   grid(b, 40, 2, (i, j) => V(X(i / 40), SNAKE_Y(i / 40) - 0.05, (j - 1) * Math.max(0.05, SNAKE_W(i / 40)) * 0.94), 'wood#5a3c24', { flip: true });
   for (const s of [-1, 1]) for (let i = 0; i < 40; i++) b.beam(V(X(i / 40), SNAKE_Y(i / 40), s * SNAKE_W(i / 40)), V(X((i + 1) / 40), SNAKE_Y((i + 1) / 40), s * SNAKE_W((i + 1) / 40)), 0.09, 'metal#c8a040');
-  // brass-studded stern tip
+  // brass-studded stern tip, and the red flags the boats race under
   b.beam(V(X(0), SNAKE_Y(0), 0), V(X(0) + 0.35, SNAKE_Y(0) + 0.45, 0), 0.22, 'metal#d8b048');
+  for (const u of [0.04, 0.13, 0.95]) { const x = X(u), y = SNAKE_Y(u); b.beam(V(x, y, 0), V(x, y + 2.3, 0), 0.05, 'wood#2c1c10'); b.quad(V(x, y + 1.5, 0), V(x - 1.1, y + 1.65, 0.12), V(x - 1.0, y + 2.2, 0.08), V(x, y + 2.3, 0), 'fabric#d8241c', { double: true }); }
   const r = rng(seed);
   for (let i = 0; i < 17; i++) {
     const x = -8.2 + i * 1.12;
@@ -147,7 +148,6 @@ function keralaHouse(b, v, r) {
   b.beam(V(0, 5.42, gz + 0.56), V(0, 5.9, gz + 0.56), 0.07, 'metal#c8a040');
   // washing, a water pot, someone on the verandah
   if (v % 2 === 0) { flagLine(b, V(-W / 2 - 2.4, 2.1, 1), V(-W / 2 - 0.1, 2.3, 1), { n: 4, sag: 0.18, size: 0.95, colors: ['#e8e2d2', '#c8246a', '#1f6a8a', '#e8a018'] }); b.beam(V(-W / 2 - 2.4, 0, 1), V(-W / 2 - 2.4, 2.15, 1), 0.07, 'wood#8a6a40'); }
-  if (v < 3) person(b, { x: -W / 4 - 0.5, y: 0.5, z: D / 2 + 0.8, pose: v === 1 ? 'stand' : 'sit', outfit: v === 2 ? 'sari' : 'dhoti', top: v === 2 ? '#f0e6cc' : '#8ab0c8', bottom: '#ece4cc', head: 'hair', border: '#c8a038', seed: 4 + v });
   pot(b, W / 4 + 0.4, 0.55, D / 2 + 1.1, 1.1, '#b8863a');
   if (r() > -1) turned(b, W / 2 - 0.9, 0.55, D / 2 + 1.0, [[0.14, 0], [0.2, 0.25], [0.12, 0.42], [0.15, 0.45]], 'metal#c89a40', { seg: 9 });
 }
@@ -310,8 +310,6 @@ function keralaTemple(b) {
   b.box(-4, -0.8, -17, 4, 3.0, -9, white);
   turned(b, 0, 7.15, -13, [[0.25, 0], [0.32, 0.25], [0.1, 0.45], [0.18, 0.6], [0.005, 1.1]], 'metal#d8b048', { seg: 10 });
   deepam(b, 0, 3.6, 4.2);
-  folk(b, [{ x: -2.3, z: 2.6, ry: 2.7, outfit: 'sari', top: '#ece4cc', bottom: '#ece4cc', head: 'hair', bun: true, border: '#c8a038', seed: 21 },
-    { x: 2.2, z: 3.1, ry: 3.5, outfit: 'dhoti', top: '#b98560', bottom: '#ece4cc', head: 'hair', seed: 22 }]);
 }
 
 function whiteChurch(b) {
@@ -350,12 +348,8 @@ function teaShop(b, sign, r) {
     for (let k = 0; k < 26; k++) { const a = k * 2.4, yy = 1.9 - k * 0.018; tube(b, [V(x + Math.sin(a) * 0.06, yy, 0.6 + Math.cos(a) * 0.06), V(x + Math.sin(a) * 0.18, yy - 0.06, 0.6 + Math.cos(a) * 0.18), V(x + Math.sin(a) * 0.19, yy + 0.04, 0.6 + Math.cos(a) * 0.19)], [0.028, 0.032, 0.012], `paint${c}`, { seg: 4, cap: false }); }
   }
   b.sign(sign, 0, 2.9, -0.55, { width: 3 });
-  person(b, { x: 0.1, y: 0.1, z: -1.1, outfit: 'dhoti', top: '#8ab0a0', bottom: '#ece4cc', head: 'hair', hold: true, seed: 31, beard: '#d8d4cc' });
   b.box(-2.6, 0.45, 0.9, -0.5, 0.53, 1.3, 'wood#7a5232', { bottom: true }).box(0.6, 0.45, 0.9, 2.6, 0.53, 1.3, 'wood#7a5232', { bottom: true });
   for (const x of [-2.5, -0.6, 0.7, 2.5]) b.box(x - 0.05, 0, 0.95, x + 0.05, 0.45, 1.25, 'wood#5a3a22');
-  folk(b, [{ x: -2.0, z: 1.1, pose: 'sit', outfit: 'dhoti', top: '#e8e2d2', bottom: '#d8d0bc', head: 'hair', seed: 32 },
-    { x: -1.0, z: 1.1, pose: 'sit', outfit: 'dhoti', top: '#4a6a9a', bottom: '#ece4cc', head: 'hair', beard: '#1a1410', seed: 33 },
-    { x: 1.6, z: 1.1, pose: 'sit', outfit: 'shirt', top: '#a84a3a', bottom: '#33302c', head: 'hair', hold: true, seed: 34 }]);
 }
 
 // a roadside counter with an awning, board and goods
@@ -365,7 +359,6 @@ function counter(b, r, { sign, cloth = '#2a6a5a', w = 2.8, vendor = {}, goods })
   for (const x of [-w / 2 - 0.1, w / 2 + 0.1]) b.beam(V(x, 0, -0.9), V(x, 2.55, -0.9), 0.07, 'wood#5a3c24');
   awning(b, -w / 2 - 0.3, w / 2 + 0.3, 2.6, -0.95, 1.8, `fabric${cloth}`, { drop: 0.34 });
   if (sign) b.sign(sign, 0, 2.95, -0.85, { width: w });
-  person(b, { x: 0.2, z: -0.95, outfit: 'dhoti', top: '#c8b8a0', bottom: '#ece4cc', head: 'hair', hold: true, ...vendor });
   goods?.(b, r);
 }
 
@@ -381,8 +374,8 @@ function keralaSigns(kit) {
 async function keralaInit(assets, kit) {
   const { parts, make, small, lod } = partsFor(kit, 'kl');
   const sg = keralaSigns(kit);
-  lod('banana', (b) => { banana(b, rng(3)); b.at(0.9, 0, 0.6, 1.3, () => banana(b, rng(4))); }, (b) => banana(b, rng(3)));
-  small('rice', (b) => flowerTuft(b, rng(2), { stem: 'leaf#7ea82c', heads: ['leaf#a8c43c', 'leaf#c8c84a', 'leaf#90b434'], h: 0.55, n: 13, size: 0.07 }));
+  lod('banana', (b) => { banana(b, rng(3)); b.at(0.9, 0, 0.6, 1.3, () => banana(b, rng(4))); }, (b) => banana(b, rng(3), 1));
+  small('rice', (b) => riceTuft(b, rng(2), { stem: 'leaf#7ea82c', heads: ['leaf#a8c43c', 'leaf#c8c84a', 'leaf#90b434'], h: 0.55, n: 16 }));
   small('hyacinth', (b) => {
     const r = rng(5);
     for (let i = 0; i < 26; i++) { const x = (r() - 0.5) * 1.6, z = (r() - 0.5) * 1.6, a = r() * TAU; b.blade(V(x, 0.02, z), V(x + Math.sin(a) * 0.24, 0.12, z + Math.cos(a) * 0.24), V(x + Math.sin(a + 1.2) * 0.22, 0.1, z + Math.cos(a + 1.2) * 0.22), r() < 0.5 ? 'leaf#4a8a2a' : 'leaf#62a232'); }
@@ -400,7 +393,6 @@ async function keralaInit(assets, kit) {
     for (const x of [-3.6, -1.2, 1.2, 3.4]) for (const s of [-1, 1]) b.beam(V(x, 0.6, s * 1.05), V(x, 2.35, s * 1.05), 0.07, 'metal#e8e4da');
     b.box(-4.1, 2.35, -1.25, 3.9, 2.5, 1.25, 'paint#e8e2d0', { bottom: true });
     const r = rng(12);
-    for (let i = 0; i < 9; i++) person(b, { x: -3.2 + i * 0.75, y: 0.45, z: (i % 2 ? 0.55 : -0.55), ry: i % 2 ? 0 : Math.PI, pose: i % 3 ? 'sit' : 'stand', h: i < 6 ? 1.3 : 1.66, outfit: i < 6 ? 'shirt' : 'sari', top: i < 6 ? '#e8ecf4' : pick(r, ['#1f8a6a', '#c8246a']), bottom: i < 6 ? '#1c3a6a' : '#e8c040', head: 'hair', bun: i % 2 === 0, seed: 40 + i });
   });
   await kit.breathe();
   make('snakeA', (b) => snakeBoat(b, { shirt: '#f0b818', cloth: '#c22a2a', seed: 5 }));
@@ -409,6 +401,8 @@ async function keralaInit(assets, kit) {
   await kit.breathe();
   make('netframe', netFrame);
   make('netarm', netArm);
+  // the rest of the row along the shore, standing with their nets drawn up
+  make('netstill', (b) => { netFrame(b); b.at(0.6, 4.2, 0, 0, () => netArm(b)); });
   make('ducksA', (b) => ducks(b, 70, 3));
   make('ducksB', (b) => ducks(b, 55, 11));
   make('duckman', (b) => { canoe(b, { people: 1, seed: 8 }); b.beam(V(-1.4, 1.4, -0.3), V(0.8, 2.4, -1.6), 0.04, 'wood#b09a62'); b.quad(V(0.8, 2.4, -1.6), V(1.1, 2.2, -1.7), V(1.05, 1.8, -1.65), V(0.75, 2.0, -1.55), 'fabric#e8e2d2', { double: true }); });
@@ -425,16 +419,13 @@ async function keralaInit(assets, kit) {
   make('spices', (b) => counter(b, rng(3), { sign: sg.spice, cloth: '#7a2a1a', w: 3.2, vendor: { top: '#f0ead8', beard: '#8a8a86', head: 'cap', headColor: '#f0ead8' }, goods: (b, r) => {
     ['#2a2420', '#8a9a50', '#6a3a1c', '#d8a81c', '#b02a14', '#c8b890'].forEach((c, i) => sack(b, r, -1.35 + i * 0.54, 0, 0.75, c, 0.23));
     for (let i = 0; i < 6; i++) sack(b, r, -1.35 + i * 0.54, 0.92, -0.05, ['#d8a81c', '#2a2420', '#b02a14'][i % 3], 0.14);
-    person(b, { x: 1.9, z: 0.5, ry: -1.3, pose: 'bend', outfit: 'sari', top: '#1f6a8a', bottom: '#c8501c', head: 'hair', bun: true, seed: 35 });
   } }));
   make('coconuts', (b) => counter(b, rng(4), { sign: sg.water, cloth: '#2a6a3a', w: 2.6, vendor: { top: '#6a8ab0' }, goods: (b, r) => {
     for (let k = 0; k < 3; k++) for (let i = 0; i < 6 - k * 2; i++) ball(b, -1.0 + i * 0.3 + k * 0.3, 0.14 + k * 0.24, 0.72, 0.14, 0.17, 0.14, `paint${r() < 0.5 ? '#6a9a2a' : '#8aa82e'}`, { seg: 8, rings: 5 });
     for (let i = 0; i < 4; i++) ball(b, -0.9 + i * 0.3, 1.08, 0, 0.13, 0.16, 0.13, 'paint#86a830', { seg: 8, rings: 5 });
-    folk(b, [{ x: 0.9, z: 1.1, ry: Math.PI + 0.4, outfit: 'shirt', top: '#e8e0d0', bottom: '#5a5a62', head: 'hair', skin: SKIN.west[0], hold: true, seed: 36 }]);
   } }));
   make('lottery', (b) => counter(b, rng(5), { sign: sg.lotto, cloth: '#a8241c', w: 2.2, vendor: { top: '#d8d0c0', head: 'cap', headColor: '#2a4a8a' }, goods: (b, r) => {
     for (let i = 0; i < 36; i++) { const x = -0.95 + (i % 9) * 0.22, z = -0.4 + Math.floor(i / 9) * 0.19; b.quad(V(x, 0.93, z + 0.15), V(x + 0.19, 0.93, z + 0.15), V(x + 0.19, 0.935, z), V(x, 0.935, z), `paint${pick(r, ['#f0d0d8', '#f8e8a0', '#c8e4f0', '#d8f0c8'])}`); }
-    folk(b, [{ x: -0.4, z: 1.0, ry: Math.PI - 0.2, outfit: 'dhoti', top: '#8a5a4a', bottom: '#1f4a7a', head: 'hair', seed: 37 }]);
   } }));
   make('fish', (b) => {
     const r = rng(6);
@@ -442,11 +433,9 @@ async function keralaInit(assets, kit) {
       b.box(x - 1.1, 0, -0.5, x + 1.1, 0.6, 0.5, 'wood#5a6a72');
       b.box(x - 1.05, 0.6, -0.46, x + 1.05, 0.68, 0.46, 'glass#d8ecf4');
       for (let i = 0; i < 16; i++) { const px = x - 0.9 + (i % 8) * 0.26, pz = -0.22 + Math.floor(i / 8) * 0.42 + r() * 0.06; ball(b, px, 0.73, pz, 0.075, 0.05, 0.2, `metal${pick(r, ['#c8d0d4', '#a8b4bc', '#d8a090', '#8a98a8'])}`, { seg: 7, rings: 4 }); b.tri(V(px - 0.07, 0.72, pz - 0.27), V(px + 0.07, 0.72, pz - 0.27), V(px, 0.73, pz - 0.16), 'metal#8a949a'); }
-      person(b, { x, z: -1.0, outfit: 'dhoti', top: x < 0 ? '#5a7a9a' : '#a84a3a', bottom: '#d8d0bc', head: x < 0 ? 'turban' : 'hair', headColor: '#e8e0d0', tail: false, hold: true, seed: 50 + x });
     }
     b.beam(V(-3.4, 0, -0.8), V(-3.4, 2.4, -0.8), 0.07, 'wood#8a6a40').beam(V(2.6, 0, -0.8), V(2.6, 2.4, -0.8), 0.07, 'wood#8a6a40');
     awning(b, -3.6, 2.8, 2.45, -0.9, 1.6, 'fabric#2a5a8a', { poles: false, drop: 0.3 });
-    folk(b, [{ x: -0.6, z: 1.2, ry: Math.PI + 0.3, outfit: 'sari', top: '#1f8a6a', bottom: '#1f8a6a', head: 'odhni', headColor: '#1f8a6a', seed: 53 }, { x: 3.2, z: 0.7, ry: -1.4, outfit: 'shirt', top: '#e8e4da', bottom: '#2a3040', head: 'hair', load: 'sack', seed: 54 }]);
   });
   make('coir', (b) => {
     const r = rng(7);
@@ -455,7 +444,6 @@ async function keralaInit(assets, kit) {
     for (const [x, c] of [[-2.6, '#8a2a5a'], [0.2, '#1f6a7a'], [2.6, '#c8761c']]) {
       wheel(b, x, 0.85, -0.6, 0.55, { tyre: 'wood#6a4428', rim: 'wood#8a6a44', spokes: 6, w: 0.08 });
       b.beam(V(x, 0, -0.9), V(x, 0.85, -0.6), 0.09, 'wood#6a4428').beam(V(x, 0, -0.3), V(x, 0.85, -0.6), 0.09, 'wood#6a4428');
-      person(b, { x: x + 0.15, z: 1.0, ry: Math.PI, outfit: 'sari', top: c, bottom: c, head: 'hair', bun: true, hold: true, border: '#e8c040', seed: 55 + x });
       for (const dx of [-0.08, 0.08]) b.beam(V(x, 0.95, -0.55), V(x + 0.15 + dx, 1.12, 0.7), 0.018, 'thatch#c89050');
     }
     for (let i = 0; i < 10; i++) turned(b, 3.6 + (i % 3) * 0.55 - Math.floor(i / 6) * 0.2, Math.floor(i / 6) * 0.3, -0.8 + (i % 2) * 0.55, [[0.24, 0], [0.3, 0.14], [0.24, 0.3]], 'thatch#b0743a', { seg: 10 });
@@ -468,7 +456,6 @@ async function keralaInit(assets, kit) {
     b.quad(V(-2.9, 2.6, 1.5), V(2.9, 2.6, 1.5), V(2.9, 3.0, 0), V(-2.9, 3.0, 0), 'metal#b8402c', { double: true }).quad(V(-2.9, 3.0, 0), V(2.9, 3.0, 0), V(2.9, 2.6, -1.5), V(-2.9, 2.6, -1.5), 'metal#b8402c', { double: true });
     b.sign(sg.jetty, 0, 2.3, 1.05, { width: 2.8 });
     const r = rng(8);
-    for (let i = 0; i < 5; i++) person(b, { x: -2 + i * 0.95, y: 0.36, z: (r() - 0.5) * 0.9, ry: r() - 0.5, h: i % 2 ? 1.28 : 1.64, outfit: i % 2 ? 'shirt' : 'sari', top: i % 2 ? '#e8ecf4' : pick(r, ['#8a2a5a', '#1f6a5a']), bottom: i % 2 ? '#1c3a6a' : '#d8a018', head: 'hair', bun: i === 2, load: i === 1 ? 'sack' : undefined, seed: 60 + i });
   });
   make('bridge', (b) => {
     // the steep little footbridge that lets the boats pass under; runs along x
@@ -483,14 +470,10 @@ async function keralaInit(assets, kit) {
       }
       if (i === 5 || i === 17) for (const z of [-0.8, 0.8]) b.beam(V(x, -2.5, z), V(x, H(u) - 0.3, z), 0.35, 'concrete#a89c88');
     }
-    folk(b, [{ x: -4, y: 2.55, z: 0.2, ry: HALF_PI, pose: 'walk', outfit: 'sari', top: '#c8246a', bottom: '#c8246a', head: 'hair', bun: true, seed: 63 }, { x: 2, y: 3.0, z: -0.3, ry: -HALF_PI, pose: 'walk', outfit: 'dhoti', top: '#5a7a9a', bottom: '#ece4cc', head: 'hair', load: 'sack', seed: 64 }]);
   });
   make('kadavu', (b) => {
     // stone steps into the water where clothes and pots are washed
     for (let i = 0; i < 6; i++) b.box(-3.5, -2.2, -0.2 + i * 0.45, 3.5, 0.5 - i * 0.2, 0.25 + i * 0.45, 'stone#9a7a62');
-    folk(b, [{ x: -1.6, y: -0.3, z: 1.6, ry: 0.4, pose: 'bend', outfit: 'sari', top: '#2a5a9a', bottom: '#d8781a', head: 'hair', bun: true, seed: 65 },
-      { x: 0.4, y: 0.1, z: 0.9, ry: -0.2, pose: 'ground', outfit: 'sari', top: '#8a1a3a', bottom: '#1f7a5a', head: 'hair', bun: true, seed: 66 },
-      { x: 2.3, y: 0.5, z: 0.1, ry: -0.6, outfit: 'sari', top: '#c8a018', bottom: '#c8246a', head: 'hair', load: 'pot', pot: '#c8a050', seed: 67 }]);
     for (let i = 0; i < 4; i++) pot(b, -2.9 + i * 0.5, 0.3, 0.5, 0.9, '#c89a48');
     for (let i = 0; i < 4; i++) ball(b, 1.0 + i * 0.3, 0.2, 1.5, 0.22, 0.09, 0.2, `fabric${['#e8e0d0', '#c2244a', '#1f7aa8', '#e8a81a'][i]}`, { seg: 7, rings: 3 });
   });
@@ -506,13 +489,9 @@ async function keralaInit(assets, kit) {
       for (let i = 0; i < 12; i++) for (const q of [-1, 1]) b.blade(rib(i / 12), rib((i + 1) / 12), rib(i / 12 + 0.06).addScaledVector(s, q * 0.8 * Math.sin(Math.PI * (0.1 + i / 14))).addScaledVector(d, 0.45).add(V(0, -0.25, 0)), f % 2 ? 'leaf#5a8a2a' : 'leaf#78a234');
     }
     for (let i = 0; i < 9; i++) ball(b, 1.7 + Math.sin(i * 2) * 0.3, 8.7 - (i % 3) * 0.12, Math.cos(i * 2) * 0.3, 0.16, 0.19, 0.16, 'paint#8a9a2a', { seg: 7, rings: 5 });
-    folk(b, [{ x: -1.3, z: 0.8, ry: 0.9, outfit: 'dhoti', top: '#e0d8c4', bottom: '#d8d0bc', head: 'hair', seed: 71 }]);
   });
   make('pookalam', (b) => {
     pookalam(b, 2.0);
-    folk(b, [{ x: -2.4, z: 0.8, ry: 1.9, pose: 'bend', outfit: 'sari', top: '#ece4cc', bottom: '#ece4cc', head: 'hair', bun: true, border: '#c8a038', seed: 72 },
-      { x: 2.3, z: 1.1, ry: -2, pose: 'ground', outfit: 'lehenga', top: '#1f7a4a', bottom: '#ece4cc', head: 'hair', bun: true, h: 1.3, border: '#c8a038', seed: 73 },
-      { x: 0.6, z: -2.9, ry: -0.2, outfit: 'dhoti', top: '#a8382a', bottom: '#ece4cc', head: 'hair', seed: 74 }]);
     for (let i = 0; i < 3; i++) { turned(b, -1.6 + i * 1.5, 0, 2.7, [[0.2, 0], [0.3, 0.22], [0.32, 0.25]], 'thatch#b89058', { seg: 11 }); heap(b, rng(9 + i), -1.6 + i * 1.5, 0.18, 2.7, ['#f8c418', '#f4f0e0', '#c81e3a'][i], 0.24, 26, 0.05); }
   });
   make('swing', (b) => {
@@ -539,12 +518,19 @@ async function keralaInit(assets, kit) {
     folk(b, [{ x: 1.9, y: 0.72, z: -1.1, outfit: 'dhoti', top: '#b98560', bottom: '#ece4cc', head: 'hair', hold: true, seed: 78 }, { x: 2.6, y: 0.72, z: -0.9, outfit: 'dhoti', top: '#b98560', bottom: '#ece4cc', head: 'hair', hold: true, seed: 79 }]);
     b.cyl(-2.4, 0.72, -1.0, 0.26, 0.26, 0.75, 'wood#8a4a22', { seg: 12 });
     folk(b, [{ x: -2.4, y: 0.72, z: -1.45, outfit: 'dhoti', top: '#a87850', bottom: '#ece4cc', head: 'hair', hold: true, seed: 80 }]);
-    for (let i = 0; i < 9; i++) person(b, { x: -3.2 + i * 0.8, y: -0.05, z: 3.4 + (i % 2) * 0.7, ry: Math.PI, pose: 'ground', outfit: i % 2 ? 'sari' : 'shirt', top: ['#ece4cc', '#1f6a8a', '#8a2a4a', '#d8d0c0', '#3a7a4a'][i % 5], bottom: '#ece4cc', head: 'hair', bun: i % 2 === 1, seed: 81 + i });
+    // palm-leaf mats laid out for the night's audience
+    for (let i = 0; i < 5; i++) b.box(-3.4 + i * 1.4, -0.06, 2.9 + (i % 2) * 0.5, -2.3 + i * 1.4, 0.02, 4.4 + (i % 2) * 0.5, i % 2 ? 'thatch#b89a5a' : 'thatch#a8884a');
   });
   make('harvest', (b) => {
-    for (const [x, z, ry, c] of [[0, 0, 0.3, '#d82a5a'], [3.0, -1.2, -0.6, '#1a6a8a'], [-3.2, -0.6, 1.0, '#e8761a'], [1.0, -3.0, 2.2, '#3a7a3a']]) person(b, { x, z, ry, pose: 'bend', outfit: 'sari', top: c, bottom: c, head: 'turban', headColor: '#e8e0d0', tail: false, seed: 90 + x });
+    const r = rng(44);
     for (let i = 0; i < 14; i++) { const x = -4 + i * 0.62, z = 1.4 + (i % 2) * 0.5; for (let k = 0; k < 14; k++) b.blade(V(x, 0.1, z), V(x + 0.03, 0.1, z), V(x + Math.cos(k) * 0.14, 0.5 + (k % 3) * 0.05, z + 0.4 + Math.sin(k) * 0.14), 'thatch#d8b848'); }
-    person(b, { x: 4.6, z: 0.4, ry: -1.5, pose: 'walk', outfit: 'dhoti', top: '#8a5a40', bottom: '#e8e0cc', head: 'turban', headColor: '#d8d0b8', load: 'basket', goods: ['#d8b848', '#c8a838'], seed: 95 });
+    // tied sheaves stacked for the boat, heads outward, and a winnowing tray
+    for (const [ox, oz] of [[-2.6, -0.4], [1.7, -0.2]]) for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) {
+      const x = ox + i * 0.42 + row * 0.21, y = 0.18 + row * 0.3;
+      tube(b, [V(x, y, oz - 0.45), V(x, y, oz), V(x, y, oz + 0.45)], [0.2, 0.11, 0.2], 'thatch#c8a848', { seg: 7 });
+      for (let k = 0; k < 10; k++) { const a = r() * TAU, p = V(x + Math.sin(a) * 0.12, y + Math.cos(a) * 0.12, oz + 0.45); b.blade(p, p.clone().add(V(0.03, 0, 0)), p.clone().add(V((r() - 0.5) * 0.25, (r() - 0.6) * 0.25, 0.22 + r() * 0.15)), 'thatch#e0c050'); }
+    }
+    turned(b, 0.2, 0.02, -0.7, [[0.02, 0], [0.42, 0.04], [0.46, 0.12]], 'thatch#a8884a', { seg: 14 });
   });
   make('pumphouse', (b) => {
     b.box(-2, -1.5, -1.6, 2, 2.4, 1.6, 'brick#a8583c');
@@ -552,16 +538,20 @@ async function keralaInit(assets, kit) {
     b.opening(-0.6, 0.2, 0.5, 2.0, 1.61, 'door#3a5a52', { wall: 'brick#a8583c', sill: false });
     tube(b, [V(2.0, 0.8, 0), V(3.0, 0.9, 0), V(3.7, 0.2, 0), V(3.9, -1.0, 0)], [0.3, 0.3, 0.3, 0.3], 'metal#6a4a3a', { seg: 9 });
     b.cyl(-1.4, 2.4, -0.9, 0.18, 0.15, 2.2, 'metal#4a4a4c', { seg: 8 });
-    folk(b, [{ x: -2.8, z: 1.4, ry: 0.8, outfit: 'dhoti', top: '#7a5a40', bottom: '#8aa0b0', head: 'turban', headColor: '#d8d0b8', tail: false, seed: 96 }]);
   });
   make('crowd', (b) => {
-    // onlookers along the bank, many under the big black umbrellas of the monsoon
-    const r = rng(14);
-    for (let i = 0; i < 30; i++) {
-      const x = -12 + i * 0.82 + r() * 0.3, z = (i % 3) * 0.75 + r() * 0.3, fem = r() < 0.4, h = 1.55 + r() * 0.2;
-      person(b, { x, z, ry: (r() - 0.5) * 0.5, outfit: fem ? 'sari' : r() < 0.55 ? 'dhoti' : 'shirt', top: pick(r, ['#ece4cc', '#a8382a', '#1f6a8a', '#e8b818', '#3a7a4a', '#c8246a', '#e8e8e8']), bottom: pick(r, ['#ece4cc', '#1f4a7a', '#4a4a52', '#8a2a5a']), head: 'hair', bun: fem, h, hold: r() < 0.3, seed: 100 + i });
-      if (r() < 0.3) { b.beam(V(x + 0.2, 1.0, z), V(x + 0.1, h + 0.45, z), 0.022, 'metal#555555'); turned(b, x + 0.1, h + 0.28, z, [[0.62, 0], [0.42, 0.17], [0.02, 0.27]], `fabric${r() < 0.75 ? '#1c1c22' : '#2a5a9a'}`, { seg: 10 }); }
+    // the bank dressed for race day: a bamboo rail, tall pennant poles, horn loudspeakers, benches
+    const tones = ['#e8b818', '#c22a2a', '#1f8a5a', '#1f5fb0', '#e8761a', '#f4f0e8'];
+    for (let x = -12; x <= 12.1; x += 2) b.beam(V(x, -0.4, 0), V(x, 1.0, 0), 0.09, 'wood#b89a58');
+    for (const y of [0.55, 0.95]) b.beam(V(-12, y, 0), V(12, y, 0), 0.07, 'wood#c8aa68');
+    for (let i = 0; i < 5; i++) {
+      const x = -12 + i * 6;
+      b.beam(V(x, -0.4, 0.15), V(x, 5.2, 0.15), 0.11, 'wood#b89a58');
+      for (let k = 0; k < 3; k++) b.blade(V(x, 5.2 - k * 0.75, 0.16), V(x, 4.65 - k * 0.75, 0.16), V(x + 1.0 - k * 0.12, 4.95 - k * 0.75, 0.3), `fabric${tones[(i + k) % 6]}`);
+      if (i < 4) flagLine(b, V(x, 4.4, 0.15), V(x + 6, 4.4, 0.15), { n: 16, sag: 0.55, size: 0.3, square: false, colors: tones });
+      if (i % 2 === 1) for (const s of [-1, 1]) tube(b, [V(x + s * 0.12, 3.6, 0.16), V(x + s * 0.55, 3.55, 0.3)], [0.07, 0.3], 'metal#b8bcc4', { seg: 9, cap: false });
     }
+    for (let i = 0; i < 6; i++) { const x = -10.6 + i * 4.1; b.box(x - 0.9, 0.38, 1.1, x + 0.9, 0.46, 1.5, i % 2 ? 'paint#2a6a9a' : 'wood#8a6038', { bottom: true }); for (const s of [-0.75, 0.75]) b.box(x + s - 0.05, -0.3, 1.2, x + s + 0.05, 0.4, 1.4, 'wood#6a4a2c'); }
   });
   make('racepost', (b) => {
     for (const x of [-3.4, 3.4]) b.beam(V(x, -0.5, 0), V(x, 5.4, 0), 0.22, 'wood#8a6a40');
@@ -582,8 +572,8 @@ async function keralaInit(assets, kit) {
     for (let s = f.s0; s < f.s0 + f.length; s += 1) {
       const seg = f.segmentAt(s), id = seg.id;
       if ((id === 'canal' || id === 'chinanet') && s % 22 === 11) {
-        const d = f.half + 9 + f.rnd() * 3;
-        if (f.free(s, d, 6)) { f.put(`kl_house${(f.rnd() * 4) | 0}`, s, d, { face: 'road', y: f.roadY(s) - 0.25 }); f.reserve(s - 6, s + 6, d - 7, d + 7); }
+        const d = f.half + 8.6 + f.rnd() * 5.5, at = s + (f.rnd() - 0.5) * 5;
+        if (f.free(at, d, 6)) { f.put(`kl_house${(f.rnd() * 4) | 0}`, at, d, { face: 'road', rot: (f.rnd() - 0.5) * 0.35, y: f.roadY(at) - 0.25, scale: [0.92 + f.rnd() * 0.14, 0.9 + f.rnd() * 0.22, 1] }); f.reserve(at - 6, at + 6, d - 7, d + 7); }
       }
       if (id === 'grove' && s % 26 === 13) for (const side of [-1, 1]) {
         const d = side * (f.half + 10 + f.rnd() * 6);
@@ -591,6 +581,8 @@ async function keralaInit(assets, kit) {
       }
       // across the canal, houses facing the water among the palms
       if (id === 'canal' && s % 34 === 7 && f.rnd() < 0.8) { const d = -(f.half + 36 + f.rnd() * 5); f.put(`kl_house${(f.rnd() * 4) | 0}`, s, d, { face: 'road', y: f.groundY(s, d) - 0.1 }); f.reserve(s - 6, s + 6, d - 6, d + 7); }
+      // the line of shore nets runs the length of the Fort Kochi water
+      if (id === 'chinanet' && s % 36 === 22 && f.free(s, -(f.half + 10), 5)) f.put('kl_netstill', s, -(f.half + 9.5), { y: f.level + 0.3, rot: Math.PI + f.heading(s) + (f.rnd() - 0.5) * 0.3, scale: 0.85 + f.rnd() * 0.2 });
       // rafts of water hyacinth drifting by the banks
       if ((id === 'canal' || id === 'paddy') && s % 5 === 0 && f.rnd() < 0.55) {
         const d = -(f.half + (f.rnd() < 0.7 ? 6.6 + f.rnd() * 2.5 : 23 + f.rnd() * 4));
@@ -638,10 +630,10 @@ async function keralaInit(assets, kit) {
     },
     houseboat(f) {
       const v = f.params.v || 2.2;
-      return floaters(f, parts, [[f.params.alt ? 'kl_boatB' : 'kl_boatA', 0, -(f.half + (f.params.d || 17)), v > 0 ? HALF_PI : -HALF_PI, v]]);
+      return floaters(f, parts, [[f.params.alt ? 'kl_boatB' : 'kl_boatA', 0, -(f.half + (f.params.d || 17)), v > 0 ? HALF_PI : -HALF_PI, v]], { lift: -0.42 });
     },
-    houseboats(f) { return floaters(f, parts, [['kl_boatA', 0, -(f.half + 14), HALF_PI, 1.6], ['kl_boatB', 40, -(f.half + 24), -HALF_PI, -1.4], ['kl_boatA', 90, -(f.half + 52), HALF_PI, 1]]); },
-    canoes(f) { return floaters(f, parts, [['kl_canoe1', 0, -(f.half + 9.5), HALF_PI, 1.1], ['kl_canoe2', 26, -(f.half + 13), -HALF_PI, -0.9]]); },
+    houseboats(f) { return floaters(f, parts, [['kl_boatA', 0, -(f.half + 14), HALF_PI, 1.6], ['kl_boatB', 40, -(f.half + 24), -HALF_PI, -1.4], ['kl_boatA', 90, -(f.half + 52), HALF_PI, 1]], { lift: -0.42 }); },
+    canoes(f) { return floaters(f, parts, [['kl_canoe1', 0, -(f.half + 9.5), HALF_PI, 1.1], ['kl_canoe2', 26, -(f.half + 13), -HALF_PI, -0.9]], { lift: -0.22 }); },
     footbridge(f) { f.put('kl_bridge', f.at, -(f.half + 18.6), { y: f.level + 0.55, rot: f.heading(f.at) }); },
     kadavu(f) { f.put('kl_kadavu', f.at, -(f.half + 5.4), { y: f.level + 0.35, rot: -HALF_PI + f.heading(f.at) }); },
     ducks(f) {
@@ -658,7 +650,7 @@ async function keralaInit(assets, kit) {
       f.put('kl_racepost', f.at - 14, f.half + 4, { face: 'driver', y: f.roadY(f.at) - 0.1 });
       const boats = [['kl_snakeA', 16, 16], ['kl_snakeB', 31, 24], ['kl_snakeA', 46, 33]].map(([name, ds, off]) => {
         const g = new THREE.Group();
-        f.add(g, f.at + ds, -(f.half + off), { y: f.level - 0.02 });
+        f.add(g, f.at + ds, -(f.half + off), { y: f.level - 0.2 });
         g.rotation.y = HALF_PI;
         g.add(shadowed(new THREE.Mesh(parts[name].geometry, parts[name].material)));
         const oars = new THREE.Mesh(parts.kl_paddles.geometry, parts.kl_paddles.material);
@@ -758,7 +750,7 @@ const KERALA = {
     harvest: 'Gặt lúa ở Kuttanad, vùng trồng lúa thấp hơn mực nước biển',
     pump: 'Nhà bơm rút nước khỏi ruộng trũng Kuttanad',
     snakerace: 'Vallam kali, đua thuyền rắn chundan vallam mùa Onam trên hồ Punnamada',
-    crowd: 'Dân hai bờ che ô đen đứng xem đua thuyền',
+    crowd: 'Bờ hồ giăng cờ đuôi nheo, rào tre và loa kèn trong ngày đua thuyền rắn',
     pookalam: 'Pookalam, thảm hoa trước nhà trong lễ Onam',
     swing: 'Đu Onam (oonjal) treo trên cành xoài cho trẻ em',
     elephant: 'Voi đền đeo nettipattam vàng và lọng lụa trong đám rước lễ hội Kerala',
@@ -849,10 +841,10 @@ const KERALA = {
       { at: 3760, span: 20, kind: 'houseboat', name: 'Thuyền nhà giữa đồng', lead: 500, trail: 200, params: { v: -1.8, d: 13, alt: true } },
       { at: 3950, span: 30, kind: 'ducks', name: 'Người chăn vịt', clear: [[-22, -4]] },
       { at: 4120, span: 12, kind: 'harvest', name: 'Bó lúa về làng', clear: [3, 16] },
-      { at: 4330, span: 24, kind: 'crowd', name: 'Khán giả hai bờ', clear: [[-8, -3.4]] },
+      { at: 4330, span: 24, kind: 'crowd', name: 'Bờ đua giăng cờ', clear: [[-8, -3.4]] },
       { at: 4480, span: 80, kind: 'snakerace', name: 'Đua thuyền rắn vallam kali', lead: 500, trail: 420, clear: [[-9, -3.4]] },
-      { at: 4650, span: 24, kind: 'crowd', name: 'Cổ vũ đội chèo', clear: [[-8, -3.4]] },
-      { at: 4830, span: 24, kind: 'crowd', name: 'Ô dù bên hồ', clear: [[-8, -3.4]] },
+      { at: 4650, span: 24, kind: 'crowd', name: 'Cờ đuôi nheo ngày hội', clear: [[-8, -3.4]] },
+      { at: 4830, span: 24, kind: 'crowd', name: 'Loa kèn bên hồ đua', clear: [[-8, -3.4]] },
       { at: 4980, span: 8, kind: 'coconuts', name: 'Dừa non ngày hội', clear: [4, 8] },
       { at: 5180, span: 10, kind: 'pookalam', name: 'Thảm hoa Onam', clear: [3, 12] },
       { at: 5330, span: 12, kind: 'swing', name: 'Đu tiên Onam', clear: [3, 14] },

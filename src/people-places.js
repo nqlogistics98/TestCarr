@@ -239,6 +239,7 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
       let bare = !covered;
       if (o.wear) { head(o.wear, this.pick(o.wear.tints)); bare = false; }
       else if (outfit?.wrap) { if (this.rnd() < 0.8) head({ prop: 'headwrap', rise: 0.095, wide: 1.04 }, this.pick(outfit.wrap)); }
+      else if (outfit?.hat) { head(outfit.hat, this.pick(outfit.hat.tints)); bare = false; } // worn with that dress only
       else if (!chef) {
         let roll = this.rnd(), worn = false;
         for (const h of p.hats) {

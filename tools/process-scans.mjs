@@ -369,23 +369,23 @@ const G1 = (names, n, a, b, r, cell = 'grass1') => [cell, 'grass_medium_01', nam
 const P = (cell, id, names, n, a, b, r) => [cell, id, names.split(' ').map((c) => `${id}_${c}`), n, a, b, r];
 const PATCHES = {
   // [variants, triangles near, triangles far, parts]
-  turf: [3, 480, 90, [G1('small_a small_b mid_c', 11, 1, 1.45, 0.6), G1('large_a large_c', 2, 1, 1.35, 0.4), G1('tiny_a tiny_b tiny_c', 5, 1, 1.5, 0.6)]],
-  tuft: [3, 900, 170, [G2('bcd', 7, 1.15, 1.75, 0.42), G1('mid_a mid_b mid_c', 4, 1.3, 1.9, 0.45), G1('small_a small_b', 4, 1.1, 1.5, 0.55)]],
-  lush: [3, 1050, 200, [G2('cde', 6, 1.3, 1.9, 0.42), G1('large_a large_b large_c', 4, 1.3, 1.9, 0.45), G1('mid_a mid_b', 3, 1.5, 1.9, 0.45)]],
-  tall: [3, 720, 150, [G1('tall_a tall_b tall_c', 8, 1.6, 2.5, 0.32), G2('de', 3, 1.5, 2.0, 0.22), G1('mid_a mid_b', 3, 1.4, 1.7, 0.42)]],
-  straw: [3, 760, 150, [G2('bcd', 7, 1.2, 1.9, 0.42, 'grass2dry'), G1('mid_a mid_b mid_c', 4, 1.3, 1.8, 0.45, 'grass1dry'), G1('tall_a tall_b tall_c', 3, 1.4, 2.1, 0.32, 'grass1dry')]],
+  turf: [3, 380, 80, [G1('small_a small_b mid_c', 11, 1, 1.45, 0.6), G1('large_a large_c', 2, 1, 1.35, 0.4), G1('tiny_a tiny_b tiny_c', 5, 1, 1.5, 0.6)]],
+  tuft: [3, 760, 140, [G2('bcd', 7, 1.15, 1.75, 0.42), G1('mid_a mid_b mid_c', 4, 1.3, 1.9, 0.45), G1('small_a small_b', 4, 1.1, 1.5, 0.55)]],
+  lush: [3, 900, 170, [G2('cde', 6, 1.3, 1.9, 0.42), G1('large_a large_b large_c', 4, 1.3, 1.9, 0.45), G1('mid_a mid_b', 3, 1.5, 1.9, 0.45)]],
+  tall: [3, 660, 130, [G1('tall_a tall_b tall_c', 8, 1.6, 2.5, 0.32), G2('de', 3, 1.5, 2.0, 0.22), G1('mid_a mid_b', 3, 1.4, 1.7, 0.42)]],
+  straw: [3, 660, 130, [G2('bcd', 7, 1.2, 1.9, 0.42, 'grass2dry'), G1('mid_a mid_b mid_c', 4, 1.3, 1.8, 0.45, 'grass1dry'), G1('tall_a tall_b tall_c', 3, 1.4, 2.1, 0.32, 'grass1dry')]],
   drytuft: [3, 540, 110, [G2('ab', 5, 1.2, 1.8, 0.22, 'grass2dry'), G1('tall_a tall_b tall_c', 5, 1.4, 2.3, 0.18, 'grass1dry')]],
   dryturf: [3, 340, 70, [G1('small_a small_b mid_c', 7, 0.9, 1.3, 0.55, 'grass1dry'), G1('tiny_a tiny_b tiny_c', 6, 1, 1.4, 0.6, 'grass1dry')]],
   weeds: [3, 620, 110, [P('weed', 'weed_plant_02', 'a b c d e', 5, 1.3, 2.0, 0.4), P('nettle', 'nettle_plant', 'medium_a medium_b tall_a', 3, 1.8, 2.8, 0.3), G1('mid_a small_a', 4, 1.3, 1.7, 0.4)]],
   nettles: [2, 750, 130, [P('nettle', 'nettle_plant', 'tall_a tall_b medium_a medium_b', 7, 2.4, 3.8, 0.35), G1('mid_a mid_b', 4, 1.4, 1.8, 0.4)]],
-  yellow: [3, 900, 190, [P('celandine', 'celandine_01', 'a b c d', 4, 1.7, 2.4, 0.45), P('dandelion', 'dandelion_01', 'a b', 5, 1.8, 2.5, 0.45), G1('mid_a mid_c small_a', 3, 1.2, 1.6, 0.45)]],
-  daisy: [3, 850, 190, [P('daisy', 'flower_ursinia', 'a b c d', 7, 1.6, 2.3, 0.45), G1('mid_a mid_c small_a', 4, 1.2, 1.7, 0.45)]],
-  poppy: [3, 800, 190, [P('poppy', 'flower_gazania', 'b e f g h', 7, 1.6, 2.3, 0.45), G1('mid_a mid_b tall_a', 5, 1.3, 1.8, 0.45)]],
-  orange: [2, 820, 190, [P('gazania', 'flower_gazania', 'a b c d e f', 7, 1.5, 2.2, 0.45), P('ursinia', 'flower_ursinia', 'a b c', 3, 1.5, 2.0, 0.45), G1('mid_a small_a', 4, 1.1, 1.4, 0.45, 'grass1dry')]],
-  blue: [2, 820, 180, [P('periblue', 'periwinkle_plant', '01 02 03 04 05', 7, 1.1, 1.6, 0.45), G1('mid_a mid_c', 4, 1.3, 1.6, 0.45)]],
-  pink: [2, 820, 180, [P('periwinkle', 'periwinkle_plant', '01 02 03 04 05', 7, 1.1, 1.6, 0.45), G1('mid_a mid_c', 4, 1.3, 1.6, 0.45)]],
-  skyflower: [2, 850, 180, [P('helio', 'flower_heliophila', 'small medium', 4, 1.2, 1.7, 0.42), G1('mid_a mid_c small_b', 4, 1.3, 1.6, 0.45)]],
-  lavender: [2, 850, 180, [P('heliov', 'flower_heliophila', 'small medium', 4, 1.3, 1.9, 0.4), G1('mid_a mid_c small_b', 4, 1.3, 1.6, 0.45)]],
+  yellow: [3, 780, 160, [P('celandine', 'celandine_01', 'a b c d', 4, 1.7, 2.4, 0.45), P('dandelion', 'dandelion_01', 'a b', 5, 1.8, 2.5, 0.45), G1('mid_a mid_c small_a', 3, 1.2, 1.6, 0.45)]],
+  daisy: [3, 740, 160, [P('daisy', 'flower_ursinia', 'a b c d', 7, 1.6, 2.3, 0.45), G1('mid_a mid_c small_a', 4, 1.2, 1.7, 0.45)]],
+  poppy: [3, 700, 160, [P('poppy', 'flower_gazania', 'b e f g h', 7, 1.6, 2.3, 0.45), G1('mid_a mid_b tall_a', 5, 1.3, 1.8, 0.45)]],
+  orange: [2, 700, 160, [P('gazania', 'flower_gazania', 'a b c d e f', 7, 1.5, 2.2, 0.45), P('ursinia', 'flower_ursinia', 'a b c', 3, 1.5, 2.0, 0.45), G1('mid_a small_a', 4, 1.1, 1.4, 0.45, 'grass1dry')]],
+  blue: [2, 700, 150, [P('periblue', 'periwinkle_plant', '01 02 03 04 05', 7, 1.1, 1.6, 0.45), G1('mid_a mid_c', 4, 1.3, 1.6, 0.45)]],
+  pink: [2, 700, 150, [P('periwinkle', 'periwinkle_plant', '01 02 03 04 05', 7, 1.1, 1.6, 0.45), G1('mid_a mid_c', 4, 1.3, 1.6, 0.45)]],
+  skyflower: [2, 720, 150, [P('helio', 'flower_heliophila', 'small medium', 4, 1.2, 1.7, 0.42), G1('mid_a mid_c small_b', 4, 1.3, 1.6, 0.45)]],
+  lavender: [2, 720, 150, [P('heliov', 'flower_heliophila', 'small medium', 4, 1.3, 1.9, 0.4), G1('mid_a mid_c small_b', 4, 1.3, 1.6, 0.45)]],
   star: [2, 650, 140, [P('empodium', 'flower_empodium', 'a b c d e', 9, 1.2, 1.8, 0.45), G1('small_a small_b mid_c', 5, 1.1, 1.4, 0.45)]],
   clover: [2, 500, 100, [P('sorrel', 'shrub_sorrel_01', 'a b c d e f', 18, 2.2, 3.4, 0.5), G1('small_a tiny_a mid_c', 5, 1, 1.4, 0.5)]],
   fern: [3, 760, 160, [P('fern', 'fern_02', 'a b c d', 3, 0.9, 1.5, 0.35)]],
@@ -428,7 +428,7 @@ async function patches() {
         const list = placed.map((q, i) => {
           // grasses, stems and needle twigs are broadened; leaves and petals keep their shape
           const wide = WIDE[q.id] ?? 1.5;
-          const g = thinPlant(raws[i], Math.max(8, (budget * weight[i]) / total), seed * 31 + i + lod * 977, lod ? wide * 1.35 : wide);
+          const g = thinPlant(raws[i], Math.max(8, (budget * weight[i]) / total), seed * 31 + i + lod * 977, lod ? wide * 1.7 : wide);
           const c = Math.cos(q.turn) * q.scale, s = Math.sin(q.turn) * q.scale;
           const pos = new Float32Array(g.pos.length), nor = new Float32Array(g.nor.length);
           for (let k = 0; k < g.pos.length; k += 3) {

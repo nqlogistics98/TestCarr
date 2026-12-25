@@ -94,7 +94,7 @@ const TRANSLUCENT = /* glsl */`#include <lights_fragment_end>
   #if NUM_DIR_LIGHTS > 0
   {
     float back = pow(saturate(dot(geometryViewDir, -directionalLights[0].direction)), 4.);
-    reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * RECIPROCAL_PI * (back * .85 + .16) * vHn;
+    reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * RECIPROCAL_PI * (back * .7 + .1) * vHn;
   }
   #endif`;
 
@@ -163,7 +163,7 @@ function makeMaterial(kind, lod, side) {
     map: t.leaf, side: THREE.DoubleSide, alphaTest: 0.32, alphaToCoverage: true, roughness: 0.82, envMapIntensity: 0.5,
   });
   const stiff = kind === 'bush' || kind === 'scrub' || kind === 'rooibos' || kind === 'heather' || kind === 'succulent';
-  return decorate(m, { leaf: true, lod, side, gain: 1.25, bend: stiff ? 0.45 : 1 });
+  return decorate(m, { leaf: true, lod, side, gain: 1.14, bend: stiff ? 0.45 : 1 });
 }
 
 /* ================================ geometry ================================ */
@@ -255,7 +255,7 @@ function fieldsOf(group, floor) {
     if (!g.boundingBox) g.computeBoundingBox();
     const tall = g.boundingBox.max.y - g.boundingBox.min.y;
     if (tall > 2.2 || tall < 0.08) continue;
-    const reach = Math.min(1.6, Math.max(g.boundingBox.max.x, g.boundingBox.max.z, 0.4));
+    const reach = Math.min(1.1, Math.max(g.boundingBox.max.x, g.boundingBox.max.z, 0.4) * 0.7);
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, own);
       const x = own.elements[12], z = own.elements[14], r = Math.round(reach * Math.hypot(own.elements[0], own.elements[2]));
@@ -364,7 +364,7 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
   let tries = 0;
   // [from, to (metres from the road edge), spacing, share of plants]
   // (the last pass lays low turf between the tufts beside the road, where the eye is closest to the soil)
-  for (const [from, to, cell, keep, far, under] of [[0.25, 7.2, 0.76, 1, 0], [7.2, 16, 1.24, 0.9, 0], [16, 40, 2.4, 0.75, 1], [0.25, 8, 1.1, 0.8, 0, 1]]) {
+  for (const [from, to, cell, keep, far, under] of [[0.25, 7.2, 0.72, 1, 0], [7.2, 16, 1.12, 0.92, 0], [16, 40, 2.0, 0.8, 1], [0.25, 8, 1.05, 0.85, 0, 1]]) {
     for (const side of [-1, 1]) {
       for (let a = from; a < to; a += cell) {
         for (let t = 0; t < length; t += cell) {
@@ -410,14 +410,14 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
           // flower beds, paddies and terraces made by hand are left to their crops
           if (B.fields && out > 3.5 && terrain.stepped(terrain.baseRow(Math.round(s / step)), q.j)) continue;
           const xw = terrain.roadX(s) + d, z = -(s - s0);
-          if (taken(xw, y, z) || (out > 1.2 && sown(xw, z))) continue;
+          if (taken(xw, y, z) || (out > 1.8 && sown(xw, z))) continue;
           const soil = soilOf(q);
           // taller and shorter stretches; short by the road, as if mown now and then
           const swell = noise(s / 8.5 + side * 41, out / 5.5 + 7);
           const nearRoad = 0.66 + 0.34 * smooth(0.4, B.mown ? 9 : 2.6, out);
           let h = (0.78 + 0.66 * rnd()) * (0.78 + 0.56 * swell) * nearRoad * (shoulder ? 0.6 : 1) * (under ? 0.75 : 1);
           if (B.mown) h *= 0.7;
-          let w = (0.92 + 0.46 * rnd()) * (far ? 1.35 : 1) * Math.max(0.8, Math.min(1.1, nearRoad + 0.25));
+          let w = (0.92 + 0.46 * rnd()) * (far ? 1.55 : 1) * Math.max(0.8, Math.min(1.1, nearRoad + 0.25));
           if (flower) h *= 0.95 + 0.3 * rnd();
           if (D && D.kinds.includes(kind)) { h *= D.scale; w *= D.scale * 1.2; }
           if (kind === 'fern' || kind === 'broadleaf') { h *= 1.05; w *= 1.05; }
@@ -454,7 +454,7 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
         if (y < level + 0.3) continue;
         if (B.fields && on > 3.5 && terrain.stepped(terrain.baseRow(Math.round(sn / step)), q.j)) continue;
         const xw = terrain.roadX(sn) + d, z = -(sn - s0);
-        if (taken(xw, y, z) || (on > 1.2 && sown(xw, z))) continue;
+        if (taken(xw, y, z) || (on > 1.8 && sown(xw, z))) continue;
         const soil = soilOf(q);
         const tall = sc * (hard ? 0.75 + rnd() * 0.45 : 0.85 + rnd() * 0.35);
         const sink = hard ? (o.sink ?? 0.1) * info.h * tall : 0.03;

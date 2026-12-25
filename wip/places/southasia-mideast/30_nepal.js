@@ -40,36 +40,89 @@ function barahi(b) {
     tube(b, [V(x, 0.4, z), V(x + 0.3, 3, z), V(x, 4.6, z + 0.2)], [0.35, 0.22, 0.14], 'bark#5a4a38', { seg: 7 });
     for (let k = 0; k < 4; k++) tuftCloud(b, r, V(x + (r() - 0.5) * 3, 4.6 + r() * 2.4, z + (r() - 0.5) * 3), 2.1, 1.5, 2.1, 90, 0.55, ['leaf#2e5a20', 'leaf#3a6c28', 'leaf#4a7c2c']);
   }
-  folk(b, [{ x: -1.4, y: 1.75, z: 3.0, ry: 2.9, outfit: 'sari', top: '#c2242a', bottom: '#c2242a', head: 'odhni', headColor: '#c2242a', seed: 3 }, { x: 1.5, y: 1.75, z: 3.1, ry: 3.4, outfit: 'shirt', top: '#e8e2d2', bottom: '#2a2a34', head: 'topi', seed: 4 }]);
   flagLine(b, V(-12.8, 2.6, 0), V(-2.4, 5.4, 0), { n: 34, sag: 0.9, colors: FLAGS, size: 0.36 });
   flagLine(b, V(12.8, 2.6, 0), V(2.4, 5.4, 0), { n: 34, sag: 0.9, colors: FLAGS, size: 0.36 });
 }
 
 // Gurung hill house: ochre and lime stone walls, carved wooden upper gallery, slate roof
+// a roof of split slate: courses of uneven slabs lapping down both slopes, weighted at the ridge
+function slateRoof(b, y, z, w, d, rise, r, { over = 0.55, wall } = {}) {
+  const hw = w / 2 + over * 0.6, hd = d / 2 + over, k = rise / (d / 2), ye = y - over * k, yt = y + rise;
+  const tones = ['#6a6c74', '#5a5d66', '#777680', '#61605f', '#54575f', '#706a64'];
+  for (const sg of [1, -1]) {
+    const at = (x, t, lift = 0) => V(x * sg, lerp(ye, yt, t) + lift, z + sg * lerp(hd, 0, t));
+    const rows = Math.ceil(Math.hypot(hd, yt - ye) / 0.42);
+    for (let i = 0; i < rows; i++) {
+      let x = -hw - r() * 0.3;
+      while (x < hw) {
+        const wide = 0.34 + r() * 0.42, x1 = Math.min(hw + 0.06, x + wide), t0 = i / rows - r() * 0.02, t1 = Math.min(1, (i + 1.18) / rows), up = 0.035 + r() * 0.035;
+        b.quad(at(x, t0, up), at(x1 - 0.015, t0, up), at(x1 - 0.015, t1, 0.012), at(x, t1, 0.012), `stone${tones[(r() * tones.length) | 0]}`);
+        b.quad(at(x, t0, -0.02), at(x1 - 0.015, t0, -0.02), at(x1 - 0.015, t0, up), at(x, t0, up), 'stone#44464c');
+        x = x1;
+      }
+    }
+    b.quad(at(hw, 0, -0.06), at(-hw, 0, -0.06), at(-hw, 1, -0.06), at(hw, 1, -0.06), 'wood#4a3426');
+  }
+  if (wall) {
+    b.tri(V(w / 2, y, z + d / 2), V(w / 2, y, z - d / 2), V(w / 2, yt, z), wall);
+    b.tri(V(-w / 2, y, z - d / 2), V(-w / 2, y, z + d / 2), V(-w / 2, yt, z), wall);
+  }
+  for (let x = -hw; x < hw - 0.1; x += 0.62) b.beam(V(x, yt + 0.07, z), V(x + 0.6, yt + 0.07 + r() * 0.05, z), 0.17, `stone${tones[(r() * tones.length) | 0]}`);
+}
+// a plinth or yard wall faced with single stones, not one smooth block
+function stoneFace(b, x0, x1, y0, y1, z, r, tones = ['#8c8478', '#7a7268', '#9a9284', '#6e6860']) {
+  b.quad(V(x0, y0, z - 0.03), V(x1, y0, z - 0.03), V(x1, y1, z - 0.03), V(x0, y1, z - 0.03), 'rubble#5e5850');
+  const n = Math.max(1, Math.round((y1 - y0) / 0.3)), h = (y1 - y0) / n;
+  for (let i = 0; i < n; i++) {
+    let x = x0 - r() * 0.3;
+    while (x < x1) {
+      const a = Math.max(x0, x), c = Math.min(x1, x + 0.35 + r() * 0.5), out = 0.03 + r() * 0.07;
+      if (c - a > 0.1) b.box(a + 0.015, y0 + i * h + 0.02, z - 0.03, c - 0.015, y0 + (i + 1) * h - 0.02, z + out, `stone${tones[(r() * tones.length) | 0]}`);
+      x = c;
+    }
+  }
+}
+
 function gurungHouse(b, v, r) {
   const W = [8.6, 7.4, 9.4][v], D = 5.6, upper = ['plaster#f0e8d8', 'plaster#f4efe4', 'stone#a8988a'][v];
   const lower = ['plaster#b4562c', 'plaster#a84c28', 'stone#8a7c6e'][v], wood = ['wood#2a4a8a', 'wood#5a3018', 'wood#1f5a5a'][v];
-  b.box(-W / 2 - 0.3, -1.4, -D / 2 - 0.3, W / 2 + 0.3, 0.35, D / 2 + 1.5, 'stone#7c746a');
+  const yard = D / 2 + 1.5, side0 = v === 1 ? 1 : -1;
+  // flagstone terrace on a dry-stone face, with steps down to the lane
+  b.box(-W / 2 - 0.3, -1.4, -D / 2 - 0.3, W / 2 + 0.3, 0.3, yard - 0.06, 'stone#7c746a');
+  stoneFace(b, -W / 2 - 0.3, -0.75, -0.6, 0.3, yard, r);
+  stoneFace(b, 0.75, W / 2 + 0.3, -0.6, 0.3, yard, r);
+  for (let i = 0; i < 3; i++) b.box(-0.75, -0.6, yard + i * 0.3 - 0.06, 0.75, 0.1 - i * 0.2, yard + (i + 1) * 0.3 - 0.06, i % 2 ? 'stone#968e82' : 'stone#8a8276');
+  for (let x = -W / 2 - 0.3; x < W / 2 + 0.25; x += 0.66) for (let z = D / 2 + 0.05; z < yard - 0.2; z += 0.5) b.box(x + 0.02, 0.3, z + 0.02, Math.min(W / 2 + 0.3, x + 0.64), 0.33 + r() * 0.02, z + 0.48, `stone${['#948c80', '#a49c8e', '#847c72'][(r() * 3) | 0]}`);
   b.box(-W / 2, 0.35, -D / 2, W / 2, 1.5, D / 2, lower, { top: false });
   b.box(-W / 2, 1.5, -D / 2, W / 2, 5.0, D / 2, upper, { top: false });
+  // stone quoins up the corners
+  for (const x of [-W / 2, W / 2]) for (let y = 0.35; y < 4.8; y += 0.34) { const l = Math.round(y / 0.34) % 2 ? 0.34 : 0.2; b.box(x - (x > 0 ? l : 0.02), y, D / 2 - 0.02, x + (x > 0 ? 0.02 : l), y + 0.3, D / 2 + 0.035, `stone${r() < 0.5 ? '#9a8e80' : '#85796c'}`); }
   b.opening(-0.55, 0.37, 0.55, 2.35, D / 2 + 0.01, 'door#4a2814', { wall: lower, frame: wood, depth: 0.14, sill: false });
-  for (const x of [-W / 2 + 0.7, W / 2 - 1.7]) b.opening(x, 1.2, x + 1.0, 2.25, D / 2 + 0.01, 'window', { wall: upper, frame: wood, depth: 0.12 });
+  b.box(-0.8, 2.35, D / 2, 0.8, 2.52, D / 2 + 0.1, wood);
+  for (const x of [-W / 2 + 0.7, W / 2 - 1.7]) { b.opening(x, 1.2, x + 1.0, 2.25, D / 2 + 0.01, 'window', { wall: upper, frame: wood, depth: 0.12 }); b.box(x - 0.16, 2.25, D / 2, x + 1.16, 2.37, D / 2 + 0.09, wood); }
   for (let x = -W / 2 + 0.5; x < W / 2 - 1; x += 1.55) b.opening(x, 3.35, x + 0.95, 4.5, D / 2 + 0.01, `shutters${['#2a5a9a', '#6a3a1c', '#1f6a5a'][v]}`, { wall: upper, frame: wood, depth: 0.1 });
-  // timber gallery
+  // timber gallery with carved brackets
   b.box(-W / 2, 2.78, D / 2, W / 2, 2.92, D / 2 + 0.85, wood, { bottom: true });
   b.railing(V(-W / 2, 2.92, D / 2 + 0.8), V(W / 2, 2.92, D / 2 + 0.8), 0.8, wood, { gap: 0.2 });
-  for (let x = -W / 2 + 0.1; x <= W / 2; x += (W - 0.2) / 4) { b.beam(V(x, 0.35, D / 2 + 0.8), V(x, 4.95, D / 2 + 0.8), 0.13, wood); }
-  b.gable(0, 5.0, 0.25, W + 0.3, D + 1.5, 1.9, 'stone#5c5e66', { over: 0.55, wall: upper });
+  for (let x = -W / 2 + 0.1; x <= W / 2; x += (W - 0.2) / 4) { b.beam(V(x, 0.35, D / 2 + 0.8), V(x, 4.95, D / 2 + 0.8), 0.13, wood); for (const s of [-1, 1]) b.beam(V(x + s * 0.32, 2.78, D / 2 + 0.8), V(x, 2.42, D / 2 + 0.8), 0.07, wood); }
+  slateRoof(b, 5.0, 0.25, W + 0.3, D + 1.5, 1.9, r, { wall: upper });
   // the end walls have their own carved windows and a stack of firewood
   for (const side of [-1, 1]) {
     b.at(side * (W / 2 + 0.012), 0, 0, side * HALF_PI, () => { for (const x of [-2.0, 0.9]) { b.opening(x, 3.35, x + 1.0, 4.5, 0, `shutters${['#2a5a9a', '#6a3a1c', '#1f6a5a'][v]}`, { wall: upper, frame: wood, depth: 0.04 }); b.opening(x, 1.75, x + 1.0, 2.6, 0, 'window', { wall: upper, frame: wood, depth: 0.04 }); } });
+    if (side === side0) continue;
     for (let i = 0; i < 22; i++) b.at(side * (W / 2 + 0.3), 0.5 + Math.floor(i / 11) * 0.24, -1.8 + (i % 11) * 0.3 + r() * 0.05, 0, () => tube(b, [V(-0.28, 0, 0), V(0.28, 0, 0)], [0.1, 0.09], `bark${i % 3 ? '#8a6a48' : '#a8845c'}`, { seg: 6 }));
   }
-  for (let i = 0; i < 16; i++) ball(b, (r() - 0.5) * W, 5.55 + r() * 0.3, D / 2 + 0.1 - r() * 1.2, 0.16, 0.07, 0.14, 'stone#6a6a70', { seg: 5, rings: 3 });
-  // maize cobs drying under the gallery and marigold garlands for Tihar
+  // a low stone byre under its own slate against one end
+  b.at(side0 * (W / 2 + 1.25), 0, -0.6, 0, () => {
+    b.box(-1.25, -1, -1.7, 1.25, 2.1, 1.5, 'stone#8a7e70', { top: false });
+    b.opening(-0.45, 0.1, 0.45, 1.75, 1.51, 'door#3a2414', { wall: 'stone#8a7e70', frame: wood, depth: 0.14, sill: false });
+    slateRoof(b, 2.1, -0.1, 2.5, 3.2, 0.8, r, { over: 0.4, wall: 'stone#8a7e70' });
+  });
+  // maize cobs drying under the gallery, marigold garlands for Tihar, pots and a doko by the door
   for (let i = 0; i < 26; i++) ball(b, -W / 2 + 0.3 + i * 0.11, 2.55 - (i % 3) * 0.14, D / 2 + 0.3, 0.05, 0.13, 0.05, `paint${i % 4 ? '#e8b020' : '#c8761c'}`, { seg: 5, rings: 3 });
   for (let i = 0; i <= 20; i++) ball(b, -1.0 + i * 0.1, 2.62 - Math.sin((i / 20) * Math.PI) * 0.22, D / 2 + 0.1, 0.06, 0.06, 0.06, `leaf${i % 5 ? '#f08a0a' : '#f8d018'}`, { seg: 5, rings: 3 });
-  if (v !== 2) person(b, { x: W / 4, y: 0.35, z: D / 2 + 0.55, pose: 'sit', outfit: v ? 'sari' : 'kurta', top: v ? '#a82a3a' : '#6a7a8a', bottom: v ? '#3a2a4a' : '#3a3630', head: v ? 'scarf' : 'topi', headColor: '#2a6a4a', skin: SKIN.nepal[v], seed: 6 + v });
+  pot(b, W / 4, 0.33, D / 2 + 0.5, 1.2, '#9a5a30'); pot(b, W / 4 + 0.55, 0.33, D / 2 + 0.75, 0.9, '#b0703a');
+  turned(b, -W / 4, 0.33, D / 2 + 0.55, [[0.13, 0], [0.24, 0.3], [0.34, 0.68], [0.36, 0.72]], 'thatch#a57e48', { seg: 10 });
 }
 
 // lakeside lane shops of Pokhara: trekking gear, momo, woollens
@@ -89,7 +142,6 @@ function lakeShop(b, v, sign, r) {
   // wares on the step: bags, rolled mats, pashminas
   if (v % 2 === 0) for (let i = 0; i < 6; i++) ball(b, -3.2 + i * 0.52, 0.62, 2.95, 0.22, 0.38, 0.16, `fabric${pick(r, ['#c82a2a', '#1f5a8a', '#2a7a4a', '#e8a018', '#3a3a44'])}`, { seg: 8, rings: 5 });
   else { for (let i = 0; i < 9; i++) b.quad(V(-3.4 + i * 0.36, 1.1, 2.9), V(-3.1 + i * 0.36, 1.1, 2.9), V(-3.1 + i * 0.36, 2.5, 2.72), V(-3.4 + i * 0.36, 2.5, 2.72), `fabric${pick(r, ['#d8c8a8', '#8a2a4a', '#1f6a6a', '#c8761c', '#4a4a7a'])}`, { double: true }); }
-  if (v < 2) person(b, { x: 1.9, y: 0.2, z: 3.0, ry: -0.3, outfit: 'shirt', top: '#5a6a3a', bottom: '#33302c', head: 'topi', skin: SKIN.nepal[1], seed: 9 + v });
 }
 
 // chautari: the stone resting platform built round a pipal for walkers and their loads
@@ -100,11 +152,9 @@ function chautari(b) {
   tube(b, [V(0, 0.8, -0.3), V(0.2, 2.6, -0.4), V(-0.1, 4.2, -0.3)], [0.85, 0.55, 0.42], 'bark#7a7060', { seg: 11 });
   for (const [x, y, z] of [[-3, 6.2, -0.4], [2.8, 6.6, -1], [0, 7.8, 0.3], [-1.4, 6.8, 1.4], [1.8, 5.6, 1.2], [-0.3, 6.4, -2.2]]) {
     tube(b, [V(0, 3.8, -0.3), V(x * 0.55, y * 0.82, z * 0.55), V(x, y, z)], [0.3, 0.14, 0.05], 'bark#7a7060', { seg: 6 });
-    tuftCloud(b, r, V(x, y + 0.2, z), 2.3, 1.4, 2.3, 210, 0.34, ['leaf#3f6e24', 'leaf#55862c', 'leaf#6a9a30'], 0.5);
+    ball(b, x, y + 0.2, z, 1.35, 0.8, 1.35, 'leaf#3a5c20', { seg: 9, rings: 5 });
+    tuftCloud(b, r, V(x, y + 0.2, z), 2.4, 1.5, 2.4, 320, 0.46, ['leaf#3f6e24', 'leaf#55862c', 'leaf#6a9a30'], 0.5);
   }
-  person(b, { x: -2.4, y: 0.2, z: 1.5, pose: 'sit', outfit: 'kurta', top: '#d8d0c0', bottom: '#d8d0c0', head: 'topi', skin: SKIN.nepal[0], beard: '#c8c4bc', seed: 14 });
-  person(b, { x: -1.5, y: 0.2, z: 1.5, pose: 'sit', outfit: 'sari', top: '#a81e2a', bottom: '#a81e2a', head: 'scarf', headColor: '#c22a3a', skin: SKIN.nepal[1], seed: 15 });
-  person(b, { x: 2.3, y: 0.68, z: 1.2, pose: 'ground', outfit: 'shirt', top: '#4a6a8a', bottom: '#3a3a3a', head: 'topi', skin: SKIN.nepal[2], seed: 16 });
   turned(b, 1.0, 0.68, 1.75, [[0.14, 0], [0.22, 0.28], [0.32, 0.72], [0.34, 0.78]], 'thatch#a57e48', { seg: 12 });
 }
 
@@ -181,7 +231,6 @@ function maniWall(b) {
     turned(b, x, 1.15, 0.75, [[0.05, 0], [0.23, 0.05], [0.23, 0.55], [0.05, 0.62]], 'metal', { seg: 12, color: (u, j) => col(j === 1 || j === 2 ? (u % 2 ? '#d8a030' : '#a83a20') : '#e8c060') });
     b.beam(V(x, 0.95, 0.75), V(x, 1.95, 0.75), 0.03, 'metal#555555');
   }
-  folk(b, [{ x: -1, z: 1.4, ry: HALF_PI, pose: 'walk', outfit: 'thobe', top: '#3a2a24', bottom: '#3a2a24', head: 'hair', bun: true, skin: SKIN.nepal[0], hold: true, seed: 27 }, { x: 3, z: 1.35, ry: HALF_PI, pose: 'walk', outfit: 'monk', top: '#7a1c22', bottom: '#7a1c22', head: 'bald', skin: SKIN.nepal[1], seed: 28 }]);
 }
 
 function gompa(b) {
@@ -202,7 +251,6 @@ function gompa(b) {
   for (const s of [-1, 1]) { ball(b, s * 0.95, 6.85, 3.2, 0.24, 0.17, 0.16, 'metal#d8a830', { seg: 8, rings: 5 }); tube(b, [V(s * 0.78, 6.9, 3.2), V(s * 0.66, 7.2, 3.2)], [0.08, 0.06], 'metal#d8a830', { seg: 6 }); ball(b, s * 0.63, 7.26, 3.2, 0.09, 0.08, 0.08, 'metal#d8a830', { seg: 6, rings: 4 }); }
   // tall dar cho poles with their long printed flags
   for (const x of [-8.2, 8.2]) { b.beam(V(x, -0.5, 4), V(x, 9.5, 4), 0.14, 'wood#6a4a2c'); for (let i = 0; i < 14; i++) b.quad(V(x, 9.2 - i * 0.5, 4), V(x + 0.55, 9.15 - i * 0.5, 4.06), V(x + 0.55, 8.75 - i * 0.5, 4.06), V(x, 8.72 - i * 0.5, 4), `fabric${FLAGS[i % 5]}`, { double: true }); }
-  folk(b, [{ x: -3.4, z: 5.4, ry: 0.7, outfit: 'monk', top: '#7a1c22', bottom: '#7a1c22', head: 'bald', skin: SKIN.nepal[0], seed: 30 }, { x: -2.4, z: 5.6, ry: -0.5, outfit: 'monk', top: '#8a2420', bottom: '#d88a1a', head: 'bald', skin: SKIN.nepal[1], h: 1.4, seed: 31 }]);
 }
 
 function nepalSigns(kit) {
@@ -210,6 +258,7 @@ function nepalSigns(kit) {
   return {
     shops: [s('ट्रेकिङ सामान', 'TREKKING GEAR', '#1c4a7a'), s('मःमः घर', 'MOMO & THUKPA', '#8a2418'), s('पश्मिना', 'WOOL & PASHMINA', '#4a2a5a'), s('चिया पसल', 'MILK TEA', '#2a5a2a')],
     momo: s('मःमः', 'MOMO', '#8a2418', '#ffe9a8', 2.2), tea: s('चिया घर', 'ANNAPURNA TEA HOUSE', '#1c5a4a', '#fff2cc', 3.4), boat: s('डुङ्गा सेवा', 'BOAT HIRE', '#10513a', '#ffffff'),
+    school: s('जन विकास माध्यमिक विद्यालय', 'JANA BIKAS SCHOOL', '#1a4a8a', '#ffffff', 4.6),
   };
 }
 
@@ -218,8 +267,8 @@ async function nepalInit(assets, kit) {
   const sg = nepalSigns(kit);
   for (let v = 0; v < 3; v++) make(`house${v}`, (b) => gurungHouse(b, v, rng(40 + v)));
   for (let v = 0; v < 4; v++) make(`shop${v}`, (b) => lakeShop(b, v, sg.shops[v], rng(50 + v)));
-  lod('banana', (b) => banana(b, rng(31)), (b) => banana(b, rng(31)));
-  small('rice', (b) => flowerTuft(b, rng(32), { stem: 'leaf#b8a434', heads: ['leaf#e0b828', 'leaf#c8a020', 'leaf#e8c848'], h: 0.62, n: 14, size: 0.08 }));
+  lod('banana', (b) => banana(b, rng(31)), (b) => banana(b, rng(31), 1));
+  small('rice', (b) => riceTuft(b, rng(32), { stem: 'leaf#a07c24', heads: ['leaf#d89c1c', 'leaf#c48a14', 'leaf#e0ac30'], h: 0.62, n: 18 }));
   small('marigold', (b) => flowerTuft(b, rng(33), { heads: ['leaf#f28a0a', 'leaf#f8b018'], h: 0.5, n: 14, size: 0.1 }));
   await kit.breathe();
   make('boat0', (b) => doonga(b, { hull: '#1f6ab0', stripe: '#e8c030', seed: 3 }));
@@ -244,18 +293,28 @@ async function nepalInit(assets, kit) {
   await kit.breathe();
   make('chautari', chautari);
   make('ping', lingePing);
-  make('straws', (b) => { const r = rng(21); straw(b, r, -2.5, 0, 1.05); straw(b, r, 1.2, -1.6, 0.9); straw(b, r, 3.8, 0.8, 0.75); folk(b, [{ x: -0.4, z: 1.4, ry: 0.4, pose: 'bend', outfit: 'salwar', top: '#c2242a', bottom: '#2a5a3a', head: 'scarf', headColor: '#1f5a8a', skin: SKIN.nepal[0], seed: 34 }]); });
+  make('straws', (b) => { const r = rng(21); straw(b, r, -2.5, 0, 1.05); straw(b, r, 1.2, -1.6, 0.9); straw(b, r, 3.8, 0.8, 0.75); });
   make('harvest', (b) => {
-    for (const [x, z, ry, c] of [[-2.6, 0, 0.5, '#c2242a'], [0.6, -1.4, -0.4, '#1f6a8a'], [3.4, 0.2, -1.1, '#a8246a']]) person(b, { x, z, ry, pose: 'bend', outfit: 'salwar', top: c, bottom: '#3a2a4a', head: 'scarf', headColor: '#d8b020', skin: SKIN.nepal[(x + 3) & 1], seed: 35 + x });
     // threshing: sheaves swung down on a stone
     b.box(1.4, -0.2, 1.3, 2.4, 0.45, 2.2, 'stone#8a8478');
-    person(b, { x: 0.9, z: 1.9, ry: HALF_PI, outfit: 'shirt', top: '#e8e0d0', bottom: '#3a3a44', head: 'topi', skin: SKIN.nepal[2], hold: true, seed: 39 });
     for (let k = 0; k < 40; k++) b.blade(V(1.25, 1.2, 1.9), V(1.28, 1.2, 1.9), V(1.9 + Math.cos(k) * 0.25, 0.7 + Math.sin(k * 2) * 0.2, 1.8 + Math.sin(k) * 0.3), 'thatch#d8b848');
     for (let i = 0; i < 30; i++) { const a = i * 2.4; ball(b, 2.4 + Math.cos(a) * 0.8 * (i / 30), 0.08, 2.6 + Math.sin(a) * 0.6 * (i / 30), 0.14, 0.07, 0.14, 'thatch#e8c040', { seg: 5, rings: 3 }); }
     for (let i = 0; i < 10; i++) { const x = -4.4 + i * 0.5; for (let k = 0; k < 12; k++) b.blade(V(x, 0.1, -3), V(x + 0.03, 0.1, -3), V(x + Math.cos(k) * 0.16, 0.62, -2.6 + Math.sin(k) * 0.16), 'thatch#c8a838'); }
   });
   make('porters', (b) => {
-    folk(b, [0, 1, 2, 3].map((i) => ({ x: i * 1.5 - 2.2, z: (i % 2) * 0.35, ry: HALF_PI, pose: 'walk', phase: i % 2, outfit: i === 2 ? 'salwar' : 'shirt', top: ['#4a5a7a', '#8a3a2a', '#1f6a5a', '#6a6a5a'][i], bottom: ['#2a2a30', '#3a3226', '#a8242a', '#33302c'][i], head: i === 2 ? 'scarf' : 'topi', headColor: '#2a6a4a', load: 'doko', goods: [['leaf#4a7a2a', 'thatch#c8a848', 'leaf#5e8a32', 'thatch#b89038'][i]], skin: SKIN.nepal[i % 3], h: 1.6, seed: 42 + i })));
+    // the porters' resting wall: loaded dokos set down with their head straps, sticks leaning by
+    const r = rng(42);
+    stoneFace(b, -3.2, 3.2, -0.2, 0.85, 0.2, r);
+    b.box(-3.25, -0.3, -0.55, 3.25, 0.86, 0.18, 'stone#80786c');
+    for (let x = -3.2; x < 3.1; x += 0.6) b.box(x, 0.86, -0.6, x + 0.56, 0.97, 0.3, `stone${r() < 0.5 ? '#9a9488' : '#8c867a'}`);
+    [[-2.2, 0.55, 0], [-0.4, 0.62, 1], [1.7, 0.5, 2]].forEach(([x, z, load]) => {
+      turned(b, x, 0, z, [[0.14, 0], [0.24, 0.3], [0.36, 0.76], [0.38, 0.8]], 'thatch#a57e48', { seg: 14 });
+      for (let k = 0; k < 6; k++) b.beam(V(x + Math.sin(k) * 0.15, 0.02, z + Math.cos(k) * 0.15), V(x + Math.sin(k) * 0.37, 0.8, z + Math.cos(k) * 0.37), 0.02, 'wood#7a5a30');
+      if (load === 1) for (let k = 0; k < 16; k++) b.beam(V(x + (r() - 0.5) * 0.36, 0.72, z + (r() - 0.5) * 0.36), V(x + (r() - 0.5) * 0.66, 1.25 + r() * 0.45, z + (r() - 0.5) * 0.66), 0.045, `bark${r() < 0.5 ? '#8a6a48' : '#6a5038'}`);
+      else for (let k = 0; k < 70; k++) { const p = V(x + (r() - 0.5) * 0.5, 0.75 + r() * 0.2, z + (r() - 0.5) * 0.5); leaf(b, p, V(r() - 0.5, 0.2 + r() * 0.7, r() - 0.5).normalize().multiplyScalar(0.34), 0.12, load ? 'leaf#a89a44' : r() < 0.5 ? 'leaf#4a7a2a' : 'leaf#6a9436'); }
+      b.beam(V(x - 0.34, 0.76, z + 0.1), V(x, 0.04, z + 0.55), 0.03, 'fabric#6a3a28'); b.beam(V(x, 0.04, z + 0.55), V(x + 0.34, 0.76, z + 0.1), 0.03, 'fabric#6a3a28');
+    });
+    for (const x of [-1.3, 0.8, 2.6]) b.beam(V(x, 0, 0.75), V(x + 0.15, 1.15, 0.36), 0.035, 'wood#6a4a2c');
   });
   make('mules', (b) => {
     for (let i = 0; i < 4; i++) {
@@ -265,20 +324,17 @@ async function nepalInit(assets, kit) {
       for (let k = 0; k < 8; k++) b.blade(V(x + 0.95, 1.85, (i % 2) * 0.3), V(x + 1.05, 1.85, (i % 2) * 0.3), V(x + 1.0 + Math.cos(k) * 0.14, 2.25, (i % 2) * 0.3 + Math.sin(k) * 0.14), 'fabric#c8242a');
       ball(b, x + 0.78, 0.92, (i % 2) * 0.3, 0.07, 0.09, 0.07, 'metal#c8a040', { seg: 6, rings: 4 });
     }
-    person(b, { x: -5.9, z: 0.3, ry: HALF_PI, pose: 'walk', outfit: 'shirt', top: '#5a5a3a', bottom: '#33302c', head: 'topi', skin: SKIN.nepal[0], seed: 49 });
   });
   make('buffalo', (b) => {
     beast(b, 'buffalo', { x: -0.5, ry: 1.2, seed: 50 }); beast(b, 'buffalo', { x: 2.8, z: -1.0, ry: -0.6, s: 0.72, seed: 51 });
     for (let i = 0; i < 60; i++) { const a = i * 2.4, rr = 0.8 * Math.sqrt(i / 60); b.blade(V(-2.4 + Math.cos(a) * rr, 0, Math.sin(a) * rr), V(-2.36 + Math.cos(a) * rr, 0, Math.sin(a) * rr), V(-2.4 + Math.cos(a) * rr * 1.4, 0.35 + (i % 4) * 0.07, Math.sin(a) * rr * 1.4), 'leaf#6a8a2a'); }
-    person(b, { x: -3.5, z: 0.6, ry: 1.3, pose: 'bend', outfit: 'sari', top: '#8a2a5a', bottom: '#8a2a5a', head: 'scarf', headColor: '#c8246a', skin: SKIN.nepal[1], seed: 52 });
   });
   make('goats', (b) => {
     const r = rng(53);
     for (let i = 0; i < 7; i++) beast(b, 'goat', { x: -3.4 + i * 1.1 + r() * 0.4, z: (r() - 0.5) * 2, ry: r() * TAU, coat: pick(r, ['#3a332e', '#8a6a4a', '#e0d8c8', '#2a2420']), pose: i % 3 === 0 ? 'walk' : 'stand', seed: 54 + i });
-    person(b, { x: 4.6, z: 0.4, ry: -1.4, outfit: 'shirt', top: '#a8582a', bottom: '#2a3040', head: 'topi', h: 1.4, skin: SKIN.nepal[2], seed: 61 });
     b.beam(V(4.4, 0.9, 0.5), V(3.9, 1.7, 0.9), 0.03, 'wood#8a6a40');
   });
-  make('yaks', (b) => { beast(b, 'yak', { x: -2.4, ry: 1.1, seed: 62, cloth: '#a8242a', cloth2: '#e8a81a' }); beast(b, 'yak', { x: 1.4, z: -1.6, ry: -0.5, coat: '#4a3a30', seed: 63 }); beast(b, 'yak', { x: 3.8, z: 0.8, ry: 2.5, coat: '#1c1614', s: 0.9, seed: 64 }); person(b, { x: -4.4, z: 0.6, ry: 1.2, outfit: 'thobe', top: '#4a3a30', head: 'cap', headColor: '#8a2a22', skin: SKIN.nepal[0], seed: 65 }); });
+  make('yaks', (b) => { beast(b, 'yak', { x: -2.4, ry: 1.1, seed: 62, cloth: '#a8242a', cloth2: '#e8a81a' }); beast(b, 'yak', { x: 1.4, z: -1.6, ry: -0.5, coat: '#4a3a30', seed: 63 }); beast(b, 'yak', { x: 3.8, z: 0.8, ry: 2.5, coat: '#1c1614', s: 0.9, seed: 64 }); });
   make('momo', (b) => {
     b.box(-1.4, 0, -0.55, 1.4, 0.9, 0.35, 'wood#5a3a5a'); b.box(-1.45, 0.9, -0.6, 1.45, 0.96, 0.4, 'metal#b9bcc0');
     for (let k = 0; k < 4; k++) turned(b, -0.6, 0.96 + k * 0.17, -0.1, [[0.34, 0], [0.34, 0.14], [0.37, 0.16]], 'metal#c4c8cc', { seg: 16 });
@@ -288,18 +344,20 @@ async function nepalInit(assets, kit) {
     for (const x of [-1.55, 1.55]) b.beam(V(x, 0, -1.0), V(x, 2.5, -1.0), 0.07, 'wood#5a3a22');
     awning(b, -1.8, 1.8, 2.55, -1.05, 1.8, 'fabric#1f5a8a', { drop: 0.34 });
     b.sign(sg.momo, 0, 2.9, -0.95, { width: 2.2 });
-    person(b, { x: 0, z: -0.95, outfit: 'kurta', top: '#c8322a', bottom: '#2a2a30', head: 'topi', skin: SKIN.nepal[1], hold: true, seed: 66 });
-    folk(b, [{ x: -0.8, z: 0.95, ry: Math.PI + 0.3, outfit: 'shirt', top: '#e8a018', bottom: '#3a4a3a', head: 'cap', headColor: '#2a4a6a', load: 'sack', skin: SKIN.west[0], seed: 67 }, { x: 0.3, z: 1.05, ry: Math.PI - 0.2, outfit: 'shirt', top: '#2a8a8a', bottom: '#3a3a48', head: 'hair', bun: true, skin: SKIN.west[2], seed: 68 }]);
   });
   make('school', (b) => {
-    for (let i = 0; i < 6; i++) person(b, { x: -3 + i * 1.15, z: (i % 2) * 0.4, ry: HALF_PI, pose: 'walk', phase: i % 2, outfit: 'shirt', top: '#c8d8ec', bottom: '#1c2c5a', head: 'hair', bun: i % 2 === 0, h: 1.18 + (i % 3) * 0.12, skin: SKIN.nepal[i % 3], load: i % 2 ? 'sack' : undefined, seed: 70 + i });
+    // the gate of the village school, its wall painted blue and white
+    for (const x of [-1.9, 1.9]) { b.box(x - 0.3, -0.3, -0.3, x + 0.3, 2.9, 0.3, 'brick#b0603c'); b.box(x - 0.38, 2.9, -0.38, x + 0.38, 3.08, 0.38, 'concrete#d8d0c0'); }
+    for (let x = -1.55; x <= 1.56; x += 0.155) b.beam(V(x, 0.12, 0.02), V(x, 1.9 + 0.25 * Math.cos(x), 0.02), 0.035, 'metal#1f5a9a');
+    for (const y of [0.3, 1.6]) b.beam(V(-1.6, y, 0.02), V(1.6, y, 0.02), 0.06, 'metal#1f5a9a');
+    b.sign(sg.school, 0, 3.25, 0.05, { width: 4.6 });
+    for (const side of [-1, 1]) { b.box(side * 2.2 - (side < 0 ? 3.6 : 0), -0.4, -0.18, side * 2.2 + (side > 0 ? 3.6 : 0), 0.65, 0.18, 'plaster#2a6aa8'); b.box(side * 2.2 - (side < 0 ? 3.6 : 0), 0.65, -0.2, side * 2.2 + (side > 0 ? 3.6 : 0), 1.45, 0.2, 'plaster#eee8dc'); }
   });
   make('tikadog', (b) => {
     // Kukur Tihar: the day the dogs are thanked with a garland and a red tika
     beast(b, 'dog', { x: 0, ry: 0.5, seed: 77 }); beast(b, 'dog', { x: 1.5, z: 0.5, ry: -0.7, coat: '#2e2620', pose: 'lie', seed: 78 });
     for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; ball(b, Math.sin(0.5) * 0.3 + Math.cos(a) * 0.13, 0.5 + Math.sin(a) * 0.09, Math.cos(0.5) * 0.3 - Math.cos(a) * 0.07, 0.04, 0.04, 0.04, 'leaf#f8a010', { seg: 5, rings: 3 }); }
     ball(b, Math.sin(0.5) * 0.52, 0.7, Math.cos(0.5) * 0.52, 0.025, 0.025, 0.025, 'paint#e8142a', { seg: 5, rings: 3 });
-    folk(b, [{ x: -1.0, z: 0.7, ry: 1.9, pose: 'bend', outfit: 'sari', top: '#c2242a', bottom: '#c2242a', head: 'scarf', headColor: '#1f6a4a', skin: SKIN.nepal[0], seed: 79 }, { x: -0.3, z: 1.5, ry: 2.9, outfit: 'shirt', top: '#e8b018', bottom: '#1c2c5a', head: 'hair', h: 1.15, skin: SKIN.nepal[1], seed: 80 }]);
   });
   make('weaver', (b) => {
     // Tibetan carpet loom in the settlement by the road
@@ -307,13 +365,12 @@ async function nepalInit(assets, kit) {
     for (const y of [0.35, 2.2]) b.beam(V(-1.7, y, 0), V(1.7, y, 0), 0.12, 'wood#6a4428');
     for (let i = 0; i <= 40; i++) b.beam(V(-1.45 + i * 0.0725, 0.35, 0), V(-1.45 + i * 0.0725, 2.2, 0), 0.012, 'fabric#e8e0c8');
     grid(b, 40, 14, (i, j) => V(-1.45 + i * 0.0725, 0.4 + j * 0.075, 0.03), 'fabric', { color: (i, j) => col((i + j) % 9 === 0 || j === 0 || j === 14 || Math.abs(i - 20) + Math.abs(j - 7) * 2 === 8 ? '#e8c060' : Math.abs(i - 20) + Math.abs(j - 7) * 2 < 8 ? '#1c3a6a' : '#8a1c24') });
-    for (const x of [-0.7, 0.7]) person(b, { x, z: 0.75, ry: Math.PI, pose: 'sit', outfit: 'thobe', top: '#3a2a30', head: 'hair', bun: true, skin: SKIN.nepal[x > 0 ? 1 : 0], seed: 81 + x });
     for (let i = 0; i < 6; i++) ball(b, 2.1 + (i % 2) * 0.3, 0.18 + Math.floor(i / 2) * 0.24, 0.6, 0.17, 0.13, 0.17, `fabric${FLAGS[i % 5]}`, { seg: 7, rings: 4 });
     b.quad(V(-2.4, 2.45, 1.4), V(2.4, 2.45, 1.4), V(2.4, 2.85, -0.5), V(-2.4, 2.85, -0.5), 'metal#8a7a6a', { double: true });
     for (const x of [-2.2, 2.2]) b.beam(V(x, 0, 1.3), V(x, 2.46, 1.3), 0.08, 'wood#6a4428');
   });
   make('fishers', (b) => {
-    for (let i = 0; i < 3; i++) { b.at(i * 3.2 - 3, 0, (i % 2) * 0.7, 0, () => { b.box(-0.45, -0.6, -0.4, 0.45, 0.15, 0.4, 'stone#7c746a'); person(b, { y: 0.15, ry: -HALF_PI, pose: i === 1 ? 'sit' : 'stand', outfit: 'shirt', top: ['#8a3a2a', '#3a5a7a', '#5a7a4a'][i], bottom: '#33302c', head: i ? 'cap' : 'topi', headColor: '#2a3a4a', skin: SKIN.nepal[i], hold: true, seed: 84 + i }); b.beam(V(-0.3, i === 1 ? 0.95 : 1.25, 0), V(-3.1, 2.5, 0.3), 0.03, 'wood#a98a52'); b.beam(V(-3.1, 2.5, 0.3), V(-3.6, -0.6, 0.35), 0.006, 'fabric#d8d8d8'); }); }
+    for (let i = 0; i < 3; i++) { b.at(i * 3.2 - 3, 0, (i % 2) * 0.7, 0, () => { b.box(-0.45, -0.6, -0.4, 0.45, 0.15, 0.4, 'stone#7c746a'); b.beam(V(-0.3, i === 1 ? 0.95 : 1.25, 0), V(-3.1, 2.5, 0.3), 0.03, 'wood#a98a52'); b.beam(V(-3.1, 2.5, 0.3), V(-3.6, -0.6, 0.35), 0.006, 'fabric#d8d8d8'); }); }
   });
   make('boathouse', (b) => {
     for (let i = 0; i < 4; i++) b.beam(V(-2.4 + i * 1.6, -1.2, 0.8), V(-2.4 + i * 1.6, 0.25, 0.8), 0.16, 'wood#5a4630');
@@ -322,12 +379,11 @@ async function nepalInit(assets, kit) {
     b.sign(sg.boat, 0, 2.35, -0.65, { width: 3.4 });
     for (let i = 0; i < 6; i++) b.beam(V(-2.2 + i * 0.2, 0.3, -0.6), V(-2.0 + i * 0.22, 2.0, -0.75), 0.05, 'wood#c8a868');
     for (let i = 0; i < 10; i++) b.box(1.0 + (i % 5) * 0.28, 0.3 + Math.floor(i / 5) * 0.2, -0.6, 1.24 + (i % 5) * 0.28, 0.48 + Math.floor(i / 5) * 0.2, -0.2, `fabric${i % 2 ? '#e8641a' : '#f0901a'}`);
-    person(b, { x: -0.4, y: 0.3, z: 0.1, ry: 0.2, outfit: 'shirt', top: '#2a6a8a', bottom: '#33302c', head: 'topi', skin: SKIN.nepal[2], seed: 88 });
   });
   make('teahouse', (b) => {
     gurungHouse(b, 1, rng(89));
     b.sign(sg.tea, 0, 2.62, 4.0, { width: 4.2 });
-    for (const x of [-2.6, 2.6]) { b.box(x - 0.8, 0.72, 4.6, x + 0.8, 0.8, 5.5, 'wood#8a5a32'); b.box(x - 0.08, 0, 4.95, x + 0.08, 0.72, 5.1, 'wood#5a3a22'); for (const s of [-1, 1]) person(b, { x: x + s * 1.05, y: -0.03, z: 5.05, ry: -s * HALF_PI, pose: 'sit', outfit: 'shirt', top: ['#c8322a', '#1f6a8a', '#e8a018', '#2a8a5a'][(x > 0 ? 2 : 0) + (s > 0 ? 1 : 0)], bottom: '#3a3a44', head: s > 0 ? 'cap' : 'hair', headColor: '#4a4a52', skin: s > 0 ? SKIN.west[1] : SKIN.nepal[0], seed: 90 + x + s }); }
+    for (const x of [-2.6, 2.6]) { b.box(x - 0.8, 0.72, 4.6, x + 0.8, 0.8, 5.5, 'wood#8a5a32'); b.box(x - 0.08, 0, 4.95, x + 0.08, 0.72, 5.1, 'wood#5a3a22'); }
   });
 
   const populate = (f) => {
@@ -339,7 +395,7 @@ async function nepalInit(assets, kit) {
       }
       if (id === 'village' && s % 13 === 7) for (const side of [-1, 1]) {
         const d = side * (f.half + 8 + f.rnd() * 7), at = s + f.rnd() * 5;
-        if (f.rnd() < 0.62 && f.free(at, d, 5)) { f.put(`np_house${(f.rnd() * 3) | 0}`, at, d, { face: 'road', rot: (f.rnd() - 0.5) * 0.7, scale: [0.85 + f.rnd() * 0.25, 0.86 + f.rnd() * 0.24, 1], y: Math.max(f.roadY(at) - 0.4, f.groundY(at, d) - 0.1) }); f.reserve(at - 5.5, at + 5.5, d - 4.5, d + 5); }
+        if (f.rnd() < 0.7 && f.free(at, d, 6.6)) { f.put(`np_house${(f.rnd() * 3) | 0}`, at, d, { face: 'road', rot: (f.rnd() - 0.5) * 0.7, scale: [0.85 + f.rnd() * 0.25, 0.86 + f.rnd() * 0.24, 1], y: Math.max(f.roadY(at) - 0.4, f.groundY(at, d) - 0.1) }); f.reserve(at - 5.5, at + 5.5, d - 4.5, d + 5); }
       }
       // dry-stone garden walls along the lane
       if (id === 'village' && s % 6 === 3) for (const side of [-1, 1]) if (noise(s / 17, side * 4) > 0.38 && f.free(s, side * (f.half + 3.6), 0.4)) f.put('np_wall', s, side * (f.half + 3.7), { y: f.roadY(s) - 0.12, rot: f.heading(s) + HALF_PI });
@@ -397,17 +453,18 @@ async function nepalInit(assets, kit) {
     backdrop(b) {
       // the Annapurna wall seen from Pokhara: Dhaulagiri far left, Annapurna South, the lone fishtail of
       // Machapuchare ahead, then Annapurna III/IV and Lamjung to the right
-      const peaks = [[-158, 330, 20], [-133, 440, 17], [-118, 360, 12], [-97, 640, 12.5], [-92.5, 500, 7], [-70, 420, 14], [-55, 470, 16], [-36, 360, 18]];
+      const peaks = [[-158, 290, 30], [-133, 370, 27], [-118, 320, 20], [-98, 455, 15], [-93.5, 425, 9], [-70, 350, 24], [-55, 380, 26], [-36, 310, 28]];
       const wall = (x, z, th, t) => {
         const az = Math.atan2(z, x) / b.DEG;
         let h = 0;
         for (const [a, H, w] of peaks) {
           const u = Math.abs(((az - a + 540) % 360) - 180) / w;
-          if (u < 1) h = Math.max(h, H * Math.pow(1 - u, 1.25));
+          if (u < 1) h = Math.max(h, H * Math.pow(1 - u, 1.1));
         }
-        const base = 150 * Math.max(0, 1 - Math.abs(((az + 100 + 540) % 360) - 180) / 95);
+        // one unbroken range under the summits, its long ridges holding snow from end to end
+        const base = 225 * smooth(0, 0.35, 1 - Math.abs(((az + 100 + 540) % 360) - 180) / 105);
         const rough = 0.8 + 0.34 * b.ridged(x / 190, z / 190) + 0.12 * b.ridged(x / 55, z / 55);
-        return b.crest(t, x, z) * Math.max(h, base * (0.7 + 0.6 * b.ridged(x / 260 + 4, z / 260))) * rough;
+        return b.crest(t, x, z) * Math.max(h, base * (0.72 + 0.56 * b.ridged(x / 260 + 4, z / 260))) * rough;
       };
       b.range({ r0: 1750, r1: 2500, na: 1080, nr: 34, height: wall }, { rock: '#4c5262', rock2: '#676a76', snow: '#f4f6fc', snowLine: 205, snowAmt: 1, streak: 0.8, haze: 0.3, bump: 1.3, mist: 0.6 }, -34);
       for (const [r0, r1, h, haze, order, seed] of [[900, 1150, 110, 0.26, -22, 2], [1200, 1500, 170, 0.44, -26, 7]]) {
@@ -475,12 +532,12 @@ const NEPAL = {
     straws: 'Đống rơm hình nón quanh cọc của làng đồi Nepal',
     ping: 'Linge ping, đu tre khổng lồ dựng dịp lễ Dashain',
     buffalo: 'Trâu nuôi lấy sữa ở làng trung du',
-    porters: 'Người gùi giỏ doko bằng đai trán, cách vận chuyển truyền thống',
+    porters: 'Giỏ doko và dây đai trán đặt trên bờ đá nghỉ, cách gùi hàng truyền thống',
     mules: 'Đoàn la thồ hàng đeo chuông trên đường Annapurna',
     goats: 'Đàn dê mùa Dashain trên đường làng',
     bridge: 'Cầu treo cáp thép bắc qua sông Modi, lối đi chính giữa các làng',
     waterfall: 'Thác đổ từ vách núi sau mùa mưa',
-    school: 'Học sinh đồng phục đi bộ đến trường trong làng núi',
+    school: 'Trường làng tường sơn xanh trắng, cổng sắt, biển tiếng Nepal',
     teahouse: 'Quán trà nhà nghỉ cho người đi trekking Annapurna',
     weaver: 'Dệt thảm Tây Tạng ở khu định cư người Tạng tại Pokhara',
     tikadog: 'Kukur Tihar: chó được đeo vòng hoa cúc và chấm tika để tạ ơn',
@@ -558,7 +615,7 @@ const NEPAL = {
       { at: 1040, span: 8, kind: 'fishers', name: 'Câu cá ven hồ', clear: [[-12, -3]] },
       { at: 1200, span: 8, kind: 'tikadog', name: 'Ngày của chó (Kukur Tihar)', clear: [[-8, -3]] },
       { at: 1400, span: 12, kind: 'chautari', name: 'Gốc bồ đề nghỉ chân', clear: [3, 13] },
-      { at: 1580, span: 10, kind: 'porters', name: 'Người gùi giỏ doko', clear: [[-7, -3]] },
+      { at: 1580, span: 10, kind: 'porters', name: 'Bờ đá nghỉ của người gùi doko', clear: [[-7, -3]] },
       { at: 1750, span: 12, kind: 'harvest', name: 'Gặt và đập lúa', clear: [3, 14] },
       { at: 1930, span: 12, kind: 'straws', name: 'Đống rơm vàng', clear: [[-14, -3]] },
       { at: 2110, span: 14, kind: 'ping', name: 'Đu tre ngày Dashain', clear: [3, 14] },
@@ -569,10 +626,10 @@ const NEPAL = {
       { at: 3000, kind: 'birds', name: 'Kền kền Himalaya', params: { d: -30, count: 7, height: 26, color: '#4a3c30', size: 2.6 } },
       { at: 3180, span: 20, kind: 'bridge', name: 'Cầu treo cờ cầu nguyện', lead: 800, trail: 250 },
       { at: 3360, span: 30, kind: 'waterfall', name: 'Thác sau mùa mưa', lead: 700, trail: 220, params: { d: 66, height: 46, width: 9 } },
-      { at: 3550, span: 10, kind: 'porters', name: 'Đoàn người gùi hàng', clear: [[-7, -3]] },
+      { at: 3550, span: 10, kind: 'porters', name: 'Giỏ doko bên đường', clear: [[-7, -3]] },
       { at: 3720, span: 10, kind: 'mules', name: 'Chuông la leng keng', clear: [3, 7] },
       { at: 3900, span: 10, kind: 'mani', name: 'Kinh luân cửa làng', clear: [2, 9] },
-      { at: 4060, span: 8, kind: 'school', name: 'Học trò đến lớp', clear: [3, 6] },
+      { at: 4060, span: 8, kind: 'school', name: 'Cổng trường làng', clear: [3, 6] },
       { at: 4220, span: 14, kind: 'teahouse', name: 'Quán trà người đi núi', clear: [[-17, -3]] },
       { at: 4390, span: 12, kind: 'chautari', name: 'Bóng cây đầu làng', clear: [3, 13] },
       { at: 4560, span: 12, kind: 'ping', name: 'Đu tre sân làng', clear: [3, 14] },

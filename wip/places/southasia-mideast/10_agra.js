@@ -13,6 +13,40 @@ function partsFor(kit, pk) {
 }
 const shadowed = (m) => { m.castShadow = m.receiveShadow = true; return m; };
 
+// Chunks more than a few hundred metres ahead swap to this: the same walls, roofs and windows without
+// the joinery, heaped goods and figures that are smaller than a pixel from there. Signs stay.
+function farLods(parts, { minArea = 0.05, minTris = 900 } = {}) {
+  const tri = new THREE.Triangle();
+  for (const p of Object.values(parts)) {
+    if (p.lod || p.detail || p.keepFar || !p.geometry) continue;
+    const src = p.geometry, pos = src.getAttribute('position');
+    if (pos.count / 3 < minTris) continue;
+    const groups = src.groups.length ? src.groups : [{ start: 0, count: pos.count, materialIndex: 0 }];
+    const keep = [], out = [];
+    let at = 0;
+    for (const g of groups) {
+      let n = 0;
+      for (let i = g.start; i < g.start + g.count; i += 3) {
+        tri.a.fromBufferAttribute(pos, i); tri.b.fromBufferAttribute(pos, i + 1); tri.c.fromBufferAttribute(pos, i + 2);
+        if (g.materialIndex === 1 || tri.getArea() >= minArea) { keep.push(i, i + 1, i + 2); n += 3; }
+      }
+      out.push([at, n, g.materialIndex]);
+      at += n;
+    }
+    if (keep.length > pos.count * 0.8) continue;
+    const geo = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(src.attributes)) {
+      const k = attr.itemSize, data = new attr.array.constructor(keep.length * k);
+      for (let j = 0; j < keep.length; j++) for (let c = 0; c < k; c++) data[j * k + c] = attr.array[keep[j] * k + c];
+      geo.setAttribute(name, new THREE.BufferAttribute(data, k, attr.normalized));
+    }
+    if (src.groups.length) for (const g of out) geo.addGroup(...g);
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+    p.lod = geo;
+  }
+}
+
 /* ---------- Taj Mahal and its riverfront terrace ---------- */
 function chamferRoof(b, a, c, y, mat) {
   const pts = [[a, a - c], [a - c, a], [-(a - c), a], [-a, a - c], [-a, -(a - c)], [-(a - c), -a], [a - c, -a], [a, -(a - c)]];
@@ -216,6 +250,22 @@ function haveli(b, v, sign, r) {
       depth: door ? 0.3 : 0.7, wall: { l: 'plaster', c: tone, glow: 0.14 }, fill: door ? `door${['#3f7a72', '#7a4a2a', '#8a3a2a', '#3a5a8a'][v]}` : 'shop', trim: door ? trim : null,
     });
   }
+  // the stock spills to the front of each open shop: cloth hung from the lintel, bolts, jars and sacks
+  for (let i = 0; i < 3; i++) {
+    if (i === (v % 3)) continue;
+    const a = x0 + i * bays, kind = (v + i) % 3, tones = ['#c2244a', '#1f7a8a', '#e8a018', '#6a2a7a', '#2a7a3a', '#d8581a', '#e8dcc0'];
+    b.box(a + 0.2, 0.25, zf - 0.35, a + bays - 0.2, 0.75, zf + 0.12, 'wood#6a4428');
+    if (kind === 0) {
+      for (let k = 0; k < 5; k++) { const x = a + 0.22 + k * (bays - 0.5) / 4.6; b.quad(V(x, 1.25 + 0.2 * (k % 2), zf - 0.08), V(x + 0.3, 1.25 + 0.2 * (k % 2), zf - 0.08), V(x + 0.3, 2.55, zf - 0.12), V(x, 2.55, zf - 0.12), `fabric${tones[(k + v * 2 + i) % 7]}`, { double: true }); }
+      for (let k = 0; k < 8; k++) b.box(a + 0.3 + (k % 4) * (bays - 0.7) / 4, 0.75 + Math.floor(k / 4) * 0.11, zf - 0.28, a + 0.3 + (k % 4) * (bays - 0.7) / 4 + 0.34, 0.85 + Math.floor(k / 4) * 0.11, zf + 0.06, `fabric${tones[(k + i) % 7]}`);
+    } else if (kind === 1) {
+      for (let k = 0; k < 6; k++) turned(b, a + 0.38 + k * (bays - 0.75) / 5, 0.75, zf - 0.1, [[0.09, 0], [0.15, 0.1], [0.14, 0.26], [0.07, 0.3], [0.09, 0.34]], `metal${['#c8a050', '#b86a38', '#c8c4b8'][k % 3]}`, { seg: 8 });
+      for (let k = 0; k < 4; k++) turned(b, a + 0.45 + k * (bays - 0.9) / 3, 1.55, zf - 0.3, [[0.03, 0], [0.12, 0.05], [0.11, 0.2], [0.02, 0.24]], `metal${['#c8a050', '#b86a38'][k % 2]}`, { seg: 7 });
+    } else {
+      for (let k = 0; k < 4; k++) sack(b, r, a + 0.45 + k * (bays - 0.9) / 3, 0.75, zf - 0.1, ['#c8341a', '#e8a81a', '#8a5a1a', '#6a7a2a'][(k + v) % 4], 0.17);
+      for (let k = 0; k < 7; k++) b.box(a + 0.3 + k * (bays - 0.6) / 7, 2.15, zf - 0.14, a + 0.3 + k * (bays - 0.6) / 7 + 0.17, 2.55, zf - 0.08, `paint${tones[(k * 3 + i) % 7]}`);
+    }
+  }
   // awning or tin shade
   if (v % 2 === 0) awning(b, x0 + 0.1, x1 - 0.1, gf - 0.05, zf, 1.15, `fabric${['#c2482a', '#2a5a8a', '#4a7a3a', '#c89020'][v]}`, { poles: false, drop: 0.5 });
   else b.quad(V(x0, gf - 0.45, zf + 1.1), V(x1, gf - 0.45, zf + 1.1), V(x1, gf - 0.02, zf), V(x0, gf - 0.02, zf), 'metal#9aa0a4', { double: true });
@@ -261,6 +311,7 @@ function villageHouseIN(b, v, r) {
   b.quad(V(w / 2, 0.25, 3), V(w / 2, 0.25, -3), V(w / 2, 3.2, -3), V(w / 2, 3.2, 3), wall);
   b.quad(V(-w / 2, 0.25, -3), V(-w / 2, 0.25, 3), V(-w / 2, 3.2, 3), V(-w / 2, 3.2, -3), wall);
   b.quad(V(w / 2, 0.25, -3), V(-w / 2, 0.25, -3), V(-w / 2, 3.2, -3), V(w / 2, 3.2, -3), wall);
+  for (const s of [-1, 1]) b.at(s * (w / 2 + 0.012), 0, 0, s * HALF_PI, () => { for (const x of [-1.9, 0.9]) b.opening(x, 1.25, x + 0.9, 2.3, 0, 'shutters#3a7a5a', { wall, frame: 'paint#e8dcc0', depth: 0.03 }); });
   b.quad(V(-w / 2, 3.2, 3), V(w / 2, 3.2, 3), V(w / 2, 3.2, -3), V(-w / 2, 3.2, -3), 'concrete#b09a80');
   parapet(b, -w / 2, w / 2, 3.2, 3, { mat: wall, h: 0.6, merlon: v ? 'square' : null });
   for (let i = 0; i < 5; i++) pot(b, -w / 2 + 0.7 + i * 0.5, 0.25, 3.35, 0.55 + r() * 0.3, '#9a4e2c');
@@ -270,12 +321,11 @@ function villageHouseIN(b, v, r) {
     for (const x of [-0.45, 0.45]) b.beam(V(x, 0.46, -0.95), V(x, 0.46, 0.95), 0.06, 'wood#8a6238');
     for (const z of [-0.95, 0.95]) b.beam(V(-0.45, 0.46, z), V(0.45, 0.46, z), 0.06, 'wood#8a6238');
     for (let z = -0.85; z < 0.9; z += 0.13) b.beam(V(-0.45, 0.46, z), V(0.45, 0.46, z), 0.04, 'fabric#d8caa0');
-    person(b, { x: 0.05, y: 0.02, z: -0.3, ry: Math.PI / 2, pose: 'sit', outfit: 'dhoti', top: '#cfd8e0', bottom: '#e8e2d0', head: 'turban', headColor: '#d8cdb0', beard: '#c8c4bc', h: 1.66, tail: false });
   });
 }
 // stacked dung cakes drying under a straw cap (bitaura)
 function dungStack(b, r) {
-  turned(b, 0, -0.1, 0, [[1.25, 0], [1.2, 0.5], [0.95, 1.1], [0.55, 1.6]], 'soil', { seg: 16 });
+  turned(b, 0, -0.1, 0, [[1.25, 0], [1.2, 0.5], [0.95, 1.1], [0.55, 1.6]], 'thatch#5a4630', { seg: 16 });
   for (let k = 0; k < 8; k++) {
     const y = 0.12 + k * 0.19, rad = 1.24 - k * 0.095, n = Math.round(rad * 18);
     for (let i = 0; i < n; i++) { const a = (i / n) * TAU + k * 0.3; ball(b, Math.sin(a) * rad, y, Math.cos(a) * rad, 0.17, 0.085, 0.17, `fabric${['#6a5236', '#7a6040', '#5a4630'][(r() * 3) | 0]}`, { seg: 6, rings: 3 }); }
@@ -325,6 +375,7 @@ async function agraInit(assets, kit) {
   const { parts, make, small, lod } = partsFor(kit, 'ag');
   const sg = agraSigns(kit);
   const halfRoad = 3.75;
+  lod('ashoka', (b) => ashoka(b, rng(12)), (b) => ashoka(b, rng(12), 1));
   make('bouga', (b) => { const r = rng(5); tuftCloud(b, r, V(0, 0.9, 0), 1.2, 0.85, 1.2, 190, 0.24, ['leaf#d5247a', 'leaf#e8489a', 'leaf#4a7a2c', 'leaf#3e6a26'], 0.2); });
   small('mustard', (b) => flowerTuft(b, rng(8), { heads: ['leaf#f4d40a', 'leaf#ffe52a'], h: 0.95, n: 12, size: 0.085 }));
   small('marigold', (b) => flowerTuft(b, rng(9), { heads: ['leaf#f28a0a', 'leaf#f8b018'], h: 0.4, n: 14, size: 0.09 }));
@@ -351,22 +402,18 @@ async function agraInit(assets, kit) {
     tube(b, [V(-0.34, 1.08, -0.1), V(-0.2, 1.18, -0.1), V(-0.14, 1.28, -0.1)], [0.035, 0.022, 0.012], 'metal#c8ccd0', { seg: 5 });
     for (let i = 0; i < 12; i++) turned(b, 0.1 + (i % 6) * 0.17, 0.96, -0.24 + Math.floor(i / 6) * 0.22, [[0.035, 0], [0.055, 0.09]], 'paint#b8623a', { seg: 7 });
     b.cyl(-1.0, 0.96, -0.1, 0.2, 0.2, 0.12, 'metal#3a3a3c').dome(-1.0, 1.08, -0.1, 0.12, { l: 'paint', c: '#ff8a20', glow: 2.4 }, { h: 0.05, seg: 8, steps: 2 });
-    person(b, { x: -0.4, z: -1.0, outfit: 'shirt', top: '#c8c2b4', bottom: '#4a4038', head: 'hair', hold: true, beard: '#1a1410', seed: 2 });
     for (const x of [-1.45, 1.45]) b.beam(V(x, 0, -1.5), V(x, 2.45, -1.5), 0.07, 'wood#5a3a22');
     b.quad(V(-1.75, 2.1, 0.8), V(1.75, 2.1, 0.8), V(1.75, 2.55, -1.6), V(-1.75, 2.55, -1.6), 'metal#8a7a68', { double: true });
     b.sign(sg.chai, 0, 2.25, 0.82, { width: 1.8 });
     // bench with two customers
     b.box(0.4, 0.4, 1.0, 2.6, 0.48, 1.4, 'wood#7a5232', { bottom: true });
     for (const x of [0.5, 2.5]) b.box(x - 0.05, 0, 1.05, x + 0.05, 0.4, 1.35, 'wood#5a3a22');
-    person(b, { x: 0.9, y: -0.02, z: 1.2, pose: 'sit', outfit: 'kurta', top: '#e6ded0', bottom: '#d8d0c0', head: 'turban', headColor: '#e8d8b0', tail: false, seed: 4 });
-    person(b, { x: 2.0, y: -0.02, z: 1.2, pose: 'sit', outfit: 'shirt', top: '#4a6a8a', bottom: '#2a2a32', head: 'hair', seed: 7, skin: '#8f5a3a' });
     for (let i = 0; i < 5; i++) heap(b, r, -1.1 + i * 0.5, 0.96, 0.2, ['#d8a028', '#c8701a'][i % 2], 0.1, 8, 0.045);
   });
   make('petha', (b) => {
     const r = rng(2);
     stall(b, r, { w: 2.8, goods: 'sweets', colors: ['#f4efe0', '#e8b820', '#d87820', '#c8e088', '#f4efe0'], cloth: '#a82a22', vendor: { outfit: 'kurta', top: '#f0e8d8', bottom: '#e8e0d0', head: 'topi', headColor: '#eee' , beard: '#2a2018'} });
     b.sign(sg.petha, 0, 2.9, 0.7, { width: 2.9 });
-    person(b, { x: -0.8, z: 1.25, ry: Math.PI, outfit: 'sari', top: '#1f6a6a', bottom: '#e08a1a', head: 'odhni', headColor: '#e08a1a', seed: 8 });
   });
   make('marbleshop', (b) => {
     const r = rng(3);
@@ -388,8 +435,6 @@ async function agraInit(assets, kit) {
     // the craftsman at work on a table top, seated on the floor
     turned(b, 0.2, 0.12, 0.2, [[0.55, 0], [0.55, 0.22], [0.5, 0.24]], 'marble#f4f1ea', { seg: 20 });
     for (let i = 0; i < 40; i++) { const a = (i / 40) * TAU, rr = i % 2 ? 0.36 : 0.22; ball(b, 0.2 + Math.cos(a) * rr, 0.365, 0.2 + Math.sin(a) * rr, 0.028, 0.008, 0.028, `paint${['#a8242a', '#1f6a4a', '#1a3a8a', '#d89018'][i % 4]}`, { seg: 6, rings: 3 }); }
-    person(b, { x: -0.65, y: 0.12, z: 0.1, ry: 1.3, pose: 'ground', outfit: 'kurta', top: '#e8e2d0', bottom: '#d8d0bc', head: 'topi', headColor: '#eee', beard: '#8a8a86', seed: 3 });
-    person(b, { x: 1.15, y: 0.12, z: -0.3, ry: -1.2, pose: 'ground', outfit: 'shirt', top: '#5a7a9a', bottom: '#3a3a44', head: 'hair', seed: 9 });
     b.sign(sg.marble, 0, 3.3, -1.5, { width: 3.2 });
     awning(b, -2.6, 2.6, 2.9, -1.55, 1.9, 'fabric#c8a060', { drop: 0.35 });
   });
@@ -399,8 +444,6 @@ async function agraInit(assets, kit) {
     // lengths of silk hung from a bamboo pole
     b.beam(V(-2.6, 2.4, -0.2), V(-1.45, 2.4, -0.2), 0.05, 'wood#a98a52').beam(V(-2.55, 0, -0.2), V(-2.55, 2.4, -0.2), 0.05, 'wood#a98a52');
     for (let i = 0; i < 4; i++) b.quad(V(-2.55 + i * 0.28, 0.5, -0.2 + (i % 2) * 0.03), V(-2.3 + i * 0.28, 0.5, -0.2 + (i % 2) * 0.03), V(-2.3 + i * 0.28, 2.38, -0.2), V(-2.55 + i * 0.28, 2.38, -0.2), `fabric${silks[i]}`, { double: true });
-    person(b, { x: 0.3, z: 1.3, ry: Math.PI + 0.3, outfit: 'sari', top: '#6a2a7a', bottom: '#c8246a', head: 'odhni', headColor: '#c8246a', seed: 6 });
-    person(b, { x: 0.95, z: 1.2, ry: Math.PI - 0.3, outfit: 'sari', top: '#c8a018', bottom: '#14807a', head: 'hair', seed: 11 });
   });
   make('spice', (b) => {
     const r = rng(5);
@@ -422,8 +465,6 @@ async function agraInit(assets, kit) {
     const r = rng(7);
     for (let k = 0; k < 4; k++) for (let i = 0; i < 9 - k * 2; i++) pot(b, -2 + i * 0.5 + k * 0.5, k * 0.37, r() * 0.1 - k * 0.04, 1, ['#a5532e', '#b8623a', '#9a4a2a'][(r() * 3) | 0]);
     for (let i = 0; i < 6; i++) pot(b, -1.8 + i * 0.66 + r() * 0.2, 0, 0.7, 0.75 + r() * 0.5, '#a5532e');
-    person(b, { x: 2.3, z: 0.4, ry: -0.7, pose: 'ground', outfit: 'sari', top: '#c22a6a', bottom: '#2a5a9a', head: 'odhni', headColor: '#2a5a9a', seed: 12 });
-    person(b, { x: -2.6, z: 0.6, ry: 0.6, outfit: 'kurta', top: '#d8c8a8', bottom: '#d8d0bc', head: 'turban', headColor: '#d85a1a', load: 'pot', seed: 5 });
   });
   make('sugar', (b) => {
     cartBody(b, { wheelR: 0.45, bed: 'paint#1f6a5a', rail: false });
@@ -432,8 +473,6 @@ async function agraInit(assets, kit) {
     b.cyl(0.25, 1.05, -0.2, 0.14, 0.14, 0.45, 'metal#b8bcc0');
     for (let i = 0; i < 4; i++) turned(b, -0.35 + i * 0.22, 1.05, 0.34, [[0.05, 0], [0.065, 0.16]], 'glass#c8d880', { seg: 8 });
     for (let i = 0; i < 22; i++) { const x = 0.62 + (i % 4) * 0.06, z = -0.8 + i * 0.045; b.beam(V(x + 0.2, 0, z), V(x - 0.12, 2.1 + (i % 3) * 0.12, z - 0.05), 0.04, i % 2 ? 'leaf#9a8a3a' : 'leaf#b8a448'); }
-    person(b, { x: -0.25, z: -1.35, outfit: 'shirt', top: '#e8dcc0', bottom: '#5a5048', head: 'turban', headColor: '#2a7a5a', tail: false, hold: true });
-    person(b, { x: 0.2, z: 1.3, ry: Math.PI, outfit: 'shirt', top: '#a83a2a', bottom: '#2a2a34', head: 'hair', seed: 13 });
     b.beam(V(-0.75, 0, -0.7), V(-0.75, 2.3, -0.7), 0.05, 'metal#777').beam(V(0.75, 0, 0.6), V(0.75, 2.3, 0.6), 0.05, 'metal#777');
     b.quad(V(-1, 2.3, 0.75), V(1, 2.3, 0.75), V(1, 2.5, -0.9), V(-1, 2.5, -0.9), 'fabric#d8a020', { double: true });
   });
@@ -444,24 +483,18 @@ async function agraInit(assets, kit) {
     b.box(-0.3, 1.25, -0.72, 0.3, 2.0, -0.68, 'glass#a8c4d4'); b.box(-0.36, 1.2, -0.74, 0.36, 2.06, -0.71, 'wood#6a3a22');
     b.box(-0.3, 0.45, 0.1, 0.3, 0.52, 0.65, 'wood#8a2a22', { bottom: true }).box(-0.3, 0.52, 0.62, 0.3, 1.2, 0.68, 'wood#8a2a22');
     for (const x of [-0.26, 0.26]) for (const z of [0.14, 0.62]) b.beam(V(x, 0, z), V(x, 0.45, z), 0.05, 'wood#5a3a22');
-    person(b, { x: 0, y: 0.04, z: 0.4, ry: Math.PI, pose: 'sit', outfit: 'shirt', top: '#e8ecf0', bottom: '#4a4038', head: 'hair', seed: 14 });
-    person(b, { x: 0.55, z: 0.55, ry: -1.9, outfit: 'shirt', top: '#5a8a8a', bottom: '#33302c', head: 'hair', hold: true, seed: 15, beard: '#1a1410' });
   });
   make('souvenir', (b) => {
     const r = rng(9);
     stall(b, r, { w: 2.4, goods: 'pots', colors: ['#f0ece0', '#c8b898', '#2a5a7a'], cloth: '#8a5a2a', vendor: { outfit: 'shirt', top: '#3a7a9a', bottom: '#2a2a34', head: 'cap', headColor: '#d8d0c0' } });
     for (let i = 0; i < 3; i++) turned(b, -0.8 + i * 0.8, 0.88, 0.3, [[0.14, 0], [0.11, 0.1], [0.14, 0.2], [0.05, 0.28], [0.005, 0.36]], 'marble#f4f1ea', { seg: 10 });
-    person(b, { x: -0.3, z: 1.3, ry: Math.PI, outfit: 'shirt', top: '#d8d4cc', bottom: '#8a7a5a', head: 'cap', headColor: '#b84a3a', skin: '#d8ac8c', load: 'sack', seed: 16 });
-    person(b, { x: 0.5, z: 1.25, ry: Math.PI + 0.2, outfit: 'shirt', top: '#c86a8a', bottom: '#3a3a4a', head: 'hair', bun: true, skin: '#e0b898', seed: 17 });
   });
   make('autostand', (b) => {
     for (const [x, ry] of [[-3.3, 0.25], [0, -0.1], [3.2, 0.15]]) b.at(x, 0, 0, ry, () => autoRickshaw(b, { riders: 0, driver: x === 0 }));
-    person(b, { x: -1.7, z: 1.3, ry: 0.5, outfit: 'shirt', top: '#8a7a4a', bottom: '#3a3630', head: 'hair', seed: 18 });
-    person(b, { x: 1.6, z: 1.5, ry: -0.8, outfit: 'kurta', top: '#d8d0c0', bottom: '#d8d0c0', head: 'turban', headColor: '#c8c0a8', tail: false, seed: 19 });
   });
-  make('rickrow', (b) => { for (let i = 0; i < 3; i++) b.at(-2.8 + i * 2.6, 0, 0, 0.2 + i * 0.1, () => cycleRickshaw(b, { rider: i === 1, hood: ['#b0322a', '#1f5a8a', '#2a7a4a'][i] })); person(b, { x: 3.9, z: 0.8, ry: -1.2, pose: 'ground', outfit: 'dhoti', top: '#cfc6b0', bottom: '#e0dac8', head: 'turban', headColor: '#b8381e', tail: false, seed: 21 }); });
-  make('tongastand', (b) => { b.at(-2.4, 0, 0, -0.15, () => tonga(b, { seed: 22 })); for (let i = 0; i < 2; i++) person(b, { x: 0.6 + i * 0.9, z: 0.6, ry: -1.3 - i, outfit: i ? 'shirt' : 'kurta', top: i ? '#4a5a7a' : '#e8e0d0', bottom: '#3a3630', head: i ? 'hair' : 'turban', headColor: '#d8b040', seed: 23 + i }); for (let i = 0; i < 60; i++) { const r = rng(i + 3); leaf(b, V(1.6 + r() * 0.8, 0.02, -1.6 + r()), V(r() - 0.5, r() * 0.4, r() - 0.5).multiplyScalar(0.3), 0.05, 'leaf#8aa040'); } });
-  make('camelstand', (b) => { b.at(0, 0, 0, Math.PI / 2, () => camelCart(b, { seed: 31 })); person(b, { x: 2.0, z: 1.4, ry: -0.5, outfit: 'kurta', top: '#e0d8c4', bottom: '#d0c8b0', head: 'turban', headColor: '#c8341e', load: 'sack', seed: 32 }); });
+  make('rickrow', (b) => { for (let i = 0; i < 3; i++) b.at(-2.8 + i * 2.6, 0, 0, 0.2 + i * 0.1, () => cycleRickshaw(b, { rider: i === 1, hood: ['#b0322a', '#1f5a8a', '#2a7a4a'][i] })); });
+  make('tongastand', (b) => { b.at(-2.4, 0, 0, -0.15, () => tonga(b, { seed: 22 })); for (let i = 0; i < 60; i++) { const r = rng(i + 3); leaf(b, V(1.6 + r() * 0.8, 0.02, -1.6 + r()), V(r() - 0.5, r() * 0.4, r() - 0.5).multiplyScalar(0.3), 0.05, 'leaf#8aa040'); } });
+  make('camelstand', (b) => { b.at(0, 0, 0, Math.PI / 2, () => camelCart(b, { seed: 31 })); });
   make('cows', (b) => {
     beast(b, 'cow', { x: -0.6, z: 0, ry: 1.2, pose: 'lie', coat: '#e4ded2', seed: 1 });
     beast(b, 'cow', { x: 2.0, z: -0.4, ry: -0.7, coat: '#c9bba6', seed: 2 });
@@ -471,7 +504,6 @@ async function agraInit(assets, kit) {
   make('monkeys', (b) => {
     b.box(-6, -1, -0.22, 6, 1.5, 0.22, 'brick#b87a5e').box(-6.1, 1.5, -0.3, 6.1, 1.64, 0.3, 'stone#c9b49a');
     for (const [x, ry, s] of [[-3.6, 0.4, 1], [-2.9, -0.8, 0.62], [0.4, 0.1, 1.05], [3.3, 2.6, 0.95], [4.6, -0.3, 0.8]]) monkey(b, { x, y: 1.64, ry, s: s * 1.15 });
-    person(b, { x: 1.9, z: 1.1, ry: 3.6, outfit: 'shirt', top: '#8a3a5a', bottom: '#2a3040', head: 'hair', load: 'sack', seed: 26 });
   });
   make('townGate', (b) => townGate(b, sg.gate, halfRoad + 1.8));
   await kit.breathe();
@@ -518,7 +550,6 @@ async function agraInit(assets, kit) {
     beast(b, 'buffalo', { x: 3.4, z: 2.0, ry: -0.9, seed: 6, s: 0.94 });
     beast(b, 'buffalo', { x: -3.6, z: -1.4, ry: 2.4, seed: 7 });
     beast(b, 'buffalo', { x: 1.2, z: -3.4, ry: 1.7, s: 0.66, seed: 8 });
-    person(b, { x: -1.5, y: 0.45, z: 1.4, ry: 0.7, outfit: 'dhoti', top: '#e0d8c4', bottom: '#d8d0b8', head: 'turban', headColor: '#d84a1a', h: 1.64, seed: 45 });
     b.beam(V(-1.15, 1.45, 1.7), V(-0.5, 2.5, 2.4), 0.04, 'wood#a98a52');
   });
   make('peacocks', (b) => {
@@ -530,9 +561,7 @@ async function agraInit(assets, kit) {
   });
   make('farmers', (b) => {
     for (const [x, z, ry, c] of [[0, 0, 0.3, '#d82a5a'], [3.1, -1.2, -0.6, '#e8921a'], [-3.4, -0.6, 1.0, '#1a8a7a']]) {
-      person(b, { x, z, ry, pose: 'bend', outfit: 'sari', top: c, bottom: c, head: 'odhni', headColor: c, border: '#e8c040', seed: 47 + x });
     }
-    person(b, { x: 1.4, z: 0.9, ry: 1.9, outfit: 'sari', top: '#6a2a8a', bottom: '#c2242a', head: 'odhni', headColor: '#c2242a', load: 'basket', goods: ['#e8c81a', '#8aa028'], seed: 48 });
   });
   make('bullock', (b) => bullockCart(b));
   make('handpump', (b) => {
@@ -540,9 +569,7 @@ async function agraInit(assets, kit) {
     b.box(-1.1, -0.5, -0.9, 1.1, 0.14, 0.9, 'concrete#a89a88');
     turned(b, 0, 0.14, 0, [[0.11, 0], [0.09, 0.9], [0.13, 0.95], [0.1, 1.1]], 'metal#3a5a4a', { seg: 9 });
     b.beam(V(0, 1.15, 0), V(0.75, 1.45, 0), 0.05, 'metal#3a5a4a').beam(V(0, 0.85, 0), V(-0.34, 0.8, 0), 0.07, 'metal#3a5a4a');
-    person(b, { x: 0.95, z: 0, ry: -HALF_PI, outfit: 'sari', top: '#1a6a8a', bottom: '#d8342a', head: 'odhni', headColor: '#d8342a', hold: true, seed: 51 });
     pot(b, -0.45, 0.14, 0, 1.2, '#c8a050');
-    person(b, { x: -1.9, z: 0.9, ry: -0.5, pose: 'walk', outfit: 'sari', top: '#c8781a', bottom: '#2a6a4a', head: 'odhni', headColor: '#c8781a', load: 'pot', pot: '#b8623a', seed: 52 });
     for (let i = 0; i < 3; i++) pot(b, 1.6 + i * 0.4, 0, -0.8 + r() * 0.3, 1, '#b8623a');
   });
 
@@ -721,7 +748,7 @@ const AGRA = {
         ground: { verge: ['soil', [1.1, 0.92, 0.72]], land: ['meadow', [1.05, 0.98, 0.62]], pave: ['paving', [0.95, 0.68, 0.55]], shore: ['soil', [0.8, 0.7, 0.55]] },
         plants: [
           // the avenue of false ashoka columns
-          { kind: 'cypress', every: 9, d: [5.3, 5.5], h: [6, 7.2], tint: '#d8f0a8', width: 1.2 },
+          { kind: 'ag_ashoka', every: 9, d: [5.3, 5.5], scale: [0.66, 0.8] },
           { kind: 'broad', per100: 8, d: [9, 34], h: [6, 10], tints: ['#b8c890', '#a8c080', '#cad49c'] },
           { kind: 'broad', per100: 8, d: [34, 90], h: [7, 12], tint: '#a8b888' },
           { kind: 'ag_bouga', per100: 5, d: [7.5, 12], scale: [0.7, 1.25] },
@@ -734,11 +761,11 @@ const AGRA = {
       { at: 2450, id: 'gate', name: 'Quần thể Taj Mahal: đại môn đá đỏ', pavement: 2.2, kerb: '#b25039', terrain: sides(flat({ drop: 0.2, rough: 0.1 })),
         ground: { pave: ['paving', [1.1, 0.62, 0.48]], verge: ['soil', [1.05, 0.8, 0.6]], land: ['meadow', [0.8, 1.1, 0.58]] },
         plants: [
-          { kind: 'cypress', per100: 7, d: [19, 28], side: 'right', h: [5, 7] },
+          { kind: 'ag_ashoka', per100: 7, d: [19, 28], side: 'right', scale: [0.55, 0.75] },
           { kind: 'broad', per100: 7, d: [44, 90], side: 'right', h: [7, 12], tint: '#9ab078' },
           { kind: 'broad', per100: 9, d: [9, 40], side: 'left', h: [6, 10], tint: '#b0c088' },
           { kind: 'ag_bouga', per100: 7, d: [7, 9.5], scale: [0.6, 1] },
-          { kind: 'cypress', per100: 4, d: [8.5, 10], side: 'right', h: [5, 7], tint: '#d8f0a8', width: 1.15 },
+          { kind: 'ag_ashoka', per100: 4, d: [8.5, 10], side: 'right', scale: [0.55, 0.75] },
           { kind: 'grass', per100: 60, d: [6.5, 13], h: [0.2, 0.4], tint: '#b8cc80' },
         ] },
       { at: 3350, id: 'yamuna', name: 'Bờ sông Yamuna nhìn sang Taj Mahal', pavement: 0, verge: 1.8,
@@ -748,7 +775,7 @@ const AGRA = {
           { kind: 'broad', per100: 14, d: [205, 225], side: 'left', h: [5, 9], tint: '#8a9a70', wet: true },
           { kind: 'broad', per100: 14, d: [330, 420], side: 'left', h: [8, 13], tint: '#8a9a70' },
           { kind: 'grass', per100: 45, d: [6.2, 9.5], side: 'left', h: [0.5, 1.2], tint: '#c8b878', wet: true },
-          { kind: 'cypress', per100: 7, d: [7.4, 8.4], side: 'right', h: [3.5, 5] },
+          { kind: 'ag_ashoka', per100: 7, d: [7.4, 8.4], side: 'right', scale: [0.4, 0.55] },
           { kind: 'broad', per100: 8, d: [44, 90], side: 'right', h: [7, 11], tint: '#a8b880' },
           { kind: 'grass', per100: 60, d: [5.6, 8], side: 'right', h: [0.2, 0.4], tint: '#c0c880' },
         ] },

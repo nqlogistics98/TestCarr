@@ -722,7 +722,7 @@ export const PLACES = [{
           at: (s, d, y, ry) => (Math.abs(d) > 9 && y < ry - 1.5 ? RICE_GREEN[(terrain.hash(Math.floor(s / 22) * 3.1 + Math.floor(Math.abs(d) / 21) * 17 + (d > 0 ? 5 : 0)) * 3) | 0] : null),
         },
         plants: [
-          { kind: 'vn1_rice', per100: 420, d: [9, 34], wet: true, y: 'water', scale: [0.8, 1.2], bias: 1 },
+          { kind: 'vn1_rice', per100: 420, d: [9, 34], wet: true, y: 'water', scale: [1.25, 1.65], bias: 1 },
           { kind: 'vn1_rice', per100: 160, d: [34, 90], wet: true, y: 'water', scale: [1.2, 1.7], bias: 1 },
           { kind: 'vn1_bamboo0', per100: 2.2, d: [8, 14], wet: true, scale: [0.8, 1.1] },
           { kind: 'vn1_bamboo1', per100: 3, d: [65, 130], wet: true, scale: [0.9, 1.4] },

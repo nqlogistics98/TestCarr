@@ -85,11 +85,14 @@ export function placeCells(h) {
       legs([[[-22, 6], [-27, 24], [-26, 44]], [[-12, 8], [-10, 26], [-14, 44]], [[6, 8], [6, 26], [4, 44]], [[13, 6], [18, 24], [17, 44]]], 4.5);
       L([[24, -45], [22, -52]], 2.5); L([[29, -46], [30, -53]], 2.5); L([[-28, -2], [-34, 10], [-33, 20]], 2.5);
       for (const [px, py] of [[-17, -1], [-5, -3], [5, 2], [11, -14], [16, -27], [-8, 6]]) disc(g, field, px, py, 2.4);
-    } else if (name === 'wildebeest') {
-      F([[-38, -4], [-22, -14], [0, -20], [14, -20], [24, -14], [38, -8], [44, 6], [36, 10], [28, 2], [20, 12], [-6, 8], [-30, 8], [-38, 4]]);
-      legs([[[-32, 4], [-36, 20], [-32, 38]], [[-20, 6], [-18, 22], [-22, 38]], [[8, 8], [8, 22], [12, 38]], [[17, 8], [22, 22], [20, 38]]], 4.5);
-      stroke(g, c, 3.5, [28, -12], [22, -26, 34, -30, 38, -22]); stroke(g, c, 3.5, [30, -14], [42, -18, 48, -26, 44, -32]);
-      L([[34, 8], [32, 20]], 4); L([[-38, -2], [-46, 14], [-44, 24]], 4);
+    } else if (name === 'wildebeest') { // high in the shoulder and low behind, long face, beard, hooked horns
+      F([[-34, -2], [-26, -9], [-10, -11], [2, -18], [12, -25], [22, -20], [28, -23], [35, -20], [42, -7], [48, 8], [46, 13], [39, 13], [32, 1], [26, 2], [20, 12], [6, 11], [-10, 4], [-26, 8], [-33, 5]]);
+      F([[24, 0], [23, 15], [28, 8], [29, 21], [34, 10], [37, 18], [39, 9], [32, -1]]); // the beard
+      for (const [px, py] of [[2, -18], [8, -22], [14, -24], [20, -21]]) F([[px - 4, py + 3], [px + 1, py - 8], [px + 5, py + 1]]); // mane
+      stroke(g, c, 4.5, [31, -20], [44, -18, 49, -24, 45, -35]);
+      stroke(g, c, 4.5, [28, -22], [17, -22, 12, -29, 17, -38]);
+      legs([[[-27, 2], [-31, 18], [-27, 40]], [[-18, 4], [-15, 20], [-20, 40]], [[8, 6], [7, 22], [10, 40]], [[18, 8], [21, 24], [19, 40]]], 4.5);
+      L([[-33, -2], [-42, 8], [-42, 20]], 3); ellipse(g, c, -42, 26, 3.5, 8);
     } else if (name === 'kangaroo') {
       F([[-17, 12], [-9, -10], [6, -23], [17, -31], [19, -38], [25, -41], [31, -35], [39, -30], [37, -25], [24, -24], [17, -8], [12, 9], [0, 18]]);
       stroke(g, c, 9, [-8, 10], [-20, 20, -30, 34, -46, 33]);
@@ -467,10 +470,11 @@ export function placeCells(h) {
         return;
       }
       // name above, the district or second language small below
-      const two = (ink, soft, maxW = w - 36) => {
-        if (!s.latin) return say(g, s, s.text, w / 2, hh / 2 + 1, hh * 0.46, ink, { maxW });
-        say(g, s, s.text, w / 2, hh * 0.38, hh * 0.42, ink, { maxW });
-        say(g, s, s.latin, w / 2, hh * 0.76, hh * 0.23, soft, { maxW }, false);
+      const arab = script(s.text) === 'arab';
+      const two = (ink, soft, maxW = w - 36, lift = 0) => {
+        if (!s.latin) return say(g, s, s.text, w / 2, hh / 2 + 1, hh * (arab ? 0.4 : 0.46), ink, { maxW });
+        say(g, s, s.text, w / 2, hh * (arab ? 0.4 : 0.37) - lift, hh * (arab ? 0.32 : 0.41), ink, { maxW });
+        say(g, s, s.latin, w / 2, hh * 0.75 - lift, hh * 0.215, soft, { maxW }, false);
       };
       if (style === 'white') {
         rect(g, '#f4f4ee', 0, 0, w, hh); frame(g, w, hh, INK, 2.5, 3, 5);
@@ -493,13 +497,12 @@ export function placeCells(h) {
         frame(g, w, hh, blue, 4, 3, 2); frame(g, w, hh, blue, 1.5, 11, 2);
         for (let x = hh / 2; x < w; x += hh / 2) rect(g, 'rgba(60,70,90,.18)', x, 0, 1.2, hh);
         for (const [cx, cy] of [[11, 11], [w - 11, 11], [11, hh - 11], [w - 11, hh - 11]]) disc(g, blue, cx, cy, 4.5);
-        two(style === 'azulejo' ? blue : '#24304f', blue, w - 56);
+        two(style === 'azulejo' ? blue : '#24304f', blue, w - 56, hh * 0.02);
       } else {
-        board(g, w, hh, L.plate, WHITE, 8);
-        if (s.latin) {
-          say(g, s, s.text, w / 2, hh * 0.38, hh * 0.42, WHITE, { maxW: w - 34 });
-          say(g, s, s.latin, w / 2, hh * 0.76, hh * 0.22, WHITE, { maxW: w - 34 }, false);
-        } else say(g, s, s.text, w / 2, hh / 2 + 1, hh * 0.44, WHITE, { maxW: w - 34 });
+        // a fine border close to the edge: these plates are small and need the room
+        rect(g, L.plate, 0, 0, w, hh);
+        frame(g, w, hh, WHITE, 2.5, 3, 6);
+        two(WHITE, WHITE, w - 30);
       }
     },
     // a kilometre stone: coloured cap with the road number, white body with the next town

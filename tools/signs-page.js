@@ -66,6 +66,8 @@ function note(font, text) {
 function setFont(g, font, size) { g.font = `${size}px f_${font}`; }
 // Draws text centred on (x, y), shrunk to fit maxW. Returns the size used.
 function text(g, str, x, y, font, size, color, { maxW = 1e9, spacing = 0, align = 'center', shadow, outline, gradient, base = 'middle' } = {}) {
+  // Overpass gives the middle dot no width of its own, so it would sit against the next word
+  if (font.startsWith('overpass')) str = str.replace(/· /g, '·  ');
   note(font, str);
   g.save();
   g.textAlign = 'left'; g.textBaseline = base === 'middle' ? 'alphabetic' : base;

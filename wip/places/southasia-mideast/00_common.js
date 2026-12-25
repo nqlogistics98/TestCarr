@@ -1,5 +1,5 @@
-// DESTINATION PACK "southasia-mideast": Agra, Jaipur, the Annapurna road of Nepal, Dubai, Cappadocia,
-// Wadi Rum and Petra. Everything here is original geometry built from photographs looked at (never copied).
+// DESTINATION PACK "southasia-mideast": Agra, Jaipur, the Kerala backwaters, the Annapurna road of Nepal,
+// Cappadocia, Istanbul, Wadi Rum and Dubai. Everything here is original geometry (no photograph is copied).
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
 import { LAYERS } from './kit.js';
@@ -212,12 +212,30 @@ function archPts(cx, sill, w, spring, apex, type, n = 14) {
   return out;
 }
 
+// How deep a recess may go before it sinks behind the solid block it is cut into (and would vanish
+// behind that block's plaster): the builder records every box drawn so far.
+function recess(b, x, y, z, depth) {
+  let d = depth;
+  if (!b.solids) return d;
+  const at = V(x, y, z - depth).applyMatrix4(b.matrix), out = V(0, 0, 1).transformDirection(b.matrix);
+  for (const r of b.solids) {
+    const q = at.clone().applyMatrix4(r.inv).toArray();
+    if (q.some((v, k) => v <= r.lo[k] + 1e-4 || v >= r.hi[k] - 1e-4)) continue;
+    const dir = out.clone().transformDirection(r.inv).toArray();
+    const axis = [0, 1, 2].reduce((a, k) => (Math.abs(dir[k]) > Math.abs(dir[a]) ? k : a), 0);
+    if (axis === 1 || Math.abs(dir[axis]) < 0.99) continue;
+    const gap = dir[axis] > 0 ? r.hi[axis] - q[axis] : q[axis] - r.lo[axis];
+    d = Math.min(d, depth - gap - 0.02);
+  }
+  return d;
+}
 // One bay of wall (x0..x1, y0..y1) with an arched opening set back into it.
 function archBay(b, o) {
-  const { x0, x1, y0, y1, z = 0, type = 'pointed', depth = 0.3, wall = 'plaster', fill = 'window', reveal = wall, trim, trimW = 0.12, seg = 14 } = o;
+  const { x0, x1, y0, y1, z = 0, type = 'pointed', wall = 'plaster', fill = 'window', reveal = wall, trim, trimW = 0.12, seg = 14 } = o;
   const cx = o.cx ?? (x0 + x1) / 2, w = o.w ?? (x1 - x0) * 0.66, sill = o.sill ?? y0 + 0.15;
   const apex = o.apex ?? Math.min(y1 - 0.2, sill + (y1 - y0) * 0.85), spring = o.spring ?? apex - w * (type === 'round' ? 0.5 : 0.46);
   const pts = archPts(cx, sill, w, spring, apex, type, seg);
+  const depth = fill === 'none' ? o.depth ?? 0.3 : recess(b, cx, (sill + spring) / 2, z, o.depth ?? 0.3);
   const q = (a, b2, c, d, m = wall) => b.quad(V(a, b2, z), V(c, b2, z), V(c, d, z), V(a, d, z), m);
   if (cx - w / 2 - x0 > 0.01) q(x0, y0, cx - w / 2, y1);
   if (x1 - cx - w / 2 > 0.01) q(cx + w / 2, y0, x1, y1);
