@@ -2847,7 +2847,7 @@ export function initStructures(assets) {
     if (city > 0) {
       const walls = ['#b83a30', '#31639c', '#e3b33c', '#3f7350', '#efede7', '#4a5058', '#86a9bc', '#d9744a'];
       for (const side of [-1, 1]) {
-        for (const [row, chance, gap] of [[18.5, 0.85, 11.5], [31, 0.6, 12], [48, 0.4, 14]]) {
+        for (const [row, chance, gap] of [[18.5, 0.85, 11.5], [31, 0.6, 12], [48, 0.4, 14], [66, 0.3, 16], [88, 0.22, 18]]) {
           for (let s = s0 + 4 + (row % 5); s < s0 + 80; s += gap) {
             if (rnd() < city * chance) {
               // each on its own plot: some stand back behind a yard, none quite square to the street

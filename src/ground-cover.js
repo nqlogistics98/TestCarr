@@ -181,7 +181,7 @@ function scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
           if (lo < offsets.length - 1 && d - offsets[lo] > offsets[lo + 1] - d) lo++;
           const row = terrain.row(Math.round(s / step)), j = lo, w = j * 12;
           const W = (name) => row.w[w + SURF[name]];
-          if (W('paving') > 0.05 || W('snow') > 0.35) continue;
+          if (W('paving') > 0.2 || W('snow') > 0.35) continue;
           const rockable = row.stone[j * 4 + 3];
           const lush = W('grass'), rough = W('rough'), woods = W('forest'), dry = W('dry'), canopy = W('canopy');
           const earth = W('soil') + W('stony') + W('sand') * rockable, rock = W('rock') + W('rock2');
@@ -227,7 +227,7 @@ function scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
           const wide = Math.min(1.9, c.aspect) * (isBush ? 1 : 1.25);
           items.push({
             x, y: y - height * 0.1, z, rot: rnd() * 6.3, w: height * wide, h: height, cell: c.cell,
-            c: [0, 1, 2].map((i) => (1 + (Math.min(1.8, tint[i] / lum) - 1) * 0.45) * Math.min(1.2, Math.max(0.6, 1 + (lum - 1) * 0.5)) * tone[i] * shade),
+            c: [0, 1, 2].map((i) => (1 + (Math.min(1.35, tint[i] / lum) - 1) * 0.45) * Math.min(1.2, Math.max(0.6, 1 + (lum - 1) * 0.5)) * tone[i] * shade),
           });
         }
       }
@@ -243,8 +243,9 @@ function scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
         let j = 0;
         while (j < offsets.length - 1 && offsets[j + 1] <= d) j++;
         const row = terrain.row(Math.round(s / step)), w = j * 12;
-        if (row.stone[j * 4 + 3] < 0.6 || row.w[w + SURF.paving] > 0.05 || row.w[w + SURF.snow] > 0.2) continue;
-        if (row.w[w + SURF.rock] + row.w[w + SURF.rock2] < 0.45) continue;
+        // (where a town hands over to the cliffs some paving is still mixed in)
+        if (row.stone[j * 4 + 3] < 0.45 || row.w[w + SURF.paving] > 0.45 || row.w[w + SURF.snow] > 0.2) continue;
+        if (row.w[w + SURF.rock] + row.w[w + SURF.rock2] < 0.35) continue;
         if (skip?.(s, d)) continue;
         const y = stand(s, d), rise = Math.abs(stand(s, d + side * 1.2) - y);
         // (a steep face holds far more than the plan of it shows)
@@ -339,7 +340,7 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
           const bright = shade * (name.startsWith('straw') ? 0.54 : own ? 0.95 : 0.62);
           plants.push({
             x, y: y - h * 0.08, z, rot: rnd() * 6.3, w: h * c.aspect, h, cell: c.cell,
-            c: [0, 1, 2].map((i) => (1 + (Math.min(1.9, tint[i] / lum) - 1) * col) * Math.min(1.25, Math.max(0.55, 1 + (lum - 1) * col)) * bright),
+            c: [0, 1, 2].map((i) => (1 + (Math.min(1.35, tint[i] / lum) - 1) * col) * Math.min(1.05, Math.max(0.55, 1 + (lum - 1) * col)) * bright),
           });
         }
       }
@@ -369,7 +370,7 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
         plants.push({
           x: terrain.roadX(s) + d, y: y - h * 0.18, z: -(s - s0), rot: rnd() * 6.3,
           w: h * Math.min(1.8, c.aspect) * 1.4, h, cell: c.cell,
-          c: [0, 1, 2].map((i) => (1 + (Math.min(1.9, tint[i] / lum) - 1) * 0.7) * Math.min(1.25, Math.max(0.55, lum)) * bright),
+          c: [0, 1, 2].map((i) => (1 + (Math.min(1.35, tint[i] / lum) - 1) * 0.7) * Math.min(1.05, Math.max(0.55, lum)) * bright),
         });
       }
     }

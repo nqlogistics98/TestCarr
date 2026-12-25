@@ -1813,7 +1813,7 @@ async function cairoInit(assets, kit) {
       f.put('cr_menkaure', f.at + 960, 300, { y, rot: 0.16, scale: 0.3 });
     },
     sphinx: (f) => {
-      for (const [name, scale] of [['sphinx', 10], ['paws', 1]]) f.put(`cr_${name}`, f.at + 110, -38, { y: f.roadY(f.at) - 1.4, scale, rot: Math.PI / 2 - 0.55 });
+      for (const [name, scale] of [['sphinx', 10], ['paws', 1]]) f.put(`cr_${name}`, f.at + 160, -46, { y: f.roadY(f.at) - 1.4, scale, rot: Math.PI / 2 - 0.55 });
       for (let i = 0; i < 16; i++) f.put(`cr_block${i % 2}s`, f.at + rr(f.rnd, 30, 112), -rr(f.rnd, 22, 36), { scale: rr(f.rnd, 0.8, 2), rot: f.rnd() * 6 });
     },
     camelrank: (f, q) => {
@@ -2753,7 +2753,7 @@ async function capetownInit(assets, kit) {
       for (let i = 0; i < 9; i++) { const s = f.s0 + f.rnd() * 80, d = (f.rnd() < 0.65 ? 1 : -1) * (f.half + 2.2 + f.rnd() * f.rnd() * 26); if (f.free(s, d, 1)) f.put(`ct_protea${i % 2}`, s, d, { rot: f.rnd() * 6, scale: rr(f.rnd, 0.8, 1.4) }); }
       for (let i = 0; i < 4; i++) { const s = f.s0 + f.rnd() * 80, d = (f.rnd() < 0.5 ? -1 : 1) * rr(f.rnd, 12, 50); if (f.free(s, d, 3)) f.put(`ct_gran${i % 2}`, s, d, { y: f.groundY(s, d) - 0.3, scale: rr(f.rnd, 0.5, 2), rot: f.rnd() * 6 }); }
     } else if (id === 'muizenberg') {
-      for (let i = 0; i < 6; i++) { const s = f.s0 + f.rnd() * 80, d = f.half + 12 + f.rnd() * 30; if (f.free(s, d, 7)) f.put(`ct_kaap${f.rnd() * 8 | 0}`, s, d, { face: 'road', y: f.groundY(s, d), color: '#e8e4dc' }); }
+      for (let i = 0; i < 6; i++) { const s = f.s0 + f.rnd() * 80, d = f.half + 12 + f.rnd() * 30; if (f.free(s, d, 7)) f.put(`ct_villa${f.rnd() * 3 | 0}`, s, d, { face: 'road', y: f.groundY(s, d) - 0.3, rot: rr(f.rnd, -0.3, 0.3), scale: [0.8, rr(f.rnd, 0.6, 0.8), 0.8], color: ['#ffffff', '#f2e4d0', '#e4e8ec', '#e8d4c0'][f.rnd() * 4 | 0] }); }
     } else if (id === 'houtbay') {
       for (let s = f.s0 + 9; s < f.s0 + 80; s += 19) if (f.free(s, 14, 6)) f.put(`ct_shed${f.rnd() * 2 | 0}`, s, f.half + 11 + f.rnd() * 6, { face: 'road' });
     }
@@ -2982,7 +2982,8 @@ function terrace(b, v, rnd) {
   for (const s of [-1, 1]) {
     b.quad(V(s * w / 2, -0.4, s > 0 ? 0 : -d), V(s * w / 2, -0.4, s > 0 ? -d : 0), V(s * w / 2, 6.9, s > 0 ? -d : 0), V(s * w / 2, 6.9, s > 0 ? 0 : -d), wall);
     // the party walls run forward and end in a scrolled cheek
-    prism(b, [[0, -0.4], [1.75, -0.4], [1.75, 1.4], [0.3, 6.2], [0.3, 7.2], [0, 7.2]], s * w / 2 - 0.13, s * w / 2 + 0.13, white);
+    prism(b, [[0, -0.4], [0.32, -0.4], [0.32, 7.2], [0, 7.2]], s * w / 2 - 0.1, s * w / 2 + 0.1, white);
+    prism(b, [[0.32, -0.4], [1.7, -0.4], [1.7, 0.85], [0.32, 1.5]], s * w / 2 - 0.08, s * w / 2 + 0.08, white);
   }
   b.quad(V(w / 2, -0.4, -d), V(-w / 2, -0.4, -d), V(-w / 2, 6.9, -d), V(w / 2, 6.9, -d), wall);
   // balcony floor, roof of striped corrugated iron, posts and the lace
@@ -3390,9 +3391,9 @@ const SYDNEY = {
       ] },
     ],
     events: [
-      { at: 120, span: 70, kind: 'jacarandas', name: 'Đường hầm hoa phượng tím', clear: [-12, 12] },
+      { at: 120, span: 70, kind: 'jacarandas', name: 'Đường hầm hoa phượng tím', clear: [-6.4, 6.4] },
       { at: 370, span: 30, kind: 'birds', name: 'Đàn vẹt mào trắng', params: { species: 'cockatoo', d: 12, count: 14 } },
-      { at: 560, span: 70, kind: 'jacarandas', name: 'Phố tím Oxford', clear: [-12, 12] },
+      { at: 560, span: 70, kind: 'jacarandas', name: 'Phố tím Oxford', clear: [-6.4, 6.4] },
       { at: 850, span: 30, kind: 'birds', name: 'Vẹt mào bay về tổ', params: { species: 'cockatoo', d: -12, count: 16 } },
       { at: 1180, span: 20, kind: 'pub', name: 'Quán pub ở The Rocks', params: { side: 1 }, clear: [4, 16] },
       { at: 1420, span: 20, kind: 'pub', name: 'Góc phố đá sa thạch', params: { side: -1 }, clear: [-16, -4] },
@@ -3911,8 +3912,8 @@ function dome(rx, h, rz, seed) {
   return surface(96, 30, (u, v) => {
     const a = u * TAU, e = v * Math.PI / 2;
     const rib = Math.pow(Math.abs(noise(Math.cos(a) * 9 + seed, Math.sin(a) * 9)), 0.6);
-    const R = Math.pow(Math.cos(e), 0.55) * (1 + 0.12 * fbm(Math.cos(a) * 2 + seed, Math.sin(a) * 2) - 0.07 * (1 - rib) * (1 - v));
-    return V(Math.cos(a) * R * rx, Math.pow(Math.sin(e), 0.8) * h - 4 * (1 - smooth(0, 0.08, v)), Math.sin(a) * R * rz);
+    const R = Math.pow(Math.cos(e), 0.72) * (1 + 0.2 * Math.pow(1 - v, 5)) * (1 + 0.16 * fbm(Math.cos(a) * 2 + seed, Math.sin(a) * 2) - 0.07 * (1 - rib) * (1 - v));
+    return V(Math.cos(a) * R * rx, Math.pow(Math.sin(e), 0.75) * h * (1 + 0.1 * fbm(Math.cos(a) * R * 3 + seed, Math.sin(a) * R * 3)) - 4 * (1 - smooth(0, 0.08, v)), Math.sin(a) * R * rz);
   }, '#b4552e', { tint: (col, p, u, v) => col.multiplyScalar(0.86 + 0.2 * noise(p.x * 0.07 + seed, p.y * 0.12) - 0.18 * smooth(0.6, 0.85, noise(u * 120, v * 2))) });
 }
 
@@ -3944,7 +3945,7 @@ async function uluruInit(assets, kit) {
   const conglom = rockMat({ key: 'olga', bed: 0.1, bedScale: 0.18, grain: 0.75, streak: 0.2, streakScale: [0.3, 0.02, 0.3], lichen: 0.12, scale: 0.8 });
   P.mesh('uluru', monolith(760, 122, 420, 4), red, { castShadow: false });
   await kit.breathe();
-  for (let i = 0; i < 3; i++) P.mesh(`olga${i}`, dome([95, 70, 55][i], [118, 92, 68][i], [85, 66, 60][i], 11 + i * 7), conglom);
+  for (let i = 0; i < 3; i++) P.mesh(`olga${i}`, dome([140, 112, 90][i], [112, 90, 66][i], [110, 92, 84][i], 11 + i * 7), conglom);
   await kit.breathe();
   const redrock = rockMat({ key: 'ulstone', bed: 0.3, grain: 0.7, streak: 0.1, scale: 2.4 });
   for (let i = 0; i < 2; i++) P.mesh(`stone${i}`, boulder(181 + i, 1, 0.7, 1, { colour: ['#a8502c', '#b86034'][i], facets: 0.55, rough: 0.18 }), redrock);
@@ -4009,10 +4010,10 @@ async function uluruInit(assets, kit) {
     katatjuta: (f) => {
       // the domes standing shoulder to shoulder
       const y = f.roadY(f.at) - 2;
-      const list = [[0, -270, 0, 1], [150, -330, 1, 1.05], [-140, -300, 2, 1], [260, -260, 2, 0.9], [-60, -420, 0, 1.15], [120, -460, 1, 1.2], [340, -380, 0, 0.8], [-230, -420, 1, 0.9]];
+      const list = [[0, -300, 0, 1], [130, -330, 1, 1.1], [-130, -310, 2, 1.1], [235, -290, 2, 0.95], [-70, -430, 0, 1.25], [110, -470, 1, 1.3], [330, -370, 0, 0.8], [-240, -400, 1, 1]];
       for (const [ds, d, i, k] of list) f.put(`ul_olga${i}`, f.at + 260 + ds, d, { y, scale: k, rot: f.rnd() * 6 });
     },
-    walpa: (f) => { for (const [ds, d, i, k] of [[0, -110, 2, 0.75], [90, 170, 1, 0.55]]) f.put(`ul_olga${i}`, f.at + ds, d, { y: f.roadY(f.at) - 3, scale: k, rot: f.rnd() * 6 }); },
+    walpa: (f) => { for (const [ds, d, i, k] of [[0, -160, 2, 0.8], [55, -215, 1, 0.8], [90, 215, 1, 0.6], [140, 235, 2, 0.6]]) f.put(`ul_olga${i}`, f.at + ds, d, { y: f.roadY(f.at) - 3, scale: k, rot: f.rnd() * 6 }); },
     uluru: (f) => {
       // seen whole, across the plain, from a respectful distance
       f.put('ul_uluru', f.at + 1100, -400, { y: f.roadY(f.at) - 1.5, rot: Math.PI / 2 - 0.55 });

@@ -208,7 +208,7 @@ async function uluruInit(assets, kit) {
       const list = [[0, -300, 0, 1], [130, -330, 1, 1.1], [-130, -310, 2, 1.1], [235, -290, 2, 0.95], [-70, -430, 0, 1.25], [110, -470, 1, 1.3], [330, -370, 0, 0.8], [-240, -400, 1, 1]];
       for (const [ds, d, i, k] of list) f.put(`ul_olga${i}`, f.at + 260 + ds, d, { y, scale: k, rot: f.rnd() * 6 });
     },
-    walpa: (f) => { for (const [ds, d, i, k] of [[0, -150, 2, 0.75], [90, 210, 1, 0.55]]) f.put(`ul_olga${i}`, f.at + ds, d, { y: f.roadY(f.at) - 3, scale: k, rot: f.rnd() * 6 }); },
+    walpa: (f) => { for (const [ds, d, i, k] of [[0, -160, 2, 0.8], [55, -215, 1, 0.8], [90, 215, 1, 0.6], [140, 235, 2, 0.6]]) f.put(`ul_olga${i}`, f.at + ds, d, { y: f.roadY(f.at) - 3, scale: k, rot: f.rnd() * 6 }); },
     uluru: (f) => {
       // seen whole, across the plain, from a respectful distance
       f.put('ul_uluru', f.at + 1100, -400, { y: f.roadY(f.at) - 1.5, rot: Math.PI / 2 - 0.55 });

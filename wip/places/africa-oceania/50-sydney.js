@@ -10,7 +10,8 @@ function terrace(b, v, rnd) {
   for (const s of [-1, 1]) {
     b.quad(V(s * w / 2, -0.4, s > 0 ? 0 : -d), V(s * w / 2, -0.4, s > 0 ? -d : 0), V(s * w / 2, 6.9, s > 0 ? -d : 0), V(s * w / 2, 6.9, s > 0 ? 0 : -d), wall);
     // the party walls run forward and end in a scrolled cheek
-    prism(b, [[0, -0.4], [1.75, -0.4], [1.75, 1.4], [0.3, 6.2], [0.3, 7.2], [0, 7.2]], s * w / 2 - 0.13, s * w / 2 + 0.13, white);
+    prism(b, [[0, -0.4], [0.32, -0.4], [0.32, 7.2], [0, 7.2]], s * w / 2 - 0.1, s * w / 2 + 0.1, white);
+    prism(b, [[0.32, -0.4], [1.7, -0.4], [1.7, 0.85], [0.32, 1.5]], s * w / 2 - 0.08, s * w / 2 + 0.08, white);
   }
   b.quad(V(w / 2, -0.4, -d), V(-w / 2, -0.4, -d), V(-w / 2, 6.9, -d), V(w / 2, 6.9, -d), wall);
   // balcony floor, roof of striped corrugated iron, posts and the lace

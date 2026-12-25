@@ -158,7 +158,12 @@ function mxVault(b, half, i) {
   const r = half + 1.6, spring = 2.6, seg = 12, stone = i % 5 === 0 ? 'stone#a8957a' : 'rubble#b8a082', dark = 'rubble#8a765c';
   for (const s of [-1, 1]) {
     // the walls, facing inwards
-    b.quad(V(s * r, -0.3, s * 2.05), V(s * r, -0.3, -s * 2.05), V(s * r, spring, -s * 2.05), V(s * r, spring, s * 2.05), stone);
+    b.quad(V(s * r, -0.3, s * 2.05), V(s * r, -0.3, -s * 2.05), V(s * r, spring, -s * 2.05), V(s * r, spring, s * 2.05), stone, { double: true });
+    for (let y = 0.5; y < spring - 0.3; y += 0.55) b.box(s * r - 0.04, y, -2.05, s * r + 0.04, y + 0.05, 2.05, dark); // courses of the stonework
+    // the stone pavement up to the wall, and the lamps that light the tunnel
+    const x0 = Math.min(s * half, s * r), x1 = Math.max(s * half, s * r);
+    b.quad(V(x0, 0.03, 2.05), V(x1, 0.03, 2.05), V(x1, 0.03, -2.05), V(x0, 0.03, -2.05), 'paving#8a7660', { double: true });
+    if (i === 0) b.box(s * r - 0.16, 2.0, -0.18, s * r + 0.16, 2.35, 0.18, { l: 'glass', c: '#ffe0a0', glow: 3.5, glowColor: '#ffb850' }, { bottom: true });
     b.box(s * r - 0.12, spring - 0.14, -2.05, s * r + 0.12, spring + 0.05, 2.05, 'stone#c8b696', { bottom: true });
   }
   for (let k = 0; k < seg; k++) {
@@ -456,6 +461,15 @@ function guanajuatoInit(assets, kit) {
       for (let i = 0; i < n; i += 3) {
         for (const side of [-1, 1]) f.build((b) => lampBracket(b, 0, 0, 0), f.at + 4 + i * 4, side * (half + 1.55), { face: 'road', y: f.roadY(f.at) + 3.0 });
       }
+      // the sodium lamps along both walls, alight all day as in the real tunnels
+      const lamps = new THREE.InstancedMesh(f.own(new THREE.BoxGeometry(0.14, 0.2, 0.55)), kit.own(new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.0, 0.85) })), n);
+      const m4 = new THREE.Matrix4();
+      for (let i = 0; i < n; i++) {
+        const s = f.at + 2 + i * 4, side = i % 2 ? 1 : -1;
+        const p = f.pos(s, side * (half + 1.48), f.roadY(s) + 2.95);
+        lamps.setMatrixAt(i, m4.makeRotationY(f.heading(s)).setPosition(p));
+      }
+      f.group.add(lamps);
       for (const [s, turn] of [[f.at, 0], [f.at + n * 4, Math.PI]]) {
         f.build((b) => mxPortal(b, kit, half, signs.tunnel), s, 0, { y: f.roadY(s), rot: f.heading(s) + turn });
       }

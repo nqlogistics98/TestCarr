@@ -25,6 +25,27 @@ vietnam.js, asia.js. No edits to engine.js, world.js or other packs; no wiring n
   datepalm treefern nypa frangipani mangrove casuarina redpine dalatpine persimmon azalea
   autumnbush prickly agave; 'autumn' picks maple/ginkgo/camphor from the planting colour).
 
+## 3rd round: critic and fixer (fields, flower beds, creepers, weak trees)
+- Field crops are rebuilt from new cards by part name (CROPS in vegetation.js; atlas now 4096x2560,
+  +11 MB GPU): sunflowers, lavender rows and blocks, wheat, vines (posts kept), tulip beds and clumps
+  (cups take the planting colour), heather, Amalfi's ivy and bougainvillea tumbles.
+- Jacaranda has its own lilac card (the green leaves no longer turn neon); willows no longer show black
+  bough arcs; Hoi An's water coconut rises in thickets from the water instead of floating V shapes;
+  acacia fuller; karst and 'veg' rock carry more, lower scrub; flower and rice tufts of the South Asian
+  packs use photo clumps; Tuscan rose bushes and Cappadocia vine shrubs are real shrubs.
+- The cherry box in the leaf shader now follows the atlas height. Crops get a lighter snow dusting.
+
+## Wiring wanted (not my file)
+- world.js, where `lists` become InstancedMeshes: add `mesh.name = name;`. Then the flat-triangle
+  juniper and prickly pear of the built-in desert (structures.js, st_juniper0..2 / st_pear) are replaced
+  by leaf-card plants (tested in a snapshot). Without it nothing changes there.
+
+## Seen, not mine
+- europe/scene=1 logs "THREE.Object3D.add: object not an instance of THREE.Object3D" every few frames
+  (also in a build from before this round).
+- The new mid-distance bushes in ground-cover.js read as grey-brown stones (Jaipur, Highlands).
+- Dry tufts in the Highlands and on verges (ground-cover.js) are pale and evenly spaced.
+
 ## Cherry (1st round, unchanged)
 - Somei Yoshino builder with blossom cards, bark shader, petal fall.
 
@@ -37,6 +58,9 @@ Growing a kind takes 5-25 ms once. GPU memory: card atlas +22 MB, billboard shee
 
 ## Left
 - Billboards: one view angle, no shadows. Dithered swap between detail levels as before.
-- Still flat (not ours or not trees): tulip/sunflower/lavender/vine fields, Europe cliffs and green
-  mounds (rock shapes; they only got shrubs), europe-north one-off flower shrubs.
+- Still fake: green mounds and cliffs are low-poly rock under their shrubs; Guilin's karst towers show
+  dark facets and pompom crowns; rows of trees on far banks (Pokhara, Kerala) are evenly spaced
+  lollipops (pack planting); paddy rice is separate tufts; Jaipur's thorn trees stay thin; europe-north
+  one-off window boxes and hanging flowers are still triangles.
+- Americas and Africa/Oceania packs (new) not judged.
 - Frame rate not measured on a real GPU.

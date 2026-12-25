@@ -69,6 +69,7 @@ function caHotel(b) {
     b.lathe(x, 34.5, z, [[2.25, 0], [1.3, 2.6], [0.5, 5], [0.05, 7]], copper, { seg: 12 });
   }
   b.box(-11, -8, 8, 11, 3.5, 11, dark);
+  b.box(-48, -24, -12, 48, -8, 16, 'rubble#8a7e6e'); // the rock shelf it stands on
   for (let x = -8; x <= 8; x += 4) { arch(b, x, 0.6, 11.05, 1.3, 0.4, 0.2, trim, { seg: 10 }); b.quad(V(x - 1.3, -1.5, 11.02), V(x + 1.3, -1.5, 11.02), V(x + 1.3, 0.6, 11.02), V(x - 1.3, 0.6, 11.02), 'window'); }
 }
 // a timber lakeside lodge with a long veranda
@@ -303,9 +304,10 @@ function rockiesInit(assets, kit) {
       for (let i = 0; i < 5; i++) f.put('ca_chair', f.at + i * 6, -(f.half + 8), { rot: f.heading(f.at) + Math.PI / 2 + (i - 2) * 0.1, y: f.groundY(f.at + i * 6, -(f.half + 8)) });
     },
     hotel(f) {
-      f.build(caHotel, f.at, f.half + 82, { face: 'road', y: f.roadY(f.at) + 7 });
+      f.build(caHotel, f.at + 180, f.half + 78, { face: 'road', rot: 0.6, y: f.roadY(f.at + 180) + 15 });
       // forest banked up round its foot
-      for (let i = 0; i < 110; i++) f.put(i % 3 ? 'ca_spruce' : 'ca_pine', f.at + (f.rnd() - 0.5) * 130, f.half + 14 + f.rnd() * 48, { scale: 0.6 + f.rnd() * 0.5 });
+      for (let i = 0; i < 110; i++) f.put(i % 3 ? 'ca_spruce' : 'ca_pine', f.at + 100 + f.rnd() * 150, f.half + 30 + f.rnd() * 30, { scale: 0.45 + f.rnd() * 0.35 });
+      for (let i = 0; i < 40; i++) f.put('ca_spruce', f.at + f.rnd() * 100, f.half + 12 + f.rnd() * 14, { scale: 0.2 + f.rnd() * 0.18 }); // young growth keeps the view open
     },
     lodge(f) {
       f.build((b) => caLodge(b, kit, f.params?.n ?? 0), f.at, f.half + 17, { face: 'road', y: f.roadY(f.at) });
@@ -513,7 +515,7 @@ const PLACE_ROCKIES = {
       { at: 2450, span: 80, kind: 'animals', name: 'Nai dạo phố', params: { species: 'deer', d: -18, count: 3 }, clear: [-24, -13] },
       { at: 2700, span: 20, kind: 'lodge', name: 'Quán trọ núi', params: { n: 1 }, clear: [6, 28] },
       { at: 2960, span: 20, kind: 'camp', name: 'Khu cắm trại', clear: [5, 14] },
-      { at: 3220, span: 140, kind: 'hotel', name: 'Khách sạn lâu đài trên đồi', clear: [12, 110], lead: 1200 },
+      { at: 3140, span: 220, kind: 'hotel', name: 'Khách sạn lâu đài trên đồi', clear: [9, 110], lead: 1200, trail: 320 },
       { at: 3450, kind: 'birds', name: 'Đại bàng', params: { species: 'eagle', d: -40, count: 2, height: 36 } },
       { at: 3640, span: 40, kind: 'animals', name: 'Nai bên bìa rừng', params: { species: 'deer', d: 14, count: 4 } },
       { at: 3900, span: 90, kind: 'canoes', name: 'Ca nô đỏ trên hồ' },

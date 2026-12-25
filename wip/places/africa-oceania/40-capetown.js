@@ -257,7 +257,7 @@ async function capetownInit(assets, kit) {
       for (let i = 0; i < 9; i++) { const s = f.s0 + f.rnd() * 80, d = (f.rnd() < 0.65 ? 1 : -1) * (f.half + 2.2 + f.rnd() * f.rnd() * 26); if (f.free(s, d, 1)) f.put(`ct_protea${i % 2}`, s, d, { rot: f.rnd() * 6, scale: rr(f.rnd, 0.8, 1.4) }); }
       for (let i = 0; i < 4; i++) { const s = f.s0 + f.rnd() * 80, d = (f.rnd() < 0.5 ? -1 : 1) * rr(f.rnd, 12, 50); if (f.free(s, d, 3)) f.put(`ct_gran${i % 2}`, s, d, { y: f.groundY(s, d) - 0.3, scale: rr(f.rnd, 0.5, 2), rot: f.rnd() * 6 }); }
     } else if (id === 'muizenberg') {
-      for (let i = 0; i < 6; i++) { const s = f.s0 + f.rnd() * 80, d = f.half + 12 + f.rnd() * 30; if (f.free(s, d, 7)) f.put(`ct_kaap${f.rnd() * 8 | 0}`, s, d, { face: 'road', y: f.groundY(s, d), color: '#e8e4dc' }); }
+      for (let i = 0; i < 6; i++) { const s = f.s0 + f.rnd() * 80, d = f.half + 12 + f.rnd() * 30; if (f.free(s, d, 7)) f.put(`ct_villa${f.rnd() * 3 | 0}`, s, d, { face: 'road', y: f.groundY(s, d) - 0.3, rot: rr(f.rnd, -0.3, 0.3), scale: [0.8, rr(f.rnd, 0.6, 0.8), 0.8], color: ['#ffffff', '#f2e4d0', '#e4e8ec', '#e8d4c0'][f.rnd() * 4 | 0] }); }
     } else if (id === 'houtbay') {
       for (let s = f.s0 + 9; s < f.s0 + 80; s += 19) if (f.free(s, 14, 6)) f.put(`ct_shed${f.rnd() * 2 | 0}`, s, f.half + 11 + f.rnd() * 6, { face: 'road' });
     }

@@ -459,14 +459,15 @@ function newyorkInit(assets, kit) {
       f.build(nyCarriage, f.at, f.half + 2.4, { rot: f.heading(f.at) + Math.PI });
     },
     bowbridge(f) {
-      f.build(nyBowBridge, f.at, -(f.half + 38), { rot: f.heading(f.at) + Math.PI / 2, y: f.level });
+      const mid = f.at + 130; // the trees are cleared from well before it, to open the view over the water
+      f.build(nyBowBridge, mid, -(f.half + 30), { rot: f.heading(mid) + Math.PI / 2, y: f.level + 1 });
       // wooded rocky points carry the two ends of the bridge
       for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-        const at = f.at + side * (17 + i * 6), d = -(f.half + 38 + (i % 2) * 5 - 2);
+        const at = mid + side * (17 + i * 6), d = -(f.half + 30 + (i % 2) * 5 - 2);
         f.put(`ny_rock${i % 3}`, at, d, { y: f.level + 0.2, rot: i * 1.7, scale: 1.2 });
         f.put(i % 2 ? 'ny_maple' : 'ny_willow', at + side * 3, d - 4, { y: f.level + 0.8, scale: 0.8 });
       }
-      for (let i = 0; i < 6; i++) f.put('ny_willow', f.at - 45 + i * 18, -(f.half + 96 + (i % 2) * 8), { y: f.level + 0.6 });
+      for (let i = 0; i < 6; i++) f.put('ny_willow', mid - 45 + i * 18, -(f.half + 96 + (i % 2) * 8), { y: f.level + 0.6 });
     },
     rocks(f) {
       for (let i = 0; i < 10; i++) f.put(`ny_rock${i % 3}`, f.at + f.rnd() * f.span, f.half + 9 + f.rnd() * 26, { rot: f.rnd() * 6.28 });
@@ -639,7 +640,7 @@ const PLACE_NEWYORK = {
       { at: 4480, span: 40, kind: 'hotdog', name: 'Quầy xúc xích', clear: [[4, 6], [-6, -4]] },
       { at: 4800, span: 10, kind: 'carriage', name: 'Xe ngựa Central Park' },
       { at: 5050, span: 60, kind: 'benches', name: 'Ghế công viên', clear: [5, 10] },
-      { at: 5300, span: 100, kind: 'bowbridge', name: 'Bow Bridge', clear: [-70, -14], lead: 900 },
+      { at: 5230, span: 180, kind: 'bowbridge', name: 'Bow Bridge', clear: [-70, -9], lead: 900 },
       { at: 5520, span: 80, kind: 'rocks', name: 'Đá phiến công viên' },
       { at: 5650, kind: 'birds', name: 'Ngỗng trên hồ', params: { species: 'goose', d: -30, count: 12, height: 10 } },
       { at: 5830, span: 10, kind: 'carriage', name: 'Vòng xe ngựa cuối' },

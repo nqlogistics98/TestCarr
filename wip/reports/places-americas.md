@@ -4,9 +4,19 @@ Pack: `src/places/americas.js`, assembled by concatenating the parts in `wip/pla
 (`00-common.js`, one file per place, then `export const PLACES = [...]`).
 
 ## Status
-- cu-havana, mx-guanajuato, br-rio: in the pack, check ok, rendered.
-- pe-cusco, ca-rockies, ar-patagonia, us-newyork: written, check ok, headless build of every chunk/event ok,
-  being rendered before entering the pack.
+All seven places are in `src/places/americas.js`; check.mjs ok; every chunk and event builds headless against
+the current src/ without warnings (planting stubbed in that test). Each place was rendered in a software-GL
+snapshot (an earlier copy of the engine) and looked at:
+cu-havana, mx-guanajuato, br-rio, pe-cusco, ca-rockies, ar-patagonia, us-newyork.
+Night and rain were not rendered.
+
+## Still weak
+- Copacabana wave promenade is mostly out of frame from the chase camera.
+- Bow Bridge (New York) reads small and far across the pond.
+- Maras salt pans sit low beside the road and show only partly.
+- Patagonia: lenga is stood in by the generic broadleaf tinted; Fitz Roy is a simple faceted silhouette.
+- Havana and Guanajuato house fronts repeat (6-8 designs each); some ground floors in Copacabana are plain.
+- Mountain sheep and goats, rheas and horses are simple static models.
 
 ## For the people artist (what to wear / do)
 - cu-havana: guayabera shirts, bright summer dresses, vests and shorts, straw hats, red-white school uniforms; sitting on the Malecon wall, fishing, dominoes, playing son/trova, pushing fruit carts, chatting from balconies, street baseball.

@@ -1,6 +1,7 @@
 // Destination pack: northern and central Europe. London, Sognefjord, Lauterbrunnen, the Dutch
 // bulb country, the Scottish Highlands, Moscow in winter and Hallstatt. Everything here is modelled
 // in code from the real things (no brands, logos or copied designs).
+import { vehicleObject } from '../vehicles.js';
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
 
@@ -1612,7 +1613,7 @@ async function londonInit(assets, kit) {
         b.cyl(2.5, 0, 0.3, 0.05, 0.05, 2.9, `metal${LDN.iron}`, { seg: 7 });
         b.box(2.25, 2.55, 0.27, 2.75, 3.05, 0.33, 'paint#b3101c');
       }, s, -(f.half + 2.2), { face: 'road', y });
-      const bus = f.add(meshOf(parts.enl_bus), s + 9, -(f.half - 1.25), { y: f.roadY(s + 9) });
+      const bus = f.add(vehicleObject('decker', { country: 'gb', left: true, paint: '#ad131b', paint2: '#e6dcb8', metal: 0.12 }), s + 9, -(f.half - 1.25), { y: f.roadY(s + 9) });
       bus.rotation.y = f.heading(s + 9) + PI;
     },
     pub(f) {

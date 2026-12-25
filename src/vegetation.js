@@ -1621,7 +1621,7 @@ function clinging(geometry) {
     if (u + v > 1) { u = 1 - u; v = 1 - v; }
     a.fromBufferAttribute(p, ia); b.fromBufferAttribute(p, ib).sub(a); c.fromBufferAttribute(p, ic).sub(a);
     const kind = r();
-    list.push({ at: a.clone().addScaledVector(b, u).addScaledVector(c, v).add(V(0, -0.45, 0)), h: kind < 0.2 ? r.range(2, 3.8) : r.range(1.1, 2.4), species: kind < 0.2 ? 'camphor' : kind < 0.92 ? 'bush' : 'tamarind', w: kind < 0.2 ? 1.15 : 1.5, fixed: true, lod: 2.5 });
+    list.push({ at: a.clone().addScaledVector(b, u).addScaledVector(c, v).add(V(0, -0.45, 0)), h: kind < 0.2 ? r.range(2, 3.8) : r.range(1.1, 2.4), species: kind < 0.2 ? 'camphor' : 'bush', w: kind < 0.2 ? 1.15 : 1.5, fixed: true, lod: 2.5 });
   }
   return list;
 }

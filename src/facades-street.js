@@ -3,8 +3,8 @@
 //  - every other house is built mirrored and a storey higher or lower (facades-variants.js);
 //  - each one gets its own height, setback and repaint;
 //  - roofs get the things that belong there, exposed party walls get windows, pipes and patches;
-//  - a second row of plain houses stands behind, so the street has depth.
-// Everything added to a chunk is welded into two meshes (roofs and backs; small things, dropped far off).
+//  - slots and empty plots in attached rows are closed, and plain houses stand behind as deep as the town goes.
+// Everything added to a chunk is welded into three meshes (roofs; houses behind; small things, dropped far off).
 import * as THREE from 'three';
 import { variant, measure, upperFloors } from './facades-variants.js';
 import { piece, weld, warm } from './facades-pieces.js';
@@ -46,7 +46,7 @@ const BACKS = {
   med: { kinds: ['backMed'], walls: ['#ecd8a8', '#e8b890', '#f0e8d4', '#d8a080', '#e8c880'], roofs: ['#b85c38', '#c87048', '#a85030', '#c08060'] },
   dutch: { kinds: ['backDutch'], walls: ['#a86050', '#8c4c40', '#b88060', '#70544c', '#c8b090'], roofs: ['#b05c3c', '#54585e', '#8c4838'] },
   arab: { kinds: ['backFlat'], walls: ['#d8bc90', '#cca878', '#e8d4ac', '#c8a080', '#e4dcc8'], roofs: ['#ffffff'] },
-  jaipur: { kinds: ['backIndia'], walls: ['#e09880', '#d88870', '#e8a890', '#d0806c'], roofs: ['#ffffff'] },
+  jaipur: { kinds: ['backIndia', 'backFlat'], walls: ['#e09880', '#d88870', '#e8a890', '#d0806c', '#ecd8c0', '#f0e4d4', '#d8b098', '#c87860'], roofs: ['#ffffff'] },
   india: { kinds: ['backIndia', 'backFlat'], walls: ['#e8d4b0', '#d89888', '#b8ccd8', '#e8c070', '#d8d0c0', '#c0d4b8'], roofs: ['#ffffff'] },
   nepal: { kinds: ['backTin', 'backFlat'], walls: ['#e8d8c0', '#d89880', '#c8d0c0', '#e8b870', '#b8c4d4'], roofs: ['#3c6ca4', '#a84438', '#4c8464', '#8a9094'] },
   balat: { kinds: ['backTile', 'backBrick'], walls: ['#e88868', '#e8c060', '#90b8a0', '#c87890', '#e8e0d0', '#80a0c0'], roofs: ['#b85c38', '#a85038', '#c07050'] },
@@ -91,6 +91,15 @@ const STYLES = [
   [/^jp_shop\d/, house({ row: true, town: 90, k: [0.95, 1.08], paint: 0.2, roof: 'india', back: 'jaipur', cables: 0.3 })],
   // Havana: walls shared all along the block, flat roofs with tanks and washing
   [/^hv_(mal|vj)\d/, house({ row: true, town: 80, k: [0.95, 1.08], paint: 0.35, roof: 'india', back: 'havana', flanks: 'render', cables: 0.3 })],
+  // newer packs: the rows are closed and backed; not mirrored, their own details may sit on fixed spots
+  [/^sy_terr\d/, house({ row: true, town: 70, k: [0.96, 1.06], paint: 0.2, mirror: false, roof: 'chimney', back: 'brit' })],
+  [/^ny_brown\d/, house({ row: true, k: [0.95, 1.06], paint: 0.2, mirror: false, flanks: 'brick', pipe: '#2a2a2c' })],
+  [/^cr_house\d/, house({ row: true, town: 80, k: [0.93, 1.1], paint: 0.3, mirror: false, roof: 'arab', back: 'arab', flanks: 'render' })],
+  [/^mk_riad\d/, house({ row: true, town: 60, k: [0.93, 1.09], paint: 0.2, mirror: false, roof: 'arab', back: 'arab', flanks: 'render' })],
+  [/^ct_kaap\d/, house({ row: true, town: 40, k: [0.97, 1.04], paint: 0, mirror: false, back: 'havana' })],
+  [/^mx_cas\d/, house({ row: true, town: 45, k: [0.95, 1.07], paint: 0, mirror: false, back: 'havana' })],
+  [/^br_sob\d/, house({ row: true, town: 45, k: [0.95, 1.07], paint: 0.2, mirror: false, back: 'med' })],
+  [/^pe_cus\d/, house({ row: true, town: 55, k: [0.96, 1.05], paint: 0.2, mirror: false, back: 'med' })],
   [/^is_(balat|yali)\d/, house({ row: true, town: 100, set: 0.3, k: [0.93, 1.09], paint: 0.6, storey: true, roof: 'balat', back: 'balat', flanks: 'render', cables: 0.3, pipe: '#4a4c50' })],
   [/^np_shop\d/, house({ row: true, town: 45, set: 0.6, k: [0.93, 1.1], paint: 0.8, storey: true, roof: 'nepal', flanks: 'viet', back: 'nepal', cables: 0.6 })],
   [/^np_house\d/, house({ set: 0.4, paint: 0.5 })],
@@ -209,6 +218,16 @@ function closeRows(f, houses, taken) {
   for (const row of rows) {
     const list = row.list.filter((h) => h.style.row);
     if (!list.length) continue;
+    // the same house twice running: the plot takes another of much the same width instead
+    for (let i = 1; i < list.length; i++) {
+      const h = list[i];
+      if (list[i - 1].name !== h.name || !h.style.mirror) continue;
+      const w = h.info.x1 - h.info.x0, r = rand(h.s, h.d + 0.3);
+      const pool = houses.filter((q) => q.style === h.style && q.name !== h.name && q.name !== list[i + 1]?.name && Math.abs(q.info.x1 - q.info.x0 - w) < 0.35);
+      if (!pool.length) continue;
+      const q = pick(r, pool);
+      h.name = q.name; h.part = q.part; h.info = q.info; h.item = { m: h.item.m, color: q.item.color };
+    }
     list.forEach(span);
     const d = list.reduce((a, h) => a + h.d, 0) / list.length;
     // the last house of the chunk behind, so that no slot is left where two chunks meet
@@ -403,9 +422,11 @@ const FOOT = (m, x0, x1, z0, z1) => {
 };
 const clash = (boxes, b) => boxes.some((a) => b[0] < a[1] - 0.25 && b[1] > a[0] + 0.25 && b[2] < a[3] - 0.25 && b[3] > a[2] + 0.25);
 
+// the roof deck of the flat ones, for what stands on it
+const TOWN_TOP = { town_viet: 9.6, town_flat: 6.1, town_shed: 6.1 };
 // how wide each back house is drawn
-const TOWNS = { backViet: 'viet', backTin: 'tin', backTile: 'tile', backOld: 'tile', backGrey: 'grey', backHanok: 'grey', backBrick: 'slate', backMed: 'tile', backDutch: 'grey', backFlat: 'flat', backIndia: 'flat' };
-const WIDTH = { town_viet: 5, town_tin: 5.4, town_tile: 6.4, town_slate: 6.2, town_grey: 7, town_flat: 6, backViet: 4.6, backTin: 5.2, backTile: 6.4, backOld: 6.6, backGrey: 7, backHanok: 6.6, backBrick: 6, backMed: 6.2, backDutch: 5, backFlat: 6.2, backIndia: 5.4 };
+const TOWNS = { backViet: 'viet', backTin: 'tin', backTile: 'tile', backOld: 'old', backGrey: 'grey', backHanok: 'old', backBrick: 'slate', backMed: 'tile', backDutch: 'grey', backFlat: 'flat', backIndia: 'flat' };
+const WIDTH = { town_old: 6.6, town_shed: 6, town_viet: 5, town_tin: 5.4, town_tile: 6.4, town_slate: 6.2, town_grey: 7, town_flat: 6, backViet: 4.6, backTin: 5.2, backTile: 6.4, backOld: 6.6, backGrey: 7, backHanok: 6.6, backBrick: 6, backMed: 6.2, backDutch: 5, backFlat: 6.2, backIndia: 5.4 };
 
 // stands a house of the back on the ground at (s, d) if there is room and footing for it
 function stand(f, far, taken, { s, d, yaw, sx, sy, name, set, r, street }) {
@@ -428,7 +449,7 @@ function stand(f, far, taken, { s, d, yaw, sx, sy, name, set, r, street }) {
 }
 
 // plain houses behind the street front: what shows over and between the roofs
-function secondRow(f, h, far, taken, r) {
+function secondRow(f, h, far, back, taken, r) {
   const set = BACKS[h.style.back];
   if (!set || r() > Math.min(0.95, h.style.chance + (h.style.town ? 0.3 : 0))) return 0;
   const e = h.base.elements, yaw = Math.atan2(e[8], e[10]);
@@ -436,7 +457,8 @@ function secondRow(f, h, far, taken, r) {
   for (let row = 0; row < 2; row++) {
     if (row && r() > (h.style.town ? 0.8 : 0.45)) break;
     let name = pick(r, set.kinds);
-    if (row) name = `town_${TOWNS[name]}`; // hardly more than its roof shows
+    // behind a closed row, or a second row anywhere, hardly more than the roof shows
+    if (row || h.style.town) name = `town_${TOWNS[name]}`;
     const wp = WIDTH[name];
     const gap = row ? 1 + r() * 2.5 : 0.4 + r() * 1.2, z = depth - gap - 3.2;
     // where the front is wide, two stand side by side; in a town they touch as the fronts do
@@ -447,10 +469,10 @@ function secondRow(f, h, far, taken, r) {
       const sy = (row ? 0.98 : 0.8) + r() * 0.36;
       const px = e[0] * x + e[8] * z + e[12], pz = e[2] * x + e[10] * z + e[14];
       const s = f.zero - pz, d = px - f.roadX(s);
-      const m = stand(f, far, taken, { s, d, yaw: yaw + (r() - 0.5) * 0.08, sx, sy, name, set, r, street: e[13] });
+      const m = stand(f, back, taken, { s, d, yaw: yaw + (r() - 0.5) * 0.08, sx, sy, name, set, r, street: e[13] });
       if (!m) continue;
       f.reserve(s - (wp * sx) / 2, s + (wp * sx) / 2, d - 3.2, d + 3.2);
-      if (r() < 0.35 && h.style.roof === 'viet') far.push({ piece: piece(f.kit, 'tankSteel'), m: local(m, (r() - 0.5) * 2, name === 'backViet' ? 9.6 : 6.45, -1) });
+      if (r() < 0.35 && h.style.roof === 'viet') far.push({ piece: piece(f.kit, h.style.town ? 'town_tank' : 'tankSteel'), m: local(m, (r() - 0.5) * 2, TOWN_TOP[name] || (name === 'backViet' ? 9.6 : 6.45), -1) });
       built++;
     }
     depth = z - 3;
@@ -459,7 +481,6 @@ function secondRow(f, h, far, taken, r) {
 }
 
 // beyond that: roofs and upper windows as far as the town goes, or the city would end at its own back doors
-const TOWN_TOP = { town_viet: 9.6, town_flat: 6.1 };
 const GREY = new THREE.Color('#aca89e'), dusted = new Map();
 const dusty = (c) => dusted.get(c) || dusted.set(c, c.clone().lerp(GREY, 0.38)).get(c);
 function townBehind(f, houses, far, taken) {
@@ -475,7 +496,9 @@ function townBehind(f, houses, far, taken) {
       for (let at = (row % 2) * 4; at < f.length - 1; at += 8.2) {
         if (r() < 0.14) continue; // yards, lanes and gaps
         const kind = style.back === 'viet' && r() < 0.3 ? 'backTin' : pick(r, set.kinds);
-        const name = `town_${TOWNS[kind]}`, s = f.s0 + at + r() * 2.4, d = side * (front + off + (r() - 0.5) * 7);
+        let name = `town_${TOWNS[kind]}`;
+        if (name === 'town_flat' && r() < 0.45) name = 'town_shed';
+        const s = f.s0 + at + r() * 2.4, d = side * (front + off + (r() - 0.5) * 7);
         const sx = 0.85 + r() * 0.45, sy = 0.7 + r() * r() * (style.back === 'viet' || style.back === 'brit' ? 0.9 : 0.6);
         const yaw = (side > 0 ? -Math.PI / 2 : Math.PI / 2) + (r() < 0.25 ? Math.PI / 2 : 0) + (r() - 0.5) * 0.16;
         const m = stand(f, far, taken, { s, d, yaw, sx, sy, name, set, r, street });
@@ -484,7 +507,7 @@ function townBehind(f, houses, far, taken) {
         const last = far[far.length - 1];
         last.wall = dusty(last.wall);
         if ((style.roof === 'viet' || style.roof === 'india') && (name === 'town_viet' || name === 'town_flat') && r() < 0.3) {
-          far.push({ piece: piece(f.kit, 'tankSteel'), m: local(m, (r() - 0.5) * 2, TOWN_TOP[name], -0.5 - r()) });
+          far.push({ piece: piece(f.kit, 'town_tank'), m: local(m, (r() - 0.5) * 2, TOWN_TOP[name], -0.5 - r()) });
         }
         f.reserve(s - 3, s + 3, d - 3, d + 3);
         built++;
@@ -562,7 +585,7 @@ export function dressStreet(f) {
     prev = h;
   }
 
-  const far = [], small = [];
+  const far = [], small = [], back = [];
   for (let i = 0; i < houses.length; i++) {
     const h = houses[i], r = h.r, e = h.base.elements;
     // which flank shows: the one over a lower neighbour, or over a gap
@@ -592,12 +615,13 @@ export function dressStreet(f) {
     }
   }
   let behind = 0;
-  for (const h of houses) behind += secondRow(f, h, far, taken, h.r);
-  behind += townBehind(f, houses, far, taken);
+  for (const h of houses) behind += secondRow(f, h, far, back, taken, h.r);
+  behind += townBehind(f, houses, back, taken);
   for (const [name, list] of Object.entries(f.lists)) if (!list.length) delete f.lists[name];
 
   const opts = { tiles: TILES, fitted: FITTED };
-  for (const [list, name, close] of [[far, 'streetRoofs', false], [small, 'streetThings', true]]) {
+  // (the houses behind cast no shadow: it would double their cost and nobody sees it)
+  for (const [list, name, close, shadow] of [[far, 'streetRoofs', false, true], [back, 'streetBacks', false, false], [small, 'streetThings', true, false]]) {
     const geometry = weld(list, opts);
     if (!geometry) continue;
     // one instance, so that it shares the houses' shader and fits the world's handling of detail meshes
@@ -609,7 +633,7 @@ export function dressStreet(f) {
     geometry.boundingBox = new THREE.Box3(new THREE.Vector3(-1e3, -10, -1e3), new THREE.Vector3(1e3, 100, 1e3));
     mesh.name = name;
     mesh.receiveShadow = true;
-    mesh.castShadow = !close;
+    mesh.castShadow = shadow;
     f.group.add(mesh);
     f.owned.push(geometry, mesh);
     if (close) f.detail.push(mesh);

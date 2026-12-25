@@ -783,7 +783,7 @@ async function cairoInit(assets, kit) {
       f.put('cr_menkaure', f.at + 960, 300, { y, rot: 0.16, scale: 0.3 });
     },
     sphinx: (f) => {
-      for (const [name, scale] of [['sphinx', 10], ['paws', 1]]) f.put(`cr_${name}`, f.at + 110, -38, { y: f.roadY(f.at) - 1.4, scale, rot: Math.PI / 2 - 0.55 });
+      for (const [name, scale] of [['sphinx', 10], ['paws', 1]]) f.put(`cr_${name}`, f.at + 160, -46, { y: f.roadY(f.at) - 1.4, scale, rot: Math.PI / 2 - 0.55 });
       for (let i = 0; i < 16; i++) f.put(`cr_block${i % 2}s`, f.at + rr(f.rnd, 30, 112), -rr(f.rnd, 22, 36), { scale: rr(f.rnd, 0.8, 2), rot: f.rnd() * 6 });
     },
     camelrank: (f, q) => {

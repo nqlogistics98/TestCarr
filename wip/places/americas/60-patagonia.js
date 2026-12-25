@@ -141,13 +141,13 @@ function arGlacier(seed, L, H) {
 
 // Fitz Roy and its neighbour needles: broken granite towers
 function arSpire(THREE_, x, z, h, rx, rz, seed, lean = 0) {
-  const na = 14, nr = 16, pos = [], idx = [];
+  const na = 26, nr = 34, pos = [], idx = [];
   for (let j = 0; j <= nr; j++) {
     const t = j / nr;
     for (let i = 0; i <= na; i++) {
       const a = ((i % na) / na) * TAU;
       const taper = t < 0.3 ? 1.9 - t * 3 : 1 - 0.9 * Math.pow((t - 0.3) / 0.7, 1.8);
-      const k = taper * (1 + 0.24 * fbm(Math.cos(a) * 2.2 + seed, Math.sin(a) * 2.2 + t * 4) + 0.1 * fbm(i * 1.7 + seed, j * 0.9)) * (j === nr ? 0.04 : 1);
+      const k = taper * (1 + 0.24 * fbm(Math.cos(a) * 2.2 + seed, Math.sin(a) * 2.2 + t * 4) + 0.12 * fbm((i % na) * 1.7 + seed, j * 0.35) + 0.2 * (ridged(a * 2.6 + seed, t * 0.8) - 0.5)) * (j === nr ? 0.04 : 1); // cracks and buttresses run up the faces
       pos.push(x + Math.cos(a) * rx * k + lean * t * rx, t * h * (1 + (j >= nr - 2 ? 0.05 * noise(i * 3.3, seed) : 0)), z + Math.sin(a) * rz * k);
     }
   }
@@ -158,6 +158,23 @@ function arSpire(THREE_, x, z, h, rx, rz, seed, lean = 0) {
   const out = g.toNonIndexed();
   out.computeVertexNormals();
   return out;
+}
+
+// streaks of darker rock and ledges of snow (or bare rock on the ice) painted into a far silhouette
+function weather(g, streak, ledge, above) {
+  const p = g.attributes.position, c = g.attributes.color;
+  if (!c) return g;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + streak * fbm((x + z) / 13, y / 90) + 0.12 * fbm(x / 6, y / 7);
+    const snowy = above && y > above && noise((x + z) / 24, y / 11) > ledge;
+    const rocky = !above && noise((x + z) / 30, y / 16) > 0.68;
+    for (let j = 0; j < 3; j++) {
+      const v = c.getComponent(i, j) * k;
+      c.setComponent(i, j, snowy ? 0.82 + 0.06 * j : rocky ? v * 0.55 : v);
+    }
+  }
+  return g;
 }
 
 function patagoniaInit(assets, kit) {
@@ -360,9 +377,9 @@ function patagoniaInit(assets, kit) {
       const rock = [
         arSpire(G, 0, 0, 440, 95, 75, 1, 0.1), arSpire(G, -105, 25, 300, 55, 50, 2, -0.2), arSpire(G, -170, 35, 250, 30, 28, 3, -0.3),
         arSpire(G, 112, 10, 340, 46, 44, 4, 0.25), arSpire(G, 180, 30, 262, 34, 34, 5, 0.2), arSpire(G, 238, 40, 215, 26, 28, 6), arSpire(G, 55, 45, 300, 60, 40, 8),
-      ].map((g) => b.dress(g, granite, 0));
+      ].map((g) => weather(b.dress(g, granite, 0), 0.34, 0.66, 130));
       b.landmark(b.mergeGeometries(rock), -99, 1600, 0.24, -20);
-      const white = [[-250, 70, 190, 120], [-80, 110, 150, 150], [90, 105, 165, 140], [270, 80, 150, 110], [0, 140, 105, 260]].map(([x, z, h, r], i) => b.dress(arSpire(G, x, z, h, r, r * 0.6, 20 + i), snow, 0));
+      const white = [[-250, 70, 190, 120], [-80, 110, 150, 150], [90, 105, 165, 140], [270, 80, 150, 110], [0, 140, 105, 260]].map(([x, z, h, r], i) => weather(b.dress(arSpire(G, x, z, h, r, r * 0.6, 20 + i), snow, 0), 0.2, 0.3, 0));
       b.landmark(b.mergeGeometries(white), -99, 1600, 0.24, -30);
     },
   };

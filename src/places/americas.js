@@ -1383,7 +1383,12 @@ function mxVault(b, half, i) {
   const r = half + 1.6, spring = 2.6, seg = 12, stone = i % 5 === 0 ? 'stone#a8957a' : 'rubble#b8a082', dark = 'rubble#8a765c';
   for (const s of [-1, 1]) {
     // the walls, facing inwards
-    b.quad(V(s * r, -0.3, s * 2.05), V(s * r, -0.3, -s * 2.05), V(s * r, spring, -s * 2.05), V(s * r, spring, s * 2.05), stone);
+    b.quad(V(s * r, -0.3, s * 2.05), V(s * r, -0.3, -s * 2.05), V(s * r, spring, -s * 2.05), V(s * r, spring, s * 2.05), stone, { double: true });
+    for (let y = 0.5; y < spring - 0.3; y += 0.55) b.box(s * r - 0.04, y, -2.05, s * r + 0.04, y + 0.05, 2.05, dark); // courses of the stonework
+    // the stone pavement up to the wall, and the lamps that light the tunnel
+    const x0 = Math.min(s * half, s * r), x1 = Math.max(s * half, s * r);
+    b.quad(V(x0, 0.03, 2.05), V(x1, 0.03, 2.05), V(x1, 0.03, -2.05), V(x0, 0.03, -2.05), 'paving#8a7660', { double: true });
+    if (i === 0) b.box(s * r - 0.16, 2.0, -0.18, s * r + 0.16, 2.35, 0.18, { l: 'glass', c: '#ffe0a0', glow: 3.5, glowColor: '#ffb850' }, { bottom: true });
     b.box(s * r - 0.12, spring - 0.14, -2.05, s * r + 0.12, spring + 0.05, 2.05, 'stone#c8b696', { bottom: true });
   }
   for (let k = 0; k < seg; k++) {
@@ -1681,6 +1686,15 @@ function guanajuatoInit(assets, kit) {
       for (let i = 0; i < n; i += 3) {
         for (const side of [-1, 1]) f.build((b) => lampBracket(b, 0, 0, 0), f.at + 4 + i * 4, side * (half + 1.55), { face: 'road', y: f.roadY(f.at) + 3.0 });
       }
+      // the sodium lamps along both walls, alight all day as in the real tunnels
+      const lamps = new THREE.InstancedMesh(f.own(new THREE.BoxGeometry(0.14, 0.2, 0.55)), kit.own(new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.0, 0.85) })), n);
+      const m4 = new THREE.Matrix4();
+      for (let i = 0; i < n; i++) {
+        const s = f.at + 2 + i * 4, side = i % 2 ? 1 : -1;
+        const p = f.pos(s, side * (half + 1.48), f.roadY(s) + 2.95);
+        lamps.setMatrixAt(i, m4.makeRotationY(f.heading(s)).setPosition(p));
+      }
+      f.group.add(lamps);
       for (const [s, turn] of [[f.at, 0], [f.at + n * 4, Math.PI]]) {
         f.build((b) => mxPortal(b, kit, half, signs.tunnel), s, 0, { y: f.roadY(s), rot: f.heading(s) + turn });
       }
@@ -3531,6 +3545,7 @@ function caHotel(b) {
     b.lathe(x, 34.5, z, [[2.25, 0], [1.3, 2.6], [0.5, 5], [0.05, 7]], copper, { seg: 12 });
   }
   b.box(-11, -8, 8, 11, 3.5, 11, dark);
+  b.box(-48, -24, -12, 48, -8, 16, 'rubble#8a7e6e'); // the rock shelf it stands on
   for (let x = -8; x <= 8; x += 4) { arch(b, x, 0.6, 11.05, 1.3, 0.4, 0.2, trim, { seg: 10 }); b.quad(V(x - 1.3, -1.5, 11.02), V(x + 1.3, -1.5, 11.02), V(x + 1.3, 0.6, 11.02), V(x - 1.3, 0.6, 11.02), 'window'); }
 }
 // a timber lakeside lodge with a long veranda
@@ -3765,9 +3780,10 @@ function rockiesInit(assets, kit) {
       for (let i = 0; i < 5; i++) f.put('ca_chair', f.at + i * 6, -(f.half + 8), { rot: f.heading(f.at) + Math.PI / 2 + (i - 2) * 0.1, y: f.groundY(f.at + i * 6, -(f.half + 8)) });
     },
     hotel(f) {
-      f.build(caHotel, f.at, f.half + 82, { face: 'road', y: f.roadY(f.at) + 7 });
+      f.build(caHotel, f.at + 180, f.half + 78, { face: 'road', rot: 0.6, y: f.roadY(f.at + 180) + 15 });
       // forest banked up round its foot
-      for (let i = 0; i < 110; i++) f.put(i % 3 ? 'ca_spruce' : 'ca_pine', f.at + (f.rnd() - 0.5) * 130, f.half + 14 + f.rnd() * 48, { scale: 0.6 + f.rnd() * 0.5 });
+      for (let i = 0; i < 110; i++) f.put(i % 3 ? 'ca_spruce' : 'ca_pine', f.at + 100 + f.rnd() * 150, f.half + 30 + f.rnd() * 30, { scale: 0.45 + f.rnd() * 0.35 });
+      for (let i = 0; i < 40; i++) f.put('ca_spruce', f.at + f.rnd() * 100, f.half + 12 + f.rnd() * 14, { scale: 0.2 + f.rnd() * 0.18 }); // young growth keeps the view open
     },
     lodge(f) {
       f.build((b) => caLodge(b, kit, f.params?.n ?? 0), f.at, f.half + 17, { face: 'road', y: f.roadY(f.at) });
@@ -3975,7 +3991,7 @@ const PLACE_ROCKIES = {
       { at: 2450, span: 80, kind: 'animals', name: 'Nai dạo phố', params: { species: 'deer', d: -18, count: 3 }, clear: [-24, -13] },
       { at: 2700, span: 20, kind: 'lodge', name: 'Quán trọ núi', params: { n: 1 }, clear: [6, 28] },
       { at: 2960, span: 20, kind: 'camp', name: 'Khu cắm trại', clear: [5, 14] },
-      { at: 3220, span: 140, kind: 'hotel', name: 'Khách sạn lâu đài trên đồi', clear: [12, 110], lead: 1200 },
+      { at: 3140, span: 220, kind: 'hotel', name: 'Khách sạn lâu đài trên đồi', clear: [9, 110], lead: 1200, trail: 320 },
       { at: 3450, kind: 'birds', name: 'Đại bàng', params: { species: 'eagle', d: -40, count: 2, height: 36 } },
       { at: 3640, span: 40, kind: 'animals', name: 'Nai bên bìa rừng', params: { species: 'deer', d: 14, count: 4 } },
       { at: 3900, span: 90, kind: 'canoes', name: 'Ca nô đỏ trên hồ' },
@@ -4136,13 +4152,13 @@ function arGlacier(seed, L, H) {
 
 // Fitz Roy and its neighbour needles: broken granite towers
 function arSpire(THREE_, x, z, h, rx, rz, seed, lean = 0) {
-  const na = 14, nr = 16, pos = [], idx = [];
+  const na = 26, nr = 34, pos = [], idx = [];
   for (let j = 0; j <= nr; j++) {
     const t = j / nr;
     for (let i = 0; i <= na; i++) {
       const a = ((i % na) / na) * TAU;
       const taper = t < 0.3 ? 1.9 - t * 3 : 1 - 0.9 * Math.pow((t - 0.3) / 0.7, 1.8);
-      const k = taper * (1 + 0.24 * fbm(Math.cos(a) * 2.2 + seed, Math.sin(a) * 2.2 + t * 4) + 0.1 * fbm(i * 1.7 + seed, j * 0.9)) * (j === nr ? 0.04 : 1);
+      const k = taper * (1 + 0.24 * fbm(Math.cos(a) * 2.2 + seed, Math.sin(a) * 2.2 + t * 4) + 0.12 * fbm((i % na) * 1.7 + seed, j * 0.35) + 0.2 * (ridged(a * 2.6 + seed, t * 0.8) - 0.5)) * (j === nr ? 0.04 : 1); // cracks and buttresses run up the faces
       pos.push(x + Math.cos(a) * rx * k + lean * t * rx, t * h * (1 + (j >= nr - 2 ? 0.05 * noise(i * 3.3, seed) : 0)), z + Math.sin(a) * rz * k);
     }
   }
@@ -4153,6 +4169,23 @@ function arSpire(THREE_, x, z, h, rx, rz, seed, lean = 0) {
   const out = g.toNonIndexed();
   out.computeVertexNormals();
   return out;
+}
+
+// streaks of darker rock and ledges of snow (or bare rock on the ice) painted into a far silhouette
+function weather(g, streak, ledge, above) {
+  const p = g.attributes.position, c = g.attributes.color;
+  if (!c) return g;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + streak * fbm((x + z) / 13, y / 90) + 0.12 * fbm(x / 6, y / 7);
+    const snowy = above && y > above && noise((x + z) / 24, y / 11) > ledge;
+    const rocky = !above && noise((x + z) / 30, y / 16) > 0.68;
+    for (let j = 0; j < 3; j++) {
+      const v = c.getComponent(i, j) * k;
+      c.setComponent(i, j, snowy ? 0.82 + 0.06 * j : rocky ? v * 0.55 : v);
+    }
+  }
+  return g;
 }
 
 function patagoniaInit(assets, kit) {
@@ -4355,9 +4388,9 @@ function patagoniaInit(assets, kit) {
       const rock = [
         arSpire(G, 0, 0, 440, 95, 75, 1, 0.1), arSpire(G, -105, 25, 300, 55, 50, 2, -0.2), arSpire(G, -170, 35, 250, 30, 28, 3, -0.3),
         arSpire(G, 112, 10, 340, 46, 44, 4, 0.25), arSpire(G, 180, 30, 262, 34, 34, 5, 0.2), arSpire(G, 238, 40, 215, 26, 28, 6), arSpire(G, 55, 45, 300, 60, 40, 8),
-      ].map((g) => b.dress(g, granite, 0));
+      ].map((g) => weather(b.dress(g, granite, 0), 0.34, 0.66, 130));
       b.landmark(b.mergeGeometries(rock), -99, 1600, 0.24, -20);
-      const white = [[-250, 70, 190, 120], [-80, 110, 150, 150], [90, 105, 165, 140], [270, 80, 150, 110], [0, 140, 105, 260]].map(([x, z, h, r], i) => b.dress(arSpire(G, x, z, h, r, r * 0.6, 20 + i), snow, 0));
+      const white = [[-250, 70, 190, 120], [-80, 110, 150, 150], [90, 105, 165, 140], [270, 80, 150, 110], [0, 140, 105, 260]].map(([x, z, h, r], i) => weather(b.dress(arSpire(G, x, z, h, r, r * 0.6, 20 + i), snow, 0), 0.2, 0.3, 0));
       b.landmark(b.mergeGeometries(white), -99, 1600, 0.24, -30);
     },
   };
@@ -4971,14 +5004,15 @@ function newyorkInit(assets, kit) {
       f.build(nyCarriage, f.at, f.half + 2.4, { rot: f.heading(f.at) + Math.PI });
     },
     bowbridge(f) {
-      f.build(nyBowBridge, f.at, -(f.half + 38), { rot: f.heading(f.at) + Math.PI / 2, y: f.level });
+      const mid = f.at + 130; // the trees are cleared from well before it, to open the view over the water
+      f.build(nyBowBridge, mid, -(f.half + 30), { rot: f.heading(mid) + Math.PI / 2, y: f.level + 1 });
       // wooded rocky points carry the two ends of the bridge
       for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-        const at = f.at + side * (17 + i * 6), d = -(f.half + 38 + (i % 2) * 5 - 2);
+        const at = mid + side * (17 + i * 6), d = -(f.half + 30 + (i % 2) * 5 - 2);
         f.put(`ny_rock${i % 3}`, at, d, { y: f.level + 0.2, rot: i * 1.7, scale: 1.2 });
         f.put(i % 2 ? 'ny_maple' : 'ny_willow', at + side * 3, d - 4, { y: f.level + 0.8, scale: 0.8 });
       }
-      for (let i = 0; i < 6; i++) f.put('ny_willow', f.at - 45 + i * 18, -(f.half + 96 + (i % 2) * 8), { y: f.level + 0.6 });
+      for (let i = 0; i < 6; i++) f.put('ny_willow', mid - 45 + i * 18, -(f.half + 96 + (i % 2) * 8), { y: f.level + 0.6 });
     },
     rocks(f) {
       for (let i = 0; i < 10; i++) f.put(`ny_rock${i % 3}`, f.at + f.rnd() * f.span, f.half + 9 + f.rnd() * 26, { rot: f.rnd() * 6.28 });
@@ -5151,7 +5185,7 @@ const PLACE_NEWYORK = {
       { at: 4480, span: 40, kind: 'hotdog', name: 'Quầy xúc xích', clear: [[4, 6], [-6, -4]] },
       { at: 4800, span: 10, kind: 'carriage', name: 'Xe ngựa Central Park' },
       { at: 5050, span: 60, kind: 'benches', name: 'Ghế công viên', clear: [5, 10] },
-      { at: 5300, span: 100, kind: 'bowbridge', name: 'Bow Bridge', clear: [-70, -14], lead: 900 },
+      { at: 5230, span: 180, kind: 'bowbridge', name: 'Bow Bridge', clear: [-70, -9], lead: 900 },
       { at: 5520, span: 80, kind: 'rocks', name: 'Đá phiến công viên' },
       { at: 5650, kind: 'birds', name: 'Ngỗng trên hồ', params: { species: 'goose', d: -30, count: 12, height: 10 } },
       { at: 5830, span: 10, kind: 'carriage', name: 'Vòng xe ngựa cuối' },

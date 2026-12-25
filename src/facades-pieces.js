@@ -274,6 +274,7 @@ const TOWN = {
   slate: { w: 6.2, floors: 3, fh: 2.6, wall: 'brick', fill: 'window', roof: 'darktile', rise: 1.9, pots: true },
   grey: { w: 7, floors: 2, fh: 2.9, wall: 'brick', fill: 'window', roof: 'darktile', rise: 2 },
   flat: { w: 6, floors: 2, fh: 2.9, wall: 'plaster', fill: 'shutters' },
+  old: { w: 6.6, floors: 2, fh: 2.6, wall: 'plaster', fill: 'shutters', roof: 'darktile', rise: 2 },
 };
 for (const [kind, o] of Object.entries(TOWN)) {
   PIECES[`town_${kind}`] = (b) => {
@@ -292,6 +293,21 @@ for (const [kind, o] of Object.entries(TOWN)) {
     }
   };
 }
+
+PIECES.town_tank = (b) => { // a tank seen from far: a drum on a stand
+  b.box(-0.45, 0, -0.35, 0.45, 0.5, 0.35, 'metal#6a7078', { top: false });
+  b.cyl(0, 0.5, 0, 0.5, 0.5, 0.9, { l: 'paint', c: '#c4cad0', metal: 0.7, rough: 0.35 }, { seg: 6 });
+};
+// flat roofs are not all finished alike: this one has a tin shed where the other has its stair room
+PIECES.town_shed = (b) => {
+  const w = 6, d = 6, top = 6.1;
+  walls(b, w, d, -4, top, 'plaster#ffffff');
+  panes(b, w, d, 2, 2.9, 'window');
+  deck(b, w, d, top, 'concrete#7e786c');
+  b.box(-w / 2 - 0.06, top - 0.16, d / 2 - 0.1, w / 2 + 0.06, top + 0.12, d / 2 + 0.18, 'concrete#c4bcae');
+  b.quad(V(-w / 2, top + 1.9, 0.2), V(w * 0.1, top + 1.9, 0.2), V(w * 0.1, top + 2.3, -d / 2), V(-w / 2, top + 2.3, -d / 2), 'metal#8a7a70', { double: true });
+  for (const x of [-w / 2 + 0.15, w * 0.1 - 0.15]) b.beam(V(x, top, 0.1), V(x, top + 1.9, 0.1), 0.07, 'metal#6a6e72');
+};
 
 const made = new WeakMap(); // kit -> name -> arrays
 const NEAR = (c, v) => Math.abs(c - v) < 0.0025;
