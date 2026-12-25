@@ -131,45 +131,126 @@ function silkLantern(b, x, y, z, shape, colour, tint) {
   }
 }
 
-// yellow lime-washed shophouse with yin-yang tile roof, wooden shutters and the two "door eyes"
+// Six Trần Phú house types, so no two neighbours read as one design: yellow lime-wash with a
+// balcony, an all-timber merchant's house, a French-era front with arches and a parapet, a low house
+// under a deep roof, an open timber shopfront and an ochre house between stepped fire walls.
+const OLD_W = [7.2, 5.6, 8.4, 6.4, 5.8, 6.6];
 function oldHouse(b, kit, v, sign, rnd, flag) {
-  const w = [7.2, 5.6, 8.4, 6.4][v], d = 8, gf = 3.2, uf = v === 3 ? 0 : 2.7, H = gf + uf, x0 = -w / 2, x1 = w / 2, zf = d / 2;
-  const wall = `plaster${YELLOW[v]}`, wood = v % 2 ? 'wood#4f6b52' : 'wood#6a4128', dark = 'wood#4a2e1c';
+  const w = OLD_W[v], d = 8, x0 = -w / 2, x1 = w / 2, zf = d / 2;
+  const gf = [3.2, 3.0, 3.5, 3.1, 2.95, 3.25][v], uf = [2.7, 2.45, 3.0, 0, 0, 2.5][v], H = gf + uf;
+  const wall = ['plaster#fbbd45', 'wood#8a5a36', 'plaster#f6e0a2', 'plaster#f0a834', 'wood#74492a', 'plaster#d8912e'][v];
+  // timber fronts keep masonry party walls
+  const side = v === 1 ? 'plaster#e2a846' : v === 4 ? 'plaster#f3c46a' : wall;
+  const roof = ['darktile#8d877c', 'darktile#6e6a63', 'darktile#8d877c', 'darktile#b08a70', 'darktile#a07c66', 'darktile#83876c'][v];
+  const dark = 'wood#4a2e1c', porch = v === 0 || v === 3 || v === 4;
   b.box(x0, -1.5, -d / 2, x1, 0.12, zf + 0.05, 'stone#9a9082');
   // the ground floor is washed warm by the lanterns after dark
-  const lit = { l: 'plaster', c: YELLOW[v], glow: 0.2 };
-  // ground floor: folding wooden doors between two solid piers
-  b.facade({ x0, x1, y0: 0.12, z: zf, floors: 1, fh: gf, bays: 3, wall: lit, shop: v === 1 || v === 2, win: `${v % 2 ? 'door' : 'lattice'}#a5754c`, ww: 0.86, wh: 0.74, frame: dark, door: 1, doorFill: v % 2 ? 'door#4f7a62' : 'door#a2623a', cornice: false });
-  for (const s of [-1, 1]) b.lathe(s * 0.2, 2.82, zf + 0.04, [[0.001, -0.11], [0.11, 0], [0.001, 0.11]], 'wood#7a4a22', { seg: 8 });
-  if (uf) b.facade({ x0, x1, y0: gf + 0.12, z: zf, floors: 1, fh: uf, bays: v === 2 ? 4 : 3, wall, win: `shutters${v % 2 ? '#5e7d62' : '#8a5a38'}`, ww: 0.66, wh: 0.66, frame: dark, cornice: false });
+  const lit = { l: wall.split('#')[0], c: `#${wall.split('#')[1]}`, glow: 0.2 };
+  const front = { x0, x1, y0: 0.12, z: zf, floors: 1, fh: gf, wall: lit, frame: dark, cornice: false };
+  b.facade([
+    { ...front, bays: 3, win: 'lattice#a5754c', ww: 0.86, wh: 0.74, door: 1, doorFill: 'door#a2623a' },
+    { ...front, bays: 3, win: 'door#7a4824', ww: 0.92, wh: 0.82, door: 1, doorFill: 'door#8a542a' },
+    { ...front, bays: 4, win: 'door#3f6b5c', ww: 0.66, wh: 0.8, door: [1, 2], doorFill: 'door#4a7a66', frame: 'plaster#fff1cf' },
+    { ...front, bays: 3, win: 'door#4f7a62', ww: 0.84, wh: 0.74, door: 1, doorFill: 'door#4f7a62' },
+    { ...front, bays: 2, shop: true },
+    { ...front, bays: 3, win: 'shutters#4f7a62', ww: 0.7, wh: 0.66, door: 1, doorFill: 'door#7a4a2c' },
+  ][v]);
+  // the two carved "door eyes" above the doorway
+  if (v !== 2 && v !== 4) for (const s of [-1, 1]) b.lathe(s * 0.2, gf * 0.88, zf + 0.04, [[0.001, -0.11], [0.11, 0], [0.001, 0.11]], 'wood#b07a34', { seg: 8 });
+  const up = { x0, x1, y0: gf + 0.12, z: zf, floors: 1, fh: uf, wall, frame: dark, cornice: false };
+  if (v === 0) b.facade({ ...up, bays: 3, win: 'shutters#8a5a38', ww: 0.66, wh: 0.66 });
+  if (v === 1) b.facade({ ...up, bays: 3, win: 'lattice#a06c3e', ww: 0.8, wh: 0.72 });
+  if (v === 2) b.facade({ ...up, bays: 4, win: 'archwindow#4f7a62', ww: 0.56, wh: 0.74, frame: 'plaster#fff1cf' });
+  if (v === 5) b.facade({ ...up, bays: 2, win: 'shutters#3f6e60', ww: 0.58, wh: 0.7 });
   // side and back walls with weathered base
-  b.quad(V(x1, 0.12, zf), V(x1, 0.12, -d / 2), V(x1, H + 0.12, -d / 2), V(x1, H + 0.12, zf), wall);
-  b.quad(V(x0, 0.12, -d / 2), V(x0, 0.12, zf), V(x0, H + 0.12, zf), V(x0, H + 0.12, -d / 2), wall);
-  b.quad(V(x1, 0.12, -d / 2), V(x0, 0.12, -d / 2), V(x0, H + 0.12, -d / 2), V(x1, H + 0.12, -d / 2), wall);
-  for (const s of [-1, 1]) b.box(s * (w / 2) - 0.16, 0.12, zf - 0.1, s * (w / 2) + 0.16, 0.95, zf + 0.1, 'plaster#a8813c');
-  b.gable(0, H + 0.12, 0, w, d, 2.1, 'darktile#8d877c', { over: 0.55, wall });
-  for (const s of [-1, 1]) b.beam(V(s * (w / 2 + 0.25), H + 2.28, 0), V(s * (w / 2 + 0.6), H + 2.6, 0), 0.18, 'darktile#77726a');
-  // porch roof over the pavement side of the ground floor, on carved brackets
-  const eave = gf + 0.16;
-  b.quad(V(x0, eave - 0.42, zf + 1.25), V(x1, eave - 0.42, zf + 1.25), V(x1, eave + 0.1, zf), V(x0, eave + 0.1, zf), 'darktile#97908a');
-  b.quad(V(x1, eave - 0.5, zf + 1.25), V(x0, eave - 0.5, zf + 1.25), V(x0, eave + 0.02, zf), V(x1, eave + 0.02, zf), dark);
-  b.beam(V(x0, eave - 0.46, zf + 1.25), V(x1, eave - 0.46, zf + 1.25), 0.1, dark);
-  for (let x = x0 + 0.2; x <= x1; x += (w - 0.4) / 3) b.beam(V(x, eave - 0.95, zf + 0.05), V(x, eave - 0.42, zf + 0.85), 0.09, dark);
+  b.quad(V(x1, 0.12, zf), V(x1, 0.12, -d / 2), V(x1, H + 0.12, -d / 2), V(x1, H + 0.12, zf), side);
+  b.quad(V(x0, 0.12, -d / 2), V(x0, 0.12, zf), V(x0, H + 0.12, zf), V(x0, H + 0.12, -d / 2), side);
+  b.quad(V(x1, 0.12, -d / 2), V(x0, 0.12, -d / 2), V(x0, H + 0.12, -d / 2), V(x1, H + 0.12, -d / 2), side);
+  for (const s of [-1, 1]) b.box(s * (w / 2) - 0.16, 0.12, zf - 0.1, s * (w / 2) + 0.16, 0.95, zf + 0.1, v === 1 || v === 4 ? 'stone#8d8272' : 'plaster#a8813c');
+  if (v === 2) {
+    // moulded cornice, balustraded parapet and a small pediment hide a low roof
+    b.gable(0, H + 0.12, -0.7, w - 0.3, d - 1.6, 1.1, roof, { over: 0.25, wall: side });
+    b.box(x0 - 0.1, H + 0.05, zf - 0.2, x1 + 0.1, H + 0.28, zf + 0.22, 'plaster#fff1cf', { bottom: true });
+    for (let x = x0 + 0.25; x < x1 - 0.1; x += 0.32) if (Math.abs(x) > 1.35) b.lathe(x, H + 0.28, zf, [[0.05, 0], [0.09, 0.16], [0.04, 0.34], [0.07, 0.46]], 'plaster#f3e4ba', { seg: 6 });
+    for (const [a, c] of [[x0, -1.35], [1.35, x1]]) b.box(a, H + 0.74, zf - 0.13, c, H + 0.86, zf + 0.13, 'plaster#fff1cf', { bottom: true });
+    for (const x of [x0 + 0.1, -1.35, 1.35, x1 - 0.1]) b.box(x - 0.13, H + 0.28, zf - 0.15, x + 0.13, H + 1.0, zf + 0.15, 'plaster#f6e0a2');
+    b.box(-1.22, H + 0.28, zf - 0.1, 1.22, H + 0.95, zf + 0.08, 'plaster#f6e0a2');
+    b.tri(V(-1.45, H + 0.95, zf + 0.08), V(1.45, H + 0.95, zf + 0.08), V(0, H + 1.55, zf + 0.08), 'plaster#f6e0a2');
+    b.tri(V(1.45, H + 0.95, zf - 0.1), V(-1.45, H + 0.95, zf - 0.1), V(0, H + 1.55, zf - 0.1), 'plaster#f6e0a2');
+    b.beam(V(-1.5, H + 0.97, zf), V(0, H + 1.6, zf), 0.14, 'plaster#fff1cf').beam(V(0, H + 1.6, zf), V(1.5, H + 0.97, zf), 0.14, 'plaster#fff1cf');
+    // pilasters and iron window balconies
+    for (let i = 0; i <= 4; i++) { const x = x0 + (i * w) / 4; b.box(x - 0.11, 0.12, zf - 0.02, x + 0.11, H + 0.05, zf + 0.09, 'plaster#fff1cf'); }
+    for (const i of [1, 2]) {
+      const a = x0 + (i * w) / 4 + 0.22, c = x0 + ((i + 1) * w) / 4 - 0.22;
+      b.box(a, gf + 0.34, zf, c, gf + 0.44, zf + 0.5, 'plaster#e9d6a6', { bottom: true });
+      b.railing(V(a, gf + 0.44, zf + 0.46), V(c, gf + 0.44, zf + 0.46), 0.6, 'metal#2c3a34', { gap: 0.13, post: 0.022 });
+    }
+  } else {
+    const rise = [2.1, 1.9, 0, 2.6, 2.8, 2.0][v];
+    b.gable(0, H + 0.12, 0, w, d, rise, roof, { over: v === 1 ? 0.8 : 0.55, wall: side });
+    for (const s of [-1, 1]) b.beam(V(s * (w / 2 + 0.25), H + rise + 0.18, 0), V(s * (w / 2 + 0.6), H + rise + 0.5, 0), 0.18, 'darktile#77726a');
+  }
+  if (v === 5) for (const s of [-1, 1]) {
+    // stepped fire walls stand above the roof at both ends, each step capped with tile
+    for (const [z0, z1, h] of [[-4.5, 4.5, 0.45], [-3, 3, 1.15], [-1.5, 1.5, 1.85], [-0.45, 0.45, 2.45]]) {
+      b.box(s * w / 2 - 0.13, H + 0.1, z0, s * w / 2 + 0.13, H + h, z1, 'plaster#e8c37c');
+      b.box(s * w / 2 - 0.2, H + h, z0 - 0.08, s * w / 2 + 0.2, H + h + 0.09, z1 + 0.08, 'darktile#6e6a63', { bottom: true });
+    }
+  }
+  const eave = gf + 0.16, out = porch ? 1.22 : 0.85;
+  if (porch) {
+    // porch roof over the pavement side of the ground floor, on carved brackets
+    b.quad(V(x0, eave - 0.42, zf + 1.25), V(x1, eave - 0.42, zf + 1.25), V(x1, eave + 0.1, zf), V(x0, eave + 0.1, zf), roof);
+    b.quad(V(x1, eave - 0.5, zf + 1.25), V(x0, eave - 0.5, zf + 1.25), V(x0, eave + 0.02, zf), V(x1, eave + 0.02, zf), dark);
+    b.beam(V(x0, eave - 0.46, zf + 1.25), V(x1, eave - 0.46, zf + 1.25), 0.1, dark);
+    for (let x = x0 + 0.2; x <= x1; x += (w - 0.4) / 3) b.beam(V(x, eave - 0.95, zf + 0.05), V(x, eave - 0.42, zf + 0.85), 0.09, dark);
+    if (v === 0) b.railing(V(x0 + 0.3, gf + 0.22, zf + 0.34), V(x1 - 0.3, gf + 0.22, zf + 0.34), 0.75, dark, { gap: 0.22 });
+  } else if (v === 1 || v === 5) {
+    // a timber gallery runs across the upper floor
+    b.box(x0 + 0.05, gf - 0.02, zf, x1 - 0.05, gf + 0.16, zf + 0.9, dark, { bottom: true });
+    b.railing(V(x0 + 0.1, gf + 0.16, zf + 0.84), V(x1 - 0.1, gf + 0.16, zf + 0.84), 0.85, v === 1 ? 'wood#6a4026' : 'wood#3f5a46', { gap: 0.17, post: 0.05 });
+    for (let x = x0 + 0.15; x <= x1; x += (w - 0.3) / 2) {
+      b.beam(V(x, gf - 0.7, zf + 0.05), V(x, gf, zf + 0.7), 0.1, dark);
+      if (v === 1) b.cyl(x, gf + 0.16, zf + 0.84, 0.07, 0.065, uf - 0.3, dark, { seg: 7 });
+    }
+    if (v === 1) {
+      b.quad(V(x0, H - 0.3, zf + 1.15), V(x1, H - 0.3, zf + 1.15), V(x1, H + 0.14, zf), V(x0, H + 0.14, zf), roof, { double: true });
+      b.beam(V(x0, H - 0.33, zf + 1.12), V(x1, H - 0.33, zf + 1.12), 0.09, dark);
+    }
+  } else {
+    // a striped canvas blind over the shop doors
+    for (let i = 0, n = 12; i < n; i++) {
+      const a = x0 + 0.3 + (i * (w - 0.6)) / n, c = a + (w - 0.6) / n, m = i % 2 ? 'fabric#b5372c' : 'fabric#f2e2bc';
+      b.quad(V(a, gf - 0.55, zf + 0.9), V(c, gf - 0.55, zf + 0.9), V(c, gf - 0.08, zf + 0.04), V(a, gf - 0.08, zf + 0.04), m, { double: true });
+      b.quad(V(a, gf - 0.72, zf + 0.9), V(c, gf - 0.72, zf + 0.9), V(c, gf - 0.55, zf + 0.9), V(a, gf - 0.55, zf + 0.9), m, { double: true });
+    }
+  }
+  if (v === 4) {
+    // bolts of silk and finished dresses hang in the open front, over a low counter
+    for (let i = 0; i < 9; i++) {
+      const x = x0 + 0.45 + i * ((w - 0.9) / 8), c = `fabric${LANTERN[(rnd() * LANTERN.length) | 0]}`, low = 0.95 + rnd() * 0.6;
+      b.quad(V(x - 0.17, low, zf + 0.06 + (i % 3) * 0.05), V(x + 0.17, low, zf + 0.06 + (i % 3) * 0.05), V(x + 0.09, gf - 0.5, zf + 0.06), V(x - 0.09, gf - 0.5, zf + 0.06), c, { double: true });
+    }
+    b.box(x0 + 0.3, 0.12, zf + 0.08, x0 + 2.1, 0.86, zf + 0.6, 'wood#7a4a28');
+  }
   if (sign) {
-    // the shop board hangs from the porch beam, where it can be read from the street
-    const sw = Math.min(w * 0.42, 2.5);
-    for (const x of [-sw * 0.4, sw * 0.4]) b.beam(V(x, eave - 0.5, zf + 1.22), V(x, eave - 0.68, zf + 1.22), 0.025, 'metal#2a2a2a');
-    b.sign(sign, 0, eave - 0.68 - (sign.h * sw) / sign.w / 2, zf + 1.22, { width: sw, back: true, edge: 'wood#3a2414' });
+    // the shop board hangs from the porch or gallery beam; on the stone front it is fixed to the wall
+    const sw = Math.min(w * 0.42, 2.5), sh = (sign.h * sw) / sign.w;
+    if (v === 2) b.sign(sign, 0, gf + 0.14, zf + 0.12, { width: sw, back: false, edge: 'wood#3a2414' });
+    else {
+      const top = porch ? eave - 0.5 : gf - 0.02, hang = porch ? eave - 0.68 : gf - 0.2;
+      for (const x of [-sw * 0.4, sw * 0.4]) b.beam(V(x, top, zf + out), V(x, hang, zf + out), 0.025, 'metal#2a2a2a');
+      b.sign(sign, 0, hang - sh / 2, zf + out, { width: sw, back: true, edge: 'wood#3a2414' });
+    }
   }
   if (flag) {
     const at = V(x1 - 0.5, gf + 1.5, zf), tip = V(x1 - 0.5, gf + 2.5, zf + 1.25);
     b.beam(at, tip, 0.045, 'wood#8a6a44');
     b.sign(flag, x1 - 0.96, gf + 2.02, zf + 1.18, { width: 0.9, back: true });
   }
-  if (uf) b.railing(V(x0 + 0.3, gf + 0.22, zf + 0.34), V(x1 - 0.3, gf + 0.22, zf + 0.34), 0.75, dark, { gap: 0.22 });
-  // lanterns under the porch
-  for (const x of [x0 + 0.7, x1 - 0.7]) {
-    silkLantern(b, x, eave - 0.62, zf + 1.0, rnd() < 0.5 ? 'round' : 'long', LANTERN[(rnd() * LANTERN.length) | 0]);
+  // lanterns under the eaves
+  for (const x of v === 4 ? [x0 + 0.5, x0 + 1.5, x1 - 1.5, x1 - 0.5] : v === 2 ? [x0 + 0.5, x1 - 0.5] : [x0 + 0.7, x1 - 0.7]) {
+    silkLantern(b, x, porch ? eave - 0.62 : gf - 0.14, zf + (porch ? 1.0 : 0.7), rnd() < 0.5 ? 'round' : 'long', LANTERN[(rnd() * LANTERN.length) | 0]);
   }
   // glazed pots of greenery by the piers
   for (const s of [-1, 1]) {
@@ -394,7 +475,8 @@ function init(assets, kit) {
   const sign = (text, bg, fg = '#fff4d8', w = 3.2) => kit.sign({ w, h: 0.55, lines: [{ t: text, size: 0.3, font: kit.fonts.serif }], bg, fg, border: fg, lit: 0.35, wear: 0.7 });
   const shopSigns = [
     sign('CAO LẦU · MÌ QUẢNG', '#7a2316'), sign('CƠM GÀ PHỐ HỘI', '#1f4a36'), sign('MAY ĐO LẤY NGAY', '#2c2a55', '#ffe9b0'),
-    sign('LỒNG ĐÈN THỦ CÔNG', '#8a1f1f', '#ffd35c'), sign('CÀ PHÊ PHỐ', '#3a2414'), sign('GỐM THANH HÀ', '#9a5a2a'),
+    sign('CÀ PHÊ PHỐ', '#3a2414'), sign('LỒNG ĐÈN THỦ CÔNG', '#8a1f1f', '#ffd35c'), sign('GỐM THANH HÀ', '#9a5a2a'),
+    sign('HIỆU THUỐC BẮC', '#3a1a12', '#f4cf6a'), sign('BÁNH BAO · BÁNH VẠC', '#1f3a4a'),
   ];
   // the national flag, which many old-town houses fly
   const flag = kit.sign({
@@ -431,9 +513,9 @@ function init(assets, kit) {
     const [geometry, material] = kit.make((b) => silkLantern(b, 0, 0, 0, shape, null, true));
     parts[`vn1_lantern_${shape}`] = { geometry, material, castShadow: false };
   }
-  for (let v = 0; v < 4; v++) {
+  for (let v = 0; v < 6; v++) {
     make(`house${v}a`, (b) => oldHouse(b, kit, v, shopSigns[v], kit.rng(60 + v), v === 1 ? flag : null));
-    if (v < 2) make(`house${v}b`, (b) => oldHouse(b, kit, v, shopSigns[4 + v], kit.rng(70 + v)));
+    if (v < 2) make(`house${v}b`, (b) => oldHouse(b, kit, v, shopSigns[6 + v], kit.rng(70 + v)));
   }
   for (let v = 0; v < 2; v++) make(`back${v}`, (b) => {
     // the second row is only glimpsed between roofs: a plain box, a tiled roof, a few windows
@@ -492,9 +574,11 @@ function init(assets, kit) {
         const step = 8;
         if (s % step === 4) {
           for (const side of id === 'riverside' ? [1] : [-1, 1]) {
-            const v = (f.rnd() * 4) | 0, width = [7.2, 5.6, 8.4, 6.4][v], d = side * (pave + 5.4);
+            // a different type from the house next door, from one chunk to the next as well
+            const type = (k) => Math.min(5, (6 * Math.abs((Math.sin(k * 127.1 + side * 74.7) * 43758.5453) % 1)) | 0);
+            const k = Math.floor(s / step), v = type(k) === type(k - 1) ? (type(k) + 3) % 6 : type(k), width = OLD_W[v], d = side * (pave + 5.4);
             if (!f.free(s, d, 4)) continue;
-            f.put(`vn1_house${v}${v < 2 && f.rnd() < 0.5 ? 'b' : 'a'}`, s, d, { face: 'road', y: f.roadY(s) - 0.05, scale: [Math.min(1.35, (step + 0.15) / width), 0.94 + f.rnd() * 0.12, 1] });
+            f.put(`vn1_house${v}${v < 2 && f.rnd() < 0.5 ? 'b' : 'a'}`, s, d, { face: 'road', y: f.roadY(s) - 0.05, scale: [Math.min(1.3, (step + 0.15) / width), 0.93 + f.rnd() * 0.14, 1], color: ['#ffffff', '#f2e8da', '#fff4e4', '#e6dccb'][(f.rnd() * 4) | 0] });
             f.reserve(s - 4, s + 4, d - 4.4, d + 4.4);
             if (f.rnd() < 0.3) f.put('vn1_bouga', s + 1, side * (pave + 1.3), { face: 'road', y: f.roadY(s) + 3.55 });
             if (f.rnd() < 0.5) f.put(`vn1_back${(f.rnd() * 2) | 0}`, s + 3, side * (pave + 17 + f.rnd() * 4), { face: 'road', y: f.roadY(s) - 0.3 });

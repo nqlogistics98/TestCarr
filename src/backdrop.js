@@ -670,43 +670,6 @@ function tokyoTower() {
   }));
 }
 
-function bridge() {
-  const red = C('#b9361c'), stone = C('#8a8178'), parts = [];
-  const lamp = [2.4, 1.6, 0.7], wash = [0.3, 0.07, 0.02];
-  const T = 200, END_X = 460, DECK = 44, TOP = 176, Z = 15;
-  parts.push(block(END_X * 2, 7, Z * 2 + 4, 0, DECK, 0, red, wash));
-  parts.push(block(END_X * 2, 1.4, Z * 2 + 6, 0, DECK + 7, 0, red, wash));
-  for (let x = -END_X; x < END_X; x += 20) {
-    for (const z of [-Z, Z]) parts.push(beam(V(x, DECK, z), V(x + 20, DECK + 7, z), 1.3, red, wash));
-  }
-  for (const tx of [-T, T]) {
-    for (const z of [-Z, Z]) {
-      parts.push(block(10, 88, 7, tx, 40, z, red, wash));
-      parts.push(block(7.5, TOP - 84, 5.5, tx, (TOP + 84) / 2, z, red, wash));
-    }
-    for (const y of [28, 82, 118, 150, TOP - 4]) parts.push(block(6, 8, Z * 2, tx, y, 0, red, wash));
-    parts.push(block(26, 16, Z * 2 + 22, tx, 0, 0, stone));
-    parts.push(block(3, 3, 3, tx, TOP + 3, 0, red, [3, 0.1, 0.05]));
-  }
-  const cable = (x0, x1, y, z) => {
-    const n = Math.round(Math.abs(x1 - x0) / 20);
-    for (let i = 0; i < n; i++) {
-      const a = x0 + ((x1 - x0) * i) / n, b = x0 + ((x1 - x0) * (i + 1)) / n;
-      parts.push(beam(V(a, y(a), z), V(b, y(b), z), 2.6, red, wash));
-      if (y(a) - DECK > 8) parts.push(beam(V(a, DECK, z), V(a, y(a), z), 1, red, wash));
-    }
-  };
-  for (const z of [-Z, Z]) {
-    cable(-T, T, (x) => DECK + 10 + (TOP - DECK - 10) * (x / T) ** 2, z);
-    for (const s of [-1, 1]) {
-      cable(s * T, s * END_X, (x) => { const u = (END_X - Math.abs(x)) / (END_X - T); return DECK + 4 + (TOP - DECK - 4) * u * u; }, z);
-    }
-  }
-  for (let x = -END_X; x <= END_X; x += 38) parts.push(block(1.8, 1.8, 1.8, x, DECK + 10, Z + 2, stone, lamp));
-  for (const x of [-END_X, -340, -270, 270, 340, END_X]) parts.push(block(8, DECK + 8, 18, x, DECK / 2 - 4, 0, stone));
-  return mergeGeometries(parts);
-}
-
 function boat() {
   const white = C('#e8e6e0'), hullTint = C('#27384f');
   const hull = new THREE.BoxGeometry(4.2, 2.4, 15, 1, 1, 6);
@@ -843,7 +806,6 @@ function instanced(attributes, index, count, seed) {
 // which layer shows where: weight from the region and [coast, city, hills]
 const SHOW = {
   usFlats: (r, w) => (r === 'usa' ? w[0] : 0),
-  usBridge: (r, w) => (r === 'usa' ? w[0] : 0),
   usCity: (r, w) => (r === 'usa' ? w[1] : 0),
   usMesas: (r, w) => (r === 'usa' ? w[2] : 0),
   euCoast: (r, w) => (r === 'europe' ? w[0] : 0),
@@ -983,12 +945,6 @@ export class Backdrop {
           r0: 2250, r1: 2600, na: 600, nr: 8,
           height: (x, z, th, t) => Math.exp(-((angle(th, -148 * DEG) / 0.2) ** 2)) * crest(t, x, z) * (20 + 18 * fbm(x / 200, z / 200) * 2),
         }, { rock: '#5d6a58', veg: '#2b4230', vegLine: 300, vegAmt: 1, haze: 0.6, bump: 0.4 }, -32);
-      },
-
-      usBridge: (l) => {
-        const mesh = this.landmark(l, bridge(), -119, 1150, 0.24);
-        const az = -119 * DEG;
-        mesh.rotation.y = Math.atan2(-Math.cos(az), -Math.sin(az)) + 0.22;
       },
 
       usCity: (l) => {

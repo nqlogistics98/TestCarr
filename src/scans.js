@@ -26,13 +26,17 @@ import solidsGlb from '../assets/scans/solids.glb';
 
 /* ---------- how far each kind is drawn: [full model up to, gone at] (metres from the camera) ---------- */
 const RANGE = {
-  turf: [17, 40], dryturf: [17, 40], clover: [16, 34], star: [19, 46], weeds: [20, 44], succulent: [22, 48],
-  tuft: [21, 66], lush: [23, 70], tall: [25, 76], straw: [23, 70], drytuft: [22, 68], nettles: [22, 50], fern: [25, 64], broadleaf: [28, 72],
-  yellow: [23, 68], daisy: [23, 70], poppy: [25, 78], orange: [23, 68], blue: [23, 66], pink: [23, 68], skyflower: [23, 68], lavender: [25, 76],
-  heather: [22, 62], bush: [42, 120], shrublet: [30, 66], lowbush: [30, 66], rooibos: [34, 90], scrub: [40, 100],
-  mossrock: [46, 150], boulder: [46, 160], dryrock: [46, 160], cliff: [90, 320], drycliff: [90, 320],
-  stone: [17, 34], drystone: [17, 34], stump: [34, 84], log: [36, 90], twigs: [24, 46], snag: [32, 80],
+  turf: [12, 34], dryturf: [12, 34], clover: [12, 30], star: [14, 40], weeds: [14, 40], succulent: [17, 44],
+  tuft: [14, 58], lush: [15, 60], tall: [17, 68], straw: [15, 60], drytuft: [15, 62], nettles: [15, 44], fern: [18, 56], broadleaf: [20, 64],
+  yellow: [15, 58], daisy: [15, 60], poppy: [17, 66], orange: [15, 58], blue: [15, 58], pink: [15, 58], skyflower: [15, 58], lavender: [17, 66],
+  heather: [15, 54], bush: [28, 110], shrublet: [21, 60], lowbush: [21, 60], rooibos: [24, 84], scrub: [28, 96],
+  mossrock: [30, 150], boulder: [32, 160], dryrock: [32, 160], cliff: [70, 320], drycliff: [70, 320],
+  stone: [15, 32], drystone: [15, 32], stump: [26, 80], log: [28, 86], twigs: [18, 42], snag: [26, 76],
+  // the stones the packs set down (swapRocks): small ones, and the big ones that are seen from far off
+  'mossrock@s': [22, 130], 'boulder@s': [22, 130], 'dryrock@s': [22, 130],
+  'mossrock@b': [48, 430], 'boulder@b': [48, 430], 'dryrock@b': [48, 430],
 };
+const baseKind = (kind) => kind.split('@')[0]; // 'mossrock@b' is drawn as a mossrock
 // kinds that are still worth having in the middle distance
 const FAR_PLANTS = new Set(['tuft', 'lush', 'tall', 'straw', 'drytuft', 'fern', 'broadleaf', 'yellow', 'daisy', 'poppy', 'orange', 'blue', 'pink', 'skyflower', 'lavender']);
 const BLOOMS = new Set(['yellow', 'daisy', 'poppy', 'orange', 'blue', 'pink', 'skyflower', 'lavender', 'star', 'clover']);
@@ -154,7 +158,7 @@ function loadTextures() {
 
 function makeMaterial(kind, lod, side) {
   const t = loadTextures();
-  if (HARD.has(kind)) {
+  if (HARD.has(baseKind(kind))) {
     const m = new THREE.MeshStandardMaterial({ map: t.solid, normalMap: t.normal, roughness: 0.93, envMapIntensity: 0.6 });
     m.normalScale.set(1.1, -1.1);
     return decorate(m, { leaf: false, lod, side, gain: 1.05, bend: 0 });
@@ -288,7 +292,7 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
   const lists = new Map();
   const year = SEASONAL.has(name) && SEASON[season] || [1, 1, 1];
   const cover = { lush: 1, dry: 0.92, wood: 0.85, bare: 0.4, ...({
-    desert: { bare: 0.16 }, drymed: { bare: 0.26 }, outback: { bare: 0.34 }, steppe: { bare: 0.62, dry: 0.85 }, blacksand: { bare: 0.1 },
+    desert: { bare: 0.16 }, canyon: { bare: 0.34 }, drymed: { bare: 0.26 }, outback: { bare: 0.34 }, steppe: { bare: 0.62, dry: 0.85 }, blacksand: { bare: 0.1 },
     savanna: { bare: 0.55 }, aegean: { bare: 0.3 }, city: { bare: 0.08, dry: 0.5 }, drytown: { bare: 0.1, dry: 0.3, lush: 0.5 }, moor: { bare: 0.65 },
     fynbos: { bare: 0.65 }, volcanic: { bare: 0.3 }, med: { bare: 0.5 }, tuscany: { bare: 0.5 }, mexico: { bare: 0.5 },
   })[name] };
@@ -467,9 +471,42 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
     }
   }
 
+  /* -- where water meets the land: stones in and out of it, so that the edge is not one ruled line -- */
+  if (!B.fields && !B.mown && level > -50) {
+    for (const side of [-1, 1]) {
+      for (let t = 0; t < length; t += 1.1) {
+        if ((++tries & 15) === 0) yield;
+        const s = s0 + t + rnd() * 1.1;
+        let dry = stand(s, side * (half + 1.5)) - level;
+        for (let out = 3; out < 46 && dry > 0; out += 1.5) {
+          const wet = stand(s, side * (half + out)) - level;
+          if (wet > 0) { dry = wet; continue; }
+          // (the crossing, found between the last dry sample and the first wet one)
+          const edge = out - 1.5 + 1.5 * dry / (dry - wet);
+          for (let n = 0; n < 4; n++) {
+            if (rnd() > 0.7) continue;
+            const on = edge + (rnd() - 0.55) * 1.5, d = side * (half + on), sn = s + (rnd() - 0.5) * 1.4;
+            const big = rnd(), kind = big > 0.86 ? B.rock || 'mossrock' : 'stone';
+            const sc = kind === 'stone' ? 0.7 + rnd() * 1.6 : 0.2 + rnd() * 0.4;
+            const y = stand(sn, d);
+            if (on < 1.8 || y > level + 0.6 || skip?.(sn, d)) continue;
+            const xw = terrain.roadX(sn) + d, z = -(sn - s0);
+            if (taken(xw, y, z)) continue;
+            // (river stones are washed pale unless the country's rock is dark)
+            const info = meta.solids[kind].variants[0], wetStone = 0.7 + rnd() * 0.5, tint = B.rockTint || [1.3, 1.26, 1.2];
+            set(kind, sn, d, Math.max(y, level - 0.04) - 0.25 * info.h * sc, rnd() * 6.283, sc, sc * (0.6 + rnd() * 0.4), 0.5, tint.map((v) => v * wetStone), [0, 0, 0]);
+          }
+          break;
+        }
+      }
+    }
+  }
+
   const data = [];
   for (const [key, list] of lists) data.push({ key, kind: key.split('~')[0], values: Float32Array.from(list) });
-  return { data, biome: name, rock: B.rock || 'mossrock', rockTint: B.rockTint || null, cards: B.cards ?? (name === 'city' ? 0.8 : 0.55) };
+  // the height of the ground at a place of the chunk, for bedding the packs' stones into it
+  const ground = (x, z) => { const s = s0 - z; return stand(s, x - terrain.roadX(s)); };
+  return { data, ground, biome: name, rock: B.rock || 'mossrock', rockTint: B.rockTint || null, cards: B.cards ?? (name === 'city' ? 0.8 : 0.45) };
 }
 
 /* ---------- a little at a time ---------- */
@@ -520,7 +557,7 @@ function pool(key, kind, lod, need) {
   const id = `${key}~${lod}`;
   let p = pools.get(id);
   if (p && p.capacity >= need) return p;
-  const geometry = geometries.get(id);
+  const geometry = geometries.get(id.replace(/@\w/, ''));
   if (!geometry) return null;
   const capacity = Math.max(32, 2 ** Math.ceil(Math.log2(need + 8)));
   p?.dispose();
@@ -535,7 +572,7 @@ function pool(key, kind, lod, need) {
   mesh.name = `scan-${id}`;
   mesh.frustumCulled = false; // only what can be seen is put in
   mesh.receiveShadow = true;
-  mesh.castShadow = !lod && CASTERS.has(kind);
+  mesh.castShadow = !lod && CASTERS.has(baseKind(kind));
   mesh.count = 0;
   root.add(mesh);
   p = {
@@ -568,19 +605,20 @@ function fill(camera, chunks) {
     if (!scans) continue;
     const off = c.group.position;
     const gap = Math.max(0, eye.z - off.z, off.z - 80 - eye.z); // along the road
-    if (gap > 330 * reach) continue;
+    if (gap > 430 * reach) continue;
     for (const { key, kind, values } of scans.data) {
       const range = RANGE[kind] || [24, 60];
       const near = range[0] * reach, far = range[1] * reach;
       if (gap > far) continue;
-      const soft = !HARD.has(kind);
+      const soft = !HARD.has(baseKind(kind));
       const a = list(key, kind, 0), b = list(key, kind, 1);
       for (let i = 0; i < values.length; i += GRAIN) {
         const dx = values[i + 12] + off.x - eye.x, dz = values[i + 14] + off.z - eye.z, d2 = dx * dx + dz * dz;
         if (d2 > far * far) continue;
         if (soft && values[i + 22] > share) continue;
         const d = Math.sqrt(d2);
-        if (d > 11 && dx * fx + dz * fz < cone * d) continue;
+        // (slot 23 holds the reach of a big stone, whose edge may be in view when its middle is not)
+        if (d > 11 && dx * fx + dz * fz + values[i + 23] < cone * d) continue;
         // (a band is in both: the shader shares it out between them, pixel by pixel)
         if (d < near + 5) { a.values[a.n] = values; a.index[a.n] = i; a.offset[a.n++] = off; }
         if (d > near - 5) { b.values[b.n] = values; b.index[b.n] = i; b.offset[b.n++] = off; }
@@ -611,68 +649,94 @@ function fill(camera, chunks) {
 
 /* ---------- rocks the packs have set down, in scanned shapes ---------- */
 const ROCKISH = /boulder|^rock(~\d+)?$|_rock\d*$|_gran\d*$/;
-const fitted = new Map();
-let plain = null;
-// a scanned rock stretched over the box of the stone it replaces
-function fit(original, kind, v, lod) {
-  const key = `${original.uuid}/${kind}/${v}/${lod}`;
-  let g = fitted.get(key);
-  if (g) return g;
-  const source = geometries.get(`${kind}~${v}~${lod}`);
-  if (!source) return null;
-  if (!original.boundingBox) original.computeBoundingBox();
-  const to = original.boundingBox, from = geometries.get(`${kind}~${v}~0`).boundingBox;
-  const sx = (to.max.x - to.min.x) / (from.max.x - from.min.x), sy = (to.max.y - to.min.y) / (from.max.y - from.min.y), sz = (to.max.z - to.min.z) / (from.max.z - from.min.z);
-  const mean = Math.cbrt(sx * sy * sz), limit = (s) => Math.min(mean * 1.5, Math.max(mean * 0.66, s));
-  g = source.clone();
-  g.scale(limit(sx), limit(sy), limit(sz));
-  g.translate((to.min.x + to.max.x) / 2 - ((from.min.x + from.max.x) / 2) * limit(sx), to.min.y - from.min.y * limit(sy), (to.min.z + to.max.z) / 2 - ((from.min.z + from.max.z) / 2) * limit(sz));
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
-  fitted.set(key, g);
-  return g;
+const corner = new THREE.Vector3(), stretch = new THREE.Matrix4(), placed = new THREE.Matrix4(), centre = new THREE.Vector3(), dims = new THREE.Vector3(), hue = new THREE.Color();
+
+// a pack's tint was chosen for the pack's own picture: on a photograph it only leans the colour
+function calm(c) {
+  const lum = Math.max(0.01, 0.3 * c.r + 0.6 * c.g + 0.1 * c.b), light = Math.min(1.1, Math.max(0.4, lum));
+  return [c.r, c.g, c.b].map((v) => (1 + (Math.min(1.7, v / lum) - 1) * 0.5) * light);
 }
+
+// Each stone becomes a scanned one stretched over its box, one record in the chunk's scans: it is culled,
+// drawn light or full by its own distance, and lowered until its foot is in the ground.
 function swapRocks(group, scans) {
-  if (scans.swapped || !loaded) return;
-  scans.swapped = true;
-  if (!plain) {
-    plain = new Map();
-  }
-  const kind = scans.rock, variants = meta.solids[kind].variants.length;
-  let material = plain.get(kind);
-  if (!material) plain.set(kind, material = makeMaterial(kind, [1e6, 2e6], 0));
+  if (!loaded || scans.seen === group.children.length) return false;
   const rocks = group.children.filter((m) => m.isInstancedMesh && ROCKISH.test(m.name));
+  const kind = scans.rock, variants = meta.solids[kind].variants.length;
+  const lists = new Map();
+  const gone = [];
   for (const mesh of rocks) {
-    let h = 0;
-    for (const ch of mesh.name) h = (h * 31 + ch.charCodeAt(0)) | 0;
-    const v = Math.abs(h) % variants;
-    // the lighter twin that world.js draws at a distance shares the same transforms
-    const twins = group.children.filter((m) => m !== mesh && m.isInstancedMesh && m.instanceMatrix === mesh.instanceMatrix);
     const source = mesh.userData.near || mesh.geometry;
     if (!source.boundingBox) source.computeBoundingBox();
-    const b = source.boundingBox;
+    const to = source.boundingBox;
     // (a landform that happens to be called a rock stays as its pack made it)
-    if (Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) > 9) continue;
-    const near = fit(source, kind, v, 0), far = fit(source, kind, v, 1);
-    if (!near || !far) continue;
-    if (mesh.userData.lod) { mesh.userData.near = near; mesh.userData.lod = far; }
-    mesh.geometry = near;
-    mesh.material = material;
-    for (const twin of twins) { twin.geometry = far; twin.material = material; }
+    if (Math.max(to.max.x - to.min.x, to.max.y - to.min.y, to.max.z - to.min.z) > 9) continue;
+    let h = 0;
+    for (const ch of mesh.name) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    mesh.updateMatrix();
+    for (let i = 0; i < mesh.count; i++) {
+      const v = Math.abs(h + i * 7) % variants;
+      const geometry = geometries.get(`${kind}~${v}~0`);
+      const from = geometry.boundingBox;
+      const sx = (to.max.x - to.min.x) / (from.max.x - from.min.x), sy = (to.max.y - to.min.y) / (from.max.y - from.min.y), sz = (to.max.z - to.min.z) / (from.max.z - from.min.z);
+      const mean = Math.cbrt(sx * sy * sz), limit = (q) => Math.min(mean * 1.5, Math.max(mean * 0.66, q));
+      const lx = limit(sx), ly = limit(sy), lz = limit(sz);
+      stretch.makeScale(lx, ly, lz).setPosition(
+        (to.min.x + to.max.x) / 2 - ((from.min.x + from.max.x) / 2) * lx,
+        to.min.y - from.min.y * ly,
+        (to.min.z + to.max.z) / 2 - ((from.min.z + from.max.z) / 2) * lz);
+      mesh.getMatrixAt(i, placed);
+      placed.premultiply(mesh.matrix).multiply(stretch);
+      // its foot, height and reach in the chunk
+      from.getCenter(centre); from.getSize(dims);
+      const e = placed.elements;
+      const tall = dims.y * Math.hypot(e[4], e[5], e[6]);
+      const radius = 0.5 * Math.max(dims.x * Math.hypot(e[0], e[1], e[2]), dims.z * Math.hypot(e[8], e[9], e[10]));
+      corner.set(centre.x, from.min.y, centre.z).applyMatrix4(placed);
+      if (scans.ground) {
+        const g = scans.ground(corner.x, corner.z), r = radius * 0.7;
+        // (one that stands well clear of the ground was put on a wall or a ledge on purpose)
+        if (corner.y - g < 0.35 + tall * 0.4) {
+          const low = Math.min(g, scans.ground(corner.x - r, corner.z), scans.ground(corner.x + r, corner.z), scans.ground(corner.x, corner.z - r), scans.ground(corner.x, corner.z + r));
+          const want = Math.min(g - tall * 0.16, low + tall * 0.08);
+          if (want < corner.y) e[13] -= corner.y - Math.max(want, corner.y - tall * 0.5);
+        }
+      }
+      const tag = Math.max(tall, radius * 2) > 1.7 ? 'b' : 's';
+      const key = `${kind}@${tag}~${v}`;
+      let list = lists.get(key);
+      if (!list) lists.set(key, list = []);
+      const n = list.length;
+      for (let k = 0; k < 16; k++) list[n + k] = e[k];
+      if (mesh.instanceColor) mesh.getColorAt(i, hue); else hue.setRGB(1, 1, 1);
+      const c = calm(hue);
+      list[n + 16] = c[0]; list[n + 17] = c[1]; list[n + 18] = c[2];
+      list[n + 19] = 0; list[n + 20] = 0; list[n + 21] = 0;
+      list[n + 22] = 0; list[n + 23] = radius; list[n + 24] = 0; list[n + 25] = 0;
+    }
+    // the mesh and the lighter twin that world.js draws at a distance are both spent
+    gone.push(mesh, ...group.children.filter((m) => m !== mesh && m.isInstancedMesh && m.instanceMatrix === mesh.instanceMatrix));
   }
+  if (gone.length) group.remove(...gone);
+  scans.seen = group.children.length;
+  for (const [key, list] of lists) scans.data.push({ key, kind: key.split('~')[0], values: Float32Array.from(list) });
+  return lists.size > 0;
 }
 
 export function updateScans(scene, camera, chunks) {
-  // the small cube camera of the car's reflections takes what is there
-  if (!(camera.fov > 0 && camera.fov < 89)) return;
   if (root.parent !== scene) scene.add(root);
+  // The cube camera of the car's reflections (90 degrees a face) goes without: the pools are not culled by
+  // the renderer, so half a million triangles of grass would be drawn again for a few pixels of paint.
+  root.visible = camera.fov > 0 && camera.fov < 89;
+  if (!root.visible) return;
   pump(1.6, camera);
   if (!loaded) return;
   let now = '';
   for (const c of chunks.values()) {
     const scans = c.group.userData.scans;
     if (!scans) continue;
-    swapRocks(c.group, scans);
+    // (ground-cover.js adds its fallen boulders some frames later)
+    if (swapRocks(c.group, scans)) signature = '';
     now += `${scans.id},${Math.round(c.group.position.z)};`;
     // the flat cards of ground-cover.js step back where real plants stand
     for (const m of c.detail) if (m.name === 'ground-cover') m.count = Math.ceil(m.instanceMatrix.count * scans.cards);

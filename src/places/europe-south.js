@@ -14,7 +14,8 @@ const col = (h) => { let c = COL.get(h); if (!c) COL.set(h, (c = new THREE.Color
 const pick = (rnd, list) => list[Math.min(list.length - 1, (rnd() * list.length) | 0)];
 const range = (rnd, a, b) => a + (b - a) * rnd();
 // chunk positions on a fixed grid, so rebuilding a chunk gives the same thing
-const grid = (f, step, phase, fn) => { for (let s = Math.ceil((f.s0 - phase) / step) * step + phase; s < f.s0 + f.length; s += step) fn(s, Math.round((s - phase) / step)); };
+// (i is kept non-negative: chunks behind the start would otherwise ask for parts like 'am_gozzo-1')
+const grid = (f, step, phase, fn) => { for (let s = Math.ceil((f.s0 - phase) / step) * step + phase; s < f.s0 + f.length; s += step) fn(s, Math.abs(Math.round((s - phase) / step))); };
 
 /* ============================ one painted leaf and flower atlas ============================ */
 const LEAF = { broad: 0, citrus: 1, vine: 2, lavender: 3, bract: 4, sunflower: 5, wheat: 6, flower: 7, blades: 8, big: 9, ivy: 10, needle: 11, herb: 12, frond: 13 };
@@ -271,6 +272,35 @@ function crag(soup, rnd, x, y, z, rx, ry, rz, tint = '#b4a48a', { veg = 0, detai
 }
 
 /* ============================ parts shared by the destinations ============================ */
+// The engine's street dresser asks for a mirrored twin of each house (name~v). Its own copy keeps only
+// two draw groups, which paints our boards and leaf cards with the wall shader, so we supply the twin.
+function mirrored(geometry, signAt) {
+  const g = geometry.clone(), P = g.attributes.position, N = g.attributes.normal;
+  const groups = g.groups.length ? g.groups : [{ start: 0, count: P.count, materialIndex: 0 }];
+  for (const { start, count, materialIndex } of groups) {
+    if (materialIndex === signAt) { // a board keeps its reading direction: it moves as a whole
+      for (let v = start; v < start + count; v += 6) {
+        let cx = 0, cz = 0;
+        for (let j = 0; j < 6; j++) { cx += P.getX(v + j) / 6; cz += P.getZ(v + j) / 6; }
+        const front = Math.abs(N.getZ(v)) > Math.abs(N.getX(v));
+        for (let j = 0; j < 6; j++) {
+          if (front) P.setX(v + j, P.getX(v + j) - 2 * cx);
+          else { P.setXYZ(v + j, -P.getX(v + j), P.getY(v + j), 2 * cz - P.getZ(v + j)); N.setX(v + j, -N.getX(v + j)); }
+        }
+      }
+      continue;
+    }
+    for (let v = start; v < start + count; v += 3) {
+      for (let i = 0; i < 3; i++) { P.setX(v + i, -P.getX(v + i)); N.setX(v + i, -N.getX(v + i)); }
+      for (const a of Object.values(g.attributes)) { // turn the winding back
+        for (let k = 0; k < a.itemSize; k++) { const x = a.array[(v + 1) * a.itemSize + k]; a.array[(v + 1) * a.itemSize + k] = a.array[(v + 2) * a.itemSize + k]; a.array[(v + 2) * a.itemSize + k] = x; }
+      }
+    }
+  }
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  return g;
+}
+
 function toolbox(assets, kit, seed, pk) {
   const atlas = kit.own(paintAtlas());
   const leafMat = kit.own(leafMaterial(atlas));
@@ -290,6 +320,11 @@ function toolbox(assets, kit, seed, pk) {
       const p = { geometry, material, ...opt };
       if (far) p.lod = woody(kit, leafMat, far)[0];
       parts[`${pk}_${name}`] = p;
+      // houses the street dresser would mirror (see `mirrored`); the cliff towns are never mirrored
+      if (/^(pv|dm|bc|lx)$/.test(pk) && /^(house|shop|h|e|g)\d$/.test(name)) {
+        const signAt = [material].flat().indexOf(kit.signMaterial);
+        parts[`${pk}_${name}~v`] = { ...p, geometry: mirrored(geometry, signAt), lod: p.lod && mirrored(p.lod, signAt), mirrored: true };
+      }
       return `${pk}_${name}`;
     },
     leaves(name, fn, { detail = false, shadow = false } = {}) {
@@ -779,6 +814,25 @@ function amDuomo(b) {
   for (let x = -5; x <= 5; x += 2.5) b.box(x - 0.34, H + 13, 1.72, x + 0.34, H + 13.9 + (x === 0 ? 1.4 : 0) - Math.abs(x) * 0.1, 1.78, 'mosaic#3a5a9a');
   b.box(-0.08, H + 18.6, 1.7, 0.08, H + 20.4, 1.86, 'metal#c8a850').box(-0.55, H + 19.6, 1.7, 0.55, H + 19.76, 1.86, 'metal#c8a850');
   b.gable(0, H + 12.8, -5, 10, 16.4, 4.6, 'tile#b86a44', { over: 0.3, ridge: false });
+  // the flanks, seen as one comes along the road: the nave wall with its windows and cornice, and
+  // vaulted shop doors in the retaining wall under the parvis
+  for (const s of [-1, 1]) {
+    b.at(s * 8.02, 0, -8.7, s * Math.PI / 2, () => {
+      b.facade({ x0: -7.2, x1: 7.2, y0: H, z: 0, floors: 1, fh: 8.3, bays: 4, wall: 'plaster#ecd9b8', win: 'archwindow', ww: 0.34, wh: 0.5, frame: white, cornice: false });
+      for (let x = -7.2; x <= 7.25; x += 3.6) b.box(x - 0.28, H, -0.05, x + 0.28, H + 8.3, 0.28, white);
+      b.box(-7.4, H + 8.2, -0.2, 7.4, H + 8.55, 0.45, white, { bottom: true });
+    });
+    b.box(s * 4.2 - 3.8, H + 8.3, -16, s * 4.2 + 3.8, H + 12.3, -10, 'plaster#ecd9b8');
+    b.at(s * 12.52, 0, -6.5, s * Math.PI / 2, () => {
+      for (const [i, x] of [-6, -2, 2, 6].entries()) {
+        b.opening(x - 1.25, 0.2, x + 1.25, 3.4, 0.03, i % 2 ? 'window' : 'door#4a3424', { wall: 'rubble#cbbfa6', frame: white, depth: 0.12, sill: false });
+        for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI, c = ((k + 1) / 8) * Math.PI; b.beam(V(x + Math.cos(a) * 1.3, 3.4 + Math.sin(a) * 0.9, 0.1), V(x + Math.cos(c) * 1.3, 3.4 + Math.sin(c) * 0.9, 0.1), 0.22, white); }
+        b.box(x - 0.55, 4.9, 0, x + 0.55, 6.6, 0.1, 'shutters#3f6a52').box(x - 0.75, 4.72, 0, x + 0.75, 4.9, 0.3, white, { bottom: true });
+      }
+      b.box(-9.5, H - 0.2, -0.1, 9.5, H + 0.12, 0.4, white, { bottom: true });
+      b.railing(V(-9.3, H + 0.12, 0.2), V(9.3, H + 0.12, 0.2), 1.05, 'metal#2c3034', { gap: 0.28 });
+    });
+  }
   // bell tower to the left
   const x = -15, brick = 'brick#c99a78';
   b.box(x - 3.3, -3, -5.3, x + 3.3, H + 14, 1.3, brick);
@@ -993,8 +1047,12 @@ function amInit(assets, kit) {
         if (id === 'positano' && side < 0 && dist < 14 && noise(s / 38, 7) < 0.55) return;
         const colour = AM_PASTEL[(hash(i * 17.9 + row * 2.3) * AM_PASTEL.length) | 0];
         const near = dist < 13;
-        if (near && side > 0 && i % 4 === 0 && id !== 'amalfi') f.put(`am_shop${SHOPS[(i / 4) % 4 | 0]}`, q, d, { face: 'road', y: f.roadY(q) - 0.2 });
-        else if (dist < (id === 'positano' ? 21 : 34) || (id === 'amalfi' && row === 0)) f.put(`am_h${[[0, 1], [2, 3], [0, 2], [1, 3]][Math.abs(f.k) % 4][(hash(i * 5.5 + row * 1.7) * 2) | 0]}`, q, d, { face: 'road', color: colour, sink: 0.6, scale: [1, 0.92 + hash(i + row) * 0.2, 1] });
+        // Positano climbs its hill: a low, broken front along the street, with stairs running up
+        // between the houses, so the town stacked behind shows over it
+        const front = id === 'positano' && side > 0 && dist < 13;
+        if (front && i % 4 && hash(i * 5.9 + 2) < 0.3) { f.put('am_alley', q, d - 3.6, { face: 'road', y: f.roadY(q) - 0.1 }); return; }
+        if (near && side > 0 && i % 4 === 0 && id !== 'amalfi') f.put(`am_shop${SHOPS[(i / 4) % 4 | 0]}`, q, d + (hash(i * 3.3) < 0.5 ? 2.2 : 0), { face: 'road', y: f.roadY(q) - 0.2, scale: [1, front ? 0.82 : 1, 1] });
+        else if (dist < (id === 'positano' ? 21 : 34) || (id === 'amalfi' && row === 0)) f.put(`am_h${[[0, 1], [2, 3], [0, 2], [1, 3]][Math.abs(f.k) % 4][(hash(i * 5.5 + row * 1.7) * 2) | 0]}`, q, d + (front ? hash(i * 8.3) * 2.8 : 0), { face: 'road', color: colour, sink: 0.6, rot: (hash(i * 9.9 + row) - 0.5) * 0.22, scale: [1, front ? 0.66 + hash(i * 2.7) * 0.4 : 0.92 + hash(i + row) * 0.2, 1] });
         else f.put(`am_f${(hash(i * 5.5 + row * 1.7) * 3) | 0}`, q, d, { face: 'road', color: colour, sink: 0.4, scale: 0.9 + hash(i + row * 3) * 0.3 });
         if (hash(i * 2.1 + row * 8) < 0.12) f.put('am_bouga', q + 2, d - side * 3.8, { face: 'road', y: f.groundY(q, d) + 3.2 });
       });
@@ -1026,7 +1084,7 @@ function amInit(assets, kit) {
       for (const [ds, d] of [[6, -20], [24, -23], [52, -19]]) f.put(`am_gozzo${ds % 2}`, f.at + ds, -f.half + d, { rot: f.rnd() * 6 });
     },
     duomo(f) {
-      f.put('am_duomo', f.at + 6, f.half + 26, { face: 'road', y: f.roadY(f.at) - 0.3 });
+      f.put('am_duomo', f.at + 6, f.half + 26, { face: 'road', y: f.roadY(f.at) - 0.3, rot: 0.45 });
       for (const [ds, d, v] of [[-22, 24, 0], [30, 23, 2], [-24, 33, 1], [34, 33, 3]]) f.put(`am_h${v}`, f.at + ds, f.half + d, { face: 'road', y: f.roadY(f.at) - 0.3, color: AM_PASTEL[(v * 3 + 1) % 10] });
       for (let i = 0; i < 4; i++) { f.put('am_cafe', f.at - 14 + i * 2.6, f.half + 8 + (i % 2) * 2, { y: f.roadY(f.at) - 0.25, rot: f.rnd() * 3 }); if (i % 2) f.put('am_umbC', f.at - 14 + i * 2.6, f.half + 9, { y: f.roadY(f.at) - 0.3 }); }
       f.put('am_fountain', f.at + 20, f.half + 9.5, { y: f.roadY(f.at) - 0.25 });
@@ -1311,10 +1369,11 @@ const AMALFI = {
    ===================================================================================== */
 const TS_H = (s) => 18 + 6.5 * Math.sin(s / 300) + 3 * Math.sin(s / 121 + 1) * (1 - smooth(1250, 1400, s) * (1 - smooth(2150, 2300, s)));
 // soft, deep folds of clay hills, falling away far enough that one looks across them
+const tsRoll = (x, y) => Math.max(-1, Math.min(1, fbm(x, y, 3) * 2));
 const tsHills = (s, a, ry, level, side) => {
-  const near = smooth(9, 55, a), far = smooth(60, 240, a);
-  return ry - 0.45 - near * 3 + near * (19 * fbm(s / 135 + side * 7, a / 85) + 2.6 * fbm(s / 47, a / 41 + side))
-    + far * (48 * fbm(s / 280 + side * 3, a / 210) - 6) + smooth(260, 600, a) * 18;
+  const near = smooth(9, 62, a), far = smooth(70, 250, a);
+  return ry - 0.45 - near * 3.5 + near * (13 * tsRoll(s / 150 + side * 7, a / 95) + 2 * fbm(s / 47, a / 41 + side))
+    + far * (34 * tsRoll(s / 270 + side * 3, a / 190) - 2) + smooth(280, 600, a) * 20;
 };
 const tsFlatter = (s, a, ry, level, side) => ry - 0.35 - smooth(10, 50, a) * 0.8 + smooth(34, 150, a) * (15 * fbm(s / 170 + side * 5, a / 120)) + smooth(160, 420, a) * (36 * fbm(s / 260, a / 200) + 12);
 const tsTown = (s, a, ry, level, side) => (side < 0 ? (a < 17 ? ry - 0.35 : ry - 0.35 - smooth(17, 90, a) * 26 + smooth(140, 420, a) * 22 * ridged(s / 200, a / 170))
@@ -1456,20 +1515,43 @@ function borgoHouse(b, soup, rnd, v, sign) {
   }
 }
 // the gate of the town walls
-function townGate(b) {
-  const w = 'stone#d8bc90';
+// The way into a hill town as at Pienza or Montepulciano: a gatehouse of warm sandstone with a brick
+// arch, a dwelling over it under a low tiled roof, and the town wall running off both sides with
+// houses standing above it.
+function townGate(b, soup, rnd) {
+  const w = 'stone#d6b98c', t = 'stone#e6d6b4', br = 'brick#c08460';
   for (const s of [-1, 1]) {
-    b.box(s * 5.2 - 1.6, -3, -2, s * 5.2 + 1.6, 9.2, 2, w);
-    b.box(s * 13 - 6.2, -4, -1.1, s * 13 + 6.2, 6.6, 1.1, w);
-    for (let i = 0; i < 9; i++) b.box(s * (7.2 + i * 1.4) - 0.42, 6.6, -1.1, s * (7.2 + i * 1.4) + 0.42, 7.5, 1.1, w);
-    for (let i = -1; i <= 1; i++) b.box(s * 5.2 + i * 1.2 - 0.35, 9.2, -2, s * 5.2 + i * 1.2 + 0.35, 10.2, 2, w);
+    b.box(s * 5.2 - 1.6, -3, -2, s * 5.2 + 1.6, 7.6, 2, w, { top: false });
+    b.box(s * 4.0 - 0.5, 3.2, -2.14, s * 4.0 + 0.5, 3.5, 2.14, t, { bottom: true });
   }
-  archWall(b, { x0: -3.6, x1: 3.6, z0: -1.4, z1: 1.4, h: 6.4, spring: 3.6, top: 8.2, mat: w, under: 'stone#b89c74', seg: 14 });
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI, c = ((i + 1) / 14) * Math.PI;
-    for (const z of [-1.45, 1.45]) b.beam(V(Math.cos(a) * 3.6, 3.6 + Math.sin(a) * 2.8, z), V(Math.cos(c) * 3.6, 3.6 + Math.sin(c) * 2.8, z), 0.32, i % 2 ? 'stone#e8dcc0' : 'stone#c0a47c');
+  archWall(b, { x0: -3.6, x1: 3.6, z0: -2, z1: 2, h: 6.2, spring: 3.4, top: 7.6, mat: w, under: br, seg: 16 });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI, c = ((i + 1) / 16) * Math.PI;
+    for (const z of [-2.02, 2.02]) b.beam(V(Math.cos(a) * 3.85, 3.4 + Math.sin(a) * 3.05, z), V(Math.cos(c) * 3.85, 3.4 + Math.sin(c) * 3.05, z), 0.42, i % 2 ? br : t);
   }
-  for (let x = -3.2; x <= 3.2; x += 1.6) b.box(x - 0.42, 8.2, -1.4, x + 0.42, 9.1, 1.4, w);
+  b.box(-6.8, 7.6, -2, 6.8, 11, 2, 'stone#d9bd90', { top: false });
+  b.box(-6.95, 7.45, -2.15, 6.95, 7.68, 2.15, t, { bottom: true });
+  b.box(-7.05, 11, -2.3, 7.05, 11.25, 2.3, t, { bottom: true });
+  b.hip(0, 11.25, 0, 13.8, 4.3, 1.5, 'tile#bc744c', { over: 0.55 });
+  for (const z of [-2.03, 2.03]) {
+    for (const x of [-4.6, -1.9, 1.9, 4.6]) {
+      b.box(x - 0.62, 8.35, z - 0.05, x + 0.62, 10.35, z + 0.05, t);
+      b.quad(V(x - 0.45, 8.5, z * 1.033), V(x + 0.45, 8.5, z * 1.033), V(x + 0.45, 10.15, z * 1.033), V(x - 0.45, 10.15, z * 1.033), 'window', { double: true });
+      for (const k of [-1, 1]) b.box(x + k * 0.72 - 0.23, 8.45, z - 0.09, x + k * 0.72 + 0.23, 10.2, z + 0.09, 'wood#4a6248');
+      b.box(x - 0.7, 8.2, z - 0.14, x + 0.7, 8.38, z + 0.14, t, { bottom: true });
+    }
+    // a weathered carved shield over the arch
+    b.box(-0.55, 7.75, z - 0.08, 0.55, 8.9, z + 0.08, t).box(-0.34, 7.95, z - 0.12, 0.34, 8.65, z + 0.12, 'stone#b89a72');
+  }
+  // the wall with its stone coping, and the town standing behind and above it
+  for (const s of [-1, 1]) {
+    b.box(s * 15.4 - 8.6, -6, -1.2, s * 15.4 + 8.6, 4.6, 0.7, 'stone#cfae84', { top: false });
+    b.box(s * 15.4 - 8.65, 4.6, -1.3, s * 15.4 + 8.65, 4.85, 0.82, t, { bottom: true });
+    for (const [x, floors, ww, col2, z] of [[10.6, 3, 7, '#dcb286', -5.4], [17.8, 2, 7.2, '#e6c696', -6.4]]) {
+      b.at(s * x, 1.6, z, 0, () => house(b, rnd, { w: ww, d: 7, floors, fh: 2.8, bays: 2, wall: `plaster${col2}`, win: 'shutters#4e6446', frame: 'stone#e4d6b8', trim: 'stone#d8c6a0', roof: 'tile', roofMat: 'tile#bc744c', rise: 1.3, door: 0, base: 7, plinth: w, sideBays: 2 }));
+    }
+    for (let i = 0; i < 26; i++) card(soup, LEAF.ivy, V(s * 8.4 + (rnd() - 0.5) * 3, rnd() * rnd() * 4.6, 0.78 + rnd() * 0.12), 0.95, 0.95, col(['#4c6a2a', '#5c7a30', '#3e5a24'][i % 3]), V(s * 8.4, 1.5, -1), rnd() - 0.5, rnd() - 0.5, rnd() * 6);
+  }
 }
 // a whole walled town on its hill, to be seen from across the fields
 function hillTown(b, soup, rnd) {
@@ -1532,7 +1614,7 @@ function tsInit(assets, kit) {
   T.make('abbey', abbey);
   [signs.ali, signs.eno, signs.for, signs.tra].forEach((sg, v) => T.green(`casa${v}`, (b, s) => borgoHouse(b, s, kit.rng(31 + v), v, sg)));
   [0, 1, 2].forEach((v) => T.green(`borgo${v}`, (b, s) => borgoHouse(b, s, kit.rng(41 + v), v, null)));
-  T.make('gate', townGate);
+  T.green('gate', (b, s) => townGate(b, s, kit.rng(91)));
   T.green('town', (b, s) => hillTown(b, s, kit.rng(5)));
   T.leaves('wheat', (s, rnd) => wheatPatch(s, rnd), { detail: true });
   T.leaves('wheatbig', (s, rnd) => wheatPatch(s, rnd, { w: 7, n: 24, h: 0.7 }), { detail: true });
@@ -1673,7 +1755,7 @@ function tsInit(assets, kit) {
     },
     grove(f) {
       // the oval wood of cypresses alone among the wheat
-      const c = -(f.half + 52);
+      const c = -(f.half + 34);
       for (let i = 0; i < 46; i++) {
         const a = i * 2.39996, r = Math.sqrt(i / 46);
         cypressAt(f, f.at + 10 + Math.cos(a) * r * 17, c + Math.sin(a) * r * 9, 9 + f.rnd() * 4, 1.1);
@@ -2110,7 +2192,7 @@ function kouloura(soup, rnd, { lite = false } = {}) {
   const n = lite ? 7 : 18;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU, r = 0.58 + rnd() * 0.12;
-    card(soup, LEAF.vine, V(Math.cos(a) * r, 0.2 + rnd() * 0.16, Math.sin(a) * r), lite ? 0.85 : 0.5, lite ? 0.6 : 0.42, col(['#5c8a2c', '#74a036', '#4a7424'][i % 3]), V(0, -0.4, 0), a + 1.57, -0.5 + rnd() * 0.4, rnd() - 0.5);
+    card(soup, LEAF.vine, V(Math.cos(a) * r, 0.2 + rnd() * 0.16, Math.sin(a) * r), lite ? 0.85 : 0.5, lite ? 0.6 : 0.42, col(['#5a7038', '#6e8044', '#48602e'][i % 3]), V(0, -0.4, 0), a + 1.57, -0.5 + rnd() * 0.4, rnd() - 0.5);
   }
 }
 // a donkey standing or walking, saddled with a bright woven cloth; faces +x
@@ -2219,7 +2301,7 @@ function snInit(assets, kit) {
     // whitewashed wall along the road edge, broken for set pieces
     along(f, (b, Q) => {
       wallRun(b, Q, f, { d: -(half + 0.75), y0: -0.8, y1: 0.55, t: 0.38, mat: 'plaster#f6f3ea', cap: 'plaster#fdfcf8', when: (s) => { const id = f.segmentAt(s).id; return id !== 'pyrgos' && id !== 'fields' ? f.free(s, -(half + 0.75), 0) : false; } });
-      wallRun(b, Q, f, { d: half + 0.8, y0: -0.8, y1: 0.6, t: 0.45, mat: 'rubble#6a5a50', cap: 'rubble#82726a', when: (s) => { const id = f.segmentAt(s).id; return (id === 'pyrgos' || id === 'fields') && noise(s / 40, 6) > 0.4 && f.free(s, half + 0.8, 0); } });
+      wallRun(b, Q, f, { d: half + 0.8, y0: -0.8, y1: 0.42, t: 0.42, mat: 'rubble#77716c', cap: 'rubble#8e8882', when: (s) => { const id = f.segmentAt(s).id; return (id === 'pyrgos' || id === 'fields') && noise(s / 40, 6) > 0.4 && f.free(s, half + 0.8, 0); } });
     });
     // vine baskets on the black earth
     for (let s = f.s0; s < f.s0 + f.length; s += 2.6) {
@@ -2245,16 +2327,18 @@ function snInit(assets, kit) {
       else if (id === 'fields' && i % 9 === 4) rows = [[1, 24]];
       if (!rows) return;
       rows.forEach(([side, dist], row) => {
-        const d = side * (half + dist + (hash(i * 7.7 + row) - 0.5) * 1.8), q = s + (row % 2) * 3.4 + (hash(i + row * 4) - 0.5) * 1.5;
+        // no two neighbours stand on the same line, turn the same way or rise to the same height
+        const d = side * (half + dist + (hash(i * 7.7 + row) - 0.5) * (row && row !== 4 ? 6 : 3.4)), q = s + (row % 2) * 3.4 + (hash(i + row * 4) - 0.5) * 3.2;
+        const size = [0.84 + hash(i * 4.1 + row * 2.3) * 0.34, 0.78 + hash(i * 6.7 + row * 5.9) * 0.55, 0.9 + hash(i * 2.9 + row) * 0.2];
         if (hash(i * 11.9 + row * 3.1) > gap || !f.free(q, d, 3)) return;
         const colour = SN_WALL[(hash(i * 3.3 + row * 9.7) * SN_WALL.length) | 0];
-        const turn = (hash(i + row * 13) - 0.5) * 0.45;
+        const turn = (hash(i + row * 13) - 0.5) * 1.05;
         // the outermost row on the crater side looks out over the sea
         const face = 'road';
         // below the rim the roofs stay under the road, so the sea is never shut out
         const low = side < 0 && id === 'imerovigli' ? { y: Math.min(f.groundY(q, d) - 0.2, f.roadY(q) - (dist < 15 ? 4.4 : 8)) } : { sink: dist < 20 ? 0.15 : 0.2 };
-        if (dist < 20) f.put(`sn_h${[[0, 1, 3], [2, 4, 0], [1, 3, 4]][Math.abs(f.k) % 3][(hash(i * 5.5 + row * 1.3) * 3) | 0]}`, q, d, { face, rot: turn, color: colour, ...low });
-        else f.put(`sn_f${(hash(i * 5.5 + row * 1.3) * 3) | 0}`, q, d, { face, rot: turn, color: colour, ...low });
+        if (dist < 20) f.put(`sn_h${[[0, 1, 3], [2, 4, 0], [1, 3, 4]][Math.abs(f.k) % 3][(hash(i * 5.5 + row * 1.3) * 3) | 0]}`, q, d, { face, rot: turn, color: colour, scale: size, ...low });
+        else f.put(`sn_f${(hash(i * 5.5 + row * 1.3) * 3) | 0}`, q, d, { face, rot: turn, color: colour, scale: size, ...low });
         if (hash(i * 2.7 + row) < 0.07) f.put(`sn_cat${Math.abs(f.k) % 3}`, q + 1.6, d - side * 2.9, { y: f.groundY(q, d) + 0.95, rot: hash(i) * 6 });
       });
       if (VILLAGE.has(id) && i % 3 === 0 && f.free(s, half + 3.2, 1)) f.put(i % 2 ? 'sn_oleander' : 'sn_lamp', s, half + (i % 2 ? 3.0 : 1.6), { y: f.roadY(s) - 0.15, scale: i % 2 ? 0.8 : 1 });
@@ -2414,7 +2498,7 @@ const SN_STRATA = [['rock', [0.55, 0.45, 0.42]], ['rock', [1.15, 0.68, 0.5]], ['
 const snGround = (crater) => (s, d, y, ry) => (d < 0 && Math.abs(d) > crater && y < ry - 1.5 ? SN_STRATA[Math.floor(y / 8.5 + 1.6 * noise(s / 70, y / 30) + 40) % 5] : null);
 const SN_LAND = { verge: ['soil', [1.0, 0.86, 0.68]], land: ['soil', [1.12, 0.95, 0.72]], shore: ['sand', [0.42, 0.36, 0.34]] };
 const SN_VILLAGE = { pave: ['paving', [1.1, 1.05, 0.95]], verge: ['paving', [1.05, 0.98, 0.86]], land: ['paving', [1.1, 1.0, 0.84]], shore: ['sand', [0.42, 0.36, 0.34]] };
-const SN_ASH = { verge: ['soil', [0.82, 0.72, 0.62]], land: ['soil', [0.62, 0.55, 0.5]], shore: ['sand', [0.42, 0.36, 0.34]] };
+const SN_ASH = { verge: ['sand', [0.66, 0.64, 0.62]], land: ['sand', [0.5, 0.49, 0.49]], shore: ['sand', [0.42, 0.36, 0.34]] };
 const SN_SCRUB = [
   { kind: 'sn_caper', per100: 14, d: [4.6, 40], scale: [0.6, 1.3] },
   { kind: 'grass', per100: 45, d: [3.6, 20], h: [0.22, 0.55], tint: '#d0b878' },
@@ -2522,14 +2606,18 @@ const pvTown = (s, a, ry) => ry - 0.35 + smooth(24, 120, a) * 4 * fbm(s / 90, a 
 
 function lavenderRow(soup, rnd, { lite = false } = {}) {
   const tint = ['#ffffff', '#f0e4ff', '#dcd0ff', '#fff0ff'];
-  const n = lite ? 5 : 9;
+  const n = lite ? 5 : 8;
   for (let i = 0; i < n; i++) {
-    const x = -3 + (i + 0.5) * (6 / n) + (rnd() - 0.5) * 0.12, h = 0.58 + rnd() * 0.16, c = col(tint[(rnd() * 4) | 0]);
-    if (lite) cross(soup, LEAF.lavender, x, 0, 1.5, h, c, { n: 2, yaw: 0.6 + rnd() * 0.4 });
+    const x = -3 + (i + 0.5) * (6 / n) + (rnd() - 0.5) * 0.14, h = 0.66 + rnd() * 0.22, c = col(tint[(rnd() * 4) | 0]);
+    if (lite) cross(soup, LEAF.lavender, x, 0, 1.4, h, c, { n: 2, yaw: 0.6 + rnd() * 0.4 });
     else {
-      cross(soup, LEAF.lavender, x, (rnd() - 0.5) * 0.1, 1.05, h, c, { n: 2, yaw: rnd() * 3 });
-      // the rounded shoulders of the clump
-      for (const s of [-1, 1]) card(soup, LEAF.lavender, V(x, h * 0.34, s * 0.24), 0.7, h * 0.8, c, V(x, -0.2, 0), s > 0 ? 0 : Math.PI, -0.65, (rnd() - 0.5) * 0.4);
+      // a round dome of flower spikes: upright heart, then sprays leaning out all the way round
+      cross(soup, LEAF.lavender, x, (rnd() - 0.5) * 0.08, 0.9, h * 1.08, c, { n: 3, yaw: rnd() * 3 });
+      const turn = rnd() * 1.2;
+      for (let k = 0; k < 5; k++) {
+        const a = turn + (k / 5) * TAU;
+        card(soup, LEAF.lavender, V(x + Math.sin(a) * 0.3, h * 0.36, Math.cos(a) * 0.3), 0.72, h * 0.86, c, V(x, -0.15, 0), a, -0.72, (rnd() - 0.5) * 0.3);
+      }
     }
   }
 }
@@ -2796,6 +2884,12 @@ function pvInit(assets, kit) {
         }
       }
     }
+    // no wild tufts or stones among the tended rows (the scatter planted after us honours this)
+    for (let s = Math.ceil(f.s0 / 8) * 8; s < f.s0 + f.length; s += 8) {
+      const id = f.segmentAt(s).id;
+      if (!lavSeg(id)) continue;
+      for (const side of [-1, 1]) if (!(id === 'retour' && side > 0) && !gap(s, side)) f.reserve(s, s + 8, side * (half + 5.6), side * (half + 40));
+    }
     grid(f, 12, 5, (s) => {
       const id = f.segmentAt(s).id;
       if (!lavSeg(id)) return;
@@ -2875,10 +2969,10 @@ function pvInit(assets, kit) {
     },
     abbaye(f) {
       const d = -(f.half + 62), s = f.at + 20, y = g(f, 20, d) + 0.1;
-      put(f, 'pv_abbey', 20, d, { face: 'road', y });
+      put(f, 'pv_abbey', 20, d, { face: 'road', y, rot: -Math.PI / 2 - 0.5 });
       // the lavender of the abbey garden, rows running up to its walls
-      for (let ds = -26; ds <= 66; ds += 1.8) for (let k = 0; k < 6; k++) {
-        const dd = -(f.half + 12 + k * 6);
+      for (let ds = -26; ds <= 66; ds += 1.8) for (let k = 0; k < 5; k++) {
+        const dd = -(f.half + 10 + k * 6);
         f.put(k % 2 ? 'pv_lav2' : 'pv_lav', f.at + ds, dd, { y: g(f, ds, dd) - 0.05, rot: f.heading(f.at + ds) });
       }
       for (const [ds, dd] of [[-12, -4], [-8, -14], [52, -6], [58, 6]]) if (f.route.lib.forest) plantTree(f, 'broad', f.roadX(f.at + ds) + d + dd, g(f, ds, d + dd) - 0.2, -(f.at + ds - f.zero), 13, { pick: 0.5 });
@@ -2941,6 +3035,8 @@ const PV_LAND = {
   at: (s, d) => (Math.abs(d) > 46 ? PV_FIELDS[(hash(Math.floor((s + 40 * noise(d / 60, 2)) / 140) * 9.7 + Math.floor(Math.abs(d) / 80) * (d < 0 ? -3.3 : 4.1)) * 5) | 0] : null),
 };
 const PV_GRASSY = { verge: ['soil', [1.15, 1.02, 0.78]], land: ['meadow', [1.45, 1.3, 0.68]] };
+// the wooded valleys of the Luberon stay green all summer
+const PV_GREEN = { verge: ['soil', [1.12, 1.02, 0.82]], land: ['meadow', [0.92, 1.08, 0.6]] };
 const PV_WILD = [
   { kind: 'grass', per100: 46, d: [3.3, 5], h: [0.2, 0.5], tint: '#d0c080' },
   { kind: 'poppy', per100: 18, d: [3.4, 5.4], h: [0.25, 0.5] },
@@ -2990,7 +3086,7 @@ const PROVENCE = {
           { kind: 'cypress', per100: 1, d: [50, 160], h: [9, 13] },
           { kind: 'broad', per100: 3, d: [60, 180], h: [7, 11] },
         ] },
-      { at: 2300, id: 'senanque', name: 'Thung lũng tu viện', terrain: sides(pvHollow, pvHillR), ground: PV_GRASSY,
+      { at: 2300, id: 'senanque', name: 'Thung lũng tu viện', terrain: sides(pvHollow, pvHillR), ground: PV_GREEN,
         plants: [...PV_WILD,
           { kind: 'broad', per100: 16, d: [70, 180], side: 'left', h: [6, 10] },
           { kind: 'pine', per100: 6, d: [90, 200], side: 'left', h: [7, 11] },
@@ -2998,11 +3094,12 @@ const PROVENCE = {
           { kind: 'pine', per100: 8, d: [12, 100], side: 'right', h: [7, 11] },
           { kind: 'bush', per100: 14, d: [6, 40], side: 'right', h: [0.8, 1.8] },
         ] },
-      { at: 3050, id: 'garrigue', name: 'Đồi đá Luberon', terrain: sides(pvGarrigueL, pvGarrigueR), ground: PV_GRASSY,
+      { at: 3050, id: 'garrigue', name: 'Đồi đá Luberon', terrain: sides(pvGarrigueL, pvGarrigueR), ground: PV_GREEN,
         plants: [...PV_WILD,
-          { kind: 'olive', per100: 7, d: [10, 80], h: [3, 4.8] },
-          { kind: 'broad', per100: 7, d: [18, 140], h: [4, 7] },
-          { kind: 'pine', per100: 4, d: [14, 120], h: [7, 12] },
+          { kind: 'olive', per100: 2, d: [10, 40], h: [3, 4.8] },
+          { kind: 'broad', per100: 17, d: [12, 140], h: [4, 7], tint: '#8a9c68' },
+          { kind: 'pine', per100: 7, d: [14, 120], h: [7, 12] },
+          { kind: 'cypress', per100: 1.5, d: [12, 70], h: [7, 11] },
           { kind: 'bush', per100: 22, d: [6, 70], h: [0.6, 1.6], tint: '#a8b088' },
           { kind: 'yellow', per100: 12, d: [3.8, 14], h: [0.4, 0.9] },
           { kind: 'rock', per100: 5, d: [6, 40], h: [0.4, 1.4] },
@@ -3503,16 +3600,19 @@ function lxInit(assets, kit) {
           const d = lane * 1.5 + r;
           b.quad(Q(s, d - 0.05, 0.03), Q(s, d + 0.05, 0.03), Q(s + 2, d + 0.05, 0.03), Q(s + 2, d - 0.05, 0.03), 'metal#9aa0a8');
         }
-        // the black waves of the Portuguese pavement
+        // the Portuguese pavement: light limestone setts edged in dark basalt; on the river square a
+        // band of the rippling "open sea" pattern runs beside the kerb
         if (seg.pavement) for (const side of [-1, 1]) {
-          // light limestone setts with dark bands that ripple together, the "open sea" pattern
           const d0 = half + 0.3, wide = seg.pavement - 0.4, mid = side * (d0 + wide / 2);
           b.quad(Q(s, mid - wide / 2, 0.112), Q(s, mid + wide / 2, 0.112), Q(s + 2, mid + wide / 2, 0.112), Q(s + 2, mid - wide / 2, 0.112), 'paving#efe8d6', { double: true });
-          const n = Math.max(2, Math.floor(wide / 0.7));
-          for (let k = 0; k < n; k++) {
-            const w = (q) => mid - wide / 2 + (k + 0.5) * wide / n + Math.sin((q / 4) * TAU) * 0.22;
-            for (const [a, c] of [[s, s + 0.5], [s + 0.5, s + 1], [s + 1, s + 1.5], [s + 1.5, s + 2]])
-              b.quad(Q(a, w(a) - 0.13, 0.124), Q(a, w(a) + 0.13, 0.124), Q(c, w(c) + 0.13, 0.124), Q(c, w(c) - 0.13, 0.124), 'paving#6a6a74', { double: true });
+          const line = (d) => b.quad(Q(s, side * (d - 0.07), 0.124), Q(s, side * (d + 0.07), 0.124), Q(s + 2, side * (d + 0.07), 0.124), Q(s + 2, side * (d - 0.07), 0.124), 'paving#77767c', { double: true });
+          line(d0 + 0.35);
+          if (id !== 'baixa') continue;
+          const band = Math.min(2.6, wide - 1);
+          line(d0 + 0.75 + band);
+          for (let k = 0; k < 5; k++) {
+            const w = (q) => side * (d0 + 0.75 + ((k + 0.5) * band) / 5 + Math.sin((q / 2.5) * TAU) * 0.17);
+            for (let q = s; q < s + 2; q += 0.5) b.quad(Q(q, w(q) - 0.085, 0.124), Q(q, w(q) + 0.085, 0.124), Q(q + 0.5, w(q + 0.5) + 0.085, 0.124), Q(q + 0.5, w(q + 0.5) - 0.085, 0.124), 'paving#85848a', { double: true });
           }
         }
         // the quay's edge and its bollards
@@ -3843,11 +3943,17 @@ function lighthouse(b) {
   b.dome(0, 14.65, -1, 1.3, 'metal#3a4a52', { seg: 14, steps: 5 }).cyl(0, 15.9, -1, 0.1, 0.05, 0.8, 'metal#2a2e32', { seg: 6 });
 }
 // shallow salt pans in their stone dykes with heaps of white salt and a wooden rake
-function saltPan(b, rnd) {
+function saltPan(b, rnd, v) {
   b.box(-6, -0.5, -4.5, 6, -0.12, 4.5, 'soil#8a7a6a');
-  b.quad(V(-5.7, -0.08, 4.2), V(5.7, -0.08, 4.2), V(5.7, -0.08, -4.2), V(-5.7, -0.08, -4.2), 'glass#b8a8a0');
-  for (const [x0, z0, x1, z1] of [[-6.2, -4.8, 6.2, -4.3], [-6.2, 4.3, 6.2, 4.8], [-6.2, -4.3, -5.7, 4.3], [5.7, -4.3, 6.2, 4.3]]) b.box(x0, -0.5, z0, x1, 0.16, z1, 'rubble#d0c4a8');
-  if (rnd() < 0.8) for (let i = 0; i < 4; i++) { const x = -3.6 + i * 2.4 + rnd() * 0.5; b.lathe(x, -0.1, (rnd() - 0.5) * 3, [[0.85, 0], [0.5, 0.42], [0.04, 0.78]], 'plaster#fbfaf6', { seg: 11 }); }
+  b.quad(V(-5.7, -0.08, 4.2), V(5.7, -0.08, 4.2), V(5.7, -0.08, -4.2), V(-5.7, -0.08, -4.2), `glass#${['#c09a90', '#93a6a4', '#b4ac9c'][v]}`);
+  for (const [x0, z0, x1, z1] of [[-6.2, -4.8, 6.2, -4.3], [-6.2, 4.3, 6.2, 4.8], [-6.2, -4.3, -5.7, 4.3], [5.7, -4.3, 6.2, 4.3]]) b.box(x0, -0.5, z0, x1, 0.14, z1, 'rubble#b8aa90');
+  // a plank sluice and, on one pan in three, salt raked into low uneven heaps along a dyke
+  b.box(-0.5, -0.1, 4.3, 0.5, 0.2, 4.8, 'wood#7a5c3c');
+  if (v !== 2) return;
+  for (let i = 0; i < 5; i++) {
+    const x = -4.4 + i * 1.5 + rnd() * 1.2, z = -3.3 + rnd() * 0.8, r = 0.35 + rnd() * 0.5, h = r * (0.35 + rnd() * 0.3);
+    b.lathe(x, -0.1, z, [[r, 0], [r * 0.72, h * 0.6], [r * 0.3, h * 0.95], [0.02, h]], 'plaster#eeeae2', { seg: 7, flat: true });
+  }
   b.beam(V(2, 0.1, 3.4), V(4.6, 0.5, 3.9), 0.06, 'wood#8a6a44').box(1.7, -0.02, 3.0, 2.3, 0.14, 3.8, 'wood#8a6a44');
 }
 // the old city on its rock: a ring of huge walls, round bastions, and red roofs packed inside
@@ -3952,7 +4058,7 @@ function dmInit(assets, kit) {
   T.make('church', dmChurch);
   T.make('chapel', dmChapel);
   T.make('light', lighthouse);
-  T.make('pan', (b) => saltPan(b, kit.rng(161)), 0);
+  for (let v = 0; v < 3; v++) T.make(`pan${v}`, (b) => saltPan(b, kit.rng(161 + v), v));
   T.make('city', (b) => oldCity(b, kit.rng(162)), 0);
   T.make('fort', fortress);
   for (let i = 0; i < 3; i++) T.stone(`crag${i}`, (s, rnd) => { crag(s, rnd, 0, 0.1, 0, 2.2 + i * 0.9, 1.0 + i * 0.5, 1.8 + i * 0.6, ['#a8a290', '#989282', '#b4ae9c'][i], { detail: 5, rough: 0.6, veg: 0.3 }); for (let k = 0; k < 4; k++) crag(s, rnd, (rnd() - 0.5) * 7, 0, (rnd() - 0.5) * 6, 0.5 + rnd() * 0.8, 0.35 + rnd() * 0.6, 0.5 + rnd() * 0.7, ['#aaa492', '#96907e'][k % 2], { detail: 3, rough: 0.55, veg: 0.2 }); });
@@ -4005,11 +4111,12 @@ function dmInit(assets, kit) {
       for (let s = f.s0; s < f.s0 + f.length; s += 2.4) {
         const id = f.segmentAt(s).id;
         if ((id === 'magistrala' || id === 'grad') && f.free(s, -(half + 0.9), 0)) {
-          const x = -(half + 0.9);
-          b.quad(Q(s, x + 0.2, -0.3), Q(s + 1.1, x + 0.2, -0.3), Q(s + 1.1, x + 0.2, 0.55), Q(s, x + 0.2, 0.55), 'stone#f0ead8', { double: true });
-          b.quad(Q(s, x - 0.2, -0.3), Q(s + 1.1, x - 0.2, -0.3), Q(s + 1.1, x - 0.2, 0.55), Q(s, x - 0.2, 0.55), 'stone#f0ead8', { double: true });
-          b.quad(Q(s, x - 0.2, 0.55), Q(s, x + 0.2, 0.55), Q(s + 1.1, x + 0.2, 0.55), Q(s + 1.1, x - 0.2, 0.55), 'stone#f8f4e6', { double: true });
-          for (const e of [s, s + 1.1]) b.quad(Q(e, x - 0.2, -0.3), Q(e, x + 0.2, -0.3), Q(e, x + 0.2, 0.55), Q(e, x - 0.2, 0.55), 'stone#e8e0cc', { double: true });
+          const x = -(half + 0.9) + (hash(s * 1.7) - 0.5) * 0.14, L = 0.85 + hash(s * 3.1) * 0.5, H = 0.32 + hash(s * 5.3) * 0.16, t = (hash(s * 7.7) - 0.5) * 0.1, m = hash(s) < 0.5 ? 'rubble#e8e0cc' : 'stone#ded6c0';
+          b.quad(Q(s, x + 0.2, -0.3), Q(s + L, x + 0.2 + t, -0.3), Q(s + L, x + 0.15 + t, H), Q(s, x + 0.15, H + 0.04), m, { double: true });
+          b.quad(Q(s, x - 0.2, -0.3), Q(s + L, x - 0.2 + t, -0.3), Q(s + L, x - 0.15 + t, H), Q(s, x - 0.15, H + 0.04), m, { double: true });
+          b.quad(Q(s, x - 0.15, H + 0.04), Q(s, x + 0.15, H + 0.04), Q(s + L, x + 0.15 + t, H), Q(s + L, x - 0.15 + t, H), 'stone#f2ecdc', { double: true });
+          b.quad(Q(s, x - 0.2, -0.3), Q(s, x + 0.2, -0.3), Q(s, x + 0.15, H + 0.04), Q(s, x - 0.15, H + 0.04), m, { double: true });
+          b.quad(Q(s + L, x - 0.2 + t, -0.3), Q(s + L, x + 0.2 + t, -0.3), Q(s + L, x + 0.15 + t, H), Q(s + L, x - 0.15 + t, H), m, { double: true });
         }
         if (id === 'luka') {
           b.quad(Q(s, -20.4, -0.24), Q(s + 2.4, -20.4, -0.24), Q(s + 2.4, -21.7, -0.24), Q(s, -21.7, -0.24), 'stone#e8e0ca', { double: true });
@@ -4046,7 +4153,7 @@ function dmInit(assets, kit) {
       if (f.segmentAt(s).id !== 'solana') return;
       for (let k = 0; k < 4; k++) for (let j = 0; j < 4; j++) {
         const d = -(half + 8 + k * 13.6);
-        if (f.free(s + j * 10, d, 5)) f.put('dm_pan', s + j * 10, d, { y: f.roadY(s) - 0.12, rot: f.heading(s) + Math.PI / 2 });
+        if (f.free(s + j * 10, d, 5)) f.put(`dm_pan${(hash(i * 3.7 + k * 5.1 + j * 1.9) * 3) | 0}`, s + j * 10, d, { y: f.roadY(s) - 0.12, rot: f.heading(s) + Math.PI / 2 });
       }
     });
     grid(f, 8, 3, (s, i) => {
@@ -4180,8 +4287,8 @@ function dmInit(assets, kit) {
   };
 }
 
-const DM_KARST = { verge: ['soil', [1.15, 1.08, 0.9]], land: ['meadow', [1.3, 1.22, 0.92]], shore: ['rock', [1.45, 1.42, 1.32]], at: (s, d) => (Math.abs(d) > 7 && noise(s / 14, d / 9) > 0.62 ? ['soil', [1.35, 1.3, 1.16]] : null) };
-const DM_PAN = { verge: ['soil', [1.1, 0.96, 0.76]], land: ['soil', [1.2, 1.02, 0.82]], shore: ['rock', [1.2, 1.15, 1.0]] };
+const DM_KARST = { verge: ['soil', [1.15, 1.08, 0.9]], land: ['meadow', [0.95, 1.06, 0.74]], shore: ['rock', [1.45, 1.42, 1.32]], at: (s, d) => (Math.abs(d) > 7 && noise(s / 14, d / 9) > 0.62 ? ['soil', [1.35, 1.3, 1.16]] : null) };
+const DM_PAN = { verge: ['soil', [1.1, 1.0, 0.8]], land: ['meadow', [1.08, 1.1, 0.72]], shore: ['rock', [1.2, 1.15, 1.0]] };
 const DM_OLIVE = { verge: ['soil', [1.2, 0.9, 0.62]], land: ['soil', [1.25, 0.9, 0.62]], shore: ['rock', [1.4, 1.36, 1.25]] };
 const DM_TOWN = { pave: ['paving', [1.3, 1.24, 1.08]], verge: ['paving', [1.2, 1.12, 0.96]], land: ['paving', [1.1, 1.02, 0.86]], shore: ['rock', [1.2, 1.15, 1.0]] };
 const DM_SCRUB = [
@@ -4296,10 +4403,15 @@ function eixample(b, soup, rnd, v, sign) {
   b.box(-W / 2 - 0.02, -2, -0.2, W / 2 + 0.02, 4, 0.12, stone);
   b.box(-W / 2 - 0.15, 3.85, -0.2, W / 2 + 0.15, 4.15, 0.45, stone);
   // shop fronts and the carriage door
-  const ground = [['shop', 'door#4a3020', 'window'], ['window', 'door#2a4a3a', 'door#7a6a5a'], ['door#6a5040', 'door#3a2418', 'shop'], ['window', 'door#5a2a20', 'window']][v];
-  for (const [x, wd, m] of [[-4.5, 3.6, sign ? 'shop' : ground[0]], [0, 2.4, ground[1]], [4.5, 3.6, ground[2]]]) {
+  const ground = [['window', 'door#4a3020', 'window'], ['window', 'door#2a4a3a', 'door#7a6a5a'], ['door#6a5040', 'door#3a2418', 'window'], ['window', 'door#5a2a20', 'window']][v];
+  for (const [x, wd, m] of [[-4.5, 3.6, sign ? 'window' : ground[0]], [0, 2.4, ground[1]], [4.5, 3.6, ground[2]]]) {
     b.quad(V(x - wd / 2, 0.1, 0.14), V(x + wd / 2, 0.1, 0.14), V(x + wd / 2, 3.1, 0.14), V(x - wd / 2, 3.1, 0.14), m);
     b.box(x - wd / 2 - 0.15, 3.1, 0.12, x + wd / 2 + 0.15, 3.3, 0.3, stone);
+    if (m === 'window') { // a shop front: timber frame, stall riser and glazing bars
+      const frame = `wood${['#3a5244', '#6a3a2a', '#2c3440', '#7a5a38'][v]}`;
+      b.box(x - wd / 2, 0.1, 0.12, x + wd / 2, 0.7, 0.2, frame).box(x - wd / 2, 2.55, 0.12, x + wd / 2, 2.66, 0.2, frame);
+      for (let k = 0; k <= 3; k++) { const mx = x - wd / 2 + 0.06 + ((wd - 0.12) * k) / 3; b.box(mx - 0.06, 0.7, 0.12, mx + 0.06, 3.1, 0.2, frame); }
+    }
   }
   if (sign) b.sign(sign, -4.5, 3.55, 0.2, { width: 3.4, back: false });
   else b.quad(V(2.7, 3.35, 0.5), V(6.3, 3.35, 0.5), V(6.3, 3.0, 1.5), V(2.7, 3.0, 1.5), `fabric${['#2f5a4a', '#8a2a2a', '#c8a040', '#2a4a7a'][v]}`, { double: true });
@@ -4902,12 +5014,12 @@ const BARCELONA = {
         plants: [{ kind: 'palm', every: 11, jitter: 1, d: [8, 8.4], side: 'left', h: [7, 10] }] },
       { at: 850, id: 'port', name: 'Cảng cũ Port Vell', terrain: sides(dmQuay, bcCity), ground: BC_PAVE, pavement: 3, kerb: '#e4dccc',
         plants: [{ kind: 'palm', every: 13, jitter: 1, d: [9, 9.4], side: 'left', h: [7, 10] }, { kind: 'broad', every: 16, jitter: 2, d: [6, 6.5], side: 'right', h: [7, 9] }] },
-      { at: 1500, id: 'gotic', name: 'Khu phố Gòtic', terrain: sides(bcCity), ground: BC_PAVE, pavement: 1.6, kerb: '#d8ccb4',
+      { at: 1500, id: 'gotic', name: 'Khu phố Gòtic', terrain: sides(bcCity), ground: BC_PAVE, pavement: 2.8, kerb: '#d8ccb4',
         plants: [] },
-      { at: 2350, id: 'arc', name: 'Passeig Lluís Companys', terrain: sides(bcCity), ground: BC_PAVE, pavement: 3.4, kerb: '#e4dccc',
-        plants: [{ kind: 'broad', every: 14, jitter: 1, d: [8, 8.4], h: [8, 11] }] },
-      { at: 2950, id: 'eixample', name: 'L’Eixample', terrain: sides(bcCity), ground: BC_PAVE, pavement: 3.4, kerb: '#d8d4cc',
-        plants: [{ kind: 'broad', every: 9, jitter: 0.5, d: [4.6, 4.9], h: [8, 11] }] },
+      { at: 2350, id: 'arc', name: 'Passeig Lluís Companys', terrain: sides(bcCity), ground: BC_PAVE, pavement: 6.5, kerb: '#e4dccc',
+        plants: [{ kind: 'broad', every: 15, jitter: 1, d: [8, 8.4], h: [8, 10] }, { kind: 'palm', every: 30, jitter: 1, d: [5, 5.2], h: [7, 9] }] },
+      { at: 2950, id: 'eixample', name: 'L’Eixample', terrain: sides(bcCity), ground: BC_PAVE, pavement: 6.5, kerb: '#d8d4cc',
+        plants: [{ kind: 'broad', every: 16, jitter: 0.5, d: [4.6, 4.9], h: [7, 9] }] },
       { at: 4400, id: 'guell', name: 'Công viên trên đồi', terrain: sides(bcParkL, bcPark), ground: BC_HILL, pavement: 2, kerb: '#d8ccb4',
         plants: [{ kind: 'pine', per100: 12, d: [12, 90], h: [7, 11] }, { kind: 'palm', per100: 5, d: [9, 40], h: [6, 10] }, { kind: 'cypress', per100: 4, d: [12, 70], h: [7, 11] }, { kind: 'bush', per100: 20, d: [6, 50], h: [0.8, 1.8] }, { kind: 'yellow', per100: 10, d: [5.6, 12], h: [0.2, 0.4] }, { kind: 'broad', per100: 6, d: [50, 160], side: 'left', h: [6, 10] }] },
     ],

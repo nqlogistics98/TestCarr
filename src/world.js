@@ -41,6 +41,14 @@ function puff(geo, cx, cy, cz) {
   return geo;
 }
 
+// the outline of a concrete road barrier, drawn out along the box of the photographed one
+function barrierProfile(model) {
+  model.computeBoundingBox();
+  const b = model.boundingBox, h = b.max.y, w = b.max.z - b.min.z, mid = (b.min.z + b.max.z) / 2;
+  const shape = new THREE.Shape([[-0.5, 0], [0.5, 0], [0.5, 0.1], [0.2, 0.36], [0.13, 1], [-0.13, 1], [-0.2, 0.36], [-0.5, 0.1]].map(([z, y]) => new THREE.Vector2(z * w, y * h)));
+  return new THREE.ExtrudeGeometry(shape, { depth: b.max.x - b.min.x, bevelEnabled: false }).rotateY(Math.PI / 2).translate(b.min.x, 0, mid);
+}
+
 function scanned(part, crease) {
   let g = part.geometry.clone();
   g.deleteAttribute('normal');
@@ -76,6 +84,8 @@ function build(A, scene) {
     rock: [scanned(A.models.boulder[0]), M.rock],
     rockLow: [scanned(A.models.boulderLow[0]), M.rock],
     barrier: [scanned(A.models.barrier[0], Math.PI / 5), M.barrier],
+    // the same wall as a plain profile of a few dozen triangles, for chunks further off
+    barrierLow: [barrierProfile(A.models.barrier[0].geometry), new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.92 })],
     pole: [mergeGeometries([
       new THREE.CylinderGeometry(0.09, 0.15, 8, 10).translate(0, 4, 0),
       new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8).rotateZ(Math.PI / 2).translate(-1.2, 8, 0),
@@ -234,7 +244,7 @@ function buildChunk(k) {
       for (let i = 0; i < 14; i++) tree('broad', inChunk(), side() * (13 + rnd() * 60), 5 + rnd() * 5, rgb(1.05, 1.12, 0.9));
       shrubs(16, 9.5, 28, 1.2);
       for (let i = 0; i < 10; i++) rock(inChunk(), side() * (12 + rnd() * 40), 0.4 + rnd() * rnd() * 2.5);
-      ferns(20, 0.6);
+      ferns(9, 0.6);
     }
   } else if (id === 'japan') {
     if (scene === 'coast') {
@@ -250,7 +260,7 @@ function buildChunk(k) {
       for (let i = 0; i < 26; i++) tree('sakura', inChunk(), side() * (18 + rnd() * 70), 6 + rnd() * 5);
       for (let i = 0; i < 80; i++) tree('fir', inChunk(), side() * (26 + Math.pow(rnd(), 1.3) * 130), 9 + rnd() * 10, rgb(0.78, 0.92, 0.8), 0.72);
       shrubs(10, 12, 30, 1.2);
-      ferns(30, 0.7);
+      ferns(12, 0.7);
     }
   } else if (scene === 'coast') {
     for (let i = 0; i < 26; i++) rock(inChunk(), -(13 + rnd() * 30), 0.3 + rnd() * rnd() * 3, darkRock);
@@ -335,6 +345,16 @@ function buildChunk(k) {
       const low = new THREE.InstancedMesh(...G.rockLow, items.length);
       low.instanceMatrix = mesh.instanceMatrix;
       low.instanceColor = mesh.instanceColor;
+      low.boundingSphere = mesh.boundingSphere;
+      low.receiveShadow = true;
+      rocks.push(mesh, low);
+      group.add(low);
+      owned.push(low);
+    }
+    if (name === 'barrier') {
+      // swapped by distance with the rocks' twins (a pair each: the full one, the light one)
+      const low = new THREE.InstancedMesh(...G.barrierLow, items.length);
+      low.instanceMatrix = mesh.instanceMatrix;
       low.boundingSphere = mesh.boundingSphere;
       low.receiveShadow = true;
       rocks.push(mesh, low);

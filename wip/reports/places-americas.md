@@ -1,22 +1,29 @@
-# places/americas - progress note
+# places/americas - audit note
 
-Pack: `src/places/americas.js`, assembled by concatenating the parts in `wip/places/americas/`
-(`00-common.js`, one file per place, then `export const PLACES = [...]`).
+Pack: `src/places/americas.js` (edit this file directly; the `wip/places/americas/` parts are stale).
 
-## Status
-All seven places are in `src/places/americas.js`; check.mjs ok; every chunk and event builds headless against
-the current src/ without warnings (planting stubbed in that test). Each place was rendered in a software-GL
-snapshot (an earlier copy of the engine) and looked at:
-cu-havana, mx-guanajuato, br-rio, pe-cusco, ca-rockies, ar-patagonia, us-newyork.
-Night and rain were not rendered.
+## Audit pass, done
+All 7 places viewed by screenshot (time=3, some dusk/night) against `.cache/refs`; `check.mjs` ok, no console errors.
+
+Fixed and re-shot:
+- Havana: the Capitolio was hidden behind house rows (square opened, dome now stands clear); El Morro checked, visible.
+- Guanajuato: hill houses had blank side walls (framed windows, doors, foot band, some tile roofs); Jardin laurels sparse (dense clipped canopy, continuous); Callejon del Beso blank end walls; greener hills.
+- Rio: Copacabana blocks (awnings, piers, end-wall windows); Santa Teresa tram rails now follow the slope.
+- Cusco: brick-like Inca walls (polygonal stones, trapezoid doorways, lower); Maras pans climb the slope and show; Moray sits in a hollow.
+- Banff: stacked-dome piers looked like snowballs (fieldstone piers); shop heights vary.
+- Patagonia: Fitz Roy (polygonal grey granite towers, snow on ledges); Perito Moreno front (seracs, blue crevasses).
+- New York: Broadway towers had blank bases (lit shopfronts, canopies, screens, blade signs).
 
 ## Still weak
-- Copacabana wave promenade is mostly out of frame from the chase camera.
-- Bow Bridge (New York) reads small and far across the pond.
-- Maras salt pans sit low beside the road and show only partly.
-- Patagonia: lenga is stood in by the generic broadleaf tinted; Fitz Roy is a simple faceted silhouette.
-- Havana and Guanajuato house fronts repeat (6-8 designs each); some ground floors in Copacabana are plain.
-- Mountain sheep and goats, rheas and horses are simple static models.
+- Havana fronts cleaner and brighter than the weathered real ones; Havana / Guanajuato / Banff designs repeat.
+- Copacabana wave promenade barely in the chase view; no Sugarloaf-style rock mass along Copacabana itself.
+- Ollantaytambo hill terraces read as a dark staircase when backlit; Moray shows only its rim from the road.
+- Patagonia lenga is a stand-in tree; New York Bow Bridge small.
+- Rain and night only spot-checked.
+
+## For other owners (outside this file)
+- Paragliders (Rio) read as dark specks against the sky.
+- Sign styles for Mexico, Brazil, Peru fall back to vienna.
 
 ## For the people artist (what to wear / do)
 - cu-havana: guayabera shirts, bright summer dresses, vests and shorts, straw hats, red-white school uniforms; sitting on the Malecon wall, fishing, dominoes, playing son/trova, pushing fruit carts, chatting from balconies, street baseball.

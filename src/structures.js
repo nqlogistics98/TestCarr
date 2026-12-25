@@ -1159,6 +1159,39 @@ function villa(T) {
   return prefab(B);
 }
 
+// the low rendered wall of a Riviera front garden: stone footing, a capping of canal tiles, two
+// piers and an iron gate, a bougainvillea tumbling over one end. 8 m along local x.
+function gardenWall(T, v) {
+  const B = new Build(T), render = col(v ? '#e9d3ae' : '#efe6d4'), tile = col('#c9825c'), stone = col('#b9ad97');
+  const run = (x0, x1) => {
+    B.box(x0, -1.6, -0.17, x1, 0.22, 0.17, 'rubble', stone, { top: false });
+    B.box(x0, 0.22, -0.13, x1, 0.95, 0.13, 'plaster', render, { top: false });
+    B.box(x0, 0.95, -0.19, x1, 1.04, 0.19, 'white', tile);
+  };
+  const gate = v ? 1.5 : -1.3;
+  run(-4, gate - 0.75); run(gate + 0.75, 4);
+  for (const x of [-4, gate - 0.75, gate + 0.75, 4]) {
+    B.box(x - 0.19, -1.6, -0.2, x + 0.19, 1.28, 0.2, 'plaster', render, { top: false });
+    B.box(x - 0.25, 1.28, -0.26, x + 0.25, 1.38, 0.26, 'white', col('#d8cfbc'), { bottom: true });
+  }
+  B.box(gate - 0.56, -0.3, -0.4, gate + 0.56, 0.1, 0.4, 'concrete', col('#a9a294'));
+  B.screen(V(gate - 0.56, 0.1, 0), V(gate + 0.56, 0.1, 0), 1.02, 'railIron', {}, 1.2);
+  const f = B.face(V(-4, 0, 0.16), V(1, 0, 0));
+  bougainvillea(B.detail, f, v ? 0.9 : 6.9, 1.35, 11 + v * 6);
+  return prefab(B);
+}
+
+// a restanque: the dry stone walls that hold the terraces on the hills above the sea
+function restanque(T, v) {
+  const B = new Build(T), stone = col(v ? '#c2b294' : '#b4a68c');
+  // (laid in three lengths that step and wander: a ruled line looks poured)
+  [[-6, -2.2, 0, 1.15], [-2.2, 2.6, 0.22, 0.95], [2.6, 6, -0.12, 1.25]].forEach(([x0, x1, out, h], i) => {
+    B.box(x0, -2.5, out - 0.3, x1, h, out + 0.22, 'rubble', stone, { top: false, cw: 1.6, ch: 1.2 });
+    B.box(x0 - 0.04, h, out - 0.36, x1 + 0.04, h + 0.13, out + 0.28, 'rubble', col(i === 1 ? '#cdbf9f' : '#d6c9ad'), { cw: 1.2 });
+  });
+  return prefab(B);
+}
+
 function awning(B, x0, x1, y, z, out, color) {
   const o = { color };
   B.quad(V(x0, y, z + out), V(x1, y, z + out), V(x1, y + 0.55, z + 0.02), V(x0, y + 0.55, z + 0.02), 'awning', o);
@@ -2170,27 +2203,78 @@ function icelandChurch(T) {
 }
 
 function turfHouse(T, v) {
-  const B = new Build(T), units = [3, 2][v], uw = 4.4, d = 7, wh = 2.1, z = d / 2;
-  const total = units * uw;
-  B.box(-total / 2 - 0.7, -5, -z - 0.6, total / 2 + 0.7, 0.2, z + 0.1, 'rubble', col('#77716a'));
+  // A row of gabled timber fronts with walls of stone and cut turf a metre thick between them,
+  // humped grass roofs that run back into the ground, and earth banked up round sides and back.
+  const B = new Build(T), units = [3, 2][v], uw = 3.7, wt = 0.95, d = 7, wh = 2.15, rise = 1.75, z = d / 2;
+  const total = units * uw + (units + 1) * wt, left = -total / 2;
+  const soil = col('#93795a'), stone = col('#8d877c'), white = col('#e6e1d4');
+  // (grass the colour of the moor, never a lawn: straw on the crowns, olive on the flanks)
+  const sward = col('#c9b486'), flank = col('#a9a472'), brow = col('#bfae7c');
+  B.box(left + 0.1, -5, -z, -left - 0.1, 0.12, z - 0.1, 'rubble', stone);
+  const hump = (cx, half, y0, h, u) => V(cx + (u * 2 - 1) * half, y0 + h * (1 - Math.pow(Math.abs(u * 2 - 1), 1.7)), 0);
+  const at = (p, zz) => V(p.x, p.y, zz);
+  // a rounded turf roof running from front to back: sods on top, a lip of soil at the front edge
+  const sod = (cx, half, y0, h, zf, zb, tint) => {
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      const p = hump(cx, half, y0, h, i / n), q = hump(cx, half, y0, h, (i + 1) / n);
+      B.sheet(at(p, zf), at(q, zf), at(q, zb), at(p, zb), 'turf', tint, 1.6);
+      B.quad(V(p.x, p.y - 0.24, zf), V(q.x, q.y - 0.24, zf), at(q, zf), at(p, zf), 'turf', soil);
+      B.quad(V(q.x, q.y - 0.24, zb), V(p.x, p.y - 0.24, zb), at(p, zb), at(q, zb), 'turf', soil);
+    }
+  };
+  // the walls between and outside the fronts: a stone footing, then courses of turf
+  for (let i = 0; i <= units; i++) {
+    const x0 = left + i * (uw + wt), cx = x0 + wt / 2;
+    B.box(x0 - 0.06, 0, -z, x0 + wt + 0.06, 0.8, z + 0.3, 'rubble', stone, { cw: 1.2, ch: 1.2 });
+    for (let c = 0; c < 4; c++) {
+      const y = 0.8 + c * 0.34, inset = c * 0.03;
+      B.box(x0 + inset, y, -z, x0 + wt - inset, y + 0.34, z + 0.24 - inset + (c % 2 ? 0 : 0.04), 'turf', c % 2 ? soil : col('#7d6a4c'), { top: c === 3, back: false });
+    }
+    sod(cx, wt / 2 + 0.12, 2.12, 0.4, z + 0.3, -z, brow);
+  }
   for (let i = 0; i < units; i++) {
-    const cx = -total / 2 + uw * (i + 0.5);
-    const front = v === 1 ? '#e8e4da' : i % 2 ? '#6d5445' : '#8a5436';
-    const f = B.face(V(cx - uw / 2 + 0.25, 0, z), V(1, 0, 0));
-    B.wall(f, 0, 0.2, uw - 0.5, wh, 'siding', col(front, WALL));
-    B.tri(V(cx - uw / 2 + 0.25, wh, z), V(cx + uw / 2 - 0.25, wh, z), V(cx, wh + 2, z), 'siding', col(front));
-    if (i === Math.floor(units / 2)) B.rect(f, 1.35, 0.2, 2.55, 2.15, 'door', {}, 0.04);
-    else B.rect(f, 1.3, 0.8, 2.6, 1.95, 'winCorr', { cell: B.nextCell() }, 0.04);
-    B.rect(f, 1.5, 2.45, 2.4, 3.2, 'winCorr', { cell: B.nextCell() }, 0.03);
-    B.roof('z', cx, wh, -0.25, uw, d, 2.15, 0.22, 'turf', {});
-    for (const s of [-1, 1]) B.screen(V(cx, wh + 2.02, z - 0.06), V(cx + (s * uw) / 2, wh - 0.05, z - 0.06), 0.2, 'white', col('#e9e4d8'), 4);
+    const x0 = left + wt + i * (uw + wt), cx = x0 + uw / 2, door = i === Math.floor(units / 2);
+    const front = col(v === 1 ? '#d9d4c6' : i % 2 ? '#4a3a30' : '#8b4a32', WALL);
+    const f = B.face(V(x0, 0, z), V(1, 0, 0));
+    B.wall(f, 0, 0.1, uw, wh, 'siding', front);
+    if (door) {
+      B.rect(f, uw / 2 - 0.68, 0.1, uw / 2 + 0.68, 2.2, 'white', white, 0.02);
+      B.rect(f, uw / 2 - 0.55, 0.1, uw / 2 + 0.55, 2.08, 'door', {}, 0.04);
+    } else {
+      B.rect(f, uw / 2 - 0.72, 0.68, uw / 2 + 0.72, 1.86, 'white', white, 0.02);
+      B.rect(f, uw / 2 - 0.6, 0.8, uw / 2 + 0.6, 1.74, 'winCorr', { cell: B.nextCell() }, 0.04);
+    }
+    // the boarded gable, its bargeboards and the little loft window
+    const top = wh + rise - 0.2, l = V(x0, wh, z), r = V(x0 + uw, wh, z), a = V(cx, top, z);
+    B.tri(l, r, a, 'siding', col(v === 1 ? '#d9d4c6' : i % 2 ? '#4a3a30' : '#8b4a32'));
+    B.rect(f, uw / 2 - 0.36, wh + 0.2, uw / 2 + 0.36, wh + 0.86, 'white', white, 0.02);
+    B.rect(f, uw / 2 - 0.28, wh + 0.28, uw / 2 + 0.28, wh + 0.78, 'winCorr', { cell: B.nextCell() }, 0.035);
+    for (const [p, q] of [[l, a], [a, r]]) B.quad(V(p.x, p.y - 0.02, z + 0.07), V(q.x, q.y - 0.02, z + 0.07), V(q.x, q.y + 0.17, z + 0.07), V(p.x, p.y + 0.17, z + 0.07), 'white', white);
+    // the roof, steep sides under a softened ridge
+    const half = uw / 2 + 0.42;
+    const edge = [[-half, wh - 0.05], [-half * 0.55, wh + rise * 0.6], [-half * 0.18, top + 0.22], [0, top + 0.3], [half * 0.18, top + 0.22], [half * 0.55, wh + rise * 0.6], [half, wh - 0.05]];
+    for (let j = 0; j < edge.length - 1; j++) {
+      const [px, py] = edge[j], [qx, qy] = edge[j + 1];
+      B.sheet(V(cx + px, py, z + 0.22), V(cx + qx, qy, z + 0.22), V(cx + qx, qy, -z), V(cx + px, py, -z), 'turf', j === 0 || j === edge.length - 2 ? flank : sward, 1.6);
+      B.quad(V(cx + px, py - 0.18, z + 0.22), V(cx + qx, qy - 0.18, z + 0.22), V(cx + qx, qy, z + 0.22), V(cx + px, py, z + 0.22), 'turf', soil);
+      B.tri(V(cx, wh, -z), V(cx + px, py, -z), V(cx + qx, qy, -z), 'turf', flank);
+    }
+    if (i === 0) B.box(cx - 0.18, top - 0.1, -0.9, cx + 0.18, top + 0.85, -0.55, 'timber', col('#6a5846'));
   }
-  // thick turf and stone outer walls
+  // earth banked up round the back and both sides until the house is half a mound
+  const zb = -z - 2.6, yb = wh + 0.3;
+  B.sheet(V(left, yb, -z), V(-left, yb, -z), V(-left + 0.8, -0.3, zb), V(left - 0.8, -0.3, zb), 'turf', flank, 1.8);
   for (const s of [-1, 1]) {
-    const x0 = s > 0 ? total / 2 - 0.2 : -total / 2 - 0.9;
-    B.box(x0, 0, -z - 0.4, x0 + 1.1, 1.9, z + 0.15, 'rubble', col('#8a847b'), { top: false, cw: 2 });
-    B.box(x0 - 0.05, 1.9, -z - 0.45, x0 + 1.15, 2.35, z + 0.2, 'turf', {}, { cw: 2 });
+    const x = s * total / 2, out = x + s * 1.9;
+    const a = V(x, yb, z - 0.1), b = V(x, yb, -z), c = V(out, -0.3, -z), e = V(out, -0.3, z - 0.5);
+    if (s > 0) B.sheet(e, c, b, a, 'turf', flank, 1.8); else B.sheet(c, e, a, b, 'turf', flank, 1.8);
+    const k = V(s * (total / 2 + 0.8), -0.3, zb);
+    if (s > 0) { B.tri(V(x, -0.3, z - 0.1), e, a, 'turf', soil); B.tri(b, c, k, 'turf', flank); }
+    else { B.tri(e, V(x, -0.3, z - 0.1), a, 'turf', soil); B.tri(c, b, k, 'turf', flank); }
   }
+  // flagstones along the fronts
+  B.box(left + 0.4, -0.2, z + 0.1, -left - 0.4, 0.16, z + 1.1, 'rubble', col('#9a958a'), { back: false, cw: 1.5 });
   return prefab(B);
 }
 
@@ -3531,6 +3615,8 @@ export function initStructures(assets) {
   many('turf', 2, turfHouse);
   define('kura', () => kura(T)); define('minka', () => minka(T));
   define('moderne0', () => moderne(T, 0)); define('moderne1', () => moderne(T, 1));
+  define('garden0', () => gardenWall(T, 0)); define('garden1', () => gardenWall(T, 1));
+  define('restanque0', () => restanque(T, 0), { footprint: false }); define('restanque1', () => restanque(T, 1), { footprint: false });
   define('timbur0', () => timburHouse(T, 0)); define('timbur1', () => timburHouse(T, 1));
   define('picket', () => picket(T), { footprint: false }); define('lawn', () => lawn(T), { footprint: false });
   many('annex', 3, annex);
@@ -3776,6 +3862,7 @@ export function initStructures(assets) {
     const { rnd, put, s0, k } = ctx;
     if (coast > 0) {
       const walls = ['#f6f1e4', '#e9bb72', '#d9967a', '#f1dcb2', '#f4d491', '#e7a98d', '#c4d3dd', '#f8f4ea'];
+      const homes = [];
       for (const [row, chance, gap] of [[16.5, 0.6, 12], [30, 0.65, 11], [45, 0.6, 11], [63, 0.5, 12], [90, 0.35, 16]]) {
         for (let s = s0 + (row % 7); s < s0 + 80; s += gap) {
           if (rnd() < coast * chance) {
@@ -3783,7 +3870,22 @@ export function initStructures(assets) {
             // a villa among the village houses now and then, set a little further back
             const grand = noise1(sj * 0.737 + row) < 0.12 && row > 20;
             put(grand ? 'st_villa' : `st_med${v}`, sj, d + (grand ? 1.5 : 0), { y: footing(ctx, sj, d, 3.5) + (grand ? 0.2 : 0.4), rot: facing(ctx, sj, 1) + (rnd() - 0.5) * 0.55, color: C(pick(walls, rnd())) });
+            homes.push([sj, d]);
           }
+        }
+      }
+      // nobody lives on bare grass: a garden wall before the front houses that stand back from the
+      // pavement, and terraces cut into the slope between the upper ones
+      for (const [sj, d] of homes) {
+        if (d < 18.6 || d > 23 || noise1(sj * 1.91) > 0.9) continue;
+        const at = d - 5.3;
+        put(`st_garden${noise1(sj * 2.3) < 0.5 ? 0 : 1}`, sj, at, { y: ctx.groundY(sj, at), rot: facing(ctx, sj, 1) });
+      }
+      for (const [j, row] of [26, 39, 55].entries()) {
+        for (let s = s0 + 6 + j * 4; s < s0 + 80; s += 12.4) {
+          const d = row + (noise1(s * 0.131 + j) - 0.5) * 3;
+          if (noise1(s * 0.577 + j * 9) > coast * 0.55 || homes.some(([hs, hd]) => Math.abs(hs - s) < 11 && Math.abs(hd - d) < 6)) continue;
+          put(`st_restanque${(j + Math.floor(s / 12)) % 2}`, s, d, { y: ctx.groundY(s, d) - 0.1, rot: facing(ctx, s, 1) });
         }
       }
       // the village bell tower up the slope
@@ -3982,11 +4084,13 @@ export function initStructures(assets) {
       }
     }
     if (city > 0) {
-      const walls = ['#b83a30', '#31639c', '#e3b33c', '#3f7350', '#efede7', '#4a5058', '#86a9bc', '#d9744a', '#7a2e28', '#cfd9d2', '#2f3f3a'];
+      // the painted tin of the old town: mostly pale, with the strong colours between; a street is
+      // walked through this list in order, so two reds or two darks never stand side by side
+      const walls = ['#f1efe8', '#c24a3c', '#e8d9a8', '#4d7fb0', '#f4f2ec', '#e8b53e', '#b8ccd4', '#4f8a64', '#efe6d2', '#59646e', '#d8825a', '#cfdcd0', '#8c3a32', '#a9c3d8'];
       for (const side of [-1, 1]) {
         // The street itself: no two plots the same. Some houses all but touch, others leave a yard
         // behind a picket fence or a whole gap to see the hills through; the building line wanders.
-        let at = s0 + rnd() * 3.5, set = 0, painted = -1;
+        let at = s0 + rnd() * 3.5, set = 0, painted = k * 5 + (side > 0 ? 7 : 0);
         for (let guard = 0; guard < 12 && at < s0 + 79; guard++) {
           const pickKind = rnd();
           const kind = pickKind < 0.19 ? 0 : pickKind < 0.36 ? 1 : pickKind < 0.52 ? 2 : pickKind < 0.66 ? 3
@@ -3997,9 +4101,8 @@ export function initStructures(assets) {
           const along2 = turned ? 7 : wide;
           if (rnd() < 0.35) set = rnd() < 0.55 ? rnd() * 1.2 : 2 + rnd() * 3.5;
           const sj = at + along2 / 2, d = side * (18.6 + set + (turned ? (wide - 7) / 2 : 0));
-          let c = Math.floor(rnd() * walls.length);
-          if (c === painted) c = (c + 3) % walls.length;
-          painted = c;
+          painted += 1 + (rnd() < 0.3 ? 2 : 0);
+          const c = ((painted % walls.length) + walls.length) % walls.length;
           if (rnd() < city * 0.94) {
             put(name, sj, d, { y: ctx.roadY(sj) - 0.3, rot: facing(ctx, sj, side) + (turned ? (rnd() < 0.5 ? 1 : -1) * Math.PI / 2 : 0) + (rnd() - 0.5) * 0.09, scale: [1, 0.93 + rnd() * 0.16, 1], color: C(walls[c]) });
             if (set > 1.8) {

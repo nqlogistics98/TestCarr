@@ -22,8 +22,17 @@ Do not start a second copy while it is still running. The four older workflows a
 Already done: signs for all 51 destinations, europe-north audit, display artefacts, scanned plants wired in
 (scans-hook.py applied), reference sheets for every place.
 
+## Faults reported across owners (fix after the running workflow, one helper)
+- roadside billboards on the Europe coast/hills scenes and rural Iceland (signs*.js)
+- Iceland hill scene: dark boulders look like molehills (world.js: fewer, smaller, lighter)
+- Shonan has no coast tram: places/host.js gives built-in scenes no events
+- Rio paragliders read as dark specks; Mexico, Brazil and Peru signs use the Vienna (European) fallback forms
+- plain far riverbank (places/engine.js); Da Lat greenhouses all alike (vietnam.js);
+  an unidentified brown object on the Mediterranean shoulder
+Done: red bridge behind Miami removed (backdrop.js). Before/after roadside sheet sent to the user ~20:15 UTC.
+
 ## After that workflow
-1. Send the user before/after shots (promised): before = scratchpad beforeland/a/{dalat,wall,usmt,japan}.png,
+1. (sent) Before/after shots: before = scratchpad beforeland/a/{dalat,wall,usmt,japan}.png,
    after = scratchpad r2/roadside/after/ (same names; views vn-dalat s=1500, cn-greatwall s=1200, usa scene 2 s=600,
    japan scene 2 s=900, wx=spring). `node wip/harness/sheet.cjs beforeland/a r2/roadside/after out.jpg name:label ...`
 2. Performance pass (triangle budget 1.5M, load only what the place needs, faster start, ground-cover chunk cost).

@@ -725,8 +725,9 @@ function coconut(b, at, r, tint, detail = 1) {
   const p = g.attributes.position, n = g.attributes.normal, v = V(), m = V();
   const first = b.p.length / 3;
   for (let i = 0; i < p.count; i++) {
-    m.fromBufferAttribute(n, i);
     v.fromBufferAttribute(p, i);
+    // round even with a handful of faces: three's own normals are flat at detail 0 and show every facet
+    if (detail) m.fromBufferAttribute(n, i); else m.copy(v).normalize();
     v.y *= 1.25;
     v.add(at);
     b.vertex(v, m, v.x * 20, v.y * 20, tint, [bend(v.y), 0.15, 0, 0]);
@@ -898,14 +899,44 @@ function traveller(seed, lod) {
   return { wood, leaves };
 }
 
-// Persimmon after the leaves have gone: dark crooked boughs hung with orange fruit.
+// Persimmon after the leaves have gone: dark crooked boughs hung with orange fruit, each some 8 cm on a
+// five-metre tree, in twos and threes close under the twigs.
 const persimmonFruit = ({ wood, rnd, lod, centres }) => {
-  for (let i = 0; i < (lod ? 36 : 110); i++) {
+  for (let i = 0; i < (lod ? 26 : 64); i++) {
     const c = centres[Math.floor(rnd() * centres.length)];
-    const at = c.p.clone().add(V(rnd.range(-1, 1) * c.r, rnd.range(-0.8, 0.3) * c.r, rnd.range(-1, 1) * c.r));
-    coconut(wood, at, lod ? 0.024 : 0.0165, i % 4 ? [0.85, 0.24, 0.01] : [0.7, 0.12, 0.008], 0);
+    // (close about the twig's end, among its last leaves: further out they would hang in the air)
+    const at = c.p.clone().add(V(rnd.range(-0.45, 0.45) * c.r, rnd.range(-0.45, 0.15) * c.r, rnd.range(-0.45, 0.45) * c.r));
+    const n = lod ? 1 : 1 + Math.floor(rnd() * 2.6), tint = i % 4 ? [0.8, 0.25, 0.012] : [0.62, 0.11, 0.008];
+    for (let j = 0; j < n; j++) {
+      const r = (lod ? 0.012 : 0.0082) * rnd.range(0.85, 1.15);
+      coconut(wood, at.clone().add(V(rnd.range(-1.7, 1.7) * r, rnd.range(-1.2, 0.8) * r - j * r, rnd.range(-1.7, 1.7) * r)), r, tint, 0);
+    }
   }
 };
+
+// Tree fern (Cyathea, of the wet mountain forests): a dark, fibrous trunk and one flat crown of long,
+// finely cut fronds that arch out and down, with last year's hanging brown beneath.
+function treefern(seed, lod) {
+  const rnd = random(seed), wood = new Builder(), leaves = new Builder();
+  const H = rnd.range(0.56, 0.68), lx = rnd.range(-0.05, 0.05), lz = rnd.range(-0.05, 0.05);
+  limb(wood, curve3(V(0, -0.03, 0), V(lx * 0.3, H * 0.5, lz * 0.3), V(lx, H, lz)),
+    (t) => 0.026 + 0.014 * Math.max(0, 1 - t * 6) + 0.004 * Math.sin(t * 70) ** 2, lod ? 6 : 10, lod ? 4 : 18, { tint: [0.2, 0.13, 0.08], repeat: 2.4, lumps: 0.2, stiff: 1.5 });
+  const head = V(lx, H, lz);
+  const volume = { centre: head.clone().add(V(0, -0.05, 0)), radii: V(0.36, 0.2, 0.36), core: 0.55 };
+  const count = lod ? 12 : 21;
+  for (let i = 0; i < count; i++) {
+    const age = i / (count - 1), yaw = i * 2.39996 + rnd.range(-0.2, 0.2);
+    const len = rnd.range(0.34, 0.44) * lerp(0.72, 1, clamp01(age * 2.5));
+    card(leaves, 'airy', head, dirFrom(yaw, lerp(0.95, 0.04, age) + rnd.range(-0.1, 0.1)), len, len * (lod ? 0.6 : 0.46),
+      { face: UP, droop: lerp(0.3, 0.6, age), fold: 0.22, rows: lod ? 3 : 7, cols: 2, volume, tint: shade(rnd, [0.8, 1.0, 0.74], 0.1), swing: 1.6, phase: rnd() });
+  }
+  for (let i = 0; i < (lod ? 3 : 7); i++) {
+    const yaw = i * 2.1 + rnd.range(-0.4, 0.4);
+    card(leaves, 'palm_dead', head.clone().add(V(0, -0.015, 0)), dirFrom(yaw, rnd.range(-1.15, -0.85)), rnd.range(0.14, 0.2), 0.05,
+      { face: dirFrom(yaw, 0.4), along: true, rows: 2, volume, tint: shade(rnd, [0.62, 0.6, 0.6]), swing: 0.7, phase: rnd() });
+  }
+  return { wood, leaves };
+}
 
 // Frangipani: blunt grey candelabra branches, a rosette of leaves and flowers at every tip.
 function frangipani(seed, lod) {
@@ -1193,7 +1224,7 @@ const LEAFY = {
   // Utah juniper: a short, twisted, shaggy trunk under a dense, dark, grey-green head
   juniper: [[0.08, 0.42, 0.52, 0.42], [0.12, 0.34, 0.54, 0.44], [0.06, 0.48, 0.46, 0.38]].map(([fork, spread, crown, high], i) => (
     { fork, spread, crown, high, limbs: 6 + (i % 2), cell: ['cypress'], cards: 390, size: 0.15, tint: [1.08, 1.1, 1.02], trunkR: 0.058, twisty: 0.1, core: 0.5 })),
-  persimmon: [0, 1].map((i) => ({ fork: 0.2 + i * 0.05, spread: 0.46, crown: 0.62, high: 0.3, limbs: 6 - i, cell: ['maple_gold'], cards: 40 + i * 30, size: 0.14, tint: [1.2, 0.66, 0.4], trunkR: 0.032, twisty: 0.085, bark: [0.085, 0.062, 0.045], extra: persimmonFruit })),
+  persimmon: [0, 1].map((i) => ({ fork: 0.2 + i * 0.05, spread: 0.46, crown: 0.62, high: 0.3, limbs: 6 - i, cell: ['maple_gold'], cards: 40 + i * 30, size: 0.14, tint: [1.2, 0.66, 0.4], trunkR: 0.03, twisty: 0.085, bark: [0.4, 0.33, 0.27], extra: persimmonFruit })),
 };
 const leafy = (name, bark = 'broad') => [bark, LEAFY[name].map((style, i) => (lod) => broadleaf(200 + name.length * 31 + i * 7, lod, style))];
 
@@ -1202,7 +1233,7 @@ const LATER = {
   ...Object.fromEntries(['camphor', 'plane', 'flame', 'raintree', 'tamarind', 'sao', 'pipal', 'banyan', 'acacia', 'lemon', 'osman'].map((n) => [n, leafy(n)])),
   maple: leafy('maple'),
   birch: leafy('birch', 'birch'),
-  persimmon: leafy('persimmon', 'smooth'),
+  persimmon: leafy('persimmon', 'broad'),
   juniper: leafy('juniper', 'pine'),
   mangrove: leafy('mangrove'),
   blossom: leafy('blossom'),
@@ -1218,7 +1249,7 @@ const LATER = {
   bamboo: ['smooth', [{ culms: 15 }, { culms: 11, lean: 0.14 }, { culms: 18, lean: 0.24 }].map((st, i) => (lod) => bamboo(40 + i * 13, lod, st))],
   banana: ['smooth', [2, 9].map((s) => (lod) => banana(s, lod))],
   areca: ['palm', [4, 19].map((s) => (lod) => palm(s, lod, { high: 0.86, lean: [0, 0.035], girth: 0.6, shaft: 0.11, fronds: 0.4, pitch: [1.3, 0], len: [0.2, 0.28], droop: [0.25, 0.62], dead: 0, nuts: 12, bark: [1.5, 1.55, 1.3] }))],
-  treefern: ['palm', [8, 21].map((s) => (lod) => palm(s, lod, { high: 0.6, girth: 1.5, shaft: 0, bark: [0.75, 0.55, 0.4], fronds: 0.5, pitch: [1.05, 0.08], len: [0.32, 0.46], droop: [0.35, 0.72], dead: 0, nuts: 0 }))],
+  treefern: ['palm', [8, 21].map((sd) => (lod) => treefern(sd, lod))],
   nypa: ['palm', [6, 17, 25].map((s) => (lod) => palm(s, lod, { high: 0.02, lean: [0, 0.02], girth: 0, shaft: 0, fronds: 1.05, foot: 0.24, wide: 1.2, pitch: [1.45, 0.34], len: [0.56, 0.95], droop: [0.1, 0.46], dead: 0, nuts: 0 }))],
   redpine: ['pine', [7, 23].map((s) => (lod) => pine(s, lod, { lean: 0.17, from: 0.5, spread: 0.95, bark: [1.7, 1.02, 0.68] }))],
   dalatpine: ['pine', [9, 31, 44].map((s) => (lod) => pine(s, lod, { lean: 0.035, from: 0.5, spread: 0.66, slim: 0.72, bark: [1.3, 0.95, 0.72], tint: [1.08, 1.14, 0.95] }))],
@@ -1686,7 +1717,7 @@ function paintedBark(kind) {
 }
 
 /* ---------- the forest ---------- */
-const NEAR = 46, MID = 120, BAND0 = 5, BAND1 = 10, SHADOW_REACH = 85;
+const NEAR = 32, MID = 92, BAND0 = 4, BAND1 = 10, SHADOW_REACH = 62;
 const CAPACITY = [200, 260, 700], FAR_CAPACITY = 14000;
 
 // Geometry that shares vertex data but carries its own per-instance attributes.
@@ -1801,18 +1832,33 @@ export class Forest {
       top: Math.max(1, box.max.y),
       sheds: name === 'sakura',
     };
-    // near / mid with shadows / mid without
-    variant.buckets = [0, 1, 1].map((lod, i) => {
-      const n = CAPACITY[i];
+    // near / mid with shadows / mid without / out of view, there for its shadow only
+    variant.buckets = [0, 1, 1, 1].map((lod, i) => {
+      const n = CAPACITY[i === 3 ? 1 : i];
       const matrix = dynamic(n, 16), color = dynamic(n, 3), fade = dynamic(n, 1);
-      const meshes = [[lods[lod].wood, this.wood[bark], this.woodDepth[bark]], [lods[lod].leaves, this.leaf, this.leafDepth]].filter(([geo]) => geo.attributes.position.count).map(([geo, mat, depth]) => {
-        const mesh = new THREE.InstancedMesh(instanced(geo, { aFade: fade }), mat, 1);
+      const meshes = [[lods[lod].wood, this.wood[bark], this.woodDepth[bark], lods[1].wood], [lods[lod].leaves, this.leaf, this.leafDepth, lods[1].leaves]].filter(([geo]) => geo.attributes.position.count).map(([geo, mat, depth, light]) => {
+        // A shadow has no use for the full tree's detail: the near mesh carries the light tree after the
+        // full one, and the shadow pass draws that part alone.
+        const both = i === 0 && geo.index && light.attributes.position.count ? mergeGeometries([geo, light]) : null;
+        const mesh = new THREE.InstancedMesh(instanced(both || geo, { aFade: fade }), mat, 1);
+        if (both) {
+          const full = geo.index.count, rest = both.index.count - full, g = mesh.geometry;
+          g.setDrawRange(0, full);
+          mesh.onBeforeShadow = () => g.setDrawRange(full, rest);
+          mesh.onAfterShadow = () => g.setDrawRange(0, full);
+        }
         mesh.instanceMatrix = matrix;
         mesh.instanceColor = color;
         mesh.count = 0;
         mesh.visible = false;
         mesh.frustumCulled = false;
-        mesh.castShadow = i < 2;
+        mesh.castShadow = i !== 2;
+        if (i === 3) {
+          const g = mesh.geometry;
+          g.setDrawRange(0, 0);
+          mesh.onBeforeShadow = () => g.setDrawRange(0, Infinity);
+          mesh.onAfterShadow = () => g.setDrawRange(0, 0);
+        }
         mesh.receiveShadow = true;
         mesh.customDepthMaterial = depth;
         this.group.add(mesh);
@@ -1961,6 +2007,8 @@ export class Forest {
         if (!seen && !close) continue;
         const d = Math.sqrt(flat) * t.lod;
         const v = t.variant;
+        // behind the camera or beside it: its shadow may still fall into view, the tree itself cannot be seen
+        if (!seen) { put(v.buckets[3], t, z, 1); continue; }
         const a = clamp01((d - near + BAND0) / (2 * BAND0)), b = clamp01((d - mid + BAND1) / (2 * BAND1));
         if (a < 1) put(v.buckets[0], t, z, a > 0 ? -a : 1);
         if (a > 0 && b < 1) put(v.buckets[close ? 1 : 2], t, z, a < 1 ? a : b > 0 ? -b : 1);

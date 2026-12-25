@@ -432,10 +432,6 @@ function scooterFar(b, { paint = '#b81d22', top = '#8fb4d8', helmet = '#c8322a',
 const SHIRTS = ['#7ea6d0', '#e9e6de', '#2f3440', '#c24a4a', '#6c8c5a', '#d9a0b4', '#4a5878', '#c8b088', '#8a5a98', '#e2a02c'];
 const HELMETS = ['#c8322a', '#1f5fae', '#e8e6e0', '#1a1a1e', '#e88ab0', '#3f8a5a', '#f0b41c', '#8c8f96'];
 const BODIES = ['#b81d22', '#1c2430', '#15161a', '#2450a0', '#8c9096', '#d8d6d0', '#6a1a2a'];
-function riderLook(rnd) {
-  const woman = rnd() < 0.45;
-  return { top: pick(rnd, SHIRTS), bottom: pick(rnd, ['#2c3040', '#3c4a66', '#22222a', '#6a5a48']), hat: 'helmet', helmet: pick(rnd, HELMETS), skin: pick(rnd, SKIN), long: woman && rnd() < 0.7, mask: rnd() < (woman ? 0.75 : 0.35) ? pick(rnd, ['#d8d4ce', '#6c8cb0', '#d89aa8', '#2a2c34']) : null, k: woman ? 0.95 : 1 };
-}
 // water buffalo: broad grey-black body, long sweeping crescent horns
 function buffalo(b, { graze = true } = {}) {
   const hide = 'paint#3f3a37', pale = 'paint#575049';
@@ -486,6 +482,22 @@ function pig(b, x, z, ry) {
 /* ============================ Vietnamese buildings and street things ============================ */
 const PASTEL = ['#ecd9a4', '#cfe2d0', '#f2ccb0', '#c9d8ec', '#f2e8d2', '#e8bba4', '#dcd0e8', '#f4d77e'];
 // the narrow, deep "tube house" (nhà ống): shop below, balconies above, water tank on the roof
+// a one-storey house of the fishing villages at both ends of the pass: lime-washed walls, a red
+// tile roof, a porch on two slim posts and a water jar by the door
+function coastHouse(b, v) {
+  const w = [6.6, 5.6, 7.2][v], d = 6, x0 = -w / 2, x1 = w / 2, zf = d / 2 - 0.6;
+  const wall = ['plaster#f2d894', 'plaster#b8dcd6', 'plaster#f3e9da'][v], frame = ['paint#3f7a8c', 'paint#4a6a52', 'paint#8a5a3c'][v];
+  b.box(x0 - 0.2, -1.5, -d / 2 - 0.2, x1 + 0.2, 0.3, d / 2 + 1.1, 'concrete#b0a698');
+  b.facade({ x0, x1, y0: 0.3, z: zf, floors: 1, fh: 3, bays: 3, wall, win: `shutters${['#3f7a8c', '#4f7a5a', '#8a5a3c'][v]}`, ww: 0.6, wh: 0.55, frame, door: 1, doorFill: 'door#6f8288', cornice: false });
+  b.quad(V(x1, 0.3, zf), V(x1, 0.3, -d / 2), V(x1, 3.3, -d / 2), V(x1, 3.3, zf), wall);
+  b.quad(V(x0, 0.3, -d / 2), V(x0, 0.3, zf), V(x0, 3.3, zf), V(x0, 3.3, -d / 2), wall);
+  b.quad(V(x1, 0.3, -d / 2), V(x0, 0.3, -d / 2), V(x0, 3.3, -d / 2), V(x1, 3.3, -d / 2), wall);
+  if (v === 1) b.gable(0, 3.3, -0.3, w, d - 0.6, 1.7, 'tile#c4563a', { over: 0.45, wall });
+  else b.hip(0, 3.3, -0.3, w, d - 0.6, 1.8, v ? 'tile#a85438' : 'tile#bc6440', { over: 0.55 });
+  b.quad(V(x0, 2.72, d / 2 + 0.95), V(x1, 2.72, d / 2 + 0.95), V(x1, 3.26, zf), V(x0, 3.26, zf), v === 2 ? 'metal#4a7894' : 'tile#c2603c', { double: true });
+  for (const x of [x0 + 0.15, x1 - 0.15]) b.cyl(x, 0.3, d / 2 + 0.82, 0.07, 0.06, 2.45, wall, { seg: 7 });
+  b.lathe(x1 - 0.75, 0.3, d / 2 + 0.3, [[0.16, 0], [0.32, 0.26], [0.23, 0.56], [0.27, 0.62]], 'paint#74462e', { seg: 10 });
+}
 function tubeHouse(b, rnd, { w = 4.2, floors = 4, colour = PASTEL[0], sign = null, roof = 'flat', d = 9 } = {}) {
   const gf = 3.5, fh = 3.1, H = gf + (floors - 1) * fh, x0 = -w / 2, x1 = w / 2, zf = d / 2;
   const wall = `plaster${colour}`, trim = `paint${pick(rnd, ['#f4f1e8', '#8a5a3c', '#4a6a72', '#e8e0c8'])}`;
@@ -688,7 +700,7 @@ function karst(rockMat, leafMat, seed, { h = 60, r = 24, kind = 0, detail = 1 } 
   const ph = rnd() * 10;
   const radius = (u, a) => {
     const base = kind === 1 ? Math.pow(Math.max(0, 1 - Math.pow(u, 2.3)), 0.52)
-      : kind === 3 ? (u < 0.18 ? 0.7 + u * 1.2 : u < 0.62 ? 0.92 + 0.14 * Math.sin((u - 0.18) * 7) : Math.sqrt(Math.max(0, 1 - ((u - 0.62) / 0.385) ** 2)) * 0.98)
+      : kind === 3 ? (u < 0.18 ? 0.95 - u * 0.17 : u < 0.62 ? 0.92 + 0.14 * Math.sin((u - 0.18) * 7) : Math.sqrt(Math.max(0, 1 - ((u - 0.62) / 0.385) ** 2)) * 0.98)
         : (u < 0.6 ? 1.0 - 0.2 * u : 0.88 * Math.sqrt(Math.max(0, 1 - ((u - 0.6) / 0.405) ** 2)));
     const notch = u < 0.07 ? 0.84 + 0.16 * smooth(0.028, 0.07, u) - 0.1 * (1 - smooth(0.0, 0.045, u)) * 0 : 1;
     const lobes = 1 + 0.34 * fbm(Math.cos(a) * 1.7 + ph, Math.sin(a) * 1.7 + u * 2.2, 3);
@@ -1387,8 +1399,8 @@ function hlInit(assets, kit) {
     },
     trongmai(f) {
       // Hòn Trống Mái: the two rocks like a cockerel and a hen leaning towards each other
-      f.put('hl_cock', f.at + 24, 54, { y: f.level - 0.8, rot: f.heading(f.at) - 0.25 });
-      f.put('hl_hen', f.at + 42, 58, { y: f.level - 0.8, rot: f.heading(f.at) + Math.PI - 0.2 });
+      f.put('hl_cock', f.at + 24, 54, { y: f.level - 2.2, rot: f.heading(f.at) - 0.25 });
+      f.put('hl_hen', f.at + 42, 58, { y: f.level - 2.2, rot: f.heading(f.at) + Math.PI - 0.2 });
       return boats(f, [{ part: 'hl_sail', s: f.at + 100, d: 96, rot: along(f, f.at), drift: 0.3, y: -0.35 }]);
     },
     deck(f) { f.put('hl_deck', f.at + 6, f.half + 9, { y: f.roadY(f.at) - 0.15, rot: f.heading(f.at) - Math.PI / 2 }); },
@@ -1956,7 +1968,7 @@ function spInit(assets, kit) {
   t.blades('sp_reed', { clump: 'tussock', h: 1.0, w: 0.72, tint: '#cbdc9c' });
   t.stone('sp_rock', (s, r) => { boulder(s, r, 0, 0.6, 0, 1.6, 1.2, 1.4, '#7c7a70', 0.7); boulder(s, r, 1.4, 0.2, 0.7, 0.8, 0.6, 0.7, '#8a867a', 0.5); });
   // outcrops lying back with the slope (+x is downhill, towards the road)
-  t.stone('sp_crag', (s, r) => { for (let i = 0; i < 11; i++) { const x = r() * 8 - 4; boulder(s, r, x, (3 - x) * 0.55 + r() * 1.4 - 1.2, r() * 9 - 4.5, 1.4 + r() * 1.4, 1.2 + r() * 1.3, 1.5 + r() * 1.3, pick(r, ['#6c6a60', '#807c70', '#5c6052']), 0.8); } });
+  t.stone('sp_crag', (s, r) => { for (let i = 0; i < 11; i++) { const x = r() * 8 - 4; boulder(s, r, x, (3 - x) * 0.45 + r() * 1.1 - 1.2, r() * 9 - 4.5, 1.3 + r() * 1.3, 1.1 + r() * 1.1, 1.4 + r() * 1.2, pick(r, ['#8e8b7e', '#a09b8b', '#7c8068']), 0.95); } });
   t.stone('sp_bigrock', (s, r) => boulder(s, r, 0, 0.7, 0, 1.9, 1.3, 1.35, '#968e7e', 0.15));
 
   for (let v = 0; v < 2; v++) t.make(`sp_house${v}`, (b) => hmongHouse(b, rng(150 + v), v));
@@ -2039,7 +2051,7 @@ function spInit(assets, kit) {
         if (r() < 0.16) { f.put(`sp_villa${(r() * 2) | 0}`, s, d + side * 3, { face: 'road', y: f.roadY(s) - 0.2 }); f.reserve(s - 6, s + 6, d - 6, d + 6); } else { f.put(`sp_hotel${(r() * 3) | 0}`, s, d, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3.5, s + 3.5, d - 5, d + 5); }
       }
       if (id === 'thitran' && s % 31 === 12) f.put('sp_tree', s, (r() < 0.5 ? -1 : 1) * (18 + r() * 8), { rot: r() * TAU, scale: 0.9 });
-      if (id === 'rung' && s % 26 === 11 && (s < 860 || s > 936) && (s < 1390 || s > 1450)) { const d = -(13 + r() * 4); f.put('sp_crag', s, d, { y: f.groundY(s, d + 2) - 1.4, rot: r() * 0.3 - 0.15, scale: 0.8 + r() * 0.5 }); for (let i = 0; i < 3; i++) f.put(i === 1 ? 'sp_fern' : 'sp_bush', s + (i - 1) * 3, d - 1.5, { y: f.groundY(s, d - 1) + 0.6 + r(), rot: r() * TAU, scale: 0.6 + r() * 0.6 }); }
+      if (id === 'rung' && s % 26 === 11 && (s < 860 || s > 936) && (s < 1390 || s > 1450)) { const d = -(11 + r() * 2); f.put('sp_crag', s, d, { y: f.groundY(s, d + 1) - 1.3, rot: r() * 0.3 - 0.15, scale: 0.55 + r() * 0.3 }); for (let i = 0; i < 4; i++) f.put('sp_bush', s + (i - 1.5) * 2.2, d - 1 - (i % 2), { y: f.groundY(s, d - 1) + 0.2 + r() * 0.6, rot: r() * TAU, scale: 0.8 + r() * 0.6 }); }
       // hamlets of the valley: houses set on the fields beside the road
       if (id === 'tavan' && s % 23 === 9 && r() < 0.8 && weight(s) > 0.9) {
         const side = r() < 0.5 ? -1 : 1, d = side * (13.5 + r() * (r() < 0.6 ? 6 : 26));
@@ -2094,7 +2106,7 @@ function spInit(assets, kit) {
     mossrocks(f) {
       for (let i = 0; i < 9; i++) { const s = f.at + i * 8, d = (i % 2 ? 1 : -1) * (f.half + 2.4 + f.rnd() * 2); f.put('sp_rock', s, d, { y: f.groundY(s, d) - 0.2, rot: f.rnd() * 6, scale: 0.7 + f.rnd() * 0.6 }); f.put('sp_fern', s + 3, -d * 1.2, { y: f.groundY(s + 3, -d * 1.2) - 0.3, scale: 0.8 + f.rnd() * 0.4 }); }
     },
-    ferns(f) { for (let i = 0; i < 16; i++) { const s = f.at + i * 5, d = (i % 2 ? 1 : -1) * (f.half + 2 + f.rnd() * 6); f.put('sp_fern', s, d, { y: f.groundY(s, d) - 0.2, rot: f.rnd() * 6, scale: 0.8 + f.rnd() * 0.6 }); } },
+    ferns(f) { for (let i = 0; i < 16; i++) { const s = f.at + i * 5, d = (i % 2 ? 1 : -1) * (f.half + 2 + f.rnd() * 6); f.put('sp_fern', s, d, { y: f.groundY(s, d) - 0.2, rot: f.rnd() * 6, scale: 0.5 + f.rnd() * 0.35 }); } },
     viewdeck(f) { f.put('sp_deck', f.at, f.half + 5, { y: f.roadY(f.at) - 0.1, rot: f.heading(f.at) - Math.PI / 2 }); f.reserve(f.at - 8, f.at + 8, 3, 12); },
     harvest(f) {
       for (const [ds, d] of [[0, 10.5], [16, 13], [30, -11], [46, 16], [58, -12.5]]) onField(f, 'sp_thresh', f.at + ds, d, { rot: ds * 0.7 });
@@ -2241,7 +2253,6 @@ const SAPA = {
           { kind: 'sp_samu', per100: 18, d: [6, 60], scale: [0.6, 1.25] },
           { kind: 'sp_tree', per100: 14, d: [7, 60], scale: [0.7, 1.2] },
           { kind: 'sp_bamboo', per100: 6, d: [5.5, 24], scale: [0.6, 1.0] },
-          { kind: 'sp_fern', per100: 6, d: [5, 22], scale: [0.7, 1.3] },
           { kind: 'sp_bush', per100: 40, d: [3.8, 20], scale: [0.6, 1.4] },
           { kind: 'sp_forest', per100: 26, d: [28, 190], scale: [0.7, 1.4] },
           { kind: 'fern', per100: 40, d: [3.6, 9], h: [0.4, 0.9] },
@@ -3476,8 +3487,10 @@ function waterBus(b, flag) {
 // motorbikes without end: near ones in full, the rest as light shapes
 function swarm(f, variants, { lanes, spacing = 6.5, back = 60, front = 220, near = 55, seed = 4 }) {
   const r = rng(seed), L = back + front, bikes = [];
+  let k = 0;
   for (const [d, dir] of lanes) for (let u = r() * spacing; u < L; u += spacing * (0.45 + r() * 1.1)) {
-    bikes.push({ u, d: d + (r() - 0.5) * 0.55, dir, v: (dir > 0 ? 8.4 : 8.8) + r() * 3.4, k: (r() * variants.length) | 0, phase: r() * 6 });
+    k = (k + 1 + ((r() * (variants.length - 1)) | 0)) % variants.length; // never the same bike twice running
+    bikes.push({ u, d: d + (r() - 0.5) * 0.55, dir, v: (dir > 0 ? 8.4 : 8.8) + r() * 3.4, k, phase: r() * 6 });
   }
   const make = (geo, mat, cap, shadow) => {
     const m = new THREE.InstancedMesh(geo, mat, cap);
@@ -3577,12 +3590,12 @@ function sgInit(assets, kit) {
     const r = rng(456);
     for (let i = 0; i < 40; i++) { const x = range(r, -3, 3), z = range(r, -2, 2); b.tri(V(x, 0.02, z), V(x + 0.35, 0.16, z - 0.15), V(x + 0.3, 0.05, z + 0.3), 'leaf#4c7c24'); b.tri(V(x, 0.02, z), V(x - 0.3, 0.05, z + 0.25), V(x - 0.3, 0.14, z - 0.2), 'leaf#5c902c'); }
   });
-  // motorbike variants for the swarm
-  const variants = [0, 1, 2, 3, 4, 5, 6].map((i) => {
-    const r = rng(470 + i);
-    const look = riderLook(r), back = i % 3 === 0 ? riderLook(r) : null, paint = pick(r, BODIES);
-    const type = ['cub', 'scooter2', 'cub2', 'scooter', 'cubCargo', 'cub', 'cubBlossom'][i];
-    const at = (lod) => vehiclePart(type, { paint, paint2: look.helmet, seed: (i * 0.37) % 1, face: 1, lod });
+  // motorbike variants for the swarm; the seeds are chosen so that no two riders dress alike
+  // (the vehicle material picks the driver's and passenger's clothes from the seed)
+  const WEAR = [0.3895, 0.0105, 0.2035, 0.3135, 0.0895, 0.2645, 0.2115, 0.0345];
+  const variants = ['cub', 'scooter2', 'cub2', 'scooter', 'cubCargo', 'cub', 'cubBlossom', 'scooterBox'].map((type, i) => {
+    const r = rng(470 + i), paint = pick(r, BODIES), paint2 = HELMETS[(i * 3) % HELMETS.length];
+    const at = (lod) => vehiclePart(type, { paint, paint2, seed: WEAR[i], face: 1, lod });
     const full = at(0), mid = at(1), far = at(2);
     kit.own(full[0]); kit.own(mid[0]); kit.own(far[0]);
     return { full, mid, far };
@@ -4442,7 +4455,7 @@ function hvInit(assets, kit) {
   t.blades('hv_grass', { clump: 'grass_a', h: 0.6, w: 0.95 });
   t.blades('hv_lau', { clump: 'tussock', h: 1.55, w: 0.9 });
   t.stone('hv_rock', (s, r) => { boulder(s, r, 0, 0.7, 0, 1.8, 1.4, 1.5, '#7c746a', 0.45); boulder(s, r, 1.6, 0.3, 0.7, 1.0, 0.8, 0.9, '#948a7c', 0.3); });
-  t.stone('hv_cliff', (s, r) => { for (let i = 0; i < 13; i++) boulder(s, r, r() * 5 - 2.5, r() * 6 - 1, r() * 14 - 7, 1.4 + r() * 2, 1.4 + r() * 2.4, 1.4 + r() * 2, pick(r, ['#6c655a', '#857c6e', '#5c584e']), 0.65); });
+  t.stone('hv_cliff', (s, r) => { for (let i = 0; i < 13; i++) boulder(s, r, r() * 5 - 2.5, r() * 6 - 1, r() * 14 - 7, 1.4 + r() * 2, 1.4 + r() * 2.4, 1.4 + r() * 2, pick(r, ['#9a9282', '#aca290', '#868a70']), 0.85); });
   t.stone('hv_searock', (s, r) => { for (let i = 0; i < 9; i++) boulder(s, r, r() * 12 - 6, r() * 1.4, r() * 12 - 6, 1.2 + r() * 2.2, 0.9 + r() * 1.6, 1.2 + r() * 2, pick(r, ['#5c564c', '#776e62']), 0.1); });
   t.make('hv_surf', (b) => { const r = rng(617); for (let i = 0; i < 40; i++) { const z = i - 20, x = Math.sin(i * 0.6) * 1.2 + r() * 0.8, w = 0.6 + r() * 1.6; b.quad(V(x - w, 0, z), V(x + w * 0.4, 0, z + 1.2), V(x + w, 0.02, z - 0.1), V(x - w * 0.2, 0.02, z - 1), 'paint#f4f8f8'); } });
   t.make('hv_jars', (b) => fishJars(b, rng(618)));
@@ -4460,8 +4473,9 @@ function hvInit(assets, kit) {
   t.make('hv_eat', (b) => eatery(b, rng(626)));
   for (let v = 0; v < 2; v++) t.make(`hv_thung${v}`, (b) => thung(b, rng(627 + v)));
   for (let v = 0; v < 2; v++) t.make(`hv_boat${v}`, (b) => bluBoat(b, flag, rng(629 + v)));
+  for (let v = 0; v < 3; v++) t.make(`hv_low${v}`, (b) => coastHouse(b, v));
   for (let v = 0; v < 3; v++) {
-    const o = { w: [4.6, 5.2, 4.2][v], floors: [2, 2, 3][v], colour: PASTEL[[4, 1, 7][v]], sign: sg[[0, 3, 4][v]], roof: 'tile', d: 7 };
+    const o = { w: [4.6, 5.2, 4.2][v], floors: [2, 2, 2][v], colour: PASTEL[[4, 1, 7][v]], sign: sg[[0, 3, 4][v]], roof: 'tile', d: 7 };
     t.lod(`hv_house${v}`, (b) => tubeHouse(b, rng(631 + v), o), (b) => tubeFar(b, o));
   }
   for (let v = 0; v < 2; v++) t.make(`hv_raft${v}`, (b) => raftHouse(b, v, rng(635 + v)));
@@ -4499,7 +4513,7 @@ function hvInit(assets, kit) {
         if (s % 40 === 20) f.put('hv_surf', s, 45.5 + 2 * Math.sin(s / 30), { y: f.level + 0.07, rot: f.heading(s) });
         if (s % 7 === 3) for (const side of id === 'namo' ? [-1] : [1]) {
           const d = side * (edge + 6);
-          if (r() < 0.75 && f.free(s, d, 3)) { f.put(`hv_house${(r() * 3) | 0}`, s, d, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3.5, s + 3.5, d - 5, d + 5); }
+          if (r() < 0.75 && f.free(s, d, 3)) { const k = (r() * 8) | 0; f.put(k < 6 ? `hv_low${k % 3}` : `hv_house${k % 3}`, s, d, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3.5, s + 3.5, d - 5, d + 5); }
         }
         if (s % 90 === 44) f.put(`hv_boat${(r() * 2) | 0}`, s, 70 + r() * 80, { y: f.level - 0.2, rot: r() * TAU });
         if (s % 14 === 7 && r() < 0.5) { const d = 33 + r() * 9; f.put(`hv_thung${(r() * 2) | 0}`, s, d, { y: f.groundY(s, d) - 0.03, rot: r() * 6 }); }

@@ -36,7 +36,9 @@ export function hash(n) {
 
 // How the land rises in each region.
 const TERRAIN = {
-  usa: { coast: 0.7, hill: 0.4, ridge: 0.8 },
+  // (Miami Beach is dead flat: a little dune and nothing on the horizon; `shoreRidge` 0 keeps the
+  // canyon's ridges out of it)
+  usa: { coast: 0.07, hill: 0.4, ridge: 0.8, shoreRidge: 0 },
   europe: { coast: 2.4, hill: 1.1, ridge: 1.2 },
   japan: { coast: 1.7, hill: 0.8, ridge: 0.9 },
   iceland: { coast: 0.5, hill: 0.4, ridge: 0.55 },
@@ -57,7 +59,7 @@ export function groundY(s, d) {
     * (26 + 20 * Math.sin(s / 210 + d / 130) + 9 * Math.sin(s / 77 - d / 53));
 
   const shore = smooth(clamp01((a - 10) / 30));
-  const coastY = d < 0 ? y - 0.25 - shore * (y + 3) : y - 0.25 + off * (3 + bumps * 7) * shape.coast + ridge;
+  const coastY = d < 0 ? y - 0.25 - shore * (y + 3) : y - 0.25 + off * (3 + bumps * 7) * shape.coast + ridge * (shape.shoreRidge ?? 1);
   const cityY = y - 0.25;
   let hillY = y - 0.25 + off * (8 + bumps * 20 + 7 * Math.sin(s / 150 + d / 60)) * shape.hill + ridge * 1.5;
   if (id === 'usa') {

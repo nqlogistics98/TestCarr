@@ -144,6 +144,15 @@ export const BIOMES = {
       ['rooibos', 0.6, 2.5, 38, { tint: [1.2, 1.1, 0.85], herd: 4, scale: [0.6, 1.4] }], ['twigs', 0.35, 2, 34, { tint: DUSTY }], ['snag', 0.05, 6, 36]],
     rock: 'dryrock', rockTint: RED, density: 0.8,
   },
+  // the canyon country of the American West: grey-green sagebrush, rabbitbrush and bunch grass on red ground
+  canyon: {
+    lush: { drytuft: 3, straw: 1.5, dryturf: 1.5, tuft: 0.4 }, dry: { drytuft: 3, straw: 2, dryturf: 1 }, bare: { drytuft: 1, dryturf: 0.6, straw: 0.4 }, wood: { drytuft: 1, straw: 1 },
+    tints: { drytuft: [1.1, 1.02, 0.82], straw: [1.14, 1.02, 0.78] },
+    flowers: { share: 0.035, kinds: ['yellow', 'yellow', 'orange'] },
+    extras: [stones(11, 16, { tint: [1.35, 0.85, 0.62] }), rocks('dryrock', 0.4, 2, 40, { tint: RED, scale: [0.12, 1], herd: 5 }),
+      ['rooibos', 1.3, 2.2, 38, { tint: [0.92, 1.04, 1.04], herd: 4, scale: [0.5, 1.15] }], ['twigs', 0.25, 2, 34, { tint: DUSTY }], ['snag', 0.04, 8, 36]],
+    rock: 'dryrock', rockTint: RED, density: 0.9,
+  },
   // central Australia: spinifex hummocks on red sand
   outback: {
     lush: { drytuft: 3, straw: 2, dryturf: 1 }, dry: { drytuft: 3, straw: 2 }, bare: { drytuft: 1.1, dryturf: 0.5, straw: 0.4 }, wood: { straw: 1 },
@@ -247,7 +256,7 @@ export const BIOMES = {
 // destination -> biome; a list gives one for each stretch of its road, in order
 const PLACE = {
   // the four first regions, by what the chunk is (world.js)
-  'usa-coast': 'tropicaltown', 'usa-city': 'city', 'usa-hills': 'desert',
+  'usa-coast': 'tropicaltown', 'usa-city': 'city', 'usa-hills': 'canyon',
   'europe-coast': 'med', 'europe-city': 'city', 'europe-hills': 'alpine',
   'japan-coast': 'japan', 'japan-city': 'city', 'japan-hills': 'japan',
   'iceland-coast': 'blacksand', 'iceland-city': 'city', 'iceland-hills': 'volcanic',
