@@ -20,7 +20,7 @@ export const WEATHERS = [
   W('fog', 'Sương mù', '🌫️', { cloud: 0.55, wet: 0.35, haze: 1, near: 6, far: 260, wind: 0.02, mist: 0.7, stars: 0 }),
   W('partly', 'Mây rải rác', '⛅', { cloud: 0.32, wind: 0.25, stars: 0.4 }),
   W('broken', 'Nhiều mây', '🌥️', { cloud: 0.65, haze: 0.08, near: 210, far: 1300, wind: 0.3, stars: 0.15 }),
-  W('drizzle', 'Mưa phùn', '🌦️', { cloud: 0.9, rain: 0.16, wet: 0.7, haze: 0.5, near: 45, far: 560, wind: 0.1, stars: 0 }),
+  W('drizzle', 'Mưa phùn', '🌦️', { cloud: 0.8, rain: 0.09, wet: 0.55, haze: 0.3, near: 90, far: 820, wind: 0.08, mist: 0.2, stars: 0 }),
   W('downpour', 'Mưa như trút', '☔', { cloud: 1, storm: 0.4, rain: 1, wet: 1, haze: 0.75, near: 12, far: 300, wind: 0.5, stars: 0 }),
   W('rainbow', 'Cầu vồng sau mưa', '🌈', { cloud: 0.3, rain: 0.03, wet: 0.85, haze: 0.06, near: 230, far: 1350, wind: 0.2, rainbow: 1, sunBehind: 1, stars: 0 }),
   W('lightsnow', 'Tuyết nhẹ', '🌨️', { cloud: 0.7, snow: 0.2, cover: 0.45, haze: 0.2, near: 110, far: 900, wind: 0.12, stars: 0 }),
@@ -32,6 +32,8 @@ export const WEATHERS = [
   W('blossom', 'Gió hoa anh đào', '🌸', { cloud: 0.18, wind: 0.5, petals: 1, near: 240, far: 1300, stars: 0.4 }),
   W('aurora', 'Đêm cực quang', '🌌', { time: 'night', aurora: 1, stars: 0.85, wind: 0.08, near: 280, far: 1500 }),
   W('starry', 'Đêm đầy sao', '🌠', { time: 'night', stars: 1, wind: 0.07, near: 300, far: 1600 }),
+  // mild spring day: a bright, thin overcast with no glare and no rain
+  W('spring', 'Xuân dịu mát', '🍃', { cloud: 0.68, haze: 0.08, near: 220, far: 1300, wind: 0.2, mist: 0.12, stars: 0.1 }),
 ];
 const INDEX = Object.fromEntries(WEATHERS.map((w, i) => [w.key, i]));
 
@@ -39,19 +41,19 @@ const INDEX = Object.fromEntries(WEATHERS.map((w, i) => [w.key, i]));
 export const CLIMATE = {
   usa: {
     clear: 5, partly: 4, broken: 1.5, overcast: 1, drizzle: 0.4, rain: 1.2, downpour: 0.7, storm: 1, rainbow: 0.8,
-    fog: 0.7, mist: 0.8, sandstorm: 1.2, autumn: 1, blossom: 0.2, starry: 1.6,
+    fog: 0.7, mist: 0.8, sandstorm: 1.2, autumn: 1, blossom: 0.2, starry: 1.6, spring: 1.2,
   },
   europe: {
     clear: 3, partly: 3.5, broken: 2.5, overcast: 2.5, drizzle: 1.8, rain: 1.8, downpour: 0.6, storm: 0.8, rainbow: 1,
-    fog: 1.1, mist: 1.4, autumn: 2, blossom: 0.7, lightsnow: 0.8, snow: 0.8, blizzard: 0.2, frost: 0.6, starry: 1.2,
+    fog: 1.1, mist: 1.4, autumn: 2, blossom: 0.7, lightsnow: 0.8, snow: 0.8, blizzard: 0.2, frost: 0.6, starry: 1.2, spring: 2.5,
   },
   japan: {
     clear: 3.5, partly: 3, broken: 1.5, overcast: 1.5, drizzle: 1.6, rain: 2.2, downpour: 1.2, storm: 0.9, rainbow: 0.9,
-    fog: 0.7, mist: 1.4, autumn: 1.2, blossom: 3, lightsnow: 0.6, snow: 0.6, blizzard: 0.1, frost: 0.3, starry: 1,
+    fog: 0.7, mist: 1.4, autumn: 1.2, blossom: 3, lightsnow: 0.6, snow: 0.6, blizzard: 0.1, frost: 0.3, starry: 1, spring: 2.5,
   },
   iceland: {
     clear: 1.5, partly: 2, broken: 2, overcast: 2.5, drizzle: 2, rain: 1.5, downpour: 0.3, storm: 0.4, rainbow: 1.6,
-    fog: 1.6, mist: 1, lightsnow: 2.2, snow: 2.2, blizzard: 1.1, frost: 1.5, aurora: 4.5, starry: 1.5,
+    fog: 1.6, mist: 1, lightsnow: 2.2, snow: 2.2, blizzard: 1.1, frost: 1.5, aurora: 4.5, starry: 1.5, spring: 0.8,
   },
 };
 
