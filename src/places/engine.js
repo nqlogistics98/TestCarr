@@ -7,12 +7,14 @@ import { sides, flat, hash, rng, clamp01, smooth, lerp } from './terrain.js';
 import { WONDERS } from '../wonders.js';
 import { weatherize } from '../weather.js';
 import { addRoadSigns } from '../signs-road.js';
+import { Terrain, columns } from '../ground-terrain.js';
+import { reading } from '../ground.js';
 
 export const CHUNK = 80;
 const STEP = 20;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const WHITE = new THREE.Color('#ffffff');
-const CHANNEL = { sand: 0, soil: 1, paving: 2, meadow: 3, rock: -1 };
+const WOODS = ['fir', 'pine', 'broad', 'olive'];
 const TIME_KEYS = ['sunset', 'night', 'dawn', 'day']; // same order as TIMES in sky.js
 const WEATHER_KEYS = ['clear', 'overcast', 'rain', 'storm', 'snow', 'fog']; // WEATHERS in weather.js
 const MPH = 1.609344;
@@ -298,7 +300,12 @@ export class Route {
     this.warned = new Set();
     this.dummy = new THREE.Object3D();
     this.cables = new Map();
-    this.offsets = this.makeOffsets();
+    this.offsets = columns(this.half, this.segments.flatMap((s) => (s.pavement ? [this.half + s.pavement, this.half + s.pavement + 0.35] : [])));
+    this.terrain = new Terrain({
+      chunk: CHUNK, offsets: this.offsets, half: this.half, level: this.level,
+      roadX: (s) => this.roadX(s), roadY: (s) => this.roadY(s), base: (s, d) => this.groundY(s, d),
+      describe: (s, d, y) => this.describe(s, d, y),
+    });
     this.parts = {};
     for (const [name, p] of Object.entries(made.parts || {})) {
       this.parts[name] = Array.isArray(p) ? { geometry: p[0], material: p[1] } : { ...p };
@@ -421,77 +428,70 @@ export class Route {
     return y;
   }
 
-  makeOffsets() {
-    const h = this.half, set = new Set([h, h + 0.3, h + 1.2, h + 3, 10, 13, 16, 20, 25, 30, 36, 42, 48, 60, 75, 90, 130, 180, 260, 400, 600]);
-    for (const s of this.segments) {
-      if (s.pavement) { set.add(h + s.pavement); set.add(h + s.pavement + 0.35); }
-    }
-    const right = [...set].filter((v) => v >= h).sort((a, b) => a - b).filter((v, i, l) => !i || v - l[i - 1] > 0.2);
-    return [...right.map((v) => -v).reverse(), ...right];
-  }
-
+  // the height of the drawn ground, which everything is stood on
   surfaceY(s, d) {
-    const step = CHUNK / STEP, s1 = Math.floor(s / step) * step, ts = (s - s1) / step, o = this.offsets;
-    let j = 0;
-    while (j < o.length - 2 && d > o[j + 1]) j++;
-    const td = (d - o[j]) / (o[j + 1] - o[j]);
-    if (Math.abs(d) <= this.half) return this.roadY(s);
-    const at = (a, b) => (Math.abs(b) <= this.half ? this.roadY(a) - 0.05 : this.groundY(a, b));
-    const near = lerp(at(s1, o[j]), at(s1, o[j + 1]), td), far = lerp(at(s1 + step, o[j]), at(s1 + step, o[j + 1]), td);
-    return lerp(near, far, ts);
+    return Math.abs(d) <= this.half ? this.roadY(s) : this.terrain.surfaceY(s, d);
   }
 
-  // ground colour and texture weights: [sand, soil, paving, meadow], the remainder is rock
-  look(s, d, y) {
+  // what lies on the ground at a vertex: [layer, tint, share] for every part, and what may happen to it
+  describe(s, d, y) {
     const a = Math.abs(d), ry = this.roadY(s);
-    const splat = [0, 0, 0, 0], color = [0, 0, 0];
-    const add = ([layer, tint = [1, 1, 1]], w) => {
-      if (w <= 0) return;
-      if (CHANNEL[layer] >= 0) splat[CHANNEL[layer]] += w;
-      for (let i = 0; i < 3; i++) color[i] += tint[i] * w;
-    };
+    const mix = [];
+    let verge = 0, forest = 0, relief = 0, steep = null, total = 0;
+    const add = ([layer, tint = [1, 1, 1]], w) => { if (w > 0) mix.push([layer, tint, w]); };
     for (const [seg, w] of this.mix(s)) {
+      if (w <= 0) continue;
       const g = seg.ground, land = g.land || ['meadow', [0.9, 1.05, 0.75]];
+      const paved = land[0] === 'paving';
+      total += w;
+      relief += w * (g.relief ?? (seg.bridge ? 0 : seg.pavement && a < this.half + seg.pavement + 14 ? 0.35 : 1));
+      if (g.rock?.tint) steep = g.rock.tint;
+      // a shoulder of gravel wherever the road is not kerbed or carried
+      const edge = g.verge || ['soil', [1, 0.95, 0.85]];
+      if (!seg.pavement && !seg.bridge && edge[0] !== 'paving') verge += w;
+      // green country with trees in it
+      if (!seg.bridge && !paved && this.def.season !== 'autumn') {
+        const trees = g.forest ?? (seg.plants.some((p) => WOODS.includes(p.kind)) ? 1 : 0);
+        forest += w * trees * (reading(...land).green > 0.5 ? 1 : 0);
+      }
       const own = g.at?.(s, d, y, ry);
       if (own) add(own, w);
       else if (seg.pavement && a <= this.half + seg.pavement + 0.05) add(g.pave || ['paving', [0.75, 0.73, 0.7]], w);
       else if (y < this.level + 1.3 && !seg.bridge) add(g.shore || ['sand', [0.95, 0.9, 0.82]], w);
-      else if (a < this.half + 1.6) add(g.verge || ['soil', [1, 0.95, 0.85]], w);
-      else {
+      else if (a < this.half + 1.6) {
+        if (edge[0] === 'paving') add(edge, w);
+        else { add(edge, w * 0.55); add(land, w * 0.45); }
+      } else {
         const rocky = g.rock ? smooth(g.rock.above - 6, g.rock.above + 8, y - ry + 7 * Math.sin(s / 33 + d / 11)) : 0;
         add(land, w * (1 - rocky));
         if (rocky) add(['rock', g.rock.tint], w * rocky);
       }
     }
-    const wet = y < this.level + 0.35 ? 0.6 : 1;
-    return { color: color.map((c) => c * wet), splat };
+    return {
+      mix, steep, verge: verge / total, forest: forest / total, relief: relief / total,
+      shade: y < this.level + 0.35 ? 0.6 : 1,
+    };
   }
 
-  ribbon(s0, offsets, yFn, uvFn, lookFn, skip) {
-    const pos = [], uv = [], col = [], splat = [], idx = [], n = offsets.length;
+  // the road itself: three points across, one row every 4 m
+  roadStrip(k) {
+    const s0 = k * CHUNK, half = this.half, pos = [], uv = [], idx = [];
     for (let i = 0; i <= STEP; i++) {
       const s = s0 + (i * CHUNK) / STEP;
-      for (const d of offsets) {
-        const y = yFn(s, d);
-        pos.push(this.roadX(s) + d, y, -(s - s0));
-        uv.push(...uvFn(s, d));
-        if (lookFn) { const l = lookFn(s, d, y); col.push(...l.color); splat.push(...l.splat); }
+      for (const d of [-half, 0, half]) {
+        pos.push(this.roadX(s) + d, this.roadY(s), -(s - s0));
+        uv.push((d + half) / (2 * half), (s - s0) / 20 + (k & 511) * 4);
       }
     }
     for (let i = 0; i < STEP; i++) {
-      for (let j = 0; j < n - 1; j++) {
-        if (skip === j) continue;
-        const a = i * n + j, b = a + 1, c = a + n, d = c + 1;
+      for (let j = 0; j < 2; j++) {
+        const a = i * 3 + j, b = a + 1, c = a + 3, d = c + 1;
         idx.push(a, b, c, b, d, c);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    if (lookFn) {
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      g.setAttribute('splat', new THREE.Float32BufferAttribute(splat, 4));
-    }
     g.setIndex(idx);
     g.computeVertexNormals();
     return g;
@@ -508,9 +508,8 @@ export class Route {
     const s0 = k * CHUNK, f = new Frame(this, s0, k * 101 + 7), half = this.half;
     f.s0 = s0; f.k = k; f.length = CHUNK;
     const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; f.group.add(m); f.owned.push(geo); return m; };
-    mesh(this.ribbon(s0, [-half, 0, half], (s) => this.roadY(s), (s, d) => [(d + half) / (2 * half), (s - s0) / 20 + (k & 511) * 4]), this.roadMaterial).userData.road = true;
-    mesh(this.ribbon(s0, this.offsets, (s, d) => (Math.abs(d) <= half ? this.roadY(s) - 0.05 : this.groundY(s, d)),
-      (s, d) => [(this.roadX(s) + d) / 6, (s - s0 + (k & 255) * CHUNK) / 6], (s, d, y) => this.look(s, d, y), this.offsets.indexOf(-half)), this.lib.M.ground);
+    mesh(this.roadStrip(k), this.roadMaterial).userData.road = true;
+    mesh(this.terrain.geometry(k), this.lib.M.ground);
 
     for (const e of this.events) {
       if (!e.clear || e.at + e.span < s0 - 5 || e.at > s0 + CHUNK + 5) continue;

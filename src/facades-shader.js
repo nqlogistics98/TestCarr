@@ -345,7 +345,7 @@ if (uFacReady > 0.5) {
       // shade under the lintel, dirt in the lower corners
       em *= 1.0 - 0.45 * smoothstep(0.22, 0.0, size.y - p.y) * dayl;
       float dust = smoothstep(0.3, 0.0, p.y + (fNoise(p * 14.0) - 0.5) * 0.2) * step(float(kind), 9.0);
-      c = mix(c, vec3(0.16, 0.13, 0.09), dust * 0.6); rough = mix(rough, 0.8, dust);
+      c = mix(c, vec3(0.16, 0.13, 0.09), dust * 0.6); rough = mix(rough, 0.8, dust); metal *= 1.0 - dust; em *= 1.0 - 0.5 * dust;
       tilt = wave;
       if (kind == 10) { vec3 tint = base / max(max(base.r, max(base.g, base.b)), 0.05); c *= mix(vec3(1.0), tint, 0.75); }
       // joinery
@@ -390,7 +390,7 @@ if (uFacReady > 0.5) {
       c = paintC * mix(mix((0.45 + 0.95 * f) * (0.35 + 0.65 * smoothstep(0.02, 0.22, f)), 0.78, far), 1.0, solid);
       // a lamp behind closed louvres shows as warm lines between the slats
       if (lit) em = vec3(1.0, 0.58, 0.24) * night * (0.25 + 0.75 * h3) * (1.0 - solid)
-        * mix(1.0 - smoothstep(0.1, 0.26, f), 0.17, far) * (0.35 + 0.65 * smoothstep(1.0, 0.2, p.y / size.y + 0.3 * h1 - 0.3)) * 0.75;
+        * mix(1.0 - smoothstep(0.1, 0.26, f), 0.17, far) * (0.35 + 0.65 * smoothstep(1.0, 0.2, p.y / size.y + 0.3 * h1 - 0.3)) * 0.55;
       tilt.y = mix((f - 0.55) * 1.3, 0.0, max(solid, far));
       tilt.x = stile * sign(cx) * (step(leaf, 0.035) * -0.5 + step(lw - ajar - 0.035, leaf) * 0.5);
       // hinges

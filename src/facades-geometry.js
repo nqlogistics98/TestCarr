@@ -57,8 +57,8 @@ export function dressBuilder(Builder) {
     if (m.l === 'fabric' && o.double && !o.uv && !this.busy) return cloth(this, quad, p0, p1, p2, p3, m, mat, o);
     if (!WALLS.has(m.l) || o.double) return quad.call(this, p0, p1, p2, p3, mat, o);
     // large walls get extra corners, so the baked shade has somewhere to live
-    const nu = Math.min(7, Math.ceil(Math.max(p0.distanceTo(p1), p3.distanceTo(p2)) / 1.7)) || 1;
-    const nv = Math.min(7, Math.ceil(Math.max(p0.distanceTo(p3), p1.distanceTo(p2)) / 1.5)) || 1;
+    const nu = Math.min(5, Math.ceil(Math.max(p0.distanceTo(p1), p3.distanceTo(p2)) / 2.6 - 0.1)) || 1;
+    const nv = Math.min(5, Math.ceil(Math.max(p0.distanceTo(p3), p1.distanceTo(p2)) / 2.4 - 0.1)) || 1;
     if (nu * nv === 1) return quad.call(this, p0, p1, p2, p3, mat, o);
     const at = (u, v) => V().lerpVectors(p0, p1, u).lerp(V().lerpVectors(p3, p2, u), v);
     const uvAt = (u, v) => {
@@ -163,12 +163,15 @@ export function dressBuilder(Builder) {
     opening.call(this, x0, y0, x1, y1, z, fill, o);
     const f = parse(fill), depth = o.depth ?? 0.16, wall = parse(o.wall ?? 'plaster'), frame = o.frame && parse(o.frame);
     const w = x1 - x0, h = y1 - y0;
+    if (f.l === 'metal' && h > 1.8 && w > 0.9) rollerDoor(this, x0, y0, x1, y1, z - depth, fill);
+    // an arch window is set in the wall around it, whatever that wall is made of
+    if (f.l === 'archwindow') spandrels(this, x0, y0, x1, y1, z - depth + 0.012, o.wall ?? 'plaster');
     if (!GLAZED.has(f.l)) return this;
     this.busy = true;
     if (this.joinery === undefined) this.joinery = JOINERY[Math.floor(((Math.abs(x0 * 3.17 + y0 * 1.3 + w * 7.7)) % 1) * JOINERY.length)];
     const wood = { l: 'paint', c: frame?.c || this.joinery, rough: 0.55 };
     const back = z - depth, front = back + 0.055;
-    const bar = (a, b, c, d, deep = front) => box.call(this, a, b, back, c, d, deep, wood, { bottom: true });
+    const bar = (a, b, c, d, deep = front) => box.call(this, a, b, back, c, d, deep, wood, d - b > c - a ? { top: false } : { bottom: true });
     if (f.l !== 'lattice' && f.l !== 'archwindow') {
       bar(x0, y0, x0 + 0.055, y1); bar(x1 - 0.055, y0, x1, y1);
       bar(x0 + 0.055, y1 - 0.055, x1 - 0.055, y1); bar(x0 + 0.055, y0, x1 - 0.055, y0 + 0.055);
@@ -205,6 +208,32 @@ export function dressBuilder(Builder) {
     if (material.userData.facades) shade(this, out[0]);
     return out;
   };
+}
+
+// ribbed steel door pulled down over a doorway, between two guide rails
+function rollerDoor(B, x0, y0, x1, y1, back, mat) {
+  // slats tipped to the sky, so each one has a lit face and a line of shade under it
+  const slat = { l: 'paint', c: parse(mat).c || '#8c9aa0', rough: 0.4, metal: 0.45 };
+  for (let y = y0 + 0.02; y < y1 - 0.1; y += 0.11) {
+    B.quad(V(x0, y, back + 0.038), V(x1, y, back + 0.038), V(x1, y + 0.095, back + 0.008), V(x0, y + 0.095, back + 0.008), slat);
+  }
+  for (const x of [x0 + 0.03, x1 - 0.03]) B.beam(V(x, y0, back + 0.03), V(x, y1, back + 0.03), 0.05, 'metal#5c6064');
+  B.beam(V(x0, y0 + 0.09, back + 0.045), V(x1, y0 + 0.09, back + 0.045), 0.05, 'metal#4a4e52');
+}
+
+// the wall outside the arch that src/facades-shader.js draws on an arch window (same curve)
+function spandrels(B, x0, y0, x1, y1, z, mat) {
+  const w = x1 - x0, h = y1 - y0, at = (u, v) => V(x0 + u * w, y0 + v * h, z);
+  const quad = (a, b, c, d) => B.quad(at(...a), at(...b), at(...c), at(...d), mat);
+  quad([0, 0], [0.06, 0], [0.06, 0.55], [0, 0.55]);
+  quad([0.94, 0], [1, 0], [1, 0.55], [0.94, 0.55]);
+  const n = 10, arc = (i) => { const a = Math.PI * (1 - i / n); return [0.5 + 0.44 * Math.cos(a), 0.55 + 0.43 * Math.sin(a)]; };
+  for (let i = 0; i < n; i++) {
+    const p = arc(i), q = arc(i + 1);
+    quad(p, q, [i + 1 === n ? 1 : q[0], 1], [i === 0 ? 0 : p[0], 1]);
+  }
+  B.tri(at(0, 0.55), at(0.06, 0.55), at(0, 1), mat);
+  B.tri(at(0.94, 0.55), at(1, 0.55), at(1, 1), mat);
 }
 
 /* ============================= buried windows ============================= */
@@ -309,10 +338,28 @@ function stockGoods(B, box, x0, y0, z0, x1, y1, z1, c) {
 
 /* ================================ baked occlusion ================================ */
 // Short rays from every corner against a voxel copy of the part; the ground counts as solid.
-const RAYS = Array.from({ length: 12 }, (_, i) => {
-  const r = Math.sqrt((i + 0.5) / 12), a = i * 2.39996;
+// Written flat (no allocation per corner): this is most of what the module costs at load time.
+const RAYS = Array.from({ length: 9 }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / 9), a = i * 2.39996;
   return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)];
 });
+const LOOSE = new Set(['leaf', 'rock', 'bark']); // not built: left alone
+const HOUSE = new Set(['window', 'shop', 'shutters', 'door', 'lattice', 'archwindow', 'plaster', 'brick']);
+const fans = new Map(); // ray directions for one quantised normal
+
+function fan(code, nx, ny, nz) {
+  let out = fans.get(code);
+  if (out) return out;
+  const flat = Math.abs(ny) > 0.9;
+  let tx = flat ? 0 : nz, ty = flat ? -nz : 0, tz = flat ? ny : -nx;
+  const tl = Math.hypot(tx, ty, tz) || 1;
+  tx /= tl; ty /= tl; tz /= tl;
+  const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+  out = new Float32Array(RAYS.length * 3);
+  RAYS.forEach(([a, b, c], i) => out.set([tx * a + bx * b + nx * c, ty * a + by * b + ny * c, tz * a + bz * b + nz * c], i * 3));
+  fans.set(code, out);
+  return out;
+}
 
 function shade(B, geometry) {
   const count = geometry.attributes.position.count;
@@ -322,66 +369,71 @@ function shade(B, geometry) {
 
   const p = B.p, n = B.n, names = B.layerNames, tris = p.length / 9;
   if (!tris || tris > 70000) return;
-  // only things that are built: leaves, people, boats' rigging and rock are left alone
   let built = 0;
   const skip = new Uint8Array(tris);
   for (let t = 0; t < tris; t++) {
     const name = names[Math.floor(B.s[t * 12] + 0.5)];
-    if (name === 'leaf' || name === 'rock' || name === 'bark') skip[t] = 1;
-    else if (name === 'window' || name === 'shop' || name === 'shutters' || name === 'door' || name === 'lattice' || name === 'archwindow' || name === 'plaster' || name === 'brick') built++;
+    if (LOOSE.has(name)) skip[t] = 1;
+    else if (HOUSE.has(name)) built++;
   }
   if (!built) return;
-  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-  for (let i = 0; i < p.length; i++) { const k = i % 3; if (p[i] < lo[k]) lo[k] = p[i]; if (p[i] > hi[k]) hi[k] = p[i]; }
-  lo[1] = Math.max(lo[1], -1);
-  const cell = Math.max(0.28, Math.cbrt(((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1)) / 1.2e6));
-  if (cell > 0.7) return; // too big to be a building
-  const size = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / cell) + 3);
-  const grid = new Uint8Array(size[0] * size[1] * size[2]);
-  const index = (x, y, z) => {
-    const i = Math.floor((x - lo[0]) / cell) + 1, j = Math.floor((y - lo[1]) / cell) + 1, k = Math.floor((z - lo[2]) / cell) + 1;
-    return i < 0 || j < 0 || k < 0 || i >= size[0] || j >= size[1] || k >= size[2] ? -1 : i + size[0] * (j + size[1] * k);
-  };
+  let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  y0 = Math.max(y0, -1);
+  const cell = Math.max(0.3, Math.cbrt(((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)) / 9e5));
+  if (cell > 0.75) return; // too big to be a building
+  const sx = Math.ceil((x1 - x0) / cell) + 3, sy = Math.ceil((y1 - y0) / cell) + 3, sz = Math.ceil((z1 - z0) / cell) + 3;
+  const grid = new Uint8Array(sx * sy * sz), per = 1 / cell;
+  const ox = x0 - cell, oy = y0 - cell, oz = z0 - cell; // one empty cell all round
   for (let t = 0; t < tris; t++) {
     if (skip[t]) continue;
-    const a = t * 9;
-    const ux = p[a + 3] - p[a], uy = p[a + 4] - p[a + 1], uz = p[a + 5] - p[a + 2];
-    const vx = p[a + 6] - p[a], vy = p[a + 7] - p[a + 1], vz = p[a + 8] - p[a + 2];
-    const nu = Math.ceil(Math.hypot(ux, uy, uz) / (cell * 0.7)) || 1, nv = Math.ceil(Math.hypot(vx, vy, vz) / (cell * 0.7)) || 1;
+    const a = t * 9, ax = p[a], ay = p[a + 1], az = p[a + 2];
+    const ux = p[a + 3] - ax, uy = p[a + 4] - ay, uz = p[a + 5] - az;
+    const vx = p[a + 6] - ax, vy = p[a + 7] - ay, vz = p[a + 8] - az;
+    const nu = Math.ceil(Math.sqrt(ux * ux + uy * uy + uz * uz) * per * 1.4) || 1;
+    const nv = Math.ceil(Math.sqrt(vx * vx + vy * vy + vz * vz) * per * 1.4) || 1;
     for (let i = 0; i <= nu; i++) {
       for (let j = 0; j <= nv; j++) {
         let s = i / nu, r = j / nv;
         if (s + r > 1) { s = 1 - s; r = 1 - r; }
-        const at = index(p[a] + ux * s + vx * r, p[a + 1] + uy * s + vy * r, p[a + 2] + uz * s + vz * r);
-        if (at >= 0) grid[at] = 1;
+        const gx = ((ax + ux * s + vx * r - ox) * per) | 0, gy = ((ay + uy * s + vy * r - oy) * per) | 0, gz = ((az + uz * s + vz * r - oz) * per) | 0;
+        if (gx >= 0 && gy >= 0 && gz >= 0 && gx < sx && gy < sy && gz < sz) grid[gx + sx * (gy + sy * gz)] = 1;
       }
     }
   }
   const memo = new Map();
-  for (let i = 0; i < p.length / 3; i++) {
-    if (skip[(i / 3) | 0]) continue;
+  const corner = (i) => {
     const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], nx = n[i * 3], ny = n[i * 3 + 1], nz = n[i * 3 + 2];
-    const key = `${Math.round(x * 20)},${Math.round(y * 20)},${Math.round(z * 20)},${Math.round(nx * 4)},${Math.round(ny * 4)},${Math.round(nz * 4)}`;
+    const code = (Math.round(nx * 4) + 4) * 81 + (Math.round(ny * 4) + 4) * 9 + Math.round(nz * 4) + 4;
+    // 13 bits for each coordinate in steps of 5 cm (400 m), 10 for the normal
+    const key = ((((Math.round(x * 20) & 8191) * 8192 + (Math.round(y * 20) & 8191)) * 8192 + (Math.round(z * 20) & 8191)) * 1024) + code;
     let value = memo.get(key);
-    if (value === undefined) {
-      const flat = Math.abs(ny) > 0.9;
-      let tx = flat ? 0 : nz, ty = flat ? -nz : 0, tz = flat ? ny : -nx;
-      const tl = Math.hypot(tx, ty, tz) || 1;
-      tx /= tl; ty /= tl; tz /= tl;
-      const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
-      let shut = 0;
-      for (const [a, b, c] of RAYS) {
-        const dx = tx * a + bx * b + nx * c, dy = ty * a + by * b + ny * c, dz = tz * a + bz * b + nz * c;
-        for (let step = 0.36; step < 2.2; step += cell) {
-          const qy = y + dy * step + ny * 0.1;
-          if (qy < -0.05 && y > -0.05) { shut += (1 - step / 2.2) * 0.8; break; }
-          const at = index(x + dx * step + nx * 0.1, qy, z + dz * step + nz * 0.1);
-          if (at >= 0 && grid[at]) { shut += 1 - (step / 2.2) * 0.75; break; }
-        }
+    if (value !== undefined) return value;
+    const rays = fan(code, nx, ny, nz), px = x + nx * 0.1 - ox, py = y + ny * 0.1 - oy, pz = z + nz * 0.1 - oz, ground = -0.05 - oy;
+    let shut = 0;
+    for (let k = 0; k < rays.length; k += 3) {
+      const dx = rays[k], dy = rays[k + 1], dz = rays[k + 2];
+      for (let step = 0.36; step < 2.2; step += cell) {
+        const qy = py + dy * step;
+        if (qy < ground && y > -0.05) { shut += (1 - step / 2.2) * 0.8; break; }
+        const gx = ((px + dx * step) * per) | 0, gy = (qy * per) | 0, gz = ((pz + dz * step) * per) | 0;
+        if (gx >= 0 && gy >= 0 && gz >= 0 && gx < sx && gy < sy && gz < sz && grid[gx + sx * (gy + sy * gz)]) { shut += 1 - (step / 2.2) * 0.75; break; }
       }
-      value = Math.min(0.85, Math.max(0, shut / RAYS.length - 0.06) * 1.15);
-      memo.set(key, value);
     }
-    ex[i * 2] = value;
+    value = Math.min(0.85, Math.max(0, shut / RAYS.length - 0.06) * 1.15);
+    memo.set(key, value);
+    return value;
+  };
+  for (let t = 0; t < tris; t++) {
+    if (skip[t]) continue;
+    const a = t * 9;
+    // jars, ribs, grille bars: one value for the whole triangle is enough
+    const small = Math.abs(p[a + 3] - p[a]) + Math.abs(p[a + 4] - p[a + 1]) + Math.abs(p[a + 5] - p[a + 2]) < 0.3
+      && Math.abs(p[a + 6] - p[a]) + Math.abs(p[a + 7] - p[a + 1]) + Math.abs(p[a + 8] - p[a + 2]) < 0.3;
+    if (small) ex[t * 6] = ex[t * 6 + 2] = ex[t * 6 + 4] = corner(t * 3);
+    else for (let k = 0; k < 3; k++) ex[(t * 3 + k) * 2] = corner(t * 3 + k);
   }
 }

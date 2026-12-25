@@ -3977,4 +3977,526 @@ const NORWAY = {
   init: norwayInit,
 };
 
-export const PLACES = [LONDON, HIGHLANDS, TULIPS, NORWAY];
+/* ============================================================================================
+   THE BERNESE OBERLAND in high summer: the trough of Lauterbrunnen between its limestone walls,
+   falls coming off the rim, sun-browned chalets hung with geraniums, cows coming down with
+   flower crowns, and the cog railway up to the meadows under Eiger, Moench and Jungfrau.
+   ============================================================================================ */
+// a Bernese chalet: whitewashed plinth storey, dark larch above, deep eaves, carved balconies
+function chalet(b, rnd, { w = 10, d = 9, floors = 2, wood = '#6a4024', shutter = '#2f5a3a' } = {}) {
+  const fh = 2.6, zf = d / 2, H = 0.5 + 2.6 + floors * fh, timber = `wood${wood}`, trim = 'wood#b98a52', rise = d * 0.2 + w * 0.12;
+  b.box(-w / 2, -1.6, -zf, w / 2, 0.5, zf, 'rubble#8a857c');
+  b.box(-w / 2, 0.5, -zf, w / 2, 3.1, zf, 'stucco#efe9da', { top: false });
+  b.box(-w / 2 - 0.04, 3.1, -zf - 0.04, w / 2 + 0.04, H, zf + 0.04, timber, { top: false });
+  for (let y = 3.3; y < H; y += 0.32) for (const s of [-1, 1]) b.box(-w / 2 - 0.07, y, s * zf - 0.05, w / 2 + 0.07, y + 0.06, s * zf + 0.05, 'wood#4a2a16', { top: false });
+  for (let k = 0; k < 4; k++) b.at(0, 0, 0, (k * PI) / 2, () => {
+    const len = k % 2 ? d : w, z = (k % 2 ? w / 2 : d / 2) + 0.06, n = Math.max(2, Math.round(len / 2.5));
+    for (let fl = 0; fl <= floors; fl++) {
+      const y = fl ? 3.1 + (fl - 1) * fh + 0.8 : 1.3;
+      for (let i = 0; i < n; i++) {
+        const x = -len / 2 + ((i + 0.5) * len) / n;
+        if (!k && !fl && i === 0) { b.quad(V(x - 0.55, 0.5, z), V(x + 0.55, 0.5, z), V(x + 0.55, 2.6, z), V(x - 0.55, 2.6, z), 'door#5a3418'); continue; }
+        win(b, x, y, z, 0.85, 1.05, { frame: 'paint#f2eee2', cross: true, shutter: k === 0 || k % 2 ? `paint${shutter}` : undefined });
+        if (!k && fl && rnd() < 0.85) { b.box(x - 0.5, y - 0.22, z, x + 0.5, y - 0.04, z + 0.2, trim); flowers(b, x, y - 0.02, z + 0.12, 1.0, rnd, { heads: ['#d8141f', '#e8305a', '#f4efe0'], n: 20 }); }
+      }
+    }
+  });
+  // balconies across the gable front, each with its cut-board parapet and boxes of geraniums
+  for (let fl = 1; fl <= floors; fl++) {
+    const y = 3.1 + (fl - 1) * fh, z = zf + 1.0;
+    b.box(-w / 2 - 0.3, y - 0.14, zf, w / 2 + 0.3, y, z, trim, { bottom: true });
+    for (let x = -w / 2 - 0.2; x <= w / 2 + 0.2; x += 0.24) b.box(x - 0.08, y, z - 0.06, x + 0.08, y + 0.82, z, (Math.round(x * 4) & 1) ? trim : 'wood#a87a46');
+    b.box(-w / 2 - 0.34, y + 0.82, z - 0.12, w / 2 + 0.34, y + 0.95, z + 0.04, timber);
+    for (let x = -w / 2 + 0.6; x < w / 2; x += 1.3) flowers(b, x, y + 0.98, z - 0.04, 1.1, rnd, { heads: ['#d8141f', '#c8102e', '#e8406a'], n: 24 });
+    for (const s of [-1, 1]) b.box(s * (w / 2 + 0.2) - 0.08, y, zf, s * (w / 2 + 0.2) + 0.08, y + fh - 0.15, zf + 0.12, timber);
+  }
+  // gable and the great overhanging roof, ridge running back from the front
+  for (const s of [-1, 1]) {
+    b.tri(V(s * -w / 2, H, s * zf), V(s * w / 2, H, s * zf), V(0, H + rise, s * zf), timber);
+  }
+  win(b, 0, H + 0.35, zf + 0.02, 0.9, 0.9, { frame: 'paint#f2eee2', cross: true });
+  b.at(0, 0, 0.5, PI / 2, () => b.gable(0, H, 0, d + 1.6, w, rise, 'darktile#5a4438', { over: 1.25, under: 'wood#c09258' }));
+  for (const s of [-1, 1]) {
+    b.beam(V(s * (w / 2 + 1.25), H - (1.25 * rise) / (w / 2), zf + 1.35), V(0, H + rise + 0.02, zf + 1.35), 0.22, trim);
+    b.beam(V(s * (w / 2 - 0.1), H - 1.0, zf), V(s * (w / 2 + 0.6), H - 0.15, zf + 1.1), 0.13, timber);
+  }
+  chimney(b, w * 0.22, H + rise * 0.6, -1, { w: 0.6, d: 0.6, h: 0.8, mat: 'rubble#8a857c', pots: 1 });
+  // the winter's firewood stacked against the side wall
+  for (let i = 0; i < 70; i++) { const z = -zf + 0.6 + (i % 14) * 0.3, y = 0.62 + Math.floor(i / 14) * 0.26; b.mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.5, 6).rotateZ(PI / 2).translate(-w / 2 - 0.3, y, z), i % 3 ? 'wood#a87a4a' : 'wood#7a5030'); }
+}
+
+// stadel: the small hay barn on stone-capped posts, grey-brown larch
+function stadel(b, rnd) {
+  for (const x of [-1.9, 1.9]) for (const z of [-1.5, 1.5]) { b.cyl(x, -0.6, z, 0.17, 0.15, 1.1, 'wood#4a3422', { seg: 7 }); b.cyl(x, 0.5, z, 0.38, 0.38, 0.12, 'rock#98938a', { seg: 9 }); }
+  for (let i = 0; i < 10; i++) b.box(-2.3 - (i % 2) * 0.12, 0.62 + i * 0.27, -1.9, 2.3 + (i % 2) * 0.12, 0.62 + i * 0.27 + 0.23, 1.9, i % 2 ? 'wood#6a4a30' : 'wood#7a5a3c');
+  b.quad(V(-0.45, 0.9, 1.94), V(0.45, 0.9, 1.94), V(0.45, 2.6, 1.94), V(-0.45, 2.6, 1.94), 'door#4a3020');
+  for (const s of [-1, 1]) b.tri(V(s * -2.3, 3.3, s * 1.9), V(s * 2.3, 3.3, s * 1.9), V(0, 4.5, s * 1.9), 'wood#5a3a24');
+  b.at(0, 0, 0, PI / 2, () => b.gable(0, 3.3, 0, 3.8, 4.6, 1.2, 'rubble#77746c', { over: 0.7, under: 'wood#8a6a48' }));
+}
+
+// the white village church under its steep spire
+function swissChurch(b) {
+  const white = 'stucco#f0ebde', stone = 'stone#a8a294', roof = 'darktile#4a3a32';
+  b.box(-4.5, -1, -8, 4.5, 6.4, 6, white, { top: false });
+  b.at(0, 0, -1, PI / 2, () => b.gable(0, 6.4, 0, 14, 9, 4.6, roof, { over: 0.6, wall: white }));
+  for (const z of [-6, -2, 2]) for (const k of [-1, 1]) b.at(k * 4.5, 0, z, (k * PI) / 2, () => b.quad(V(-0.6, 1.8, 0.05), V(0.6, 1.8, 0.05), V(0.6, 4.8, 0.05), V(-0.6, 4.8, 0.05), { l: 'archwindow', cell: 5 }));
+  b.box(-2.3, -1, 6, 2.3, 16, 10.6, white, { top: false });
+  for (const y of [-1 + 0.3, 16]) b.box(-2.45, y, 5.85, 2.45, y + 0.25, 10.75, stone);
+  for (let k = 0; k < 4; k++) b.at(0, 0, 8.3, (k * PI) / 2, () => {
+    b.quad(V(-0.55, 12.4, 2.34), V(0.55, 12.4, 2.34), V(0.55, 14.6, 2.34), V(-0.55, 14.6, 2.34), 'shutters#3a4a3a');
+    b.mesh(new THREE.CircleGeometry(0.8, 20).translate(0, 10.8, 2.34), 'paint#f4f2ea');
+    b.mesh(new THREE.TorusGeometry(0.8, 0.09, 6, 20).translate(0, 10.8, 2.36), 'metal#1c1c20');
+    b.beam(V(0, 10.8, 2.38), V(0, 11.4, 2.38), 0.07, 'metal#1c1c20').beam(V(0, 10.8, 2.38), V(0.45, 10.8, 2.38), 0.07, 'metal#1c1c20');
+  });
+  b.lathe(0, 16.2, 8.3, [[2.9, 0], [1.6, 2.2], [0.9, 6], [0.04, 13]], roof, { seg: 8, flat: true });
+  b.beam(V(0, 29.1, 8.3), V(0, 30.6, 8.3), 0.08, 'metal#c9a23a').beam(V(-0.4, 30.1, 8.3), V(0.4, 30.1, 8.3), 0.08, 'metal#c9a23a');
+  b.quad(V(-0.8, 0, 10.65), V(0.8, 0, 10.65), V(0.8, 2.6, 10.65), V(-0.8, 2.6, 10.65), 'door#5a3418');
+  b.at(0, 0, 11.1, 0, () => b.gable(0, 2.8, 0, 2.6, 1.2, 0.9, roof, { over: 0.2 }));
+}
+
+// covered timber bridge over the white mountain stream, spanning along x
+function coveredBridge(b, span = 12) {
+  const wood = 'wood#6a4228';
+  for (const x of [-span / 2, span / 2]) b.box(x - 0.7, -3, -2.3, x + 0.7, 0.05, 2.3, 'rubble#8a857c');
+  b.box(-span / 2, -0.25, -1.7, span / 2, 0.05, 1.7, 'wood#8a6a48', { bottom: true });
+  for (const z of [-1.7, 1.7]) {
+    b.box(-span / 2, 0.05, z - 0.08, span / 2, 1.3, z + 0.08, wood);
+    for (let x = -span / 2; x <= span / 2; x += 2) b.box(x - 0.11, 0.05, z - 0.11, x + 0.11, 2.9, z + 0.11, wood);
+    for (let x = -span / 2; x < span / 2 - 0.1; x += 2) { b.beam(V(x, 1.35, z), V(x + 2, 2.8, z), 0.1, wood); flowers(b, x + 1, 1.34, z * 1.08, 1.3, mulberry(x * 7 + z), { heads: ['#d8141f', '#e8406a'], n: 22 }); }
+  }
+  b.gable(0, 2.9, 0, span + 1, 3.6, 1.6, 'darktile#5a4438', { over: 0.5, wall: wood });
+}
+const mulberry = (seed) => { let n = seed + 11.3; return () => hash((n += 1.91)); };
+
+// the wooden trough fountain that stands in every village
+function troughFountain(b, rnd) {
+  b.box(-1.5, 0.2, -0.42, 1.5, 0.75, 0.42, 'wood#6a4a30', { top: false, bottom: true });
+  for (const z of [-0.42, 0.42]) b.box(-1.55, 0.72, z - 0.07, 1.55, 0.8, z + 0.07, 'wood#8a6a48');
+  b.quad(V(-1.44, 0.68, 0.36), V(1.44, 0.68, 0.36), V(1.44, 0.68, -0.36), V(-1.44, 0.68, -0.36), 'glass#7aa8b0');
+  for (const x of [-1.1, 1.1]) b.box(x - 0.15, -0.1, -0.5, x + 0.15, 0.2, 0.5, 'rock#8a857a');
+  b.cyl(-1.75, 0, 0, 0.17, 0.14, 1.7, 'wood#5a3a24', { seg: 8 });
+  b.beam(V(-1.7, 1.2, 0), V(-1.05, 1.12, 0), 0.08, 'metal#6a6e72');
+  b.beam(V(-1.05, 1.12, 0), V(-1.0, 0.7, 0), 0.035, 'glass#cfe8f0');
+  flowers(b, -1.75, 1.75, 0, 0.6, rnd, { heads: ['#d8141f', '#f4efe0'], n: 18 });
+}
+
+// yellow hiking finger posts, the way every Swiss path is marked
+function wanderweg(b, sign) {
+  b.cyl(0, -0.3, 0, 0.05, 0.05, 2.9, 'metal#9aa0a4', { seg: 7 });
+  b.sign(sign, 0.62, 2.35, 0, { width: 1.3, back: true, edge: 'metal#c8a010' });
+  b.cyl(0, 2.6, 0, 0.09, 0.09, 0.08, 'metal#e8c010', { seg: 10 });
+}
+
+function milkCans(b) {
+  b.box(-1.3, 0.55, -0.45, 1.3, 0.66, 0.45, 'wood#7a5a3c', { bottom: true });
+  for (const x of [-1.15, 1.15]) b.box(x - 0.07, 0, -0.4, x + 0.07, 0.55, 0.4, 'wood#5a4230');
+  for (let i = 0; i < 4; i++) {
+    b.lathe(-0.9 + i * 0.6, 0.66, 0, [[0.19, 0], [0.21, 0.42], [0.11, 0.55], [0.11, 0.68], [0.15, 0.71], [0.01, 0.75]], 'metal#c4cacc', { seg: 14 });
+    for (const k of [-1, 1]) b.mesh(new THREE.TorusGeometry(0.07, 0.012, 5, 10, PI).rotateZ((-k * PI) / 2).translate(-0.9 + i * 0.6 + k * 0.19, 1.1, 0), 'metal#8a9094');
+  }
+}
+
+// alphorn: the three and a half metre wooden horn, its bell resting on the grass
+function alphorn(b) {
+  const p = [V(0, 1.55, 0.28), V(0, 1.15, 0.9), V(0, 0.62, 1.8), V(0, 0.22, 2.7), V(0, 0.14, 3.2), V(0, 0.36, 3.55), V(0, 0.55, 3.66)];
+  const r = [0.02, 0.035, 0.055, 0.08, 0.1, 0.15, 0.23];
+  for (let i = 0; i < p.length - 1; i++) limb(b, p[i], p[i + 1], r[i], r[i + 1], i > 3 ? 'wood#c8904a' : 'wood#a86a34', 10);
+  b.mesh(new THREE.TorusGeometry(0.23, 0.02, 6, 18).rotateX(-1.0).translate(0, 0.55, 3.66), 'paint#8a1a1a');
+  b.box(-0.05, 0, 2.55, 0.05, 0.2, 2.75, 'wood#5a3a24');
+  person(b, { coat: '#8a1c1c', legs: '#1c1a18', hat: 'brim', hatColour: '#2a2420', arms: 'front' });
+  b.box(-0.2, 1.0, 0.1, 0.2, 1.42, 0.16, 'fabric#1c1a1a');
+}
+
+// flag thrower in the white shirt, the square flag high in the air
+function flagThrower(b, lift) {
+  person(b, { coat: '#f0ede4', legs: '#1c1a1c', arms: 'wave', hat: 'cap', hatColour: '#1c1a1c' });
+  const x = 0.5, y = 2.3 + lift;
+  b.beam(V(x, y, 0.3), V(x + 0.5, y + 1.0, 0.3), 0.04, 'wood#c8a060');
+  const n = 14;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const at4 = (u, v) => V(x + 0.45 + u * 1.3 - v * 0.55, y + 0.9 + v * 1.1 + u * 0.35, 0.3 + Math.sin(u * 5) * 0.14 * u);
+    const u0 = i / n, v0 = j / n, u1 = (i + 1) / n, v1 = (j + 1) / n;
+    b.quad(at4(u0, v0), at4(u1, v0), at4(u1, v1), at4(u0, v1), `fabric${FLAGS.ch((u0 + u1) / 2, (v0 + v1) / 2)}`, { double: true });
+  }
+}
+
+// the flower crown worn by the lead cows at the descent from the alp
+function crown(b, rnd) {
+  b.box(-0.3, 1.55, 1.0, 0.3, 1.64, 1.2, 'leaf#2a5a24');
+  for (let i = 0; i < 90; i++) {
+    const a = rnd() * PI, r = 0.12 + rnd() * 0.3, p = V(Math.cos(a) * r, 1.62 + Math.sin(a) * r * 1.5, 1.1 + (rnd() - 0.5) * 0.18);
+    const c = at(rnd, ['paint#d8141f', 'paint#f4efe0', 'paint#e8b020', 'paint#e8306a', 'leaf#3a7a2c', 'leaf#3a7a2c']);
+    blob(b, p.x, p.y, p.z, 0.055, 0.055, 0.04, c, { small: true });
+  }
+  b.cyl(0, 1.9, 1.08, 0.03, 0.02, 0.45, 'leaf#2a5a24', { seg: 5 });
+}
+
+// the yellow and green cog train; two coaches, along z
+function cogTrain(b) {
+  const green = 'paint#1f5a3a', yellow = 'paint#f0c020', dark = 'metal#23272a';
+  for (const z0 of [-11.4, 0.4]) {
+    b.box(-1.25, 0.75, z0, 1.25, 1.95, z0 + 11, green);
+    b.box(-1.25, 1.95, z0, 1.25, 3.05, z0 + 11, yellow);
+    b.box(-1.15, 3.05, z0 + 0.15, 1.15, 3.32, z0 + 10.85, 'metal#c8ccd0');
+    for (let i = 0; i < 7; i++) for (const s of [-1, 1]) {
+      const z = z0 + 0.9 + i * 1.34, x = s * 1.262, q = [V(x, 2.0, z), V(x, 2.0, z + 1.05), V(x, 2.85, z + 1.05), V(x, 2.85, z)];
+      if (s < 0) b.quad(q[0], q[1], q[2], q[3], { l: 'window', cell: 3 }); else b.quad(q[1], q[0], q[3], q[2], { l: 'window', cell: 3 });
+    }
+    for (const e of [z0 - 0.01, z0 + 11.01]) { const s = e > z0 ? 1 : -1; b.quad(V(-s * 1.0, 1.9, e), V(s * 1.0, 1.9, e), V(s * 1.0, 2.85, e), V(-s * 1.0, 2.85, e), 'glass#6a8090'); for (const x of [-0.8, 0.8]) blob(b, x, 1.35, e, 0.09, 0.09, 0.04, { l: 'glass', c: '#fff2d0', glow: 2 }, { small: true }); }
+    for (const z of [z0 + 1.8, z0 + 9.2]) {
+      b.box(-0.95, 0.25, z - 1.1, 0.95, 0.75, z + 1.1, dark);
+      for (const x of [-0.78, 0.78]) for (const dz of [-0.6, 0.6]) b.mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.14, 12).rotateZ(PI / 2).translate(x, 0.34, z + dz), dark);
+    }
+  }
+  b.beam(V(-0.6, 3.3, -5), V(0, 4.3, -4.4), 0.05, dark).beam(V(0, 4.3, -4.4), V(0.6, 3.3, -3.8), 0.05, dark).beam(V(-0.7, 4.3, -4.4), V(0.7, 4.3, -4.4), 0.06, dark);
+}
+
+const CH_A = 4300; // where the road leaves the valley floor
+const chHeight = (s) => 3.5 + 62 * smooth(CH_A, CH_A + 1500, s);
+// the floor of the trough, the sheer wall, the forested talus at its foot and the peaks above
+const trough = (from, H) => (s, a, ry, level, side) => {
+  const foot = from + 16 * fbm(s / 140, side * 4);
+  const talus = smooth(foot - 34, foot, a) * 20;
+  const k = smooth(foot, foot + 16, a);
+  let rim = H * (0.78 + 0.34 * fbm(s / 170, side * 5)) * k;
+  // beds of limestone: the wall climbs in steps with narrow ledges
+  const bed = rim / 34, part = bed - Math.floor(bed);
+  rim = (Math.floor(bed) + smooth(0.3, 0.95, part)) * 34;
+  return ry - 0.35 + talus + rim + smooth(foot + 24, foot + 190, a) * 110 * ridged(s / 200 + side * 3, a / 170) + 7 * fbm(s / 13, a / 6) * k;
+};
+// the white stream in its stony bed, left of the road
+const stream = (next) => (s, a, ry, level, side) => {
+  const c = 13.5 + 1.6 * fbm(s / 60);
+  const bed = 1 - smooth(2.6, 4.6, Math.abs(a - c));
+  return lerp(next(s, a, ry, level, side), Math.min(level - 0.9, ry - 2.2), bed);
+};
+// alpine pasture falling away to the left, climbing to the right
+const almDown = (s, a, ry, level, side) => ry - 0.35 - smooth(9, 130, a) * 60 + smooth(170, 420, a) * 130 * (0.5 + ridged(s / 190 + 9, a / 170)) + 3 * fbm(s / 40, a / 30) * smooth(8, 24, a);
+const almUp = (s, a, ry, level, side) => ry - 0.35 + smooth(9, 60, a) * 8 * (0.6 + fbm(s / 60, a / 40)) + smooth(70, 300, a) * 110 * ridged(s / 210 + 2, a / 180) + 1.6 * fbm(s / 22, a / 19) * smooth(8, 20, a);
+
+async function swissInit(assets, kit) {
+  const fx = effects(kit), serif = kit.fonts.serif;
+  const board = (lines, w, h, bg, fg, o = {}) => kit.sign({ w, h, lines, bg, fg, border: o.border ?? fg, lit: o.lit ?? 0.2, wear: 0.35 });
+  const way = board([{ t: 'Trümmelbachfälle  40 min', size: 0.24 }, { t: 'Stechelberg  1 h 10', size: 0.24 }], 1.3, 0.55, '#f6c400', '#141414', { border: '#f6c400' });
+  const way2 = board([{ t: 'Kleine Scheidegg  55 min', size: 0.24 }, { t: 'Männlichen  2 h', size: 0.24 }], 1.3, 0.55, '#f6c400', '#141414', { border: '#f6c400' });
+  const inn = board([{ t: 'GASTHOF STEINBOCK', size: 0.28, font: serif }], 4.4, 0.6, '#f2ead6', '#5a1a14');
+  const cheese = board([{ t: 'ALPKÄSE · HOFLADEN', size: 0.26, font: serif }], 2.6, 0.42, '#f2ead6', '#3a2410');
+
+  const parts = {};
+  await makeParts(kit, parts, {
+    ech_chalet0: (b) => chalet(b, kit.rng(91), {}),
+    ech_chalet1: (b) => chalet(b, kit.rng(92), { w: 8.5, d: 8, floors: 1, wood: '#7a4a28', shutter: '#8a2a1c' }),
+    ech_chalet2: (b) => chalet(b, kit.rng(93), { w: 11.5, d: 10, wood: '#4e2e1a', shutter: '#e8e2d0' }),
+  });
+  await makeParts(kit, parts, {
+    ech_stadel: (b) => stadel(b, kit.rng(94)),
+    ech_cow: (b) => cow(b, kit.rng(95), { kind: 'swiss', graze: true }),
+    ech_cow2: (b) => cow(b, kit.rng(96), { kind: 'swiss' }),
+    ech_cowflowers: (b) => { cow(b, kit.rng(97), { kind: 'swiss' }); crown(b, kit.rng(98)); },
+    ech_goat: (b) => goat(b, kit.rng(99), {}),
+    ech_fence: (b) => fence(b, 8, { mat: 'wood#8a7458', gap: 2, rails: [0.45, 0.85] }),
+    ech_lamp: (b) => lamp(b, 'alpine'),
+    ech_boulder: (b) => { blob(b, 0, 0.3, 0, 1.0, 0.75, 0.85, 'rock#8c8a82', { small: true }); blob(b, 0.7, 0.1, 0.4, 0.5, 0.4, 0.45, 'rock#77756e', { small: true, rot: { ry: 1 } }); },
+    ech_stone: (b) => { b.box(-0.18, -0.2, -0.3, 0.18, 0.55, 0.3, 'stone#b8b2a4'); },
+    ech_hay: (b) => { b.cyl(0, -0.2, 0, 0.05, 0.03, 2.4, 'wood#6a5036', { seg: 5 }); const r = kit.rng(100); b.lathe(0, 0, 0, [[0.55, 0], [0.8, 0.5], [0.6, 1.2], [0.28, 1.7], [0.02, 2.0]], 'thatch#b0985a', { seg: 10 }); for (let i = 0; i < 260; i++) { const a = r() * TAU, y = r() * 1.8, q = 0.85 * (1 - y / 2.3); const p = V(Math.cos(a) * q, y, Math.sin(a) * q); b.blade(p, p.clone().add(V(0.04, 0, 0)), p.clone().add(V(Math.cos(a) * 0.14, -0.22, Math.sin(a) * 0.14)), r() < 0.5 ? 'leaf#c0a860' : 'leaf#9a9048'); } },
+  });
+
+  const populate = (f) => {
+    const h = f.half;
+    for (let s = f.s0; s < f.s0 + f.length; s += 1) {
+      const id = f.segmentAt(s).id;
+      if ((id === 'gorge' || id === 'floor') && s % 3 === 0) for (let i = 0; i < 2; i++) {
+        const d = -(13.5 + 1.6 * fbm(s / 60) + (i ? 3.4 : -3.4) + (hash(s + i) - 0.5));
+        f.put('ech_boulder', s + hash(s * 3 + i) * 2, d, { rot: hash(s * 7 + i) * 6, y: f.level - 0.35, scale: 0.45 + hash(s * 5 + i) * 0.6 });
+      }
+      if (id === 'floor') {
+        if (s % 8 === 1 && f.free(s, h + 3.2, 1)) f.put('ech_fence', s, h + 3.2, { rot: f.heading(s) + PI / 2, y: f.roadY(s) - 0.32 });
+        if (s % 95 === 40) { const d = h + 24 + hash(s) * 20; if (f.free(s, d, 4)) { f.put(hash(s * 2) < 0.5 ? 'ech_stadel' : 'ech_chalet1', s, d, { face: 'road', y: f.groundY(s, d) - 0.1, rot: (hash(s * 3) - 0.5) * 0.6 }); f.reserve(s - 7, s + 7, d - 6, d + 6); } }
+        if (s % 37 === 19) for (let i = 0; i < 3; i++) { const d = h + 7 + f.rnd() * 26, q = s + f.rnd() * 14; if (f.free(q, d, 2)) f.put(f.rnd() < 0.6 ? 'ech_cow' : 'ech_cow2', q, d, { rot: f.rnd() * 6, y: f.groundY(q, d) - 0.05 }); }
+      }
+      if (id === 'village') {
+        // houses set at their own distance and angle, with gardens and barns between
+        for (const k of [-1, 1]) if (s % 17 === (k > 0 ? 6 : 14) && hash(s * 0.7 + k) > 0.2) {
+          const d = k * (h + (k > 0 ? 9 : 25) + hash(s + k) * 9);
+          if (!f.free(s, d, 5)) continue;
+          const pick = hash(s * 1.3 + k);
+          f.put(pick > 0.86 ? 'ech_stadel' : `ech_chalet${Math.floor(pick * 3.4) % 3}`, s, d, { face: 'road', y: f.groundY(s, d) - 0.1, rot: (hash(s * 2.1 + k) - 0.5) * 0.9, scale: 0.86 + hash(s * 8 + k) * 0.22 });
+          f.reserve(s - 7, s + 7, d - 7, d + 7);
+          if (hash(s * 9 + k) > 0.45) for (let i = 0; i < 4; i++) f.put('ech_fence', s - 4 + i * 0.01, d - k * (7.5 + 0.01 * i), { rot: f.heading(s) + PI / 2, y: f.roadY(s) - 0.32 });
+        }
+        if (s % 33 === 11) for (const k of [-1, 1]) { const d = k * (h + (k > 0 ? 28 : 46) + hash(s) * 10); if (f.free(s, d, 6)) { f.put(`ech_chalet${Math.floor(hash(s * 4.1 + k) * 3)}`, s, d, { face: 'road', y: f.groundY(s, d) - 0.1, rot: (hash(s * 6) - 0.5) * 1.2 }); f.reserve(s - 7, s + 7, d - 7, d + 7); } }
+        if (s % 26 === 3) f.put('ech_lamp', s, h + 1.7, { y: f.roadY(s) - 0.15 });
+      }
+      if (id === 'climb' || id === 'alp') {
+        if (s % 6 === 2) f.put('ech_stone', s, -(h + 0.9), { rot: f.heading(s), y: f.roadY(s) - 0.3 });
+        if (s % 44 === 20) { const d = (hash(s) < 0.5 ? -1 : 1) * (h + 12 + hash(s + 2) * 22); if (f.free(s, d, 3)) f.put(hash(s + 5) < 0.45 ? 'ech_stadel' : 'ech_hay', s, d, { rot: hash(s) * 6, y: f.groundY(s, d) - 0.1 }); }
+        if (id === 'alp' && s % 29 === 9) for (let i = 0; i < 3; i++) { const d = (i % 2 ? -1 : 1) * (h + 5 + f.rnd() * 20), q = s + f.rnd() * 12; if (f.free(q, d, 2)) f.put(f.rnd() < 0.5 ? 'ech_cow' : 'ech_cow2', q, d, { rot: f.rnd() * 6, y: f.groundY(q, d) - 0.06 }); }
+      }
+    }
+  };
+
+  const road = (f, s) => f.roadY(s);
+  const gy = (f, s, d) => f.groundY(s, d) - 0.05;
+  // a fall coming off the rim: walk out from the road until the wall has topped out, then drop it
+  const fall = (f, s, side, w0, w1, spray = true) => {
+    let top = 0, dTop = 90;
+    for (let d = 40; d < 190; d += 4) { const y = f.groundY(s, side * d); if (y > top) { top = y; dTop = d; } if (y > road(f, s) + 150) break; }
+    const path = [];
+    for (let d = dTop; d >= 24; d -= 3) {
+      const y = f.groundY(s, side * d);
+      path.push([s + Math.sin(d * 0.09) * 1.5, side * (d - 2.5), y + 1.4]);
+      if (y < road(f, s) + 22) break;
+    }
+    if (path.length > 1) { const last = path[path.length - 1]; path.push([last[0], last[1] - side * 6, road(f, s) + 1]); fx.waterfall(f, path, { w0, w1, spray }); }
+  };
+
+  const events = {
+    staubbach(f) { fall(f, f.at + 40, f.params.side || 1, 2.5, 13); },
+    falls(f) {
+      fall(f, f.at, -1, 1.4, 6);
+      fall(f, f.at + 70, 1, 1, 5, false);
+      fall(f, f.at + 120, -1, 0.8, 4, false);
+    },
+    bridge(f) {
+      const s = f.at, d = -(13.5 + 1.6 * fbm(s / 60));
+      f.build((b) => coveredBridge(b, 11), s, d, { y: road(f, s) - 0.15, rot: f.heading(s) });
+      f.build((b) => person(b, { coat: '#2a6a9a', legs: '#4a4a40', pose: 'walk', hat: 'cap', hatColour: '#b02a1c' }), s, d + 1, { y: road(f, s) - 0.1, rot: PI / 2 });
+    },
+    fountain(f) {
+      const s = f.at, d = f.half + 4.2;
+      f.build((b) => troughFountain(b, f.rnd), s, d, { face: 'road', y: road(f, s) - 0.28 });
+      f.build((b) => wanderweg(b, way), s + 4, f.half + 2.2, { face: 'driver', y: road(f, s) - 0.25 });
+      f.reserve(s - 3, s + 6, f.half + 1, f.half + 7);
+    },
+    wanderer(f) {
+      const s = f.at, d = f.half + 2.6;
+      f.build((b) => wanderweg(b, way2), s, d, { face: 'driver', y: road(f, s) - 0.25 });
+      for (let i = 0; i < 5; i++) f.build((b) => {
+        person(b, { pose: 'walk', coat: at(f.rnd, ['#c8202a', '#1f6aa0', '#e8901c', '#2a7a4a']), legs: '#4a4238', hat: i % 2 ? 'cap' : undefined, hatColour: '#2a2a2a' });
+        b.box(-0.18, 1.0, -0.36, 0.18, 1.5, -0.14, `fabric${at(f.rnd, ['#8a1c1c', '#1c4a6a', '#3a5a2a'])}`);
+        for (const x of [-0.34, 0.34]) b.beam(V(x, 0.95, 0.15), V(x * 1.2, 0, 0.45), 0.018, 'metal#8a9094');
+      }, s + 3 + i * 2.2, d + 0.8 + (i % 2), { y: road(f, s) - 0.28, rot: f.heading(s) });
+    },
+    inn(f) {
+      const s = f.at, d = f.half + 12;
+      f.build((b) => {
+        chalet(b, f.rnd, { w: 13, d: 10, wood: '#6a3a1e', shutter: '#8a1c1c' });
+        b.sign(inn, 0, 2.75, 6.1, { width: 5.4, back: false });
+      }, s, d, { face: 'road', y: road(f, s) - 0.2 });
+      for (let i = 0; i < 3; i++) f.build((b) => {
+        b.cyl(0, 0, 0, 0.05, 0.05, 2.4, 'metal#8a9094', { seg: 6 });
+        b.lathe(0, 2.1, 0, [[1.3, 0], [0.02, 0.6]], 'fabric#c8202a', { seg: 8, double: true });
+        b.cyl(0, 0.72, 0, 0.55, 0.55, 0.05, 'wood#8a6a48', { seg: 12 });
+        for (const k of [-1, 1]) person(b, { x: k * 0.95, pose: 'sit', ry: (-k * PI) / 2, coat: at(f.rnd, ['#2a5a8a', '#e8e2d0', '#4a6a3a', '#8a2a3a']) });
+      }, s - 6 + i * 6, f.half + 3.8, { y: road(f, s) - 0.22 });
+      f.reserve(s - 10, s + 10, f.half + 1, d + 8);
+    },
+    church(f) {
+      const s = f.at, d = f.half + 17;
+      f.build((b) => swissChurch(b), s, d, { face: 'road', y: road(f, s) - 0.2, rot: 0.5 });
+      f.reserve(s - 14, s + 14, f.half + 2, d + 12);
+    },
+    alphorn(f) {
+      const s = f.at, k = f.params.side || 1, d = k * (f.half + 6);
+      for (let i = 0; i < 3; i++) f.build((b) => alphorn(b), s + i * 2.6, d + i * 0.3 * k, { y: road(f, s) - 0.3, rot: f.heading(s) - k * (PI / 2 + 0.25) });
+      for (let i = 0; i < 4; i++) f.build((b) => person(b, { coat: at(f.rnd, ['#2a5a8a', '#c8202a', '#e8e0d0']), legs: '#33363a' }), s + 8 + i, d + k * (i % 2), { y: road(f, s) - 0.3, rot: f.heading(s) - k * 2.2 });
+      f.reserve(s - 3, s + 14, k > 0 ? f.half + 1 : -f.half - 12, k > 0 ? f.half + 12 : -f.half - 1);
+    },
+    flagthrow(f) {
+      const s = f.at, d = f.half + 5.5;
+      const flags = [0, 1, 2].map((i) => f.build((b) => flagThrower(b, i * 0.5), s + i * 5, d + (i % 2) * 1.5, { face: 'road', y: road(f, s) - 0.3 }));
+      for (let i = 0; i < 8; i++) f.build((b) => person(b, { coat: at(f.rnd, ['#8a1c1c', '#f0ede4', '#1c3a5a', '#3a5a2a']), legs: '#2a2a30', hat: i % 3 ? undefined : 'brim', hatColour: '#2a2420' }), s - 2 + i * 1.8, d + 3.4 + (i % 2), { face: 'road', y: road(f, s) - 0.3 });
+      return { update: ({ t }) => flags.forEach((m, i) => { m.position.y = road(f, s) - 0.3; m.rotation.z = Math.sin(t * 1.7 + i * 2) * 0.05; }) };
+    },
+    alpabzug(f) {
+      // the descent from the summer pasture: crowned lead cows, herdsmen, goats and dogs
+      for (let i = 0; i < 16; i++) {
+        const s = f.at + i * 3.1, d = f.half + 2.4 + (i % 2) * 2.1;
+        f.put(i % 3 === 0 ? 'ech_cowflowers' : 'ech_cow2', s, d, { rot: f.heading(s) + PI + (hash(i) - 0.5) * 0.3, y: road(f, s) - 0.3 });
+        if (i % 4 === 1) f.build((b) => { person(b, { pose: 'walk', coat: '#8a1c1c', legs: '#d8c890', hat: 'brim', hatColour: '#1c1a18' }); b.beam(V(0.34, 0, 0.3), V(0.3, 1.7, 0.1), 0.035, 'wood#7a5030'); }, s + 1.4, f.half + 1.2, { y: road(f, s) - 0.28, rot: f.heading(s) + PI });
+      }
+      for (let i = 0; i < 6; i++) f.put('ech_goat', f.at + 50 + i * 1.6, f.half + 2 + (i % 3), { rot: f.heading(f.at) + PI, y: road(f, f.at + 50) - 0.3 });
+      for (let i = 0; i < 9; i++) f.build((b) => person(b, { coat: at(f.rnd, ['#2a5a8a', '#c8202a', '#e8e0d0', '#4a6a3a']), legs: '#33363a', arms: i % 3 ? 'down' : 'wave' }), f.at + i * 5.5, -(f.half + 2.6), { y: road(f, f.at + i * 5.5) - 0.3, rot: PI / 2 });
+      f.reserve(f.at - 3, f.at + 62, f.half + 0.5, f.half + 8);
+    },
+    cheese(f) {
+      const s = f.at, d = f.half + 5;
+      f.build((b) => stall(b, ['#c8202a', '#f0ebe0'], (q) => {
+        for (let i = 0; i < 7; i++) q.cyl(-0.9 + (i % 4) * 0.6, 0.84 + Math.floor(i / 4) * 0.16, -0.05, 0.27, 0.27, 0.14, i % 2 ? 'paint#e0b040' : 'paint#c8922c', { seg: 16 });
+        person(q, { z: -0.95, coat: '#f2efe8', legs: '#3a3a30', hat: 'brim', hatColour: '#4a3420' });
+        q.sign(cheese, 0, 2.3, 0.62, { width: 2.4, back: false });
+      }, { w: 2.8 }), s, d, { face: 'road', y: road(f, s) - 0.25 });
+      f.build((b) => milkCans(b), s + 5, f.half + 3.6, { face: 'road', y: road(f, s) - 0.28 });
+      f.reserve(s - 3, s + 7, f.half + 1, f.half + 8);
+    },
+    milk(f) {
+      const s = f.at, d = -(f.half + 3);
+      f.build((b) => { milkCans(b); person(b, { x: 2.1, coat: '#3a4a6a', legs: '#2a2a26', hat: 'cap', hatColour: '#1c1c20' }); }, s, d, { face: 'road', y: road(f, s) - 0.3 });
+    },
+    train(f) {
+      // the rack railway beside the road, a train grinding slowly uphill
+      const s0 = f.at - 120, s1 = f.at + 260, off = f.half + 9;
+      const x0 = f.roadX(f.at), y0 = road(f, f.at);
+      const P = (s, d, up = 0) => V(f.roadX(s) - x0 + d, road(f, s) - y0 - 0.22 + up, -(s - f.at));
+      const track = f.build((b) => {
+        for (let s = s0; s < s1; s += 4) {
+          for (const k of [-0.5, 0.5]) b.beam(P(s, off + k, 0.14), P(s + 4, off + k, 0.14), 0.09, 'metal#8a8478');
+          b.beam(P(s, off, 0.12), P(s + 4, off, 0.12), 0.13, 'metal#5a5248');
+          for (let q = 0; q < 4; q += 0.8) b.beam(P(s + q, off - 0.9, 0.02), P(s + q, off + 0.9, 0.02), 0.16, 'wood#4a3828');
+          b.quad(P(s, off - 1.3, -0.05), P(s, off + 1.3, -0.05), P(s + 4, off + 1.3, -0.05), P(s + 4, off - 1.3, -0.05), 'rubble#77706a');
+        }
+      }, f.at, 0, { y: y0 });
+      track.position.x = x0;
+      f.reserve(s0, s1, off - 2.5, off + 2.5);
+      const train = f.build((b) => cogTrain(b), f.at, off, { y: y0 });
+      const place = (s) => {
+        train.position.set(f.roadX(s) + off, road(f, s) - 0.05, -(s - f.zero));
+        train.rotation.set(Math.atan2(road(f, s + 6) - road(f, s - 6), 12), f.heading(s), 0, 'YXZ');
+      };
+      let s = f.at - 40;
+      place(s);
+      return { update: ({ ds }) => { s += Math.max(0, ds || 0) * 0.45 + 0.03; if (s > s1 - 14) s = s0 + 14; place(s); } };
+    },
+    cablecar(f) {
+      // a gondola line strung from the pasture up across the road
+      const s = f.at, a = V(0, 0, 0), y = road(f, s);
+      const p0 = V(f.roadX(s) - 70, y + 6, -(s - f.zero) + 20), p1 = V(f.roadX(s) + 120, y + 90, -(s - f.zero) - 80);
+      const mast = (x, z, h) => f.build((b) => { for (const k of [-1, 1]) b.beam(V(k * 1.6, -6, 0), V(k * 0.5, h, 0), 0.3, 'metal#7a8288'); b.box(-2, h, -0.3, 2, h + 0.5, 0.3, 'metal#7a8288'); for (let q = 2; q < h; q += 4) b.beam(V(-1.5 + q * 0.05, q - 6, 0), V(1.4 - q * 0.05, q - 2, 0), 0.1, 'metal#7a8288'); }, s, x, { y: f.groundY(s, x), rot: 1.1 });
+      mast(34, 0, Math.max(8, lerp(p0.y, p1.y, 0.55) - f.groundY(s, 34)));
+      const wire = f.build((b) => { for (const k of [-1.2, 1.2]) b.beam(V(p0.x, p0.y - y, k), V(p1.x, p1.y - y, k), 0.07, 'metal#33373a'); }, s, 0, { y });
+      wire.position.set(0, y, 0);
+      const cabins = [0.12, 0.45, 0.78].map((u0, i) => {
+        const m = f.build((b) => {
+          b.beam(V(0, 0, 0), V(0, -1.5, 0), 0.12, 'metal#33373a');
+          b.box(-1.1, -3.9, -0.9, 1.1, -1.5, 0.9, i % 2 ? 'paint#c8202a' : 'paint#e8e8e4', { bottom: true });
+          for (const z of [-0.91, 0.91]) { const q = z > 0 ? 1 : -1; b.quad(V(-q * 0.95, -2.9, z), V(q * 0.95, -2.9, z), V(q * 0.95, -1.9, z), V(-q * 0.95, -1.9, z), 'glass#6a8090'); }
+        }, s, 0, { y });
+        return { m, u0 };
+      });
+      const set = (t) => cabins.forEach(({ m, u0 }) => { const u = (u0 + t * 0.012) % 1; m.position.lerpVectors(p0, p1, u); m.position.z += u < 2 ? 1.2 : 0; });
+      set(0);
+      return { update: ({ t }) => set(t) };
+    },
+    panorama(f) {
+      const s = f.at, d = -(f.half + 4), y = road(f, s) - 0.2;
+      f.build((b) => {
+        b.box(-6, -2.5, -2, 6, 0.1, 2.4, 'rubble#8a857c');
+        b.railing(V(-6, 0.1, -1.8), V(6, 0.1, -1.8), 1.05, 'wood#7a5a3c', { gap: 1.2 });
+        for (const [x, c] of [[-4, '#c8202a'], [-3.2, '#1f6aa0'], [0.6, '#e8901c'], [3.6, '#2a7a4a']]) person(b, { x, y: 0.1, z: -1.2, ry: PI, coat: c, arms: x === 0.6 ? 'front' : 'down' });
+        bench(b); flagPole(b, 5.4, 0.8, 7, FLAGS.ch, { w: 1.9 });
+      }, s, d, { face: 'road', y });
+      f.reserve(s - 8, s + 8, -(f.half + 10), -(f.half + 1));
+    },
+    hamlet(f) {
+      for (let i = 0; i < 5; i++) {
+        const s = f.at + i * 14, k = i % 2 ? -1 : 1, d = k * (f.half + 11 + (i % 3) * 3 + (k < 0 ? 14 : 0));
+        f.put(i === 2 ? 'ech_stadel' : `ech_chalet${i % 3}`, s, d, { face: 'road', y: gy(f, s, d), rot: (i % 3 - 1) * 0.2 });
+        f.reserve(s - 7, s + 7, d - 7, d + 7);
+      }
+    },
+  };
+
+  return {
+    parts, populate, events,
+    update({ t }) { fx.update(t); },
+    backdrop(b) {
+      // the great wall of the Oberland, snow on everything that is high enough to hold it
+      b.range({ r0: 1500, r1: 2600, na: 960, nr: 44, height: (x, z, th, t) => {
+        const wx = x + 130 * b.fbm(z / 380, x / 380, 3), wz = z + 130 * b.fbm(x / 380, z / 380 + 7, 3);
+        return b.crest(t, x, z) * b.sunGap(th, 0.45) * (120 + 640 * b.ridged(wx / 620 + 1.4, wz / 620) ** 1.3);
+      } }, { rock: '#4a4e58', rock2: '#6c6a6a', veg: '#24391f', vegLine: 150, vegAmt: 1, snowLine: 260, snowAmt: 1, streak: 0.9, haze: 0.3, bump: 1.4 }, -20);
+    },
+  };
+}
+
+const CH_GREEN = { land: ['meadow', [0.78, 1.2, 0.5]], verge: ['meadow', [0.9, 1.15, 0.55]], shore: ['rock', [0.82, 0.82, 0.8]], rock: { above: 24, tint: [0.86, 0.82, 0.74] } };
+const CH_MEADOW = [
+  { kind: 'grass', per100: 26, d: [4, 24], h: [0.25, 0.5] },
+  { kind: 'daisy', per100: 16, d: [3.8, 18], h: [0.2, 0.4] },
+  { kind: 'yellow', per100: 10, d: [4, 16], h: [0.2, 0.4] },
+];
+
+const SWISS = {
+  id: 'ch-lauterbrunnen',
+  country: 'Thụy Sĩ', name: 'Thung lũng Lauterbrunnen', flag: '🇨🇭', continent: 'europe', leftHand: false,
+  blurb: 'Thung lũng thác nước giữa hai vách đá, nhà gỗ treo hoa phong lữ và đồng cỏ dưới ba đỉnh tuyết',
+  kind: ['mountain', 'valley', 'waterfall', 'village'],
+  season: 'summer',
+  road: { lanes: 2, laneWidth: 2.8, shoulder: 0.3, surface: 'asphalt', bend: 0.45, height: chHeight, markings: { centre: 'dashed-white', edge: 'white' } },
+  water: { level: 0.9, color: '#8fbcc0', mix: 0.75, waves: 0.55 },
+  times: { day: 4, sunset: 3, dawn: 2, night: 1 },
+  weather: { clear: 4, overcast: 2, rain: 1, storm: 0.3, snow: 0, fog: 0.5, mist: 2 },
+  air: { tint: '#b4c6e0', mix: 0.1, near: 350, far: 2200 },
+  traffic: { density: 0.18, mix: { hatch: 2, sedan: 1, suv: 1.5, wagon: 2, van: 1, bus: 0.6, bicycle: 1.5, moto: 0.6 } },
+  people: { density: 0.14, dress: ['áo khoác gió', 'áo len', 'giày leo núi', 'tạp dề Edelweiss'], activities: ['đi bộ đường dài', 'chụp ảnh', 'đạp xe', 'ngồi quán hiên', 'cắt cỏ'] },
+  signs: { style: 'vienna', name: 'LAUTERBRUNNEN', alt: 'Berner Oberland', board: { bg: '#ffffff', fg: '#141414' } },
+  authentic: {
+    falls: 'Thung lũng Lauterbrunnen có 72 thác nước đổ từ vách đá',
+    bridge: 'Cầu gỗ có mái bắc qua suối Lütschine trắng đục nước băng tan',
+    hamlet: 'Xóm nhà gỗ chalet Bern ban công chạm và hoa phong lữ',
+    fountain: 'Máng nước gỗ đầu làng và biển chỉ đường đi bộ màu vàng',
+    cheese: 'Quầy phô mai núi (Alpkäse) bán tại trại',
+    staubbach: 'Thác Staubbach cao gần 300 mét rơi thành bụi nước ngay cạnh làng',
+    church: 'Nhà thờ trắng chóp nhọn của làng Lauterbrunnen',
+    inn: 'Quán trọ Gasthof với bàn ngoài hiên',
+    alphorn: 'Thổi tù và Alpine (alphorn), nhạc cụ truyền thống Thụy Sĩ',
+    flagthrow: 'Tung cờ (Fahnenschwingen), môn biểu diễn dân gian Thụy Sĩ',
+    alpabzug: 'Alpabzug: lễ đưa bò đội vòng hoa từ đồng cỏ cao về làng',
+    milk: 'Can sữa gom bên đường của các trại bò',
+    wanderer: 'Mạng đường mòn đi bộ Wanderweg khắp dãy Alps',
+    train: 'Tàu răng cưa Wengernalp leo núi',
+    cablecar: 'Cáp treo lên các làng trên vách núi',
+    panorama: 'Điểm ngắm Eiger, Mönch và Jungfrau',
+    paragliders: 'Dù lượn trên thung lũng Lauterbrunnen',
+    animals: 'Đàn dê chăn thả mùa hè trên đồng cỏ cao (alp)',
+    waterfall: 'Vách đá quanh Wengen cũng có thác đổ xuống',
+    birds: 'Quạ núi mỏ vàng lượn quanh vách đá',
+  },
+  route: {
+    length: 6600, limit: 80,
+    zones: [{ from: 0, limit: 60 }, { from: 1900, limit: 30 }, { from: 2850, limit: 60 }, { from: 4300, limit: 50 }],
+    blend: 140,
+    segments: [
+      { at: 0, id: 'gorge', name: 'Hẻm suối Lütschine', terrain: sides(stream(trough(48, 180)), trough(46, 180)), ground: CH_GREEN, plants: [...CH_MEADOW.slice(0, 2), { kind: 'fir', per100: 22, d: [19, 56], h: [9, 17] }, { kind: 'airy', per100: 8, d: [8, 30], side: 'right', h: [6, 11] }, { kind: 'fern', per100: 10, d: [5, 10], side: 'right', h: [0.4, 0.9] }] },
+      { at: 750, id: 'floor', name: 'Đồng cỏ đáy thung lũng', terrain: sides(stream(trough(95, 210)), trough(90, 210)), ground: CH_GREEN, plants: [...CH_MEADOW, { kind: 'fir', per100: 12, d: [62, 100], h: [9, 16] }, { kind: 'broad', per100: 1.5, d: [24, 60], h: [8, 12] }] },
+      { at: 1850, id: 'village', name: 'Làng Lauterbrunnen', pavement: 1.3, terrain: sides(trough(100, 220), trough(92, 220)), ground: { ...CH_GREEN, pave: ['paving', [0.66, 0.63, 0.57]] }, plants: [{ kind: 'grass', per100: 26, d: [4.5, 30], h: [0.25, 0.45] }, { kind: 'daisy', per100: 9, d: [5, 20], h: [0.2, 0.4] }, { kind: 'fir', per100: 12, d: [66, 110], h: [9, 16] }, { kind: 'broad', per100: 5, d: [14, 56], h: [6, 10] }, { kind: 'bush', per100: 6, d: [6, 14], h: [0.8, 1.6] }] },
+      { at: 2900, id: 'floor', name: 'Thung lũng thác nước', terrain: sides(stream(trough(70, 200)), trough(72, 200)), ground: CH_GREEN, plants: [...CH_MEADOW, { kind: 'fir', per100: 16, d: [40, 82], h: [9, 17] }, { kind: 'broad', per100: 1.5, d: [22, 40], h: [8, 12] }] },
+      { at: CH_A, id: 'climb', name: 'Dốc lên Wengen', terrain: sides(valley({ from: 9, depth: 40, run: 55, floor: 60, rise: 120 }), mountains({ height: 120, from: 26, reach: 160, scale: 110, foot: 12 })), ground: CH_GREEN, plants: [...CH_MEADOW, { kind: 'fir', per100: 26, d: [18, 90], h: [9, 17] }, { kind: 'pine', per100: 6, d: [10, 40], side: 'left', h: [7, 12] }, { kind: 'rock', per100: 4, d: [5, 24], h: [0.5, 1.8] }] },
+      { at: 5500, id: 'alp', name: 'Đồng cỏ Kleine Scheidegg', terrain: sides(almDown, almUp), ground: { ...CH_GREEN, rock: { above: 100, tint: [0.7, 0.7, 0.72] } }, plants: [...CH_MEADOW, { kind: 'poppy', per100: 5, d: [4, 14], h: [0.2, 0.4] }, { kind: 'rock', per100: 5, d: [6, 40], h: [0.4, 1.6] }, { kind: 'pine', per100: 1.5, d: [30, 80], h: [5, 9] }] },
+    ],
+    events: [
+      { at: 140, span: 140, kind: 'falls', name: 'Thác hai bên vách', lead: 1100, trail: 250 },
+      { at: 420, span: 14, kind: 'bridge', name: 'Cầu gỗ có mái', clear: [-22, -5] },
+      { at: 650, span: 70, kind: 'hamlet', name: 'Xóm chalet' },
+      { at: 900, span: 8, kind: 'fountain', name: 'Máng nước gỗ' },
+      { at: 1080, span: 8, kind: 'cheese', name: 'Quầy phô mai' },
+      { at: 1300, kind: 'paragliders', name: 'Dù lượn', params: { d: -30, count: 5, height: 80 } },
+      { at: 1500, span: 14, kind: 'alphorn', name: 'Thổi alphorn', params: { side: 1 } },
+      { at: 1740, span: 12, kind: 'milk', name: 'Can sữa bên đường' },
+      { at: 1950, span: 140, kind: 'staubbach', name: 'Thác Staubbach', params: { side: 1 }, lead: 1200, trail: 280 },
+      { at: 2150, span: 24, kind: 'church', name: 'Nhà thờ làng', lead: 900, trail: 220 },
+      { at: 2340, span: 20, kind: 'inn', name: 'Quán Gasthof' },
+      { at: 2560, span: 26, kind: 'flagthrow', name: 'Tung cờ' },
+      { at: 2790, span: 18, kind: 'wanderer', name: 'Đoàn người đi bộ' },
+      { at: 3000, span: 62, kind: 'alpabzug', name: 'Lễ đưa bò xuống núi' },
+      { at: 3280, span: 14, kind: 'bridge', name: 'Cầu gỗ Stechelberg', clear: [-22, -5] },
+      { at: 3450, span: 140, kind: 'falls', name: 'Thác Trümmelbach', lead: 1100, trail: 250 },
+      { at: 3720, span: 70, kind: 'hamlet', name: 'Xóm Stechelberg' },
+      { at: 3940, kind: 'birds', name: 'Quạ núi', params: { d: -30, count: 18, height: 45, color: '#17181c' } },
+      { at: 4120, span: 14, kind: 'alphorn', name: 'Alphorn dưới chân núi', params: { side: -1 } },
+      { at: 4370, span: 120, kind: 'train', name: 'Tàu răng cưa', lead: 800, trail: 320 },
+      { at: 4650, kind: 'waterfall', name: 'Thác bên dốc', params: { d: 62, height: 46, width: 9 } },
+      { at: 4900, span: 10, kind: 'panorama', name: 'Nhìn xuống thung lũng' },
+      { at: 5150, kind: 'cablecar', name: 'Cáp treo', lead: 800, trail: 200 },
+      { at: 5390, span: 20, kind: 'wanderer', name: 'Đường mòn đi bộ' },
+      { at: 5620, span: 62, kind: 'alpabzug', name: 'Đàn bò trên núi' },
+      { at: 5880, span: 10, kind: 'panorama', name: 'Ngắm Eiger · Mönch · Jungfrau' },
+      { at: 6090, kind: 'animals', name: 'Đàn dê Alps', params: { species: 'goat', d: 26, count: 8 } },
+      { at: 6300, span: 14, kind: 'alphorn', name: 'Alphorn trên đèo', params: { side: 1 } },
+      { at: 6480, span: 8, kind: 'cheese', name: 'Trại phô mai Alp' },
+    ],
+  },
+  init: swissInit,
+};
+
+export const PLACES = [LONDON, HIGHLANDS, TULIPS, NORWAY, SWISS];

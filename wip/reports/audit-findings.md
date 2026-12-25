@@ -8,3 +8,9 @@
 - Sakura (Fuji road): a low limb hangs over the car and blocks the chase camera; crowns need clearance over the carriageway (about 5 m, more on the kerb side).
 - Destination trees are still flat coloured triangles: ginkgo in Seoul, autumn trees and grass tufts at the Great Wall, flame trees in Ha Long. Move them to the realistic card foliage of vegetation.js.
 - Great Wall village houses and Seoul tower blocks repeat identically (facades not wired yet).
+- Saigon: traffic motorbikes with cargo boxes are blocky dark toys (traffic.js / vehicles.js).
+- Saigon Dong Khoi and similar streets: long blank walls with one sign repeated (pack geometry, asia/vietnam).
+- Night: coconut palms in Hoi An look like flat cut-outs.
+- kit.js must keep the facades hook (upgradeKit); re-apply if another edit drops it.
+- Buildings after the facades upgrade: surfaces and windows are better, but shapes are still plain boxes in identical rows. Needs a shape pass (rooflines, heights, setbacks, eaves, cornices, balconies, downpipes, roof clutter, shop goods, per house variation) without cloned neighbours.
+- London double-decker in traffic is a blocky toy with blank white windows (vehicles.js).

@@ -4,6 +4,7 @@
 // instance colour.
 import * as THREE from 'three';
 import { hash, rng, noise } from './terrain.js';
+import { upgradeKit } from '../facades.js';
 
 /* ================================ surface layers ================================ */
 // name: [metres covered by one tile (0 = one image fitted to each quad), roughness, metalness]
@@ -695,7 +696,8 @@ export function waterMaterial(color = '#2f5d55', { opacity = 1, ripple = 1 } = {
 
 /* ================================ the kit ================================ */
 export function makeKit(assets) {
-  const material = surfaceMaterial(surfaceLibrary(assets.tex));
+  const library = surfaceLibrary(assets.tex), material = surfaceMaterial(library);
+  upgradeKit(Builder, material, NAMES, LAYERS, library);
   const signs = signAtlas();
   const own = [material, { dispose: signs.dispose }];
   let last = performance.now();

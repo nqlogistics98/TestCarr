@@ -1258,4 +1258,623 @@ const AMALFI = {
   init: amInit,
 };
 
-export const PLACES = [AMALFI];
+/* =====================================================================================
+   TOSCANA, early summer: the Val d'Orcia's golden hills, the cypress avenue of Bolgheri,
+   vineyards, olive groves with an old abbey, and a stone hill town.
+   ===================================================================================== */
+const TS_H = (s) => 18 + 6.5 * Math.sin(s / 300) + 3 * Math.sin(s / 121 + 1) * (1 - smooth(1250, 1400, s) * (1 - smooth(2150, 2300, s)));
+// soft, deep folds of clay hills, falling away far enough that one looks across them
+const tsHills = (s, a, ry, level, side) => {
+  const near = smooth(9, 55, a), far = smooth(60, 240, a);
+  return ry - 0.45 - near * 3 + near * (19 * fbm(s / 135 + side * 7, a / 85) + 2.6 * fbm(s / 47, a / 41 + side))
+    + far * (48 * fbm(s / 280 + side * 3, a / 210) - 6) + smooth(260, 600, a) * 18;
+};
+const tsFlatter = (s, a, ry, level, side) => ry - 0.35 - smooth(10, 50, a) * 0.8 + smooth(34, 150, a) * (15 * fbm(s / 170 + side * 5, a / 120)) + smooth(160, 420, a) * (36 * fbm(s / 260, a / 200) + 12);
+const tsTown = (s, a, ry, level, side) => (side < 0 ? (a < 17 ? ry - 0.35 : ry - 0.35 - smooth(17, 90, a) * 26 + smooth(140, 420, a) * 22 * ridged(s / 200, a / 170))
+  : a < 17 ? ry - 0.35 : ry - 0.35 + smooth(17, 70, a) * 13);
+
+function wheatPatch(soup, rnd, { w = 3.2, h = 0.62, n = 16 } = {}) {
+  for (let i = 0; i < n; i++) {
+    const x = (rnd() - 0.5) * w, z = (rnd() - 0.5) * w;
+    cross(soup, LEAF.wheat, x, z, 1.0, h * (0.82 + rnd() * 0.3), col(rnd() < 0.3 ? '#e8d8a0' : '#fff0c0'), { n: 2, yaw: rnd() * 3 });
+  }
+}
+// a three-metre run of vines trained on wires, running along x
+function vineRow(b, soup, rnd, { lite = false, green = ['#4c7a24', '#5c8a2a', '#6e9a30'] } = {}) {
+  for (const x of [-1.9, 0, 1.9]) b.beam(V(x, -0.4, 0), V(x, 1.25, 0), 0.08, 'wood#8a7458');
+  if (!lite) for (const y of [0.55, 1.15]) b.beam(V(-2, y, 0), V(2, y, 0), 0.015, 'metal#8a8a82');
+  const n = lite ? 7 : 22;
+  for (let i = 0; i < n; i++) {
+    const x = -1.9 + (i / n) * 3.9 + rnd() * 0.15, y = 0.72 + rnd() * 0.55, s = (lite ? 1.0 : 0.7) * (0.85 + rnd() * 0.3);
+    card(soup, LEAF.vine, V(x, y, (rnd() - 0.5) * 0.34), s, s, col(green[i % 3]), V(x, 0.6, 0), (rnd() - 0.5) * 1.6, (rnd() - 0.5) * 0.7, rnd() * 6);
+  }
+}
+function sunflowers(b, soup, rnd, { lite = false } = {}) {
+  for (let i = 0; i < (lite ? 4 : 8); i++) {
+    const x = (rnd() - 0.5) * 2.4, z = (rnd() - 0.5) * 2.4, h = 1.15 + rnd() * 0.45;
+    b.beam(V(x, -0.2, z), V(x, h, z), 0.035, 'leaf#6a8a34');
+    if (!lite) for (let k = 0; k < 4; k++) card(soup, LEAF.big, V(x + (rnd() - 0.5) * 0.35, h * (0.25 + k * 0.18), z + (rnd() - 0.5) * 0.35), 0.4, 0.4, col('#5c8a28'), V(x, 0, z), rnd() * TAU, -1.0);
+    // every head turned the same way, towards the morning
+    card(soup, LEAF.sunflower, V(x + 0.05, h + 0.05, z + 0.04), lite ? 0.6 : 0.48, lite ? 0.6 : 0.48, col('#ffffff'), V(x - 1, h - 1.5, z - 1), 0.55, -0.22);
+  }
+}
+function hayBale(b) {
+  const g = new THREE.CylinderGeometry(0.8, 0.8, 1.25, 18, 1, true).rotateZ(Math.PI / 2);
+  b.mesh(g, 'thatch#e2bc62', new THREE.Matrix4().makeTranslation(0, 0.72, 0));
+  g.dispose();
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 4; k++) {
+      const ring = new THREE.RingGeometry(k * 0.2, k * 0.2 + 0.2, 18).rotateY((s * Math.PI) / 2);
+      b.mesh(ring, k % 2 ? 'thatch#c49a48' : 'thatch#d8b05a', new THREE.Matrix4().makeTranslation(s * 0.625, 0.72, 0));
+      ring.dispose();
+    }
+  }
+}
+// the stone farmhouse of the region: a low house, a loggia, a dovecote tower, an outside stair
+function podere(b, soup, rnd, v) {
+  const stone = v ? 'rubble#d8bc94' : 'rubble#ceb088', roof = 'tile#c27a52', frame = 'stone#d8cab0';
+  b.box(-9, -3, -4.6, 9, 0.2, 4.6, 'rubble#b4a084');
+  b.facade({ x0: -8.5, x1: 3, y0: 0.2, z: 4, floors: 2, fh: 2.9, bays: 4, wall: stone, win: 'shutters#6a4a32', ww: 0.34, wh: 0.46, frame, door: 1, doorFill: 'door#6a4a30', cornice: false });
+  for (const [a, c] of [[-8.5, 1], [3, -1]]) b.quad(V(a, 0.2, -4 * c), V(a, 0.2, 4 * c), V(a, 6, 4 * c), V(a, 6, -4 * c), stone);
+  b.quad(V(3, 0.2, -4), V(-8.5, 0.2, -4), V(-8.5, 6, -4), V(3, 6, -4), stone);
+  b.gable(-2.75, 6, 0, 11.5, 8, 1.9, roof, { over: 0.35, wall: stone });
+  // dovecote tower
+  b.facade({ x0: 3, x1: 7.4, y0: 0.2, z: 3.4, floors: 3, fh: 2.85, bays: 1, wall: stone, win: 'shutters#6a4a32', ww: 0.24, wh: 0.4, frame, cornice: false });
+  for (const [x, c] of [[3, 1], [7.4, -1]]) b.quad(V(x, 0.2, -2 * c + -0.3), V(x, 0.2, 3.4 * c - (c < 0 ? 0 : 0)), V(x, 8.75, 3.4 * c), V(x, 8.75, -2 * c - 0.3), stone);
+  b.box(3, 0.2, -2.3, 7.4, 8.75, 3.2, stone);
+  b.hip(5.2, 8.75, 0.55, 4.4, 5.7, 1.25, roof, { over: 0.45 });
+  for (let i = 0; i < 4; i++) b.box(3.8 + i * 0.7, 7.7, 3.42, 4.05 + i * 0.7, 8.0, 3.46, 'paint#241c14');
+  // loggia on arches, and the stair up to it
+  for (const x of [-8.5, -6, -3.5]) b.box(x - 0.22, 0.2, 6.3, x + 0.22, 2.3, 6.74, stone);
+  for (const x of [-8.5, -6]) archWall(b, { x0: x + 0.22, x1: x + 2.28, z0: 6.3, z1: 6.74, h: 2.75, spring: 2.0, top: 3.1, mat: stone });
+  b.box(-8.75, 3.1, 4, -3.25, 3.3, 6.9, stone);
+  for (const x of [-8.4, -6, -3.6]) b.beam(V(x, 3.3, 6.6), V(x, 5.0, 6.6), 0.16, 'wood#6a5038');
+  b.quad(V(-9, 4.95, 7.2), V(-3, 4.95, 7.2), V(-3, 5.55, 4), V(-9, 5.55, 4), roof, { double: true });
+  for (let i = 0; i < 11; i++) b.box(-3.25 + i * 0.36, 0.2, 4, -2.89 + i * 0.36, 3.2 - i * 0.28, 5.5, 'stone#c4b498');
+  // wine jars and geraniums
+  for (const x of [-1.9, 1.7]) b.lathe(x + 2.6, 0.2, 5, [[0.2, 0], [0.46, 0.45], [0.4, 0.85], [0.22, 1.0], [0.27, 1.08]], 'tile#c47448', { seg: 12 });
+  for (const x of [-7.3, -4.8, 2.3, 6.2]) { pot(b, x, 5.2, { y: 0.2 }); mass(soup, rnd, { x, y: 0.85, z: 5.2, rx: 0.3, ry: 0.3, rz: 0.3, n: 8, size: 0.36, cell: LEAF.flower, colours: ['#e8342c'] }); }
+}
+// the little travertine chapel between two cypresses
+function chapel(b) {
+  const w = 'stone#e4d2b0', trim = 'stone#f0e4c8';
+  b.box(-4.6, -3, -6.6, 4.6, 0.35, 5.2, 'rubble#c0ac88');
+  b.box(-3.4, 0.35, -5.6, 3.4, 5.2, 3.8, w);
+  b.gable(0, 5.2, -0.9, 9.4, 6.8, 0.001, w, { over: 0, ridge: false });
+  b.at(0, 0, -0.9, Math.PI / 2, () => b.gable(0, 5.2, 0, 9.4, 6.8, 1.7, 'tile#bc7a54', { over: 0.25, wall: w }));
+  b.tri(V(-3.4, 5.2, 3.82), V(3.4, 5.2, 3.82), V(0, 6.95, 3.82), w);
+  for (const x of [-3.2, -1.7, 1.7, 3.2]) { b.box(x - 0.2, 0.35, 3.8, x + 0.2, 4.6, 4.02, trim); b.box(x - 0.3, 4.6, 3.75, x + 0.3, 4.95, 4.08, trim); }
+  b.box(-3.55, 4.95, 3.7, 3.55, 5.25, 4.12, trim);
+  b.beam(V(-3.6, 5.3, 4.0), V(0, 7.15, 4.0), 0.25, trim).beam(V(0, 7.15, 4.0), V(3.6, 5.3, 4.0), 0.25, trim);
+  b.opening(-0.95, 0.35, 0.95, 3.2, 3.86, 'door#5a3c24', { wall: w, frame: trim, depth: 0.04, sill: false });
+  b.tri(V(-1.15, 3.35, 3.93), V(1.15, 3.35, 3.93), V(0, 4.2, 3.93), trim);
+  b.cyl(0, 5.75, 3.86, 0.36, 0.36, 0.08, 'archwindow', { seg: 12 });
+  // bell gable
+  for (const s of [-1, 1]) b.box(s * 0.65 - 0.15, 6.6, -5.55, s * 0.65 + 0.15, 8.1, -5.05, w);
+  b.box(-0.95, 8.1, -5.6, 0.95, 8.35, -5.0, trim);
+  b.tri(V(-0.95, 8.35, -5.05), V(0.95, 8.35, -5.05), V(0, 8.95, -5.05), trim);
+  b.tri(V(0.95, 8.35, -5.55), V(-0.95, 8.35, -5.55), V(0, 8.95, -5.55), trim);
+  b.lathe(0, 7.2, -5.3, [[0.38, 0], [0.3, 0.2], [0.2, 0.55], [0.001, 0.65]], 'metal#5a5040', { seg: 10 });
+  b.box(-0.04, 8.9, -5.34, 0.04, 9.7, -5.26, 'metal#3a3a3a').box(-0.24, 9.35, -5.34, 0.24, 9.43, -5.26, 'metal#3a3a3a');
+}
+// a Romanesque abbey church of pale travertine with its square bell tower, apse towards the road
+function abbey(b) {
+  const w = 'stone#e6d8b8', trim = 'stone#f2e8d0', roof = 'tile#b87650';
+  b.box(-10, -4, -16, 10, 0.4, 14, 'rubble#c4b290');
+  // nave and aisles, ridge running back
+  b.at(0, 0, -3, Math.PI / 2, () => {
+    b.box(-11, 0.4, -4.5, 11, 11.5, 4.5, w);
+    b.gable(0, 11.5, 0, 22, 9, 2.8, roof, { over: 0.35, wall: w });
+    for (const s of [-1, 1]) {
+      b.box(-11, 0.4, s > 0 ? 4.5 : -7.6, 11, 6.2, s > 0 ? 7.6 : -4.5, w);
+      b.quad(V(-11, 6.2, s * 7.95), V(11, 6.2, s * 7.95), V(11, 7.9, s * 4.45), V(-11, 7.9, s * 4.45), roof, { double: true });
+      for (let x = -8.5; x <= 8.5; x += 3.4) { b.box(x - 0.24, 7.7, s * 4.5 - 0.09, x + 0.24, 9.9, s * 4.5 + 0.09, 'archwindow'); b.box(x + 1.45, 0.4, s * 7.62 - 0.12, x + 1.95, 5.9, s * 7.62 + 0.12, trim); }
+    }
+  });
+  // the three round apses, facing the road
+  for (const [x, r, h] of [[0, 3.6, 9.2], [-6.1, 1.8, 5], [6.1, 1.8, 5]]) {
+    const z = 8;
+    b.cyl(x, 0.4, z, r, r, h, w, { seg: 18, cap: false });
+    b.lathe(x, h + 0.4, z, [[r + 0.25, 0], [r * 0.55, r * 0.35], [0.05, r * 0.62]], roof, { seg: 18 });
+    b.lathe(x, h + 0.15, z, [[r + 0.14, 0], [r + 0.22, 0.3]], trim, { seg: 18 });
+    for (let k = -2; k <= 2; k++) {
+      const a = k * 0.52;
+      b.at(x + Math.sin(a) * r, 0, z + Math.cos(a) * r, a, () => {
+        b.box(-0.09, 0.4, -0.02, 0.09, h - 0.2, 0.13, trim);
+        if (Math.abs(k) < 2) b.box(r * 0.11, h * 0.45, -0.02, r * 0.11 + 0.36, h * 0.72, 0.07, 'archwindow');
+      });
+    }
+  }
+  b.tri(V(-4.5, 11.5, 8.05), V(4.5, 11.5, 8.05), V(0, 14.3, 8.05), w);
+  b.cyl(0, 12.3, 8.1, 0.6, 0.6, 0.08, 'archwindow', { seg: 14 });
+  b.box(-0.05, 14.3, 8, 0.05, 15.4, 8.1, 'metal#3a3a3a').box(-0.35, 14.9, 8, 0.35, 15.0, 8.1, 'metal#3a3a3a');
+  // the bell tower beside the choir
+  const x = 12.2;
+  b.box(x - 2.7, -4, -2, x + 2.7, 19.5, 3.4, w);
+  for (const y of [5, 10, 15, 19.5]) b.box(x - 2.85, y, -2.15, x + 2.85, y + 0.28, 3.55, trim);
+  for (const [y, n] of [[11, 1], [15.7, 2]]) for (const ry of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) b.at(x, 0, 0.7, ry, () => {
+    for (let k = 0; k < n; k++) b.box((n > 1 ? (k - 0.5) * 1.5 : 0) - 0.42, y, 2.66, (n > 1 ? (k - 0.5) * 1.5 : 0) + 0.42, y + 2.6, 2.76, 'paint#2a2218');
+  });
+  b.pyramid(x, 19.78, 0.7, 6, 6, 2.2, roof);
+}
+// an old house of the hill town: stone, narrow, green shutters, flower pots at the door
+function borgoHouse(b, soup, rnd, v, sign) {
+  const stone = ['rubble#d4b58a', 'stone#d8bc90', 'rubble#c8a878', 'plaster#d8a878'][v];
+  house(b, rnd, { w: [6.6, 7.8, 5.8, 7][v], d: 7, floors: [3, 2, 3, 3][v], fh: 3, wall: stone, win: `shutters#${['4a6a4a', '6a4a32', '3f5a4a', '7a5a3a'][v]}`, frame: 'stone#e0d2b4', trim: 'stone#c8b494', roof: 'tile', roofMat: 'tile#c07850', rise: 1.2, bays: v === 2 ? 2 : 3, door: v === 1 ? 0 : 1, sign, plinth: 'rubble#a8947a' });
+  const w = [6.6, 7.8, 5.8, 7][v];
+  for (const s of [-1, 1]) {
+    const x = s * (w / 2 - 0.55);
+    pot(b, x, 4.0);
+    mass(soup, rnd, { x, y: 0.75, z: 4.0, rx: 0.3, ry: 0.32, rz: 0.3, n: 8, size: 0.38, cell: s > 0 ? LEAF.flower : LEAF.herb, colours: s > 0 ? ['#d82a3a'] : ['#4a7a2a'] });
+  }
+}
+// the gate of the town walls
+function townGate(b) {
+  const w = 'stone#d8bc90';
+  for (const s of [-1, 1]) {
+    b.box(s * 5.2 - 1.6, -3, -2, s * 5.2 + 1.6, 9.2, 2, w);
+    b.box(s * 13 - 6.2, -4, -1.1, s * 13 + 6.2, 6.6, 1.1, w);
+    for (let i = 0; i < 9; i++) b.box(s * (7.2 + i * 1.4) - 0.42, 6.6, -1.1, s * (7.2 + i * 1.4) + 0.42, 7.5, 1.1, w);
+    for (let i = -1; i <= 1; i++) b.box(s * 5.2 + i * 1.2 - 0.35, 9.2, -2, s * 5.2 + i * 1.2 + 0.35, 10.2, 2, w);
+  }
+  archWall(b, { x0: -3.6, x1: 3.6, z0: -1.4, z1: 1.4, h: 6.4, spring: 3.6, top: 8.2, mat: w, under: 'stone#b89c74', seg: 14 });
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI, c = ((i + 1) / 14) * Math.PI;
+    for (const z of [-1.45, 1.45]) b.beam(V(Math.cos(a) * 3.6, 3.6 + Math.sin(a) * 2.8, z), V(Math.cos(c) * 3.6, 3.6 + Math.sin(c) * 2.8, z), 0.32, i % 2 ? 'stone#e8dcc0' : 'stone#c0a47c');
+  }
+  for (let x = -3.2; x <= 3.2; x += 1.6) b.box(x - 0.42, 8.2, -1.4, x + 0.42, 9.1, 1.4, w);
+}
+// a whole walled town on its hill, to be seen from across the fields
+function hillTown(b, soup, rnd) {
+  const prof = [[62, -26], [46, -8], [34, 4], [27, 11], [24, 13]];
+  b.lathe(0, 0, 0, prof, 'leaf#8a9a4a', { seg: 28 });
+  b.lathe(0, 13, 0, [[24, 0], [23.6, 4.4]], 'rubble#c8a87c', { seg: 28 });
+  b.cyl(0, 16.6, 0, 23.6, 23.6, 0.3, 'paving#c4ac88', { seg: 28 });
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.39996, r = 3 + Math.sqrt(i / 46) * 18.5, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const wdt = 3.6 + rnd() * 3, h = 4 + rnd() * 4.5 + (r < 9 ? 3 : 0), m = ['rubble#d4b58a', 'plaster#d8a878', 'stone#dcc096', 'plaster#e0c090'][i % 4];
+    b.at(x, 16.8, z, a + rnd(), () => {
+      b.box(-wdt / 2, 0, -2.2, wdt / 2, h, 2.2, m, { top: false });
+      b.gable(0, h, 0, wdt, 4.4, 1.2, 'tile#c07c52', { over: 0.2, wall: m, ridge: false });
+      for (let k = 0; k < 2; k++) for (let j = 0; j < Math.floor(h / 2.6); j++) b.quad(V(-wdt / 4 + k * wdt / 2 - 0.3, 1 + j * 2.6, 2.23), V(-wdt / 4 + k * wdt / 2 + 0.3, 1 + j * 2.6, 2.23), V(-wdt / 4 + k * wdt / 2 + 0.3, 2.2 + j * 2.6, 2.23), V(-wdt / 4 + k * wdt / 2 - 0.3, 2.2 + j * 2.6, 2.23), 'window');
+    });
+  }
+  // campanile, dome and the town hall tower
+  b.box(-2, 16, -2, 2, 38, 2, 'stone#d8c098');
+  for (const ry of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) b.at(0, 0, 0, ry, () => b.box(-0.8, 32.5, 1.9, 0.8, 35.8, 2.05, 'paint#2a2018'));
+  b.pyramid(0, 38, 0, 4.6, 4.6, 3.6, 'tile#a8684a');
+  b.cyl(8, 16.6, -4, 4.4, 4.4, 8, 'stone#dcc49c', { seg: 12 });
+  b.dome(8, 24.6, -4, 4.6, 'tile#b8704a', { seg: 16, steps: 6 });
+  b.box(-11, 16, 3, -7.6, 31, 6.4, 'brick#c89a78');
+  for (let i = 0; i < 3; i++) b.box(-10.9 + i * 1.2, 31, 3, -10.4 + i * 1.2, 32, 6.4, 'brick#c89a78');
+  for (let i = 0; i < 90; i++) {
+    const a = rnd() * TAU, r = 27 + rnd() * 28, y = r < 34 ? lerp(11, 4, (r - 27) / 7) : r < 46 ? lerp(4, -8, (r - 34) / 12) : lerp(-8, -22, (r - 46) / 16);
+    mass(soup, rnd, { x: Math.cos(a) * r, y: y + 1.6, z: Math.sin(a) * r, rx: 2, ry: i % 5 === 0 ? 5 : 1.8, rz: 2, n: 5, size: 3, cell: i % 5 === 0 ? LEAF.needle : LEAF.broad, colours: i % 5 === 0 ? ['#2f4a24'] : ['#5a7436', '#6c8440', '#7e8c58'] });
+  }
+}
+function tractor(b) {
+  const tyre = (x, z, r, w) => { const g = new THREE.CylinderGeometry(r, r, w, 18).rotateZ(Math.PI / 2); b.mesh(g, 'paint#1a1a1c', new THREE.Matrix4().makeTranslation(x, r, z)); const h = new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.04, 12).rotateZ(Math.PI / 2); b.mesh(h, 'paint#d8c030', new THREE.Matrix4().makeTranslation(x, r, z)); g.dispose(); h.dispose(); };
+  for (const s of [-1, 1]) { tyre(s * 0.82, 0.8, 0.78, 0.42); tyre(s * 0.68, -1.05, 0.42, 0.26); }
+  const red = 'paint#c4321f';
+  b.box(-0.42, 0.62, -1.5, 0.42, 1.28, 0.1, red, { bottom: true }).box(-0.46, 0.7, 0.1, 0.46, 1.0, 1.2, red, { bottom: true });
+  for (const s of [-1, 1]) b.box(s * 0.82 - 0.26, 1.55, 0.2, s * 0.82 + 0.26, 1.66, 1.4, red);
+  b.cyl(-0.3, 1.28, -0.5, 0.06, 0.06, 1.0, 'metal#3a3a3a', { seg: 8 });
+  b.box(-0.24, 1.0, 0.7, 0.24, 1.12, 1.1, 'paint#222222').box(-0.24, 1.12, 1.05, 0.24, 1.6, 1.13, 'paint#222222');
+  for (const [x, z] of [[-0.62, 0.15], [0.62, 0.15], [-0.62, 1.35], [0.62, 1.35]]) b.beam(V(x, 1.0, z), V(x, 2.55, z), 0.05, 'metal#2c3034');
+  b.box(-0.68, 2.55, 0.08, 0.68, 2.65, 1.42, red);
+  b.beam(V(0, 1.3, 0.15), V(0, 1.55, 0.55), 0.04, 'metal#222222');
+}
+function barrel(b, x, y, z, r = 0.45) {
+  b.lathe(x, y, z, [[r * 0.82, 0], [r, r * 0.55], [r * 1.05, r], [r, r * 1.45], [r * 0.82, r * 2]], 'wood#8a5a34', { seg: 14 });
+  b.cyl(x, y + r * 2 - 0.03, z, r * 0.8, r * 0.8, 0.03, 'wood#6a4426', { seg: 14 });
+  for (const k of [0.25, 0.7, 1.3, 1.75]) b.lathe(x, y + r * k, z, [[r * (k === 0.7 || k === 1.3 ? 1.055 : 0.94), 0], [r * (k === 0.7 || k === 1.3 ? 1.055 : 0.94), 0.05]], 'metal#4a4a4a', { seg: 14 });
+}
+function fence(b) { for (const x of [-2, 0, 2]) b.beam(V(x, -0.3, 0), V(x, 1.05, 0), 0.11, 'wood#9a8468'); for (const y of [0.55, 0.95]) b.beam(V(-2, y, 0), V(2, y, 0), 0.07, 'wood#a89474'); }
+
+function tsInit(assets, kit) {
+  const T = toolbox(assets, kit, 202, 'ts');
+  const P = T.parts;
+  const boardIt = board(kit, { bg: '#e8d8b4', fg: '#4a2a18' });
+  const signs = {
+    pec: boardIt('PECORINO DI PIENZA', { w: 2.6 }), vino: boardIt('CANTINA · VENDITA DIRETTA', { bg: '#4a1a20', fg: '#f0e0c0', w: 3 }),
+    olio: boardIt('OLIO DEL FRANTOIO', { bg: '#3a4a24', fg: '#f4ecd0' }), eno: boardIt('ENOTECA', { bg: '#5a1a1a', fg: '#f4e4c0', w: 2 }),
+    ali: boardIt('ALIMENTARI', { bg: '#2f4a3a', fg: '#f4ecd8', w: 2.2 }), for: boardIt('FORNO · PANIFICIO', { w: 2.4 }), tra: boardIt('TRATTORIA', { bg: '#6a3a20', fg: '#f8ecd0', w: 2.2 }),
+  };
+  for (let v = 0; v < 2; v++) T.green(`podere${v}`, (b, s) => podere(b, s, kit.rng(21 + v), v));
+  T.make('chapel', chapel);
+  T.make('abbey', abbey);
+  [signs.ali, signs.eno, signs.for, signs.tra].forEach((sg, v) => T.green(`casa${v}`, (b, s) => borgoHouse(b, s, kit.rng(31 + v), v, sg)));
+  [0, 1, 2].forEach((v) => T.green(`borgo${v}`, (b, s) => borgoHouse(b, s, kit.rng(41 + v), v, null)));
+  T.make('gate', townGate);
+  T.green('town', (b, s) => hillTown(b, s, kit.rng(5)));
+  T.leaves('wheat', (s, rnd) => wheatPatch(s, rnd), { detail: true });
+  T.leaves('wheatbig', (s, rnd) => wheatPatch(s, rnd, { w: 7, n: 24, h: 0.7 }), { detail: true });
+  T.green('vine', (b, s) => vineRow(b, s, kit.rng(51)), (b, s) => vineRow(b, s, kit.rng(51), { lite: true }), { castShadow: false });
+  T.green('sun', (b, s) => sunflowers(b, s, kit.rng(52)), (b, s) => sunflowers(b, s, kit.rng(52), { lite: true }), { castShadow: false });
+  T.make('bale', hayBale);
+  T.make('tractor', tractor);
+  T.make('fence', fence);
+  T.leaves('rose', (s, rnd) => { mass(s, rnd, { y: 0.55, rx: 0.45, ry: 0.5, rz: 0.45, n: 10, size: 0.5, cell: LEAF.herb, colours: ['#3f6a24'] }); mass(s, rnd, { y: 0.75, rx: 0.4, ry: 0.35, rz: 0.4, n: 9, size: 0.42, cell: LEAF.flower, colours: ['#d8202c', '#e83a48'] }); });
+  T.green('pecstall', (b, s) => {
+    const rnd = kit.rng(61);
+    stall(b, rnd, { goods: ['#e8c06a'], cloth: '#7a2a20', stripe: '#f0e4c8', sign: signs.pec, size: 0.01 });
+    for (let i = 0; i < 14; i++) b.cyl(-0.95 + (i % 7) * 0.31, 1.02 + Math.floor(i / 7) * 0.12, -0.2 + (i % 2) * 0.28, 0.14, 0.14, 0.1, `paint${['#e8c878', '#a8622c', '#d89a48', '#5a3420'][i % 4]}`, { seg: 12 });
+    for (let i = 0; i < 6; i++) b.lathe(-0.8 + i * 0.3, 0.9, 0.45, [[0.055, 0], [0.06, 0.2], [0.018, 0.27], [0.018, 0.36]], 'glass#3a1a1c', { seg: 8 });
+    for (const x of [-1.6, 1.6]) { pot(b, x, 0.2, { r: 0.3, h: 0.45 }); mass(s, rnd, { x, y: 0.75, z: 0.2, rx: 0.35, ry: 0.3, rz: 0.35, n: 8, size: 0.4, cell: LEAF.needle, colours: ['#6a8456'] }); }
+  });
+  T.make('cantina', (b) => {
+    b.box(-6, -3, -4, 6, 0.1, 0.4, 'rubble#b8a080');
+    b.facade({ x0: -5.5, x1: 5.5, y0: 0.1, z: 0, floors: 1, fh: 4, bays: 3, wall: 'rubble#d0b088', win: 'shutters#5a3a28', ww: 0.3, wh: 0.34, frame: 'stone#dcccac', door: 1, doorFill: 'door#5a3420' });
+    b.box(-5.5, 0.1, -3.8, 5.5, 4.1, -0.2, 'rubble#d0b088');
+    b.gable(0, 4.1, -2, 11, 4.2, 1.4, 'tile#bc7850', { over: 0.4, wall: 'rubble#d0b088' });
+    b.sign(signs.vino, 0, 3.66, 0.12, { width: 4 });
+    for (const x of [-4.4, -3.4, 3.4, 4.4]) barrel(b, x, 0.1, 0.9);
+    barrel(b, -3.9, 1.0, 0.9);
+    barrel(b, 2.2, 0.1, 1.4, 0.42);
+    for (let i = 0; i < 4; i++) b.lathe(1.95 + i * 0.18, 0.94, 1.4, [[0.055, 0], [0.06, 0.2], [0.018, 0.27], [0.018, 0.36]], 'glass#2a3a1c', { seg: 8 });
+  });
+  T.make('frantoio', (b) => {
+    // the old olive press: millstones on their bed beside jars of oil
+    b.cyl(0, -0.3, 0, 1.6, 1.6, 1.0, 'stone#b8a888', { seg: 18 });
+    for (const s of [-1, 1]) { const g = new THREE.CylinderGeometry(0.85, 0.85, 0.4, 18).rotateZ(Math.PI / 2); b.mesh(g, 'stone#a89878', new THREE.Matrix4().makeTranslation(s * 0.6, 1.55, 0)); g.dispose(); }
+    b.cyl(0, 0.7, 0, 0.12, 0.1, 1.9, 'wood#6a4a30', { seg: 8 });
+    for (const x of [-2.6, -3.4, 2.7]) b.lathe(x, 0, 0.6, [[0.2, 0], [0.48, 0.5], [0.42, 0.95], [0.2, 1.12], [0.26, 1.2]], 'tile#c47448', { seg: 12 });
+    b.beam(V(2.2, 0, -0.8), V(2.2, 1.8, -0.8), 0.1, 'wood#6a4a30');
+    b.sign(signs.olio, 2.2, 2.0, -0.74, { width: 2.2 });
+  });
+  T.make('well', (b) => {
+    b.cyl(0, -0.3, 0, 1.25, 1.25, 1.25, 'stone#d4c4a0', { seg: 8 });
+    b.cyl(0, 0.95, 0, 0.9, 0.9, 0.02, 'paint#181410', { seg: 8 });
+    b.lathe(0, 0.95, 0, [[1.4, 0], [1.4, 0.14], [0.9, 0.14]], 'stone#e4d8bc', { seg: 8, flat: true });
+    for (const s of [-1, 1]) b.cyl(s * 1.05, 1.0, 0, 0.14, 0.12, 2.0, 'stone#d4c4a0', { seg: 8 });
+    b.box(-1.35, 3.0, -0.22, 1.35, 3.32, 0.22, 'stone#e4d8bc');
+    b.tri(V(-1.35, 3.32, 0.2), V(1.35, 3.32, 0.2), V(0, 3.95, 0.2), 'stone#d4c4a0');
+    b.tri(V(1.35, 3.32, -0.2), V(-1.35, 3.32, -0.2), V(0, 3.95, -0.2), 'stone#d4c4a0');
+    b.beam(V(0, 3.0, 0), V(0, 1.6, 0), 0.02, 'metal#3a3a3a');
+    b.lathe(0, 1.3, 0, [[0.14, 0], [0.19, 0.3]], 'metal#5a5a52', { seg: 10 });
+  });
+  T.make('lampost', (b) => lantern(b, 0, 0, { h: 3.2 }));
+  T.make('cafe', (b) => bistro(b, 0, 0, { cloth: '#c8402a', chair: 'wood#8a6038' }));
+  T.make('umb', (b) => parasol(b, 0, 0, '#e8dcc0', { r: 1.4, h: 2.4 }));
+  T.make('bench', (b) => bench(b, 0, 0));
+  T.make('signpost', (b) => {
+    b.cyl(0, -0.2, 0, 0.05, 0.05, 3, 'metal#8a9096', { seg: 7 });
+    const brown = board(kit, { bg: '#7a4a24', fg: '#ffffff', w: 1.9, h: 0.34, size: 0.19, lit: 0.1 });
+    [brown('Strada del Vino'), brown('Abbazia · 2 km'), brown('Centro storico')].forEach((r, i) => b.sign(r, 0.6, 2.8 - i * 0.4, 0.06, { width: 1.7 }));
+  });
+
+  // fields: each block of land has its own crop
+  const field = (s, d) => { const i = Math.floor((s + 60 * noise(d / 70, 3)) / 150), j = Math.floor((Math.abs(d) + 30 * noise(s / 90, 8)) / 85) * (d < 0 ? -1 : 1); return hash(i * 13.1 + j * 77.7); };
+
+  const populate = (f) => {
+    const half = f.half;
+    const r = kit.rng(f.k * 97 + 3);
+    // standing wheat, ripe, filling the near fields
+    for (let s = f.s0; s < f.s0 + f.length; s += 3) {
+      const id = f.segmentAt(s).id;
+      if (id !== 'crete' && id !== 'colli') continue;
+      for (const side of [-1, 1]) {
+        for (let d = half + 4.2; d < half + 24; d += 3.1) {
+          if (field(s, side * d) < 0.62 && f.free(s, side * d, 1.5)) f.put('ts_wheat', s + r() * 1.4, side * (d + r()), { rot: r() * 6, sink: 0.05 });
+        }
+        for (let d = half + 27; d < half + 62; d += 7) if ((s - f.s0) % 6 === 0 && field(s, side * d) < 0.62 && f.free(s, side * d, 3)) f.put('ts_wheatbig', s + r() * 2, side * (d + r() * 2), { rot: r() * 6, sink: 0.08 });
+      }
+    }
+    // vineyards: rows across the slope, a rose at the head of each row
+    grid(f, 2.6, 0, (s, i) => {
+      if (f.segmentAt(s).id !== 'vigne') return;
+      for (const side of [-1, 1]) {
+        if (noise(s / 190, side * 9) < 0.28) continue;
+        if (i % 14 === 0) continue;
+        for (let k = 0; k < 9; k++) {
+          const d = half + 5.4 + k * 4.02;
+          if (f.free(s, side * d, 1)) f.put('ts_vine', s, side * d, { rot: f.heading(s), sink: 0.05 });
+        }
+        if (f.free(s, side * (half + 2.9), 0.4)) f.put('ts_rose', s, side * (half + 2.9), { scale: 0.8 + hash(i * side) * 0.3 });
+      }
+    });
+    // sunflower country beside the olive road
+    grid(f, 2.5, 1, (s, i) => {
+      const id = f.segmentAt(s).id;
+      if (id !== 'olivi' && id !== 'crete') return;
+      for (const side of [-1, 1]) {
+        if (!(id === 'olivi' ? side > 0 && noise(s / 210, 2) > 0.42 : field(s, side * 20) > 0.84)) continue;
+        for (let k = 0; k < 8; k++) {
+          const d = half + 4.6 + k * 2.5;
+          if (f.free(s, side * d, 1.5)) f.put('ts_sun', s + hash(i + k * 3) * 0.8, side * d, { rot: f.heading(s) + (hash(i * k) - 0.5) * 0.4, sink: 0.05, scale: 0.9 + hash(i * 3 + k) * 0.25 });
+        }
+      }
+    });
+    // white rail fences along the pasture
+    grid(f, 4, 0, (s, i) => {
+      const id = f.segmentAt(s).id;
+      if ((id === 'crete' || id === 'colli') && noise(i / 14, 5) > 0.62 && f.free(s, half + 2.6, 0.3)) f.put('ts_fence', s, half + 2.6, { rot: Math.PI / 2 + f.heading(s) });
+    });
+    // the town: houses wall to wall on the uphill side, low and open towards the valley
+    grid(f, 7.2, 3, (s, i) => {
+      const seg = f.segmentAt(s);
+      if (seg.id !== 'borgo') return;
+      for (const side of [1, -1]) {
+        if (side < 0 && noise(s / 70, 4) < 0.62) continue;
+        const d = side * (half + seg.pavement + 4.6);
+        if (!f.free(s, d, 3.6)) continue;
+        const v = (hash(i * 5.3 + side) * 4) | 0, shop = side > 0 && i % 3 === 0;
+        f.put(shop ? `ts_casa${v}` : `ts_borgo${v % 3}`, s, d, { face: 'road', y: f.roadY(s) - 0.15, scale: [(7.25 / [6.6, 7.8, 5.8, 7][shop ? v : v % 3]), 0.95 + hash(i + side) * 0.16, 1] });
+        if (side > 0 && i % 2 === 0) f.put(`ts_borgo${(v + 1) % 3}`, s + 2, d + 11, { face: 'road', y: f.roadY(s) + 3.5 });
+        if (side > 0 && i % 4 === 1) f.put(`ts_borgo${(v + 2) % 3}`, s, d + 20, { face: 'road', y: f.roadY(s) + 8 });
+      }
+      if (i % 3 === 1) f.put('ts_lampost', s, half + 0.7, { y: f.roadY(s) });
+    });
+  };
+
+  const put = (f, name, ds, d, o = {}) => f.put(name, f.at + ds, d, o);
+  const cypressAt = (f, s, d, h, w = 1) => { if (!f.route.lib.forest) return; f.plants.push(f.route.lib.forest.plant('cypress', f.roadX(s) + d, f.groundY(s, d) - 0.2, -(s - f.zero), h, { rot: (s % 7), width: w, pick: (s * 0.37) % 1 })); };
+  const events = {
+    podere(f, p) {
+      const side = p.side || 1, H = f.half;
+      const d = side * (H + 34), s = f.at + 6;
+      put(f, `ts_podere${p.v || 0}`, 6, d, { face: 'road', y: f.groundY(s, d) + 0.4 });
+      // the drive, lined with cypresses
+      for (let k = 0; k < 7; k++) for (const e of [-3.4, 3.4]) if (k || true) cypressAt(f, s + e, side * (H + 6 + k * 3.4), 6.5 + (k % 3), 1);
+      for (const [ds, dd] of [[-13, 3], [13, 0], [-11, 8]]) cypressAt(f, s + ds, d + side * dd, 10 + (ds % 3), 1.1);
+    },
+    chapel(f) {
+      const d = f.half + 17, y = f.groundY(f.at + 4, d) + 0.7;
+      put(f, 'ts_chapel', 4, d, { face: 'road', y });
+      for (const [ds, dd, h] of [[-4, -3, 12], [12, -3, 11.5], [-8, 4, 8], [16, 5, 9], [-10, 6, 7]]) cypressAt(f, f.at + ds, d + dd, h, 1.15);
+      for (let i = 0; i < 24; i++) f.put('ts_wheat', f.at - 12 + i * 1.4, f.half + 4.5 + (i % 3) * 2.4, { rot: i });
+    },
+    grove(f) {
+      // the oval wood of cypresses alone among the wheat
+      const c = -(f.half + 52);
+      for (let i = 0; i < 46; i++) {
+        const a = i * 2.39996, r = Math.sqrt(i / 46);
+        cypressAt(f, f.at + 10 + Math.cos(a) * r * 17, c + Math.sin(a) * r * 9, 9 + f.rnd() * 4, 1.1);
+      }
+    },
+    bales(f, p) {
+      const side = p.side || -1;
+      for (let i = 0; i < 16; i++) { const s = f.at + f.rnd() * 110, d = side * (f.half + 8 + f.rnd() * 46); f.put('ts_bale', s, d, { rot: f.rnd() * 6, sink: 0.12, scale: 1.05 }); }
+      for (let i = 0; i < 3; i++) f.put('ts_bale', f.at + 40 + i * 1.4, side * (f.half + 4.6), { rot: 0.2 * i });
+    },
+    tratturo(f) {
+      // the famous zigzag lane climbing the clay hill between its cypresses
+      const side = -1, pts = [];
+      for (let k = 0; k <= 72; k++) {
+        const t = k / 72, seg = t * 5, i = Math.floor(seg), u = seg - i;
+        const s = f.at + (i % 2 ? 1 - u : u) * 46 + t * 14, d = side * (f.half + 34 + t * 80);
+        pts.push([s, d, f.groundY(s, d) + 0.25 + 9 * smooth(0.15, 1, t)]);
+      }
+      const base = f.roadX(f.at);
+      f.build((b) => {
+        const Q = ([s, d, y], o = 0) => V(f.roadX(s) + d - base, y, -(s - f.at) + o);
+        for (let k = 0; k < pts.length - 1; k++) {
+          const a = pts[k], c = pts[k + 1];
+          const q = [Q(a, 2), Q(c, 2), Q(c, -2), Q(a, -2)];
+          b.quad(q[0], q[1], q[2], q[3], 'paving#e8d4a8', { double: true });
+          // the bank under the lane, down into the slope
+          b.quad(Q(a, 2).setY(a[2] - 9), Q(c, 2).setY(c[2] - 9), q[1].clone(), q[0].clone(), 'leaf#b49c5c', { double: true });
+        }
+      }, f.at, 0, { y: 0 });
+      const forest = f.route.lib.forest;
+      for (let k = 0; k < pts.length; k += 2) {
+        const [s, d, y] = pts[k];
+        if (forest) f.plants.push(forest.plant('cypress', f.roadX(s) + d, y - 0.4, -(s - f.zero) - 3.2, 6.5, { rot: k, pick: (k % 5) / 5 }));
+      }
+      const top = pts[pts.length - 1];
+      put(f, 'ts_podere1', top[0] - f.at + 12, top[1] - 6, { y: top[2] - 0.6, rot: Math.PI / 2 });
+    },
+    pecorino(f) {
+      put(f, 'ts_pecstall', 3, f.half + 3.2, { face: 'road', y: f.groundY(f.at + 3, f.half + 3) });
+      put(f, 'ts_podere0', 12, f.half + 22, { face: 'road', y: f.groundY(f.at + 12, f.half + 22) + 0.3 });
+      put(f, 'ts_signpost', -6, f.half + 1.4, { face: 'driver', y: f.roadY(f.at - 6) - 0.1 });
+    },
+    cantina(f) {
+      put(f, 'ts_cantina', 5, f.half + 8.5, { face: 'road', y: f.roadY(f.at + 5) - 0.2 });
+      for (let i = 0; i < 6; i++) { cypressAt(f, f.at - 6 - i * 3.5, f.half + 6, 7, 1); cypressAt(f, f.at + 17 + i * 3.5, f.half + 6, 7, 1); }
+    },
+    viale(f) {
+      // the head of the avenue: two brick gate piers
+      for (const side of [-1, 1]) f.build((b) => {
+        b.box(-0.7, -1, -0.7, 0.7, 3.4, 0.7, 'brick#c4825c').box(-0.9, 3.4, -0.9, 0.9, 3.65, 0.9, 'stone#e0d4b8').dome(0, 3.65, 0, 0.42, 'stone#e0d4b8', { seg: 12, steps: 4 });
+      }, f.at, side * (f.half + 2), { y: f.roadY(f.at) - 0.1 });
+    },
+    tractor(f) {
+      const s = f.at + 4;
+      put(f, 'ts_tractor', 4, f.half + 4, { y: f.groundY(s, f.half + 4), rot: 0.4 });
+      for (let i = 0; i < 7; i++) f.put('ts_bale', f.at + 12 + i * 3, f.half + 7 + (i % 2) * 2, { rot: f.rnd() * 6, sink: 0.1 });
+    },
+    frantoio(f) {
+      put(f, 'ts_frantoio', 6, f.half + 6, { face: 'road', y: f.groundY(f.at + 6, f.half + 6) });
+      put(f, 'ts_podere0', 8, f.half + 20, { face: 'road', y: f.groundY(f.at + 8, f.half + 20) + 0.3 });
+    },
+    abbazia(f) {
+      const d = -(f.half + 38), s = f.at + 10, y = f.roadY(f.at) - 1;
+      f.build((b) => b.box(-19, -16, -22, 19, 0, 17, 'leaf#a89858'), s, d, { face: 'road', y });
+      put(f, 'ts_abbey', 10, d, { face: 'road', y });
+      for (const [ds, dd] of [[-22, -6], [-25, 4], [30, 0], [33, -10], [28, 10]]) cypressAt(f, f.at + ds, d + dd, 12, 1.1);
+    },
+    sunfield(f) {
+      for (let s = f.at; s < f.at + 70; s += 2.5) for (let k = 0; k < 11; k++) {
+        const d = -(f.half + 3.8 + k * 2.4);
+        f.put('ts_sun', s + (k % 2), d, { rot: f.heading(s) + (f.rnd() - 0.5) * 0.4, scale: 0.9 + f.rnd() * 0.25, sink: 0.05 });
+      }
+    },
+    borgoview(f, p) {
+      const side = p.side || -1, d = side * (p.d || 190), s = f.at + 40;
+      put(f, 'ts_town', 40, d, { y: f.roadY(f.at) - 4, rot: side * 0.4 });
+    },
+    porta(f) {
+      f.put('ts_gate', f.at, 0, { y: f.roadY(f.at) - 0.05, rot: f.heading(f.at) });
+    },
+    piazza(f) {
+      put(f, 'ts_well', 6, -(f.half + 7), { y: f.roadY(f.at) - 0.1 });
+      for (let i = 0; i < 4; i++) { put(f, 'ts_cafe', 14 + i * 3, -(f.half + 3.6), { y: f.roadY(f.at + 14 + i * 3) - 0.05, rot: f.heading(f.at) + Math.PI / 2 }); if (i % 2 === 0) put(f, 'ts_umb', 15.5 + i * 3, -(f.half + 4.2), { y: f.roadY(f.at + 15) - 0.1 }); }
+      for (const ds of [-2, 30]) put(f, 'ts_bench', ds, -(f.half + 6), { face: 'road', y: f.roadY(f.at + ds) - 0.1 });
+      f.build((b) => wallLow(b, 34), f.at + 14, -(f.half + 10), { y: f.roadY(f.at) - 0.2, face: 'road' });
+      for (const ds of [-4, 8, 26, 36]) cypressAt(f, f.at + ds, -(f.half + 12), 8, 1);
+    },
+    enoteca(f) {
+      put(f, 'ts_casa1', 4, f.half + 5.4, { face: 'road', y: f.roadY(f.at + 4) - 0.15, scale: 1.02 });
+      for (let i = 0; i < 3; i++) f.build((b) => { barrel(b, 0, 0, 0); b.cyl(0, 0.92, 0, 0.55, 0.55, 0.04, 'wood#a07c50', { seg: 14 }); b.lathe(0.1, 0.96, 0, [[0.055, 0], [0.06, 0.2], [0.018, 0.27], [0.018, 0.36]], 'glass#3a1a1c', { seg: 8 }); }, f.at + i * 3, f.half + 1.9, { y: f.roadY(f.at + i * 3) });
+    },
+    stemma(f) {
+      for (const side of [-1, 1]) put(f, 'ts_signpost', 0, side * (f.half + 1.5), { face: 'driver', y: f.roadY(f.at) - 0.1 });
+      for (let i = 0; i < 8; i++) cypressAt(f, f.at + i * 4, -(f.half + 5.5), 6 + (i % 3), 1);
+    },
+  };
+  function wallLow(b, L) { b.box(-L / 2, -6, -0.3, L / 2, 0.9, 0.3, 'rubble#c8ac84').box(-L / 2, 0.9, -0.4, L / 2, 1.05, 0.4, 'stone#dccca8'); }
+
+  return {
+    parts: P, populate, events,
+    backdrop(b) {
+      // fold after fold of hills going blue, and the old volcano of Monte Amiata
+      b.range({ r0: 950, r1: 1500, na: 900, nr: 14, height: (x, z, th, t) => b.crest(t, x, z) * (16 + 46 * Math.max(0, b.fbm(x / 340, z / 340) + 0.35)) },
+        { rock: '#9a9460', rock2: '#b4a468', veg: '#4e6230', vegLine: 46, vegAmt: 0.55, haze: 0.42, bump: 0.3, mist: 0.4 }, -26);
+      b.range({ r0: 1600, r1: 2300, na: 720, nr: 14, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.35) * (40 + 80 * Math.max(0, b.fbm(x / 520, z / 520) + 0.3)) },
+        { rock: '#8a8a70', veg: '#46603a', vegLine: 300, vegAmt: 0.8, haze: 0.66, bump: 0.3 }, -28);
+      b.range({ r0: 2350, r1: 2850, na: 600, nr: 10, height: (x, z, th, t) => b.crest(t, x, z) * (60 + 210 * Math.exp(-((b.angle(th, -118 * b.DEG) / 0.22) ** 2))) },
+        { rock: '#8890a0', veg: '#54685a', vegLine: 400, vegAmt: 0.7, haze: 0.74, bump: 0.3 }, -30);
+    },
+  };
+}
+
+// the colour of each field: ripe wheat, fresh green, ploughed clay, lucerne
+const TS_FIELD = [['meadow', [2.0, 1.55, 0.62]], ['meadow', [2.15, 1.7, 0.72]], ['meadow', [1.85, 1.45, 0.62]], ['meadow', [0.86, 1.14, 0.5]], ['soil', [1.25, 0.98, 0.7]], ['meadow', [1.15, 1.25, 0.56]]];
+const tsFields = (s, d, y, ry) => {
+  const a = Math.abs(d);
+  if (a < 6.4) return null;
+  const i = Math.floor((s + 60 * noise(d / 70, 3)) / 150), j = Math.floor((a + 30 * noise(s / 90, 8)) / 85) * (d < 0 ? -1 : 1);
+  const h = hash(i * 13.1 + j * 77.7);
+  return TS_FIELD[h < 0.62 ? (hash(i * 3 + j) * 3) | 0 : 3 + ((h - 0.62) / 0.38 * 3 | 0)];
+};
+const TS_LAND = { verge: ['soil', [1.1, 0.95, 0.7]], land: ['meadow', [1.3, 1.25, 0.62]], at: tsFields };
+const TS_GRASS = [
+  { kind: 'grass', per100: 70, d: [3.6, 6], h: [0.25, 0.6], tint: '#d8c878' },
+  { kind: 'poppy', per100: 46, d: [3.8, 8], h: [0.25, 0.5] },
+  { kind: 'daisy', per100: 16, d: [4, 9], h: [0.2, 0.4] },
+];
+
+const TOSCANA = {
+  id: 'it-toscana', country: 'Ý', name: 'Toscana · Val d’Orcia', flag: '🇮🇹', continent: 'europe', leftHand: false,
+  blurb: 'Đồi lúa vàng, hàng bách thẳng tắp, vườn nho và phố đá trên đỉnh đồi',
+  kind: ['countryside', 'town', 'hills'], season: 'summer',
+  road: { lanes: 2, laneWidth: 2.9, shoulder: 0.3, surface: 'asphalt', bend: 0.95, height: TS_H, markings: { centre: 'dashed-white', edge: 'white' } },
+  times: { sunset: 5, dawn: 3, day: 3, night: 1 },
+  weather: { clear: 7, overcast: 1.5, rain: 0.5, storm: 0, snow: 0, fog: 1.2 },
+  air: { tint: '#e8d4b0', mix: 0.14, near: 260, far: 1900 },
+  life: [],
+  traffic: {
+    density: 0.25,
+    mix: { hatch: 3, sedan: 1, suv: 1, wagon: 1, van: 0.6, scooter: 1.4, moto: 1, bicycle: 2.2, camper: 0.4 },
+  },
+  people: { density: 0.25, dress: ['áo sơ mi vải lanh', 'váy hoa', 'mũ cói', 'tạp dề làm rượu', 'đồ đạp xe cổ điển bằng len'], activities: ['đạp xe đường đất', 'thử rượu vang', 'bán phô mai pecorino', 'tỉa nho', 'ngồi ghế đá quảng trường', 'vẽ phong cảnh'] },
+  signs: { style: 'vienna', lang: 'it', name: 'PIENZA', alt: 'Val d’Orcia', board: { bg: '#ffffff', fg: '#111111' } },
+  authentic: {
+    podere: 'Nhà trại đá (podere) có tháp bồ câu và lối vào trồng bách',
+    chapel: 'Nhà nguyện Vitaleta nhỏ giữa hai hàng bách, hình ảnh của Val d’Orcia',
+    grove: 'Cụm bách hình bầu dục giữa đồng lúa gần San Quirico',
+    bales: 'Cuộn rơm tròn sau vụ gặt tháng sáu',
+    tratturo: 'Con đường đất ngoằn ngoèo viền bách kiểu La Foce',
+    pecorino: 'Phô mai cừu pecorino của Pienza bán ngay ven đường',
+    cantina: 'Hầm rượu gia đình bán vang tại chỗ',
+    viale: 'Cổng đầu đại lộ bách Bolgheri',
+    tractor: 'Máy cày trên đồng mùa gặt',
+    frantoio: 'Cối đá ép dầu ô liu và chum đất nung',
+    abbazia: 'Tu viện La Mã bằng đá travertine giữa vườn ô liu, như Sant’Antimo',
+    sunfield: 'Đồng hoa hướng dương đầu hè',
+    borgoview: 'Thị trấn tường thành trên đỉnh đồi như Pienza, Montepulciano',
+    porta: 'Cổng thành đá dẫn vào phố cổ',
+    piazza: 'Quảng trường nhỏ có giếng đá và quán cà phê',
+    enoteca: 'Quán rượu vang với thùng gỗ sồi',
+    stemma: 'Biển chỉ đường du lịch nâu kiểu Ý',
+    balloons: 'Khinh khí cầu bay trên Val d’Orcia lúc sớm mai',
+    animals: 'Đàn cừu cho sữa làm pecorino',
+  },
+  route: {
+    length: 5600, limit: 55,
+    zones: [{ from: 0, limit: 55 }, { from: 4650, limit: 30 }],
+    blend: 100,
+    segments: [
+      { at: 0, id: 'crete', name: 'Đồi lúa Val d’Orcia', terrain: sides(tsHills), ground: TS_LAND,
+        plants: [...TS_GRASS,
+          { kind: 'broad', per100: 1.6, d: [40, 180], h: [6, 10] },
+          { kind: 'cypress', per100: 0.8, d: [30, 140], h: [9, 13] },
+          { kind: 'bush', per100: 3, d: [20, 110], h: [1.2, 2.4] },
+          { kind: 'olive', per100: 1.5, d: [30, 90], h: [3.5, 5] },
+        ] },
+      { at: 1350, id: 'bolgheri', name: 'Đại lộ bách Bolgheri', terrain: sides(tsFlatter), ground: TS_LAND,
+        plants: [...TS_GRASS,
+          { kind: 'cypress', every: 6.2, jitter: 0.4, d: [5.5, 5.8], h: [11, 13.5], width: 1.05 },
+          { kind: 'olive', per100: 9, d: [14, 60], h: [3.5, 5] },
+          { kind: 'broad', per100: 3, d: [60, 160], h: [6, 10] },
+          { kind: 'cypress', per100: 1, d: [50, 150], h: [8, 12] },
+        ] },
+      { at: 2250, id: 'vigne', name: 'Vườn nho Montalcino', terrain: sides(tsFlatter), ground: { ...TS_LAND, at: (s, d) => (Math.abs(d) > 6.4 && Math.abs(d) < 46 ? ['soil', [1.28, 1.02, 0.74]] : tsFields(s, d)) },
+        plants: [...TS_GRASS,
+          { kind: 'olive', per100: 4, d: [46, 120], h: [3.5, 5] },
+          { kind: 'cypress', per100: 1.6, d: [46, 150], h: [9, 13] },
+          { kind: 'broad', per100: 3, d: [60, 180], h: [6, 10] },
+        ] },
+      { at: 3050, id: 'olivi', name: 'Rừng ô liu và tu viện', terrain: sides(tsFlatter), ground: TS_LAND,
+        plants: [...TS_GRASS,
+          { kind: 'olive', every: 8.5, jitter: 1.5, d: [8, 9], side: 'left', h: [4, 5.2] },
+          { kind: 'olive', every: 8.5, jitter: 1.5, d: [17, 18], side: 'left', h: [4, 5.2] },
+          { kind: 'olive', every: 8.5, jitter: 1.5, d: [27, 28], side: 'left', h: [4, 5.2] },
+          { kind: 'olive', per100: 10, d: [34, 110], h: [3.8, 5] },
+          { kind: 'cypress', per100: 1.4, d: [30, 140], h: [9, 13] },
+          { kind: 'broad', per100: 2, d: [60, 180], h: [6, 10] },
+        ] },
+      { at: 3900, id: 'colli', name: 'Đường lên Pienza', terrain: sides(tsHills), ground: TS_LAND,
+        plants: [...TS_GRASS,
+          { kind: 'cypress', every: 17, jitter: 3, d: [6, 7], side: 'right', h: [9, 12] },
+          { kind: 'olive', per100: 6, d: [30, 100], h: [3.8, 5] },
+          { kind: 'broad', per100: 3, d: [50, 160], h: [6, 10] },
+          { kind: 'pine', per100: 1, d: [40, 120], h: [8, 12] },
+        ] },
+      { at: 4700, id: 'borgo', name: 'Phố đá Pienza', terrain: sides(tsTown), pavement: 1.8, kerb: '#d0c0a0',
+        ground: { pave: ['paving', [1.05, 0.9, 0.68]], verge: ['paving', [1.0, 0.88, 0.68]], land: ['meadow', [1.05, 1.12, 0.55]] },
+        plants: [
+          { kind: 'olive', per100: 14, d: [20, 70], side: 'left', h: [3.5, 5] },
+          { kind: 'cypress', per100: 6, d: [18, 60], side: 'left', h: [8, 12] },
+          { kind: 'broad', per100: 6, d: [30, 120], h: [6, 10] },
+          { kind: 'cypress', per100: 3, d: [40, 110], side: 'right', h: [8, 12] },
+        ] },
+    ],
+    events: [
+      { at: 70, span: 30, kind: 'podere', name: 'Nhà trại đá', params: { side: 1 }, clear: [4, 52] },
+      { at: 270, span: 110, kind: 'bales', name: 'Cuộn rơm vàng', params: { side: -1 }, clear: [-12, -3] },
+      { at: 480, kind: 'balloons', name: 'Khinh khí cầu', params: { d: -150, count: 5, height: 70 }, lead: 900, trail: 300 },
+      { at: 620, span: 24, kind: 'grove', name: 'Cụm bách San Quirico', clear: [-70, -34], lead: 900 },
+      { at: 820, span: 20, kind: 'chapel', name: 'Nhà nguyện Vitaleta', clear: [4, 30], lead: 900 },
+      { at: 1010, span: 40, kind: 'animals', name: 'Đàn cừu', params: { species: 'sheep', d: -22, count: 22 }, clear: [-38, -9] },
+      { at: 1140, span: 60, kind: 'tratturo', name: 'Đường bách ngoằn ngoèo', clear: [-135, -30], lead: 1000, trail: 200 },
+      { at: 1345, kind: 'viale', name: 'Đại lộ bách' },
+      { at: 1520, span: 40, kind: 'stemma', name: 'Đường vang' },
+      { at: 1700, span: 30, kind: 'podere', name: 'Trang trại sau hàng cây', params: { side: -1, v: 1 }, clear: [-52, -4] },
+      { at: 1920, kind: 'viale', name: 'Cổng điền trang' },
+      { at: 2100, span: 20, kind: 'tractor', name: 'Máy cày', clear: [3, 14] },
+      { at: 2300, span: 12, kind: 'cantina', name: 'Hầm rượu vang', clear: [3, 17] },
+      { at: 2500, span: 30, kind: 'podere', name: 'Nhà giữa vườn nho', params: { side: -1 }, clear: [-52, -4] },
+      { at: 2720, span: 12, kind: 'pecorino', name: 'Phô mai pecorino', clear: [3, 30] },
+      { at: 2900, span: 12, kind: 'cantina', name: 'Cantina gia đình', clear: [3, 17] },
+      { at: 3100, span: 14, kind: 'frantoio', name: 'Cối ép dầu ô liu', clear: [3, 28] },
+      { at: 3320, span: 30, kind: 'abbazia', name: 'Tu viện Sant’Antimo', clear: [-66, -12], lead: 1000, trail: 250 },
+      { at: 3540, span: 70, kind: 'sunfield', name: 'Đồng hướng dương', clear: [-32, -3] },
+      { at: 3760, span: 24, kind: 'pecorino', name: 'Quầy nông sản', clear: [3, 30] },
+      { at: 3900, span: 60, kind: 'borgoview', name: 'Pienza trên đồi', params: { side: -1, d: 180 }, lead: 1200, trail: 500, clear: [-245, -115] },
+      { at: 4120, span: 110, kind: 'bales', name: 'Mùa gặt', params: { side: 1 }, clear: [3, 12] },
+      { at: 4320, span: 20, kind: 'chapel', name: 'Nhà nguyện bên đường', clear: [4, 30], lead: 900 },
+      { at: 4520, span: 40, kind: 'stemma', name: 'Sắp đến thị trấn' },
+      { at: 4680, kind: 'porta', name: 'Cổng thành', clear: [-24, 24], lead: 900 },
+      { at: 4830, span: 24, kind: 'enoteca', name: 'Enoteca', clear: [3, 10] },
+      { at: 5010, span: 36, kind: 'piazza', name: 'Quảng trường giếng đá', clear: [-20, -3] },
+      { at: 5200, span: 24, kind: 'enoteca', name: 'Quán vang', clear: [3, 10] },
+      { at: 5380, kind: 'porta', name: 'Cổng thành phía tây', clear: [-24, 24] },
+      { at: 5500, span: 20, kind: 'grove', name: 'Bách trong chiều' },
+    ],
+  },
+  init: tsInit,
+};
+
+export const PLACES = [AMALFI, TOSCANA];
