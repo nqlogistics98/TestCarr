@@ -12,6 +12,7 @@ import { Forest, plantMaterial, swayByHeight } from './vegetation.js';
 import { groundMaterial, setGroundDetail } from './ground.js';
 import { Terrain, columns } from './ground-terrain.js';
 import { coverLater, pumpCover } from './ground-cover.js';
+import { plantScans, updateScans } from './scans.js';
 
 export const CHUNK = 80;
 const AHEAD = 13, BEHIND = 2, DETAIL_AHEAD = 4;
@@ -296,6 +297,8 @@ function buildChunk(k) {
     if (geometry && !/^(grass|fern)/.test(name)) for (const it of items) solids.push({ geometry, matrix: it.m });
   }
   // (grown over the following frames, see ground-cover.js)
+  // photo-scanned plants and rocks beside the road (scans.js; a little each frame)
+  plantScans({ terrain, k, s0, length: CHUNK, group, place: `${id}-${scene}`, continent: FLORA[id], skip: nearBay, lift, solids });
   const coverJob = coverLater(
     { terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: nearBay, lift, rockMaterial: M.rock, solids },
     (cover) => {
@@ -358,6 +361,7 @@ export class World {
     scene.onBeforeRender = (renderer, sc, camera, target) => {
       before.call(sc, renderer, sc, camera, target);
       forest.update(renderer, camera, this.chunks, this.details ? quality.lodDistance : 0.65);
+      updateScans(scene, camera, this.chunks);
     };
     this.reset();
   }

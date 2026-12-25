@@ -10,6 +10,7 @@ import { addRoadSigns } from '../signs-road.js';
 import { Terrain, columns } from '../ground-terrain.js';
 import { reading } from '../ground.js';
 import { coverLater } from '../ground-cover.js';
+import { plantScans } from '../scans.js';
 import { dressStreet } from '../facades.js';
 
 export const CHUNK = 80;
@@ -552,6 +553,13 @@ export class Route {
       solids.push({ geometry: o.geometry, matrix: o.matrix });
     }
     // grown over the following frames (ground-cover.js); world.js pumps the job and cancels it with the chunk
+    // photo-scanned plants and rocks beside the road (scans.js)
+    plantScans({
+      terrain: this.terrain, k: f.k, s0: f.s0, length: CHUNK, group: f.group, place: def.id, continent: def.continent, season: def.season,
+      segment: this.segments.indexOf(this.segmentAt(f.s0 + CHUNK / 2)),
+      skip: (s, d) => { const at = this.segmentAt(s); return !f.free(s, d, 0.3) || (at.pavement > 0 && Math.abs(d) < this.half + at.pavement + 0.5); },
+      solids,
+    });
     f.coverJob = coverLater({
       terrain: this.terrain, k: f.k, s0: f.s0, length: CHUNK, flora, skip: (s, d) => !f.free(s, d, 0.3),
       rockMaterial: this.lib.M.rock, solids, heather: def.country === 'Scotland',
