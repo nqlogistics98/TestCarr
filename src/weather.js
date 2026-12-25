@@ -32,8 +32,8 @@ export const WEATHERS = [
   W('blossom', 'Gió hoa anh đào', '🌸', { cloud: 0.18, wind: 0.5, petals: 1, near: 240, far: 1300, stars: 0.4 }),
   W('aurora', 'Đêm cực quang', '🌌', { time: 'night', aurora: 1, stars: 0.85, wind: 0.08, near: 280, far: 1500 }),
   W('starry', 'Đêm đầy sao', '🌠', { time: 'night', stars: 1, wind: 0.07, near: 300, far: 1600 }),
-  // mild spring day: a bright, thin overcast with no glare and no rain
-  W('spring', 'Xuân dịu mát', '🍃', { cloud: 0.68, haze: 0.08, near: 220, far: 1300, wind: 0.2, mist: 0.12, stars: 0.1 }),
+  // mild spring day: gentle sunshine through a soft haze, a few white clouds, no rain
+  W('spring', 'Xuân dịu mát', '🍃', { cloud: 0.22, haze: 0.12, near: 190, far: 1200, wind: 0.22, mist: 0.16, stars: 0.35 }),
 ];
 const INDEX = Object.fromEntries(WEATHERS.map((w, i) => [w.key, i]));
 
