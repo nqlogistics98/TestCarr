@@ -219,6 +219,11 @@ if (uFacReady > 0.5) {
       c *= 1.0 + (n1 - 0.5) * (0.08 + 0.1 * worn) + 0.04 * (n2 - 0.5);
       float run = fNoise(vec2(along * 4.3 + seed * 5.0 + n2 * 1.4, fLocal.y * 0.45)) * 0.7 + fNoise(vec2(along * 11.0 - seed, fLocal.y * 0.9)) * 0.3;
       float streak = smoothstep(0.52, 0.85, run) * smoothstep(0.42, 0.8, fNoise(vec2(along * 0.8 + 3.0, fLocal.y * 0.6 + seed))) * side;
+      if (lid == 9) { // bare concrete ends
+        streak *= smoothstep(0.3, 0.7, fNoise(vec2(along * 0.23 + seed, fLocal.y * 0.17)));
+        float joint = fBand(fract(fLocal.y / 3.1), 0.0, 0.02) * step(2.0, fLocal.y) * clamp(1.4 - fwidth(fLocal.y) * 8.0, 0.0, 1.0);
+        c *= 1.0 - side * (0.22 * joint + 0.1 * step(0.55, fNoise(floor(vec2(along / 2.4, fLocal.y / 3.1)) * 7.3 + seed)));
+      }
       c *= 1.0 - 0.26 * worn * streak * vec3(0.85, 0.95, 1.1);
       float foot = smoothstep(1.35, 0.05, fLocal.y + (n2 - 0.5) * 0.9 + (n3 - 0.5) * 0.25) * side * step(-2.0, fLocal.y);
       c = mix(c, c * vec3(0.55, 0.5, 0.4), foot * (0.35 + 0.45 * worn));
@@ -257,6 +262,7 @@ if (uFacReady > 0.5) {
     float grain = dot(grainRaw, vec3(0.33));
     vec2 tilt = vec2(0.0);
     vec3 c = vec3(0.0), em = vec3(0.0);
+    float paneGlow = 1.0;
     float rough = 0.6, metal = 0.0;
 
     if (kind == 4 || kind == 8 || kind == 10) { // glazed: windows, arched windows, curtain walls
@@ -410,9 +416,9 @@ if (uFacReady > 0.5) {
       if (h2 > 0.55) bars = max(bars, fBand(abs(gf.x - gf.y), -0.04, 0.04) * fBand(max(gf.x, gf.y), 0.2, 0.5));
       float post = fBand(p.x - size.x * 0.5, -0.045, 0.045);
       // upper lattice, lower boards, as on the old timber doors of China and Viet Nam
-      float low = size.y > 1.6 ? 0.34 * size.y : 0.0;
+      float low = size.y > 1.75 ? 0.34 * size.y : 0.0;
       float under = 1.0 - smoothstep(low - 0.006, low + 0.006, p.y);
-      bars = max(bars * (1.0 - under), max(fBand(p.y - low, -0.05, 0.05) * step(1.6, size.y), under));
+      bars = max(bars * (1.0 - under), max(fBand(p.y - low, -0.05, 0.05) * step(1.75, size.y), under));
       float wood = max(border, max(bars, post));
       vec3 woodC = uFacTone[lid] * base * (0.7 + 1.5 * grain);
       FacRoom room = facRoom(p, d, size, id, 0.0, px);
@@ -425,10 +431,12 @@ if (uFacReady > 0.5) {
       vec2 away = (p - size * vec2(0.3 + 0.4 * h1, 0.55 + 0.3 * h3)) / size.y;
       float pool = 0.12 + 0.7 / (1.0 + 5.0 * dot(away, away));
       float shape = 1.0 - 0.65 * smoothstep(0.55, 0.35, fNoise(p * vec2(2.6, 1.4) + h1 * 20.0)) * smoothstep(size.y * 0.75, size.y * 0.2, p.y);
-      em = vec3(1.0, 0.6, 0.27) * pool * shape * (0.8 + 0.3 * fNoise(p * 9.0)) * (lit ? night * 0.85 : 0.0) * (1.0 - wood);
+      em = vec3(1.0, 0.6, 0.27) * pool * shape * (0.8 + 0.3 * fNoise(p * 9.0)) * (lit ? night * (0.16 + 0.42 * h3 * h3) : 0.0) * (1.0 - wood);
 #ifdef USE_FOG
       em += fogColor * (0.02 + 0.08 * smoothstep(0.0, size.y, p.y + p.x * 0.4)) * (1.0 - night) * (1.0 - wood);
 #endif
+      // a pack's own glow lights the paper, not the timber in front of it
+      paneGlow = (1.0 - 0.92 * wood) * min(1.0, 0.3 + pool) * shape;
       rough = mix(0.8, 0.55, wood);
       tilt = (fract(g) - 0.5) * step(0.3, max(gf.x, gf.y)) * 0.6 * bars * (1.0 - border) * (1.0 - under);
       if (border > 0.5) tilt = vec2(p.x < 0.04 ? -0.5 : p.x > size.x - 0.04 ? 0.5 : 0.0, p.y < 0.04 ? -0.5 : p.y > size.y - 0.04 ? 0.5 : 0.0);
@@ -459,7 +467,7 @@ if (uFacReady > 0.5) {
     roughnessFactor = rough;
     metalnessFactor = metal;
     normal = normalize(N + T * tilt.x + B * tilt.y);
-    totalEmissiveRadiance = em + emissive * vGlow;
+    totalEmissiveRadiance = em + emissive * vGlow * paneGlow;
   }
 #ifdef USE_FOG
   totalEmissiveRadiance += diffuseColor.rgb * (1.0 - metalnessFactor) * fogColor * (0.2 * (1.0 - night) * max(0.0, 1.0 - up * up) * (1.0 - 0.7 * facOcc));

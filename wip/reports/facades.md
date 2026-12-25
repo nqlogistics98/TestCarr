@@ -1,48 +1,57 @@
 # Houses and buildings (src/facades*.js)
 
-## Done
-- `src/facades.js`, `facades-geometry.js`, `facades-shader.js`, `facades-textures.js`: upgrade for everything built with `places/kit.js`.
-  - 14 scanned CC0 surfaces (colour, normal, roughness); pack colours still tint them.
-  - Weathering: peeled render, mottling, rain streaks, dirty foot, moss on roofs and walls, per-building tint, baked corner occlusion.
-  - Windows: frames/sills/hoods as geometry, rooms behind the glass, curtains and blinds, sky/street reflection, varied lit/unlit at night. Louvred shutters, lattice, doors, curtain walls.
-  - Flat awning quads become striped scalloped awnings that stir; hanging quads become washing; AC boxes get fan grilles.
-- `tools/fetch-facades.mjs`, `tools/process-facades.mjs`, `assets/facade/` (1.5 MB, licences in `assets/facade/LICENSE.txt`, all Poly Haven CC0).
-
-## How to wire (kit.js, not applied in the repo)
-`build.js` already loads `.jpg`/`.webp` as data URLs. No other file changes.
-
-```diff
---- a/src/places/kit.js	2026-12-25 04:51:12.035117634 +0000
-+++ b/src/places/kit.js	2026-12-25 04:51:12.048086217 +0000
-@@ -4,6 +4,7 @@
- // instance colour.
- import * as THREE from 'three';
- import { hash, rng, noise } from './terrain.js';
-+import { upgradeKit } from '../facades.js';
- 
- /* ================================ surface layers ================================ */
- // name: [metres covered by one tile (0 = one image fitted to each quad), roughness, metalness]
-@@ -695,7 +696,8 @@
- 
- /* ================================ the kit ================================ */
- export function makeKit(assets) {
--  const material = surfaceMaterial(surfaceLibrary(assets.tex));
-+  const library = surfaceLibrary(assets.tex), material = surfaceMaterial(library);
-+  upgradeKit(Builder, material, NAMES, LAYERS, library);
-   const signs = signAtlas();
-   const own = [material, { dispose: signs.dispose }];
-   let last = performance.now();
+## Hook (already in src/places/kit.js; nothing else to wire)
+```js
+import { upgradeKit } from '../facades.js';
+// in makeKit, instead of `const material = surfaceMaterial(surfaceLibrary(assets.tex));`
+const library = surfaceLibrary(assets.tex), material = surfaceMaterial(library);
+upgradeKit(Builder, material, NAMES, LAYERS, library);
 ```
+`build.js` already loads `.jpg`/`.webp`. The module wraps `Builder.quad/box/opening/part/facade` and the kit
+material's shader, so a rename of those in kit.js needs the same rename in `facades-geometry.js`.
 
-## Measured (working tree + patch, SwiftShader, vn-sapa s=200 / cn-shanghai s=2000)
-- One HTML file: +1.95 MB.
-- Kit part building: 133 -> 324 ms (Sa Pa), 125 -> 595 ms (Shanghai); one-off at destination load.
-- Kit part triangles: 45k -> 58k and 58k -> 115k; frame triangles +18% / +5% (traffic varies).
-- Click to ready: +1.6 s on the loaded software renderer. No GPU frame-rate measurement.
+## What it does (all destination packs)
+- 14 CC0 Poly Haven scans (`assets/facade/`, tools/fetch-facades.mjs, process-facades.mjs), pack colours still tint.
+- Weathering that differs per building (some freshly painted, some old), baked corner shade, street bounce light
+  on walls so shaded fronts do not go black.
+- Rooms, curtains, blinds behind glass; sky reflection; lit windows, lattice and louvre slits at night.
+- Shutters, timber doors (upper lattice, lower boards), ribbed roller doors, arch windows set in the wall material.
+- Window frames and hoods, AC units, striped awnings and washing that stir.
+- Shop shelf blocks become jars, tins, cartons, sacks, produce trays, hanging packets.
 
-## Left / still looks fake
-- Shaded facades with dark joinery (Shanghai lane houses) still read near black.
-- Shop goods in Shanghai lanes are bright uniform blocks: real boxes built by `shopfront()` in `places/asia.js`, not reachable from the shader without pack-specific hacks. Sa Pa open fronts are pack geometry too.
-- Pack-controlled: identical rows and roof lines, repeated shop signs, blank party walls, see-through gaps at some tube-house ground floors, leaf-triangle trees beside the houses.
-- `src/structures.js` (original four regions) is NOT upgraded by this module: its owner's uncommitted rewrite already has its own atlas, rooms, AO and grime. Its Tokyo walls show large dark blotches that look like stains pasted on; worth softening there.
-- Not checked close up: lattice, arched windows, doors by day, most places in other packs.
+## Fixed in the second (critic) pass
+- Saigon colonial blocks had NO visible windows or doors: the pack's solid wall box hid every recess. The box face
+  is now pushed back behind the pane (`unbury`), generic for any pack that does this.
+- Slot to see through at both ends of tube-house ground floors (return walls added).
+- Black window panes (corner occlusion was spread over the whole pane); walls over-grimed into grey concrete.
+- Pictogram-like silhouettes in windows and shops removed; coloured slat "clothes"; waffle-like lattice.
+- White sparkle at the foot of windows under lamps; lattice windows invisible at night.
+- Load cost: baked shade rewritten (about 3x faster), fewer added triangles.
+
+## Measured (snapshot without / with the module, SwiftShader on a loaded 4-core machine, one run each)
+| place | kit build ms | triangles of all part variants | building triangles in the loaded scene |
+|---|---|---|---|
+| vn-saigon | 261 -> 417 | 106k -> 124k | 685k -> 790k |
+| cn-shanghai | 113 -> 295 | 57k -> 101k | 334k -> 477k |
+| vn-sapa | 130 -> 199 | 45k -> 52k | 255k -> 391k |
+| th-bangkok | 163 -> 254 | 80k -> 98k | 385k -> 879k |
+| kr-seoul | 188 -> 450 | 99k -> 125k | 776k -> 887k |
+| sg-marina | 274 -> 364 | 141k -> 146k | not measured |
+| vn-hoian | 94 -> 123 | 36k -> 39k | not measured |
+- No new meshes, materials or draw calls for buildings (mesh counts identical).
+- th-bangkok is the outlier (2.3x): every open shop gets stocked shelves and is instanced about 40 times. To save,
+  remove entries from GOODS in facades-geometry.js (blocks come back) or draw goods for near chunks only.
+- Largest single part stall under 100 ms (once, at destination load). HTML +1.95 MB.
+- No real-GPU frame-rate measurement.
+- A console error `THREE.Object3D.add: object not an instance of THREE.Object3D` shows in the current tree
+  (seen at sg-marina) also with `upgradeKit` switched off: it is not from this module.
+
+## Still looks fake
+- Set by the packs: identical rows and roof lines, one repeated sign per house variant (Bangkok gold shops,
+  Da Nang), blank party walls on tube houses, flat open ground behind the single row of houses.
+- Open shop interiors are interior mapping: chairs, tables and stock are flat shapes seen close up.
+- Shaded Shanghai lanes are still very dark, and black at night (no lane lamps; lighting and pack).
+- Faceted lanterns (Hoi An), triangle-leaf trees: not buildings.
+- src/structures.js (the four built-in regions) is not touched: it has its own atlas, rooms, shade and grime and
+  looked reasonable in the city scenes checked (USA downtown, Paris, Tokyo, Reykjavik). No hook offered.
+- Not checked close up: Krabi, Bali, Guilin, Hai Van houses; vn-halong shophouses; dawn; weather other than rain.

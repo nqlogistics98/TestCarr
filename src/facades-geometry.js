@@ -57,8 +57,8 @@ export function dressBuilder(Builder) {
     if (m.l === 'fabric' && o.double && !o.uv && !this.busy) return cloth(this, quad, p0, p1, p2, p3, m, mat, o);
     if (!WALLS.has(m.l) || o.double) return quad.call(this, p0, p1, p2, p3, mat, o);
     // large walls get extra corners, so the baked shade has somewhere to live
-    const nu = Math.min(5, Math.ceil(Math.max(p0.distanceTo(p1), p3.distanceTo(p2)) / 2.6 - 0.1)) || 1;
-    const nv = Math.min(5, Math.ceil(Math.max(p0.distanceTo(p3), p1.distanceTo(p2)) / 2.4 - 0.1)) || 1;
+    const nu = Math.min(5, Math.ceil(Math.max(p0.distanceTo(p1), p3.distanceTo(p2)) / 3.2 - 0.1)) || 1;
+    const nv = Math.min(5, Math.ceil(Math.max(p0.distanceTo(p3), p1.distanceTo(p2)) / 2.8 - 0.1)) || 1;
     if (nu * nv === 1) return quad.call(this, p0, p1, p2, p3, mat, o);
     const at = (u, v) => V().lerpVectors(p0, p1, u).lerp(V().lerpVectors(p3, p2, u), v);
     const uvAt = (u, v) => {
@@ -83,20 +83,13 @@ export function dressBuilder(Builder) {
       const colour = new THREE.Color(m.c || '#a8382c');
       const pale = colour.clone().lerp(new THREE.Color('#e8e2d2'), 0.72);
       const striped = ((Math.abs(p0.x * 13.7 + p0.y * 5.3)) % 1) < 0.62;
-      const n = Math.max(2, Math.round(wide / 0.32));
+      const n = Math.max(2, Math.round(wide / 0.44));
       const at = (u, v) => V().lerpVectors(p0, p1, u).lerp(V().lerpVectors(p3, p2, u), v);
-      const sag = (p) => { p.y -= 0.02; return p; };
       for (let i = 0; i < n; i++) {
         const u0 = i / n, u1 = (i + 1) / n, um = (u0 + u1) / 2;
         const c = striped && i % 2 ? pale : colour;
         const s = { l: 'fabric', c };
-        hanging(B, 0.022, () => {
-          const a = at(u0, 0), b = at(u1, 0), mid = sag(at(um, 0.5));
-          plain.call(B, a, at(um, 0), mid, at(u0, 0.5), s, { double: true });
-          plain.call(B, at(um, 0), b, at(u1, 0.5), mid, s, { double: true });
-          plain.call(B, at(u0, 0.5), mid, at(um, 1), at(u0, 1), s, { double: true });
-          plain.call(B, mid, at(u1, 0.5), at(u1, 1), at(um, 1), s, { double: true });
-        });
+        hanging(B, 0.022, () => plain.call(B, at(u0, 0), at(u1, 0), at(u1, 1), at(u0, 1), s, { double: true }));
         hanging(B, 0.04, () => {
           const a = at(u0, 0), b = at(u1, 0);
           const down = (p, y) => p.clone().add(V(0, -y, 0));
@@ -298,24 +291,24 @@ function stockGoods(B, box, x0, y0, z0, x1, y1, z1, c) {
     for (let i = 0; i < n; i++) {
       const r = 0.034 + chance(x0, y0, i + 7) * 0.016;
       const px = x0 + r + (w - 2 * r) * ((i + 0.5) / n), pz = z0 + 0.06 + chance(x0, i, 3) * (d - 0.12);
-      B.lathe(px, y0 + 0.03, pz, [[r, 0], [r * 0.8, r], [0.002, r * 1.5]], paint(muted(c, 0.15 + 0.35 * chance(i, x0, 2)), 0.45), { seg: 5 });
+      B.lathe(px, y0 + 0.03, pz, [[r, 0], [r * 0.8, r], [0.002, r * 1.5]], paint(muted(c, 0.15 + 0.35 * chance(i, x0, 2)), 0.45), { seg: 4 });
     }
     return;
   }
   if (pickOne < 0.3) { // a row of jars
-    const n = Math.max(1, Math.round(w / 0.16)), r = Math.min(0.068, (w / n) * 0.46);
+    const n = Math.max(1, Math.round(w / 0.19)), r = Math.min(0.075, (w / n) * 0.47);
     const glass = ['#b8862c', '#7a8a4a', '#d8ceb0', '#8a3a22'][Math.floor(chance(x1, y0, 2) * 4)];
     for (let i = 0; i < n; i++) {
       const px = x0 + (w / n) * (i + 0.5), top = Math.min(h, 0.18 + 0.1 * chance(px, y0, i));
-      B.lathe(px, y0, cz + 0.02, [[r * 0.86, 0], [r, top * 0.6], [r * 0.6, top * 0.84]], paint(glass, 0.12, 0.3), { seg: 5 });
-      B.lathe(px, y0 + top * 0.84, cz + 0.02, [[r * 0.68, 0], [r * 0.68, 0.03], [0.002, 0.034]], paint(muted(c, 0.2), 0.35, 0.4), { seg: 5 });
+      B.lathe(px, y0, cz + 0.02, [[r * 0.86, 0], [r, top * 0.6], [r * 0.6, top * 0.84]], paint(glass, 0.12, 0.3), { seg: 4 });
+      B.lathe(px, y0 + top * 0.84, cz + 0.02, [[r * 0.68, 0], [r * 0.68, 0.03], [0.002, 0.034]], paint(muted(c, 0.2), 0.35, 0.4), { seg: 4 });
     }
   } else if (pickOne < 0.48) { // tins, stacked
-    const n = Math.max(1, Math.round(w / 0.13)), r = Math.min(0.058, (w / n) * 0.46), tall = 0.13;
+    const n = Math.max(1, Math.round(w / 0.16)), r = Math.min(0.07, (w / n) * 0.47), tall = 0.14;
     for (let i = 0; i < n; i++) {
       const px = x0 + (w / n) * (i + 0.5), stack = h - chance(px, y0, i) * 0.14 > tall * 2 ? 2 : 1;
       for (let k = 0; k < stack; k++) {
-        B.lathe(px, y0 + k * (tall + 0.006), cz + 0.02, [[r, 0], [r, tall], [0.002, tall + 0.002]], paint(muted(c, k % 2 ? 0.55 : 0.2), 0.35, 0.3), { seg: 5 });
+        B.lathe(px, y0 + k * (tall + 0.006), cz + 0.02, [[r, 0], [r, tall], [0.002, tall + 0.002]], paint(muted(c, k % 2 ? 0.55 : 0.2), 0.35, 0.3), { seg: 4 });
       }
     }
   } else if (pickOne < 0.86) { // cartons of uneven height, each with its paper label
@@ -331,7 +324,7 @@ function stockGoods(B, box, x0, y0, z0, x1, y1, z1, c) {
     const n = Math.max(1, Math.round(w / 0.26)), r = Math.min(0.12, (w / n) * 0.52);
     for (let i = 0; i < n; i++) {
       const px = x0 + (w / n) * (i + 0.5), top = Math.min(h, 0.2 + 0.14 * chance(px, y0, i));
-      B.lathe(px, y0, cz + 0.02, [[r * 0.8, 0], [r, top * 0.35], [r * 0.3, top * 0.86], [r * 0.42, top]], paint(muted('#c8b488', 0.2 + 0.4 * chance(px, i, 4)), 0.95), { seg: 6 });
+      B.lathe(px, y0, cz + 0.02, [[r * 0.8, 0], [r, top * 0.35], [r * 0.3, top * 0.86], [r * 0.42, top]], paint(muted('#c8b488', 0.2 + 0.4 * chance(px, i, 4)), 0.95), { seg: 4 });
     }
   }
 }

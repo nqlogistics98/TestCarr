@@ -14,3 +14,4 @@
 - kit.js must keep the facades hook (upgradeKit); re-apply if another edit drops it.
 - Buildings after the facades upgrade: surfaces and windows are better, but shapes are still plain boxes in identical rows. Needs a shape pass (rooflines, heights, setbacks, eaves, cornices, balconies, downpipes, roof clutter, shop goods, per house variation) without cloned neighbours.
 - London double-decker in traffic is a blocky toy with blank white windows (vehicles.js).
+- sg-marina: page error 'THREE.Object3D.add: object not an instance of THREE.Object3D' (present without facades too).
