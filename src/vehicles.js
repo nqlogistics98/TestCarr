@@ -3,7 +3,7 @@
 // Every vehicle type is one opaque geometry plus one glass geometry, coloured per
 // vertex by a "part" index, so a whole type draws as instances in two calls.
 import * as THREE from 'three';
-import { toCreasedNormals, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { toCreasedNormals, mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as weather from './weather.js';
 import { cell, decalAtlas, sideSheet } from './vehicle-art.js';
 
@@ -40,8 +40,11 @@ const P = {
   alloy: 19, steel: 20, cabin: 21, blue: 22, helmet: 23,
   lens: 24, lensT: 25, mesh: 26, sticker: 27, lensL: 28, lensR: 29, pane: 30,
   face: 31, faceSteel: 32, faceDark: 33,
+  cloth2: 34, mask: 35, lip: 36, white: 37, red: 38, yellow: 39, green: 40, orange: 41, pink: 42,
+  wood: 43, card: 44, leaf: 45, straw: 46, cream: 47, navy: 48, khaki: 49, saloon: 50, blind: 51,
 };
-// colour, roughness, metalness, clearcoat, colour source (1 paint, 2 second paint, 3 clothes), light kind
+// colour, roughness, metalness, clearcoat, colour source (1 paint, 2 second paint, 3 jacket, 5 trousers,
+// 6 another person's jacket, 7 mask or scarf), light kind
 const TABLE = [
   ['#888888', 0.3, 0.3, 1, 1, 0], // paint
   ['#10171e', 0.04, 0.0, 1, 0, 0], // glass
@@ -56,7 +59,7 @@ const TABLE = [
   ['#151517', 0.9, 0.0, 0, 0, 0], // interior trim
   ['#a8775a', 0.65, 0.0, 0, 0, 0], // skin
   ['#444444', 0.86, 0.0, 0, 3, 0], // clothes
-  ['#222c3d', 0.9, 0.0, 0, 0, 0], // trousers
+  ['#222c3d', 0.9, 0.0, 0, 5, 0], // trousers
   ['#888888', 0.36, 0.15, 0.7, 2, 0], // second paint
   ['#2a2012', 0.35, 0.0, 0.5, 0, 5], // lit sign
   ['#d7ad14', 0.45, 0.0, 0.3, 0, 0], // yellow plate
@@ -78,6 +81,25 @@ const TABLE = [
   ['#b9bfc8', 0.27, 0.82, 0, 4, 0], // alloy wheel face
   ['#a9aeb6', 0.42, 0.6, 0, 4, 0], // steel wheel face and brake disc
   ['#202226', 0.4, 0.45, 0, 4, 0], // black wheel face
+  // people, loads and local vehicles
+  ['#555555', 0.86, 0.0, 0, 6, 0], // second person's clothes
+  ['#888888', 0.8, 0.0, 0, 7, 0], // mask, scarf, sleeves
+  ['#8a4a40', 0.5, 0.0, 0, 0, 0], // lips
+  ['#dcdbd4', 0.55, 0.0, 0.2, 0, 0], // white
+  ['#a51d17', 0.45, 0.0, 0.4, 0, 0], // red
+  ['#e2ab12', 0.42, 0.0, 0.4, 0, 0], // yellow
+  ['#1d6b45', 0.45, 0.0, 0.3, 0, 0], // green
+  ['#e0661a', 0.45, 0.0, 0.2, 0, 0], // orange
+  ['#d9607e', 0.7, 0.0, 0, 0, 0], // blossom pink
+  ['#8a6238', 0.72, 0.0, 0, 0, 0], // wood
+  ['#a5825a', 0.88, 0.0, 0, 0, 0], // cardboard
+  ['#2c5522', 0.7, 0.0, 0, 0, 0], // leaves
+  ['#b99a62', 0.85, 0.0, 0, 0, 0], // bamboo and straw
+  ['#cfc4a4', 0.5, 0.0, 0.3, 0, 0], // cream
+  ['#1a2646', 0.6, 0.0, 0.2, 0, 0], // navy
+  ['#7b714f', 0.9, 0.0, 0, 0, 0], // canvas
+  ['#6e6658', 0.8, 0.0, 0, 0, 6], // lit saloon (buses and trams)
+  ['#101114', 0.3, 0.0, 0.3, 4, 5], // destination blind
 ];
 const NPART = TABLE.length;
 
@@ -291,7 +313,7 @@ class Soup {
     const full = toCreasedNormals(g.clone(), PI * 0.21);
     // people, tyres and helmets are round forms: smooth them further than the panels
     const round = toCreasedNormals(g, PI * 0.42);
-    const soft = new Set([P.skin, P.cloth, P.denim, P.hair, P.helmet, P.rubber]);
+    const soft = new Set([P.skin, P.cloth, P.denim, P.hair, P.helmet, P.rubber, P.cloth2, P.mask, P.lip, P.leaf, P.pink, P.orange, P.straw, P.card, P.cream]);
     for (let i = 0; i < full.attributes.part.count; i++) {
       if (!soft.has(full.attributes.part.getX(i))) continue;
       for (let k = 0; k < 3; k++) full.attributes.normal.array[i * 3 + k] = round.attributes.normal.array[i * 3 + k];
@@ -613,10 +635,12 @@ function mirrors(soup, shell, lod, { z, big = false, arm = 0.1 } = {}) {
   const x = shell.sideX(z, shell.belt(z) - 0.03) + arm;
   for (const side of [1, -1]) {
     if (big) {
-      soup.box(0.12, 0.5, 0.16, x * side, y, z, P.gloss);
-      soup.box(0.008, 0.4, 0.1, x * side, y, z + 0.083, P.chrome);
-      soup.tube([[(x - arm) * side, y + 0.34, z + 0.12], [x * side, y + 0.3, z]], 0.018, P.matte, 4);
-      soup.tube([[(x - arm) * side, y - 0.3, z + 0.12], [x * side, y - 0.26, z]], 0.018, P.matte, 4);
+      // tall rounded housing, mirror glass facing back, a small wide angle one under it, two tube arms
+      soup.rbox(x * side - 0.065, x * side + 0.065, y - 0.17, y + 0.26, z - 0.08, z + 0.07, 0.05, P.gloss);
+      soup.rbox(x * side - 0.06, x * side + 0.06, y - 0.3, y - 0.19, z - 0.065, z + 0.065, 0.035, P.gloss);
+      soup.face([x * side - 0.045, y - 0.13, z + 0.074], [x * side + 0.045, y - 0.13, z + 0.074], [x * side + 0.045, y + 0.21, z + 0.074], [x * side - 0.045, y + 0.21, z + 0.074], P.chrome, [0, 0, 1]);
+      soup.tube([[(x - arm) * side, y + 0.34, z + 0.14], [(x - 0.04) * side, y + 0.33, z + 0.02], [x * side, y + 0.24, z]], 0.018, P.matte, 5, false);
+      soup.tube([[(x - arm) * side, y - 0.36, z + 0.14], [(x - 0.04) * side, y - 0.34, z + 0.02], [x * side, y - 0.28, z]], 0.018, P.matte, 5, false);
       continue;
     }
     if (lod) { soup.rbox(x * side - 0.085, x * side + 0.085, y - 0.055, y + 0.055, z - 0.05, z + 0.055, 0.03, P.paint); continue; }
@@ -633,45 +657,175 @@ function mirrors(soup, shell, lod, { z, big = false, arm = 0.1 } = {}) {
 }
 
 /* ================================ people ================================ */
-// spine from hips to the base of the neck: waist, chest and sloping shoulders
-function torso(soup, hip, chest, lod, part = P.cloth) {
-  const rows = [[-0.07, 0.11, 0.085], [0.05, 0.165, 0.122], [0.27, 0.138, 0.102], [0.5, 0.155, 0.116], [0.73, 0.188, 0.13], [0.91, 0.208, 0.116], [1.03, 0.175, 0.097], [1.11, 0.082, 0.07]];
-  soup.stack(rows.filter((_, i) => !lod || i % 2 === 1 || i === 0).map(([t, rx, rz]) => [lerp3(hip, chest, t), rx, rz]), part, lod ? 8 : 16);
+// A body swept from hips to neck: ellipses square to the spine, deeper at the chest than the back.
+// rows: [t along the spine, half width, depth in front, depth behind]
+const TORSO = [
+  [-0.04, 0.118, 0.085, 0.092], [0.02, 0.156, 0.108, 0.118], [0.12, 0.152, 0.104, 0.11], [0.3, 0.134, 0.096, 0.094],
+  [0.52, 0.158, 0.118, 0.103], [0.72, 0.182, 0.128, 0.11], [0.88, 0.2, 0.104, 0.11], [0.98, 0.17, 0.082, 0.094], [1.06, 0.074, 0.062, 0.066],
+];
+const TORSO_LOW = [TORSO[0], TORSO[1], TORSO[3], TORSO[5], TORSO[6], TORSO[8]];
+function torso(soup, hip, chest, lod, part = P.cloth, broad = 1) {
+  const a = norm(sub(chest, hip));
+  const front = norm(cross([1, 0, 0], a)); // towards -z
+  if (front[2] > 0) for (let i = 0; i < 3; i++) front[i] = -front[i];
+  const rows = lod ? TORSO_LOW : TORSO, segs = lod ? 8 : 14;
+  const rings = rows.map(([t, w, f, b]) => {
+    const c = lerp3(hip, chest, t);
+    return { c, pts: Array.from({ length: segs }, (_, j) => {
+      const g = (j / segs) * PI * 2;
+      const s = sin(g), k = Math.sign(cos(g)) * abs(cos(g)) ** 0.85;
+      return add3(add3(c, [1, 0, 0], k * w * broad), front, s * (s > 0 ? f : b) * broad);
+    }) };
+  });
+  for (let i = 0; i < rings.length - 1; i++) {
+    for (let j = 0; j < segs; j++) {
+      const k = (j + 1) % segs;
+      const p = rings[i].pts[j], q = rings[i].pts[k], r = rings[i + 1].pts[k], u = rings[i + 1].pts[j];
+      soup.face(p, q, r, u, part, sub(lerp3(p, r, 0.5), lerp3(rings[i].c, rings[i + 1].c, 0.5)));
+    }
+  }
+  for (const [i, dir] of [[0, -1], [rings.length - 1, 1]]) {
+    const { c, pts } = rings[i];
+    for (let j = 0; j < segs; j++) {
+      const p = pts[j], q = pts[(j + 1) % segs];
+      if (dot(cross(sub(p, c), sub(q, c)), a) * dir >= 0) soup.tri(c, p, q, part);
+      else soup.tri(c, q, p, part);
+    }
+  }
+  if (!lod) {
+    const at = (t, x, out) => add3(add3(lerp3(hip, chest, t), [1, 0, 0], x), front, out);
+    // zip, collar and hem of a jacket
+    soup.tube([at(0.04, 0, 0.11), at(0.3, 0, 0.099), at(0.52, 0, 0.12), at(0.74, 0, 0.13), at(0.96, 0, 0.09)], 0.0045, P.matte, 4, false);
+    const collar = Array.from({ length: 11 }, (_, i) => { const g = (i / 10) * PI * 2; return at(1.04 - (sin(g) > 0 ? sin(g) * 0.04 : 0), cos(g) * 0.076, sin(g) * 0.072); });
+    soup.tube(collar, 0.017, part, 5, false);
+    const hem = Array.from({ length: 13 }, (_, i) => { const g = (i / 12) * PI * 2; return at(0.035, cos(g) * 0.152 * broad, sin(g) * (sin(g) > 0 ? 0.105 : 0.116) * broad); });
+    soup.tube(hem, 0.012, part, 4, false);
+  }
 }
 // an arm or leg: thick at the root, rounded at the joint, slim at the end
 function limb(soup, a, b, c, radii, part, lod) {
   const [r0, r1, r2] = radii;
   const path = [a, lerp3(a, b, 0.45), lerp3(a, b, 0.88), lerp3(lerp3(a, b, 0.97), lerp3(b, c, 0.03), 0.5), lerp3(b, c, 0.12), lerp3(b, c, 0.55), c];
-  const radius = [r0, mix(r0, r1, 0.35), r1 * 1.02, r1 * 1.06, r1, mix(r1, r2, 0.45), r2];
-  if (lod) soup.tube([a, b, c], radii, part, 5);
-  else soup.tube(path, radius, part, 10);
+  const radius = [r0, mix(r0, r1, 0.3), r1 * 1.04, r1 * 1.1, r1 * 1.02, mix(r1, r2, 0.35), r2];
+  if (lod) soup.tube([a, b, c], radii, part, 6);
+  else soup.tube(path, radius, part, 9);
 }
+// a shoe with a sole, toe towards -z
 function shoe(soup, [x, y, z], lod, part = P.matte) {
-  soup.loftZ([[z + 0.085, y + 0.005, 0.04, 0.045, x], [z + 0.02, y - 0.005, 0.056, 0.056, x], [z - 0.08, y - 0.022, 0.054, 0.038, x], [z - 0.14, y - 0.03, 0.038, 0.025, x]], part, lod ? 6 : 10);
+  soup.loftZ([[z + 0.08, y + 0.008, 0.038, 0.042, x], [z + 0.02, y - 0.002, 0.052, 0.054, x], [z - 0.07, y - 0.018, 0.053, 0.04, x], [z - 0.135, y - 0.026, 0.044, 0.028, x], [z - 0.16, y - 0.03, 0.022, 0.018, x]], part, lod ? 6 : 10);
+  if (!lod) soup.rbox(x - 0.052, x + 0.052, y - 0.062, y - 0.044, z - 0.155, z + 0.082, 0.008, P.cream);
 }
+// a hand closed round a grip: palm, curled fingers and thumb
 function glove(soup, [x, y, z], lod, part) {
-  soup.ball([x, y, z], 0.038, 0.032, 0.052, part, lod ? 6 : 8, lod ? 4 : 6);
-  if (!lod) soup.tube([[x, y - 0.005, z + 0.01], [x - Math.sign(x || 1) * 0.04, y - 0.022, z - 0.018]], 0.013, part, 5);
-}
-// a bare head with a face that reads at a few metres: jaw, nose, ears, eyes, hair
-function face(soup, x, y, z, lod) {
-  soup.stack([[[x, y - 0.105, z - 0.022], 0.03, 0.03], [[x, y - 0.075, z - 0.012], 0.062, 0.072], [[x, y - 0.02, z], 0.082, 0.096], [[x, y + 0.045, z + 0.008], 0.084, 0.098], [[x, y + 0.095, z + 0.012], 0.055, 0.068]], P.skin, lod ? 8 : 14);
-  soup.ball([x, y + 0.028, z + 0.024], 0.098, 0.096, 0.108, P.hair, lod ? 8 : 14, lod ? 4 : 7, PI * 0.56);
-  soup.ball([x, y - 0.005, z + 0.052], 0.078, 0.085, 0.062, P.hair, lod ? 6 : 10, lod ? 4 : 6);
+  soup.ball([x, y + 0.004, z + 0.004], 0.036, 0.026, 0.044, part, lod ? 6 : 8, lod ? 4 : 5);
   if (lod) return;
-  soup.tube([[x, y + 0.004, z - 0.093], [x, y - 0.034, z - 0.11]], [0.011, 0.016], P.skin, 6);
+  const side = Math.sign(x || 1);
+  for (let i = 0; i < 3; i++) {
+    const dx = (i - 1) * 0.022;
+    soup.tube([[x + dx, y + 0.02, z - 0.004], [x + dx, y + 0.012, z - 0.043], [x + dx, y - 0.026, z - 0.028]], 0.0115, part, 4, false);
+  }
+  soup.tube([[x - side * 0.022, y + 0.004, z + 0.012], [x - side * 0.042, y - 0.02, z - 0.014]], 0.012, part, 5);
+}
+// a bare head with a face that reads at a few metres; o: { hair, mask, shades }
+function face(soup, x, y, z, lod, o = {}) {
+  soup.stack([[[x, y - 0.106, z - 0.024], 0.026, 0.028], [[x, y - 0.082, z - 0.014], 0.054, 0.066], [[x, y - 0.045, z - 0.004], 0.072, 0.088],
+    [[x, y - 0.004, z + 0.002], 0.08, 0.096], [[x, y + 0.045, z + 0.008], 0.084, 0.098], [[x, y + 0.092, z + 0.012], 0.062, 0.076], [[x, y + 0.112, z + 0.012], 0.028, 0.036]],
+  P.skin, lod ? 8 : 12);
+  if (o.hair !== 'none') {
+    soup.ball([x, y + 0.026, z + 0.022], 0.094, 0.096, 0.106, P.hair, lod ? 8 : 12, lod ? 4 : 6, PI * 0.54);
+    soup.ball([x, y - 0.004, z + 0.05], 0.08, 0.086, 0.062, P.hair, lod ? 6 : 8, lod ? 4 : 5);
+  }
+  if (o.hair === 'long') {
+    soup.loftZ([[z + 0.02, y - 0.09, 0.07, 0.11, x], [z + 0.07, y - 0.1, 0.088, 0.13, x], [z + 0.115, y - 0.13, 0.062, 0.1, x], [z + 0.13, y - 0.15, 0.02, 0.05, x]], P.hair, lod ? 6 : 12, 0.9);
+  }
+  if (lod) return;
+  // nose, ears, brows, eyes and mouth
+  soup.tube([[x, y + 0.012, z - 0.093], [x, y - 0.012, z - 0.103], [x, y - 0.032, z - 0.11]], [0.008, 0.01, 0.015], P.skin, 7);
   for (const s of [-1, 1]) {
-    soup.ball([x + s * 0.084, y - 0.012, z + 0.012], 0.012, 0.028, 0.018, P.skin, 6, 4);
-    soup.ball([x + s * 0.031, y + 0.008, z - 0.092], 0.012, 0.0075, 0.006, P.hair, 6, 4);
+    soup.ball([x + s * 0.082, y - 0.012, z + 0.012], 0.012, 0.027, 0.018, P.skin, 6, 5);
+    soup.ball([x + s * 0.03, y + 0.006, z - 0.0915], 0.0105, 0.0065, 0.005, P.hair, 6, 4);
+    soup.tube([[x + s * 0.016, y + 0.024, z - 0.095], [x + s * 0.05, y + 0.026, z - 0.084]], 0.004, P.hair, 4, false);
+  }
+  if (!o.mask) {
+    soup.tube([[x - 0.024, y - 0.053, z - 0.087], [x, y - 0.05, z - 0.093], [x + 0.024, y - 0.053, z - 0.087]], [0.003, 0.0062, 0.003], P.lip, 5, false);
+  } else {
+    // a cloth mask over nose, mouth and chin, hooked behind the ears
+    const rows = [[-0.104, 0.05, 0.05], [-0.07, 0.078, 0.092], [-0.038, 0.086, 0.114], [-0.012, 0.082, 0.102]];
+    const pt = (r, i) => { const g = (i / 8 - 0.5) * 2.5; return [x + sin(g) * rows[r][1], y + rows[r][0], z - cos(g) * rows[r][2]]; };
+    for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < 8; i++) soup.face(pt(r, i), pt(r, i + 1), pt(r + 1, i + 1), pt(r + 1, i), P.mask, [sin((i / 8 - 0.45) * 2.5), 0, -cos((i / 8 - 0.45) * 2.5)]);
+    for (const s of [-1, 1]) soup.tube([pt(3, s < 0 ? 0 : 8), [x + s * 0.088, y + 0.004, z + 0.012]], 0.003, P.mask, 3, false);
+  }
+  if (o.shades) {
+    for (const s of [-1, 1]) soup.ball([x + s * 0.032, y + 0.006, z - 0.095], 0.026, 0.017, 0.006, P.pane, 10, 6);
+    soup.tube([[x - 0.01, y + 0.012, z - 0.1], [x + 0.01, y + 0.012, z - 0.1]], 0.002, P.matte, 4, false);
   }
 }
 // full face motorcycle helmet with a dark visor
 function fullFace(soup, x, y, z, lod) {
-  soup.ball([x, y + 0.012, z + 0.006], 0.128, 0.13, 0.142, P.helmet, lod ? 12 : 22, lod ? 8 : 15);
-  soup.loftZ([[z - 0.128, y - 0.07, 0.048, 0.026, x], [z - 0.1, y - 0.066, 0.094, 0.046, x], [z - 0.03, y - 0.06, 0.112, 0.058, x]], P.helmet, lod ? 8 : 14);
-  const visor = new THREE.SphereGeometry(1, lod ? 10 : 18, lod ? 3 : 6, PI * 1.1, PI * 0.8, PI * 0.36, PI * 0.25).scale(0.1335, 0.136, 0.149).translate(x, y + 0.012, z + 0.006);
+  soup.ball([x, y + 0.012, z + 0.006], 0.124, 0.126, 0.138, P.helmet, lod ? 12 : 24, lod ? 8 : 16);
+  soup.loftZ([[z - 0.126, y - 0.068, 0.046, 0.026, x], [z - 0.098, y - 0.064, 0.09, 0.044, x], [z - 0.03, y - 0.058, 0.108, 0.056, x]], P.helmet, lod ? 8 : 14);
+  const visor = new THREE.SphereGeometry(1, lod ? 10 : 20, lod ? 3 : 7, PI * 1.1, PI * 0.8, PI * 0.36, PI * 0.25).scale(0.1295, 0.132, 0.145).translate(x, y + 0.012, z + 0.006);
   soup.geo(visor, P.pane);
-  if (!lod) soup.stack([[[x, y - 0.13, z + 0.005], 0.088, 0.1], [[x, y - 0.09, z + 0.005], 0.11, 0.122]], P.matte, 14);
+  if (!lod) {
+    soup.stack([[[x, y - 0.126, z + 0.005], 0.086, 0.098], [[x, y - 0.088, z + 0.005], 0.108, 0.12]], P.matte, 16);
+    for (const s of [-1, 1]) soup.ball([x + s * 0.122, y - 0.008, z + 0.006], 0.008, 0.024, 0.024, P.gloss, 8, 6);
+  }
+}
+// open helmet: shell to the ears and nape, a short peak, the strap under the chin
+function openHelmet(soup, x, y, z, lod) {
+  soup.ball([x, y + 0.03, z + 0.012], 0.118, 0.112, 0.13, P.helmet, lod ? 10 : 16, lod ? 5 : 7, PI * 0.54);
+  // the back comes down further than the brow
+  const n = lod ? 5 : 8;
+  const pt = (i, v) => { const g = PI * 0.04 + (i / n) * PI * 0.92; return [x + cos(g) * mix(0.118, 0.106, v), y + 0.012 - v * 0.072, z + 0.012 + sin(g) * mix(0.129, 0.11, v)]; };
+  for (let i = 0; i < n; i++) soup.face(pt(i, 0), pt(i + 1, 0), pt(i + 1, 1), pt(i, 1), P.helmet, [cos(PI * 0.04 + ((i + 0.5) / n) * PI * 0.92), 0, 1]);
+  if (lod) return;
+  const peak = (i, v) => { const g = (i / 8 - 0.5) * 2; return [x + sin(g) * (0.098 + v * 0.01), y + 0.042 - v * 0.022 - (i / 8 - 0.5) ** 2 * 0.03, z + 0.012 - cos(g) * (0.112 + v * 0.05)]; };
+  for (let i = 0; i < 8; i++) soup.face(peak(i, 0), peak(i + 1, 0), peak(i + 1, 1), peak(i, 1), P.matte, [0, 1, 0]);
+  for (let i = 0; i < 8; i++) soup.face(peak(i, 0), peak(i + 1, 0), peak(i + 1, 1), peak(i, 1), P.helmet, [0, -1, -0.2]);
+  soup.tube([[x - 0.104, y + 0.01, z + 0.02], [x - 0.07, y - 0.082, z - 0.028], [x, y - 0.116, z - 0.03], [x + 0.07, y - 0.082, z - 0.028], [x + 0.104, y + 0.01, z + 0.02]], 0.0065, P.matte, 4, false);
+}
+// the palm leaf hat of Vietnam
+function conicalHat(soup, x, y, z, lod) {
+  const n = lod ? 10 : 24;
+  for (let i = 0; i < n; i++) {
+    const at = (g, r, h) => [x + cos(g) * r, y + h, z + sin(g) * r];
+    const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2;
+    soup.face(at(a, 0.245, 0.035), at(b, 0.245, 0.035), at(b, 0.012, 0.182), at(a, 0.012, 0.182), P.straw, [cos(a), 1, sin(a)]);
+    soup.face(at(a, 0.238, 0.033), at(b, 0.238, 0.033), at(b, 0.02, 0.165), at(a, 0.02, 0.165), P.straw, [-cos(a), -1, -sin(a)]);
+  }
+}
+
+// A whole seated person. pose: hip, neck (spine ends), elbow, hand, knee, ankle as [x, y, z] for
+// the right side (mirrored for the left); look: { helmet: 'open'|'full'|'cone'|'cycle'|null, mask,
+// hair, shades, top, pants, glovePart, head: [x, y, z] }
+function person(soup, pose, look, lod) {
+  const { hip, neck, elbow, hand, knee, ankle } = pose;
+  const top = look.top ?? P.cloth, pants = look.pants ?? P.denim;
+  torso(soup, hip, neck, lod, top, look.broad ?? 1);
+  soup.ball([hip[0], hip[1] - 0.005, hip[2]], 0.145, 0.098, 0.112, pants, lod ? 8 : 12, lod ? 4 : 6);
+  const head = pose.head || [neck[0], neck[1] + 0.165, neck[2] - 0.055];
+  soup.tube([add3(neck, sub(neck, hip), -0.06), [head[0], head[1] - 0.075, head[2] + 0.022]], [0.052, 0.044], look.scarf ? P.mask : P.skin, lod ? 6 : 10, false);
+  const helmet = look.helmet;
+  if (helmet === 'full') fullFace(soup, head[0], head[1], head[2], lod);
+  else {
+    face(soup, head[0], head[1], head[2], lod, look);
+    if (helmet === 'open') openHelmet(soup, head[0], head[1], head[2], lod);
+    else if (helmet === 'cone') conicalHat(soup, head[0], head[1] + 0.035, head[2] + 0.01, lod);
+  }
+  const shoulder = add3(lerp3(hip, neck, 0.9), [0, 0, 0], 0);
+  for (const s of [-1, 1]) {
+    const m = (p) => [shoulder[0] + (p[0] - shoulder[0]) * 0 + p[0] * s, p[1], p[2]];
+    const root = [shoulder[0] + 0.17 * s * (look.broad ?? 1), shoulder[1], shoulder[2]];
+    const e = [hip[0] + elbow[0] * s, elbow[1], elbow[2]], h = [hip[0] + hand[0] * s, hand[1], hand[2]];
+    soup.ball([root[0] - 0.008 * s, root[1] - 0.012, root[2]], 0.068, 0.062, 0.07, top, lod ? 6 : 9, lod ? 4 : 6);
+    limb(soup, root, e, h, [0.062, 0.044, 0.03], top, lod);
+    if (!lod) soup.tube([lerp3(e, h, 0.86), lerp3(e, h, 0.97)], 0.034, top, 9, false); // cuff
+    glove(soup, [h[0], h[1] - 0.006, h[2] - 0.03], lod, look.glovePart ?? P.skin);
+    const k = [hip[0] + knee[0] * s, knee[1], knee[2]], a = [hip[0] + ankle[0] * s, ankle[1], ankle[2]];
+    limb(soup, [hip[0] + 0.088 * s, hip[1] - 0.015, hip[2] - 0.01], k, a, [0.096, 0.062, 0.044], pants, lod);
+    if (!lod) soup.ball([k[0], k[1] - 0.004, k[2] - 0.006], 0.068, 0.064, 0.066, pants, 8, 5);
+    if (look.shoes !== false) shoe(soup, [a[0], a[1] - 0.035, a[2] - 0.035], lod);
+  }
 }
 
 // a seated driver: hips at (x, y, z), facing -z
@@ -765,8 +919,10 @@ function carDetails(soup, shell, lod, spec) {
   }
   if (plate) {
     const [kind, yf, yr] = plate;
-    const [w, ph, name] = { eu: [0.26, 0.11, 'plate_eu'], us: [0.155, 0.15, 'plate_us'], jp: [0.165, 0.165, 'plate_jp'], kei: [0.165, 0.165, 'plate_kei'] }[kind];
-    for (const [dir, y] of [[-1, yf], [1, yr]]) label(soup, shell, dir, w, y - ph / 2, y + ph / 2, P.sticker, name, { offset: 0.032, nu: 2, nv: 1 });
+    const art = PLATE_ART[kind];
+    const fixed = art?.car ?? { eu: [0.26, 0.11, 'plate_eu'], us: [0.155, 0.15, 'plate_us'], jp: [0.165, 0.165, 'plate_jp'], kei: [0.165, 0.165, 'plate_kei'] }[kind];
+    const [w, ph] = fixed;
+    for (const [dir, y] of [[-1, yf], [1, yr]]) label(soup, shell, dir, w, y - ph / 2, y + ph / 2, P.sticker, (dir > 0 && art?.rear ? art.rear : fixed)[2], { offset: 0.032, nu: 2, nv: 1 });
     if (!lod && spec.road !== false) label(soup, shell, 1, 0.042, yr + ph / 2 + 0.035, yr + ph / 2 + 0.113, P.sticker, 'badge', { offset: 0.016, nu: 1, nv: 1 });
   }
   if (!lod && spec.road !== false) {
@@ -1032,6 +1188,28 @@ const SPECS = {
       strake(soup, shell, -0.35, 1.62, 0.88, 0.014, P.matte, 0.008, 4);
     }],
   }),
+  // the tall, round backed black cab of London (no maker's shape or badge)
+  cab: (region) => ({
+    ...SPECS.sedan(region),
+    half: 0.93, zf: -2.3, zr: 2.3, zTop: 1.9, inner: 0.56, beltW: 0.95, tumble: 0.19, crown: 0.12, round: [0.42, 0.3],
+    top: [[-2.3, 0.78], [-2.2, 0.93], [-1.75, 1.07], [-1.15, 1.15], [-0.95, 1.22], [-0.55, 1.68], [-0.18, 1.87], [0.6, 1.92], [1.3, 1.84], [1.72, 1.55], [1.95, 1.22], [2.3, 1.02]],
+    belt: [[-2.3, 0.76], [-1.6, 1.0], [-0.9, 1.1], [1.4, 1.14], [2.3, 0.96]],
+    low: [[-2.3, 0.38], [-1.95, 0.27], [1.65, 0.27], [2.05, 0.36], [2.3, 0.46]],
+    cowl: -0.95, roofF: -0.18, roofR: 1.18, rearBase: 1.95, sideGlass: [-0.78, 1.48], pillars: [[0.24, 0.06], [1.06, 0.05]],
+    arches: arches(0.345, -1.45, 1.4), wheels: wheelsFor('steel', 0.345, 0.22, 0.8, -1.45, 1.4), trim: 0.06, trimProud: 0.035,
+    seams: [-0.9, 0.24, 1.2], handles: [0.05, 1.0], rake: [0.12, 0.1], rakeY: [0.6, 0.9],
+    lamps: ['head_van', 'tail_tall'], head: [0.55, 0.9, 0.7, 0.86, 0.02], tail: [0.72, 0.94, 0.72, 1.02], grille: [0.34, 0.46, 0.72, 'chrome'], plate: [region.plate, 0.42, 0.72],
+    cabin: { driverZ: -0.1, seatY: 0.62, driverX: 0.4, rows: [1.15] },
+    extras: [roofSign(0.1, 0.42, P.sign), bumper(0.34, 0.5, P.chrome, 0.05)],
+  }),
+  songthaew: (region) => {
+    const base = SPECS.pickup(region);
+    return { ...base, trim: undefined, extras: [bedTail, bumper(0.52, 0.72, P.steel, 0.08), songthaewBack] };
+  },
+  bandPickup: (region) => {
+    const base = SPECS.pickup(region);
+    return { ...base, extras: [...base.extras, bandInBed] };
+  },
   taxi: (region) => {
     if (region.id === 'japan') {
       const w = SPECS.wagon(region);
@@ -1064,7 +1242,10 @@ const SPECS = {
       arches: arches(0.5, -3.3, 3.0), wheels: wheelsFor('truck', 0.5, 0.33, 1.07, -3.3, 3.0),
       tail: [0.78, 0.95, 0.72, 1.3], head: [0.6, 0.92, 0.62, 0.8, 0], plate: [region.plate, 0.52, 0.8],
       cabin: null, mirror: false, lamps: ['head_led', 'tail_tall'], road: false, crease: 0, doorSide: region.left ? -1 : 1,
-      extras: [bumper(0.44, 0.68, P.matte, 0.05), (soup, shell, lod) => {
+      extras: [(soup) => {
+        soup.rbox(-1.14, 1.14, 0.42, 0.66, -5.8, -5.5, 0.1, P.matte);
+        soup.rbox(-1.17, 1.17, 0.44, 0.68, 5.52, 5.77, 0.1, P.matte);
+      }, (soup, shell, lod) => {
         // the back: window, high-level lamps and the engine bay louvres
         const nu = lod ? 2 : 4;
         label(soup, shell, 1, 1.03, 1.62, 2.7, P.pane, 'window', { offset: 0.022, nu: nu * 2, nv: 4 });
@@ -1079,10 +1260,7 @@ const SPECS = {
           soup.face([a, 2.75, z], [b, 2.75, z], [b, 2.87, z], [a, 2.87, z], P.sign, [0, 0, -1]);
         }
         endPatch(soup, shell, -1, [[0, 0.95], [1.1, 0.95], [1.1, 1.06], [0, 1.06]], P.gloss, { offset: 0.012, nu: 5, nv: 1 });
-        for (const side of [1, -1]) {
-          soup.tube([[1.1 * side, 2.85, -5.45], [1.36 * side, 2.8, -5.95], [1.42 * side, 2.45, -6.02]], 0.028, P.matte, 5);
-          soup.rbox(1.34 * side - 0.08, 1.34 * side + 0.08, 2.0, 2.45, -6.1, -5.96, 0.05, P.matte);
-        }
+        for (const side of [1, -1]) coachMirror(soup, 1.2, 2.2, -5.5, side, lod);
         // roof units
         soup.rbox(-0.85, 0.85, 3.13, 3.36, -1.6, 1.3, 0.12, P.paint);
         soup.rbox(-0.7, 0.7, 3.13, 3.28, 2.4, 4.3, 0.1, P.steel);
@@ -1183,6 +1361,16 @@ function buildBoxTruck(soup, region, lod) {
     }
     for (let z = -1.1; z < 3.6; z += 0.66) for (const side of [1, -1]) soup.box(0.008, 2.2, 0.025, 1.243 * side, 2.31, z, P.steel);
     for (const x of [-0.6, 0, 0.6]) soup.box(0.02, 2.2, 0.03, x, 2.31, 3.69, P.steel);
+    // a painted band in the cab's colour, and the door's lock rods and seal
+    for (const side of [1, -1]) {
+      soup.box(0.008, 0.3, 5.16, 1.2475 * side, 1.66, 1.03, P.paint);
+      soup.box(0.008, 0.05, 5.16, 1.2475 * side, 1.89, 1.03, P.paint);
+      soup.box(0.035, 2.3, 0.02, 1.17 * side, 2.31, 3.69, P.matte);
+      for (const x of [0.22, 0.95]) {
+        soup.tube([[x * side, 1.2, 3.715], [x * side, 3.4, 3.715]], 0.016, P.chrome, 5);
+        soup.box(0.16, 0.035, 0.035, (x + 0.08) * side, 1.75, 3.72, P.matte);
+      }
+    }
     soup.box(0.55, 0.5, 0.95, -0.85, 0.82, -0.6, P.steel);
     soup.box(0.45, 0.42, 0.7, 0.85, 0.8, -0.7, P.matte);
     for (const side of [1, -1]) soup.box(0.05, 0.14, 3.0, 1.16 * side, 0.72, 0.1, P.steel);
@@ -1312,7 +1500,7 @@ function riderLegs(soup, hipX, hip, knee, ankle, lod) {
   }
 }
 
-function buildMoto(soup, region, lod) {
+function buildMoto(soup, region, lod, o = {}) {
   const seg = lod ? 5 : 9;
   // forks, yoke and front mudguard
   for (const side of [1, -1]) {
@@ -1373,22 +1561,18 @@ function buildMoto(soup, region, lod) {
   soup.loftZ([[0.42, 0.76, 0.1, 0.05], [0.62, 0.8, 0.118, 0.065], [0.82, 0.85, 0.09, 0.05], [0.95, 0.875, 0.028, 0.022]], P.paint, lod ? 8 : 14, 0.75);
   soup.ball([0, 0.82, 0.93], 0.065, 0.035, 0.03, P.tail, 10, 6);
   soup.guard(0.72, 0.31, 0.385, 0.42, 0.86, 0.075, P.matte, lod ? 5 : 9);
-  soup.box(0.17, 0.13, 0.008, 0, 0.64, 1.03, region.plate === 'jp' ? P.plate : P.plateY, -0.3);
+  bikePlate(soup, region, 0.64, 1.035, 0.3);
   soup.tube([[0, 0.8, 0.9], [0, 0.66, 1.02]], 0.012, P.matte, 4, false);
   standLeg(soup, [-0.1, 0.34, 0.14], [-0.27, 0.005, 0.2]);
 
   // rider
   soup.driver = 0.0001;
-  const hip = [0, 0.93, 0.25], chest = [0, 1.37, -0.02];
-  torso(soup, hip, chest, lod);
-  soup.tube([[0, 1.37, -0.02], [0, 1.47, -0.075]], 0.068, P.matte, 8, false);
-  fullFace(soup, 0, 1.55, -0.11, lod);
-  for (const s of [-1, 1]) {
-    soup.ball([0.175 * s, 1.335, -0.005], 0.072, 0.066, 0.075, P.cloth, lod ? 6 : 10, lod ? 4 : 7);
-    limb(soup, [0.195 * s, 1.33, -0.01], [0.3 * s, 1.13, -0.08], [0.345 * s, 1.062, -0.28], [0.064, 0.048, 0.035], P.cloth, lod);
-    glove(soup, [0.355 * s, 1.056, -0.315], lod, P.matte);
+  person(soup, { hip: [0, 0.93, 0.25], neck: [0, 1.37, -0.02], head: [0, 1.55, -0.11], elbow: [0.3, 1.13, -0.08], hand: [0.355, 1.062, -0.285], knee: [0.2, 0.8, -0.2], ankle: [0.205, 0.43, -0.01] },
+    { helmet: 'full', glovePart: P.matte }, lod);
+  if (o.pillion) {
+    person(soup, { hip: [0, 0.98, 0.58], neck: [0, 1.46, 0.4], head: [0, 1.63, 0.32], elbow: [0.23, 1.2, 0.3], hand: [0.15, 1.08, 0.13], knee: [0.23, 0.92, 0.22], ankle: [0.2, 0.5, 0.42] },
+      { helmet: 'full', top: P.cloth2, glovePart: P.matte }, lod);
   }
-  riderLegs(soup, 0.1, hip, [0.2, 0.8, -0.2], [0.205, 0.43, -0.01], lod);
   soup.driver = 0;
   return [
     { kind: 'moto', x: 0, y: 0.31, z: -0.72, r: 0.31, w: 0.11, side: 1 },
@@ -1396,7 +1580,277 @@ function buildMoto(soup, region, lod) {
   ];
 }
 
-function buildScooter(soup, region, lod) {
+// the farmer's motor tricycle: a motorcycle front and seat, then a steel bed on two wheels
+function buildTrike(soup, region, lod) {
+  const seg = lod ? 5 : 9;
+  for (const side of [1, -1]) soup.tube([[0.075 * side, 0.3, -1.05], [0.07 * side, 1.0, -0.82]], 0.026, P.matte, seg);
+  soup.guard(-1.05, 0.3, 0.35, 0.2, 0.8, 0.08, P.paint, lod ? 6 : 12);
+  roundLamp(soup, 0, 0.92, -0.95, 0.085, P.head, -1, lod);
+  soup.tube([[-0.34, 1.05, -0.72], [-0.12, 1.03, -0.82], [0.12, 1.03, -0.82], [0.34, 1.05, -0.72]], 0.016, P.chrome, seg);
+  soup.loftZ([[-0.72, 0.82, 0.09, 0.07], [-0.55, 0.85, 0.16, 0.11], [-0.35, 0.8, 0.12, 0.08]], P.paint, lod ? 8 : 14, 0.8);
+  soup.tube([[0, 0.95, -0.82], [0, 0.6, -0.4], [0, 0.55, 0.3]], 0.04, P.matte, seg);
+  soup.loftZ([[-0.55, 0.42, 0.1, 0.11], [-0.3, 0.42, 0.14, 0.14], [-0.12, 0.42, 0.09, 0.09]], P.steel, lod ? 8 : 12, 0.7);
+  soup.rbox(-0.14, 0.14, 0.74, 0.82, -0.36, 0.14, 0.03, P.matte);
+  chassis(soup, -0.1, 1.5, 0.5, 0.35);
+  soup.rbox(-0.72, 0.72, 0.62, 0.7, 0.24, 1.72, 0.02, P.paint);
+  for (const side of [1, -1]) {
+    soup.rbox(0.71 * side - 0.025, 0.71 * side + 0.025, 0.68, 1.02, 0.24, 1.72, 0.02, P.paint);
+    fender(soup, 1.18, 0.29, 0.68 * side * side, 0.18, P.matte, 0.1, 0.9, lod ? 4 : 8);
+    soup.box(0.11, 0.09, 0.03, 0.55 * side, 0.55, 1.73, P.tail);
+  }
+  soup.rbox(-0.72, 0.72, 0.68, 1.12, 0.24, 0.3, 0.02, P.paint);
+  soup.rbox(-0.72, 0.72, 0.68, 1.0, 1.68, 1.72, 0.015, P.paint);
+  // the bed heaped with maize cobs
+  const count = lod ? 30 : 100;
+  for (let i = 0; i < count; i++) {
+    const x = (noise(i) - 0.5) * 1.22, z = 0.42 + noise(i + 0.3) * 1.16, h = 0.82 + noise(i + 0.6) * 0.14 + 0.28 * max(0, 1 - (x / 0.65) ** 2 - ((z - 1.0) / 0.7) ** 2);
+    const a = noise(i + 0.9) * PI;
+    soup.tube([[x - cos(a) * 0.1, h - 0.03, z - sin(a) * 0.1], [x, h, z], [x + cos(a) * 0.1, h + 0.02, z + sin(a) * 0.1]], [0.028, 0.044, 0.014], i % 5 ? P.yellow : P.straw, lod ? 4 : 6);
+  }
+  soup.stack([[[0, 0.7, 1.0], 0.62, 0.68], [[0, 0.9, 1.0], 0.4, 0.45], [[0, 1.0, 1.0], 0.12, 0.15]], P.straw, lod ? 8 : 14);
+  soup.driver = 0.0001;
+  person(soup, { hip: [0, 0.86, -0.1], neck: [0, 1.36, -0.24], elbow: [0.29, 1.11, -0.42], hand: [0.31, 1.05, -0.69], knee: [0.22, 0.82, -0.5], ankle: [0.23, 0.45, -0.5] },
+    { helmet: 'cone', top: P.navy }, lod);
+  soup.driver = 0;
+  return [
+    { kind: 'moto', x: 0, y: 0.3, z: -1.05, r: 0.3, w: 0.11, side: 1 },
+    ...[1, -1].map((side) => ({ kind: 'steel', x: 0.7 * side, y: 0.29, z: 1.18, r: 0.29, w: 0.16, side })),
+  ];
+}
+
+// Beyond a hundred and fifty metres (and far down a pack's swarm): the outline of a bike and who is
+// on it in a few hundred triangles, wheels included.
+function farBike(soup, base, o) {
+  const z = base === 'moto' ? 0.72 : 0.6, r = base === 'scooter' ? 0.23 : 0.3;
+  for (const zw of [-z, z]) soup.geo(new THREE.CylinderGeometry(r, r, 0.09, 8, 1).rotateZ(PI / 2).translate(0, r, zw), P.rubber);
+  soup.loftZ([[-0.45, 0.45, 0.09, 0.12], [0.1, 0.5, 0.13, 0.14], [0.45, 0.66, 0.15, 0.14], [0.9, 0.72, 0.06, 0.05]], P.paint, 6);
+  soup.loftZ([[-0.6, 0.98, 0.08, 0.06], [-0.46, 0.7, 0.16, 0.3], [-0.36, 0.42, 0.12, 0.1]], P.paint, 5);
+  soup.box(0.08, 0.05, 0.03, 0, 1.0, -0.62, P.head);
+  soup.box(0.1, 0.06, 0.03, 0, 0.72, z + 0.33, P.tail);
+  soup.driver = 0.0001;
+  const riders = o.pillion ? [[0.24, P.cloth], [0.6, P.cloth2]] : [[0.28, P.cloth]];
+  for (const [at, part] of riders) {
+    soup.stack([[[0, 0.84, at], 0.15, 0.11], [[0, 1.1, at - 0.04], 0.15, 0.1], [[0, 1.34, at - 0.09], 0.2, 0.11], [[0, 1.42, at - 0.1], 0.07, 0.06]], part, 6);
+    soup.ball([0, 1.57, at - 0.13], 0.12, 0.125, 0.135, P.helmet, 6, 4);
+    for (const s of [-1, 1]) {
+      soup.tube([[0.09 * s, 0.86, at], [0.17 * s, 0.84, at - 0.36], [0.16 * s, 0.4, at - 0.34]], 0.065, P.denim, 3, false);
+      soup.tube([[0.2 * s, 1.34, at - 0.09], [0.28 * s, 1.08, at - 0.2], [0.29 * s, 1.06, Math.max(-0.36, at - 0.5)]], 0.045, part, 3, false);
+    }
+  }
+  soup.driver = 0;
+  if (o.load === 'box' || o.load === 'boxYellow') soup.box(0.48, 0.46, 0.44, 0, 1.06, 0.94, o.load === 'box' ? P.red : P.yellow);
+  else if (o.load === 'crates') { soup.box(0.6, 0.24, 0.42, 0, 0.95, 0.92, P.blue); soup.box(0.56, 0.2, 0.4, 0, 1.18, 0.92, P.red); }
+  else if (o.load === 'baskets') for (const s of [-1, 1]) soup.stack([[[0.34 * s, 0.46, 0.98], 0.14, 0.14], [[0.34 * s, 0.8, 0.98], 0.21, 0.21], [[0.34 * s, 0.9, 0.98], 0.1, 0.1]], P.leaf, 6);
+  else if (o.load === 'blossom') {
+    soup.box(0.28, 0.26, 0.28, 0, 0.96, 0.98, P.orange);
+    soup.stack([[[0, 1.25, 0.98], 0.14, 0.14], [[0, 1.45, 0.98], 0.31, 0.31], [[0, 1.95, 0.98], 0.04, 0.04]], P.leaf, 7);
+  }
+  if (o.umbrella) soup.stack([[[0, 1.9, 0.12], 0.66, 0.66], [[0, 2.17, 0.12], 0.02, 0.02]], P.cream, 8);
+  if (o.sidecar) { soup.box(0.8, 0.4, 1.24, -0.78, 0.7, 0.2, P.steel); soup.box(1.04, 0.06, 1.5, -0.78, 1.95, 0.2, P.yellow); }
+}
+
+/* ---------- loads carried on the back of a bike ---------- */
+const noise = (i) => { const v = sin(i * 127.1 + 31.7) * 43758.5453; return v - Math.floor(v); };
+// elastic cord thrown over a load and hooked under the rack
+function strap(soup, x, y0, y1, z) {
+  soup.tube([[-x, y0, z], [-x - 0.012, mix(y0, y1, 0.6), z], [-x * 0.9, y1 + 0.008, z], [x * 0.9, y1 + 0.008, z], [x + 0.012, mix(y0, y1, 0.6), z], [x, y0, z]], 0.008, P.matte, 4, false);
+}
+function leafCloud(soup, c, rx, ry, rz, n, size, part, seed = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = noise(seed + i) * PI * 2, v = noise(seed + i + 0.37) * 2 - 1, q = sqrt(1 - v * v) * (0.55 + 0.45 * noise(seed + i + 0.71));
+    const p = [c[0] + cos(a) * q * rx, c[1] + v * ry, c[2] + sin(a) * q * rz];
+    const u = norm([noise(seed + i + 2) - 0.5, noise(seed + i + 3) - 0.3, noise(seed + i + 4) - 0.5]);
+    const w = norm(cross(u, [noise(seed + i + 5) - 0.5, 1, noise(seed + i + 6) - 0.5]));
+    const tip = add3(p, u, size), l = add3(p, w, size * 0.45), r = add3(p, w, -size * 0.45), back = add3(p, u, -size * 0.6);
+    soup.quad(back, r, tip, l, part);
+    soup.quad(back, l, tip, r, part);
+  }
+}
+// slatted plastic crate with produce showing
+function crate(soup, x0, x1, y0, y1, z0, z1, part, fill, lod, seed = 1) {
+  const t = 0.022;
+  if (lod) { soup.rbox(x0, x1, y0, y1, z0, z1, 0.02, part); return; }
+  soup.box(x1 - x0 - t, 0.02, z1 - z0 - t, (x0 + x1) / 2, y0 + 0.012, (z0 + z1) / 2, part);
+  for (const x of [x0 + t / 2, x1 - t / 2]) for (const z of [z0 + t / 2, z1 - t / 2]) soup.box(t, y1 - y0, t, x, (y0 + y1) / 2, z, part);
+  for (const y of [y0 + 0.025, mix(y0, y1, 0.5), y1 - 0.018]) {
+    for (const z of [z0 + 0.008, z1 - 0.008]) soup.box(x1 - x0, 0.032, 0.014, (x0 + x1) / 2, y, z, part);
+    for (const x of [x0 + 0.008, x1 - 0.008]) soup.box(0.014, 0.032, z1 - z0, x, y, (z0 + z1) / 2, part);
+  }
+  if (fill === undefined) return;
+  const nx = 4, nz = 4;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const k = seed * 31 + i * 7 + j;
+    soup.ball([mix(x0 + 0.06, x1 - 0.06, i / (nx - 1)) + (noise(k) - 0.5) * 0.03, y1 - 0.035 + noise(k + 1) * 0.035, mix(z0 + 0.06, z1 - 0.06, j / (nz - 1))],
+      0.052, 0.046, 0.052, fill, 7, 5);
+  }
+}
+// a woven sack, full and tied at the top
+function sack(soup, c, rx, h, rz, part, lod, seed = 1) {
+  const rows = [[0, 0.55], [0.08, 0.92], [0.35, 1.04], [0.68, 0.94], [0.86, 0.62], [0.93, 0.18], [1.05, 0.3]];
+  soup.stack(rows.map(([t, k], i) => [[c[0] + (noise(seed + i) - 0.5) * 0.03, c[1] + h * t, c[2] + (noise(seed + i + 9) - 0.5) * 0.03], rx * k, rz * k]), part, lod ? 7 : 12);
+}
+// woven bamboo basket
+function basket(soup, c, r, h, lod) {
+  soup.stack([[[c[0], c[1], c[2]], r * 0.68, r * 0.68], [[c[0], c[1] + h * 0.5, c[2]], r * 0.94, r * 0.94], [[c[0], c[1] + h, c[2]], r, r]], P.straw, lod ? 9 : 16);
+  if (lod) return;
+  for (const t of [0.18, 0.5, 0.82, 1.0]) {
+    const rr = r * (0.68 + 0.32 * sqrt(t)) + 0.006;
+    soup.tube(Array.from({ length: 15 }, (_, i) => [c[0] + cos((i / 14) * PI * 2) * rr, c[1] + h * t, c[2] + sin((i / 14) * PI * 2) * rr]), t === 1 ? 0.016 : 0.007, P.wood, 4, false);
+  }
+}
+// loads sit on the rear rack: rack = [top height, z of its middle]
+function bikeLoad(soup, kind, [y, z], lod) {
+  if (kind === 'box' || kind === 'boxYellow') {
+    // insulated delivery box with a lid seam and a reflective band
+    const part = kind === 'box' ? P.red : P.yellow;
+    soup.rbox(-0.24, 0.24, y + 0.01, y + 0.48, z - 0.19, z + 0.27, 0.06, part);
+    if (!lod) {
+      soup.rbox(-0.244, 0.244, y + 0.37, y + 0.384, z - 0.194, z + 0.274, 0.003, P.matte);
+      soup.rbox(-0.243, 0.243, y + 0.13, y + 0.165, z - 0.193, z + 0.273, 0.003, P.white);
+      soup.box(0.09, 0.04, 0.02, 0, y + 0.37, z + 0.278, P.matte);
+      soup.box(0.06, 0.02, 0.02, 0, y + 0.2, z - 0.2, P.tail);
+    }
+  } else if (kind === 'crates') {
+    crate(soup, -0.3, 0.3, y + 0.01, y + 0.25, z - 0.2, z + 0.24, P.blue, P.green, lod, 1);
+    crate(soup, -0.28, 0.28, y + 0.26, y + 0.48, z - 0.18, z + 0.22, P.red, P.orange, lod, 2);
+    sack(soup, [-0.37, y - 0.36, z + 0.08], 0.13, 0.36, 0.2, P.card, lod, 3);
+    sack(soup, [0.37, y - 0.36, z + 0.06], 0.13, 0.34, 0.2, P.cream, lod, 4);
+    if (!lod) for (const dz of [-0.09, 0.13]) strap(soup, 0.3, y - 0.02, y + 0.53, z + dz);
+  } else if (kind === 'baskets') {
+    for (const side of [-1, 1]) {
+      basket(soup, [0.34 * side, y - 0.36, z + 0.08], 0.21, 0.3, lod);
+      leafCloud(soup, [0.34 * side, y - 0.01, z + 0.08], 0.18, 0.11, 0.18, lod ? 24 : 90, 0.075, P.leaf, 11 + side);
+      if (!lod) soup.tube([[0.34 * side, y - 0.05, z + 0.08], [0.12 * side, y + 0.03, z + 0.08]], 0.014, P.wood, 4, false);
+    }
+    sack(soup, [0, y + 0.02, z + 0.04], 0.2, 0.3, 0.24, P.cream, lod, 7);
+    if (!lod) strap(soup, 0.19, y, y + 0.29, z + 0.04);
+  } else if (kind === 'blossom') {
+    // the kumquat tree of Tet, in its glazed pot, tied upright behind the saddle
+    soup.stack([[[0, y + 0.01, z + 0.08], 0.11, 0.11], [[0, y + 0.1, z + 0.08], 0.165, 0.165], [[0, y + 0.24, z + 0.08], 0.14, 0.14], [[0, y + 0.265, z + 0.08], 0.155, 0.155]], P.orange, lod ? 9 : 18);
+    soup.tube([[0, y + 0.24, z + 0.08], [0.01, y + 0.52, z + 0.09]], 0.028, P.wood, 6, false);
+    const tiers = [[0.56, 0.33, 0.15], [0.76, 0.27, 0.14], [0.95, 0.19, 0.13], [1.12, 0.09, 0.11]];
+    tiers.forEach(([h, r, ry], k) => {
+      leafCloud(soup, [0, y + h, z + 0.09], r, ry, r, lod ? 22 : 120 - k * 18, 0.062, P.leaf, 23 + k * 17);
+      if (lod) return;
+      for (let i = 0; i < 16 - k * 3; i++) {
+        const a = noise(k * 40 + i) * PI * 2, rr = r * (0.8 + 0.25 * noise(k * 40 + i + 1));
+        soup.ball([cos(a) * rr, y + h + (noise(k * 40 + i + 2) - 0.6) * ry * 1.4, z + 0.09 + sin(a) * rr], 0.022, 0.024, 0.022, P.orange, 6, 4);
+      }
+    });
+    if (!lod) {
+      for (let i = 0; i < 3; i++) soup.box(0.05, 0.085, 0.006, -0.16 + i * 0.16, y + 0.62 + noise(i) * 0.3, z + 0.09 + 0.3 - i * 0.04, P.red);
+      strap(soup, 0.16, y - 0.02, y + 0.2, z + 0.08);
+    }
+  }
+}
+
+// number plate with its characters, facing the traffic behind
+function bikePlate(soup, region, y, z, tilt = 0.25) {
+  const name = PLATE_ART[region.plate]?.bike || (region.plate === 'jp' ? 'plate_jp' : 'plate_us');
+  const [u0, v0, u1, v1] = cell(name);
+  const h = 0.062, w = 0.088, dz = h * tilt;
+  soup.quad([-w, y - h, z + dz], [w, y - h, z + dz], [w, y + h, z - dz], [-w, y + h, z - dz], P.sticker, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+  soup.quad([w, y - h, z + dz - 0.006], [-w, y - h, z + dz - 0.006], [-w, y + h, z - dz - 0.006], [w, y + h, z - dz - 0.006], P.matte);
+}
+
+// a curved panel from a function of (u across -1..1, v down 0..1): paint outside, trim inside
+function panel(soup, fn, nu, nv, part, lining = P.matte) {
+  for (let i = 0; i < nu; i++) {
+    for (let j = 0; j < nv; j++) {
+      const a = fn((i / nu) * 2 - 1, j / nv), b = fn(((i + 1) / nu) * 2 - 1, j / nv);
+      const c = fn(((i + 1) / nu) * 2 - 1, (j + 1) / nv), d = fn((i / nu) * 2 - 1, (j + 1) / nv);
+      soup.face(a, b, c, d, part, [0, 0.2, -1]);
+      const back = (p) => [p[0] * 0.97, p[1], p[2] + 0.018];
+      soup.face(back(a), back(b), back(c), back(d), lining, [0, -0.2, 1]);
+    }
+  }
+}
+
+// The step-through underbone that carries half of Asia: big wheels, leg shields, headlamp in the
+// handlebar cowl, long saddle and a rack. o: { pillion, load, mask }
+function buildCub(soup, region, lod, o = {}) {
+  const seg = lod ? 5 : 9, n = lod ? 8 : 18;
+  // forks, their covers and the front guard
+  for (const side of [1, -1]) {
+    soup.tube([[0.062 * side, 0.29, -0.64], [0.066 * side, 0.6, -0.545]], 0.02, P.chrome, seg);
+    soup.tube([[0.068 * side, 0.54, -0.562], [0.062 * side, 0.9, -0.47]], [0.03, 0.036], P.paint, seg);
+  }
+  soup.guard(-0.64, 0.29, 0.34, 0.18, 0.86, 0.068, P.paint, lod ? 6 : 14);
+  soup.tube([[0, 0.72, -0.5], [0, 1.0, -0.455]], 0.03, P.matte, seg, false);
+  // handlebar cowl with lamp and instruments
+  soup.loftZ([[-0.575, 1.0, 0.05, 0.036], [-0.545, 1.008, 0.1, 0.066], [-0.48, 1.018, 0.13, 0.072], [-0.42, 1.03, 0.115, 0.052], [-0.385, 1.032, 0.05, 0.028]], P.paint, n, 0.85);
+  soup.ball([0, 0.998, -0.572], 0.066, 0.046, 0.026, P.head, lod ? 8 : 16, lod ? 4 : 8);
+  if (!lod) {
+    soup.geo(new THREE.TorusGeometry(0.058, 0.007, 5, 18).scale(1.18, 0.82, 1).translate(0, 0.998, -0.588), P.chrome);
+    soup.ball([0, 1.09, -0.45], 0.05, 0.018, 0.032, P.pane, 10, 5);
+  }
+  for (const side of [1, -1]) {
+    soup.tube([[0.09 * side, 1.025, -0.45], [0.2 * side, 1.055, -0.42], [0.34 * side, 1.052, -0.38]], 0.013, P.chrome, seg);
+    soup.tube([[0.25 * side, 1.054, -0.403], [0.36 * side, 1.05, -0.376]], 0.022, P.rubber, seg);
+    soup.ball([0.135 * side, 1.0, -0.535], 0.026, 0.018, 0.024, side > 0 ? P.indR : P.indL, 7, 4);
+    soup.tube([[0.04 * side, 0.73, 0.9], [0.11 * side, 0.73, 0.91]], 0.008, P.matte, 4, false);
+    soup.ball([0.12 * side, 0.73, 0.91], 0.028, 0.02, 0.026, side > 0 ? P.indR : P.indL, 7, 4);
+    if (!lod) {
+      soup.tube([[0.2 * side, 1.062, -0.425], [0.27 * side, 1.16, -0.45], [0.31 * side, 1.215, -0.455]], 0.0065, P.chrome, 4, false);
+      soup.ball([0.318 * side, 1.228, -0.456], 0.058, 0.036, 0.018, P.gloss, 12, 7);
+      soup.tube([[0.3 * side, 1.075, -0.42], [0.36 * side, 1.062, -0.415]], 0.006, P.chrome, 4, false);
+    }
+  }
+  // leg shields wrapping back round the knees, with the centre cover ahead of them
+  panel(soup, (u, v) => {
+    const w = 0.105 + 0.135 * sin(PI * min(1, v * 0.86 + 0.06));
+    return [u * w, mix(0.95, 0.32, v), mix(-0.485, -0.34, v ** 1.2) + 0.13 * u * u * (0.35 + v)];
+  }, lod ? 4 : 10, lod ? 3 : 9, P.paint);
+  soup.stack([[[0, 0.42, -0.385], 0.05, 0.035], [[0, 0.62, -0.445], 0.07, 0.055], [[0, 0.84, -0.49], 0.082, 0.06], [[0, 0.96, -0.485], 0.06, 0.045]], P.paint, n);
+  if (!lod) for (let i = 0; i < 4; i++) soup.box(0.075 - i * 0.01, 0.011, 0.01, 0, 0.66 + i * 0.038, -0.512 - i * 0.008, P.chrome);
+  // the low spine between the legs and the body under the saddle
+  soup.loftZ([[-0.4, 0.5, 0.05, 0.17], [-0.3, 0.4, 0.075, 0.085], [-0.13, 0.385, 0.082, 0.062], [0.03, 0.47, 0.095, 0.12], [0.15, 0.58, 0.125, 0.14]], P.paint, n, 0.65);
+  soup.loftZ([[0.12, 0.585, 0.125, 0.14], [0.3, 0.615, 0.15, 0.13], [0.55, 0.65, 0.13, 0.105], [0.74, 0.682, 0.092, 0.07], [0.9, 0.705, 0.04, 0.035]], P.paint, n, 0.7);
+  soup.loftZ([[0.07, 0.745, 0.07, 0.022], [0.18, 0.768, 0.112, 0.04], [0.46, 0.772, 0.118, 0.042], [0.66, 0.782, 0.104, 0.034], [0.72, 0.778, 0.05, 0.018]], P.matte, lod ? 8 : 14, 0.72);
+  if (!lod) for (const side of [1, -1]) soup.tube([[0.122 * side, 0.62, 0.14], [0.153 * side, 0.655, 0.34], [0.132 * side, 0.68, 0.56], [0.07 * side, 0.71, 0.78]], 0.007, P.chrome, 5, false);
+  soup.ball([0, 0.71, 0.905], 0.056, 0.04, 0.026, P.tail, 10, 6);
+  // rear rack
+  soup.tube([[0.1, 0.77, 0.68], [0.11, 0.81, 0.82], [0.1, 0.815, 1.02], [-0.1, 0.815, 1.02], [-0.11, 0.81, 0.82], [-0.1, 0.77, 0.68]], 0.012, P.chrome, seg, false);
+  if (!lod) for (const z of [0.82, 0.92]) soup.tube([[0.11, 0.81, z], [-0.11, 0.81, z]], 0.008, P.chrome, 4, false);
+  soup.guard(0.6, 0.29, 0.345, 0.34, 0.9, 0.07, P.matte, lod ? 5 : 10);
+  bikePlate(soup, region, 0.575, 0.985);
+  soup.tube([[0, 0.7, 0.9], [0, 0.63, 0.975]], 0.012, P.matte, 4, false);
+  // engine slung under the spine, exhaust, shocks, pegs and kick lever
+  soup.loftZ([[-0.13, 0.3, 0.07, 0.06], [-0.04, 0.29, 0.11, 0.09], [0.11, 0.3, 0.105, 0.085], [0.18, 0.31, 0.06, 0.05]], P.steel, lod ? 8 : 14, 0.7);
+  soup.geo(new THREE.CylinderGeometry(0.06, 0.06, 0.13, lod ? 8 : 14).rotateX(1.45).translate(0, 0.305, -0.19), P.steel);
+  if (!lod) for (let i = 0; i < 5; i++) soup.geo(new THREE.CylinderGeometry(0.074, 0.074, 0.007, 14).rotateX(1.45).translate(0, 0.301 + i * 0.003, -0.235 + i * 0.025), P.faceDark);
+  for (const side of [1, -1]) {
+    soup.geo(new THREE.CylinderGeometry(0.082, 0.082, 0.02, lod ? 8 : 16).rotateZ(PI / 2).translate(0.112 * side, 0.3, 0.035), side > 0 ? P.chrome : P.steel);
+    soup.tube([[0.085 * side, 0.33, 0.14], [0.09 * side, 0.29, 0.6]], 0.024, P.matte, seg);
+    soup.tube([[0.11 * side, 0.34, 0.62], [0.115 * side, 0.52, 0.585]], 0.018, P.chrome, seg);
+    soup.tube([[0.115 * side, 0.51, 0.587], [0.112 * side, 0.68, 0.55]], 0.03, P.matte, seg);
+    soup.tube([[0.09 * side, 0.29, -0.08], [0.2 * side, 0.29, -0.09]], 0.016, P.rubber, 6);
+    soup.tube([[0.09 * side, 0.34, 0.3], [0.19 * side, 0.36, 0.34]], 0.013, P.matte, 5);
+  }
+  soup.tube([[0.09, 0.34, -0.17], [0.14, 0.25, -0.12], [0.15, 0.25, 0.2], [0.155, 0.3, 0.42]], 0.02, P.chrome, seg);
+  soup.tube([[0.155, 0.3, 0.4], [0.162, 0.325, 0.55], [0.172, 0.37, 0.86]], [0.03, 0.047, 0.043], P.chrome, lod ? 6 : 12);
+  standLeg(soup, [-0.08, 0.3, 0.1], [-0.22, 0.005, 0.16]);
+
+  // riders
+  soup.driver = 0.0001;
+  const fwd = o.pillion ? -0.05 : 0;
+  person(soup, { hip: [0, 0.87, 0.27 + fwd], neck: [0, 1.38, 0.17 + fwd], elbow: [0.27, 1.09, -0.02 + fwd], hand: [0.3, 1.058, -0.36], knee: [0.155, 0.85, -0.16], ankle: [0.145, 0.4, -0.13] },
+    { helmet: o.cap ? null : 'open', mask: o.mask, top: o.top, pants: o.pants }, lod);
+  if (o.cap) soup.ball([0, 1.6, 0.11 + fwd], 0.098, 0.066, 0.108, P.white, lod ? 8 : 12, 5, PI * 0.55);
+  if (o.sidecar) sidecart(soup, -1, lod);
+  if (o.pillion) {
+    person(soup, { hip: [0, 0.885, 0.6], neck: [0, 1.38, 0.53], elbow: [0.235, 1.09, 0.5], hand: [0.14, 1.0, 0.33], knee: [0.215, 0.87, 0.24], ankle: [0.18, 0.44, 0.33] },
+      { helmet: 'open', mask: true, hair: 'long', top: P.cloth2 }, lod);
+  }
+  soup.driver = 0;
+  if (o.load) bikeLoad(soup, o.load, [0.815, 0.9], lod);
+  return [
+    { kind: 'moto', x: 0, y: 0.29, z: -0.64, r: 0.29, w: 0.085, side: 1 },
+    { kind: 'moto', x: 0, y: 0.29, z: 0.6, r: 0.29, w: 0.1, side: 1 },
+  ];
+}
+
+function buildScooter(soup, region, lod, o = {}) {
   const seg = lod ? 5 : 9, n = lod ? 9 : 18;
   // floor, leg shield and the panel behind it
   soup.loftZ([[-0.44, 0.285, 0.12, 0.035], [-0.3, 0.27, 0.185, 0.042], [0.08, 0.27, 0.185, 0.045], [0.2, 0.34, 0.15, 0.08]], P.paint, n, 0.5);
@@ -1428,24 +1882,26 @@ function buildScooter(soup, region, lod) {
   soup.loftZ([[0.22, 0.27, 0.075, 0.07], [0.4, 0.27, 0.12, 0.1], [0.6, 0.26, 0.1, 0.085]], P.matte, lod ? 8 : 12, 0.8);
   soup.tube([[0.13, 0.28, 0.4], [0.16, 0.3, 0.62], [0.17, 0.33, 0.82]], [0.03, 0.045, 0.042], P.steel, lod ? 6 : 10);
   soup.ball([0, 0.665, 0.875], 0.062, 0.034, 0.028, P.tail, 10, 6);
-  soup.box(0.16, 0.12, 0.008, 0, 0.51, 0.91, region.plate === 'jp' ? P.plate : P.plateY, -0.22);
+  bikePlate(soup, region, 0.51, 0.915, 0.22);
   soup.guard(0.56, 0.23, 0.29, 0.45, 0.85, 0.07, P.matte, lod ? 4 : 8);
   standLeg(soup, [-0.09, 0.26, 0.12], [-0.23, 0.005, 0.18]);
 
-  // rider
+  // riders
   soup.driver = 0.0001;
-  const hip = [0, 0.855, 0.37], chest = [0, 1.32, 0.25];
-  torso(soup, hip, chest, lod);
-  soup.tube([[0, 1.32, 0.245], [0, 1.42, 0.205]], 0.055, P.skin, 8, false);
-  face(soup, 0, 1.505, 0.18, lod);
-  soup.ball([0, 1.535, 0.19], 0.124, 0.115, 0.134, P.helmet, lod ? 10 : 18, lod ? 6 : 10, PI * 0.6);
-  for (const s of [-1, 1]) {
-    soup.ball([0.172 * s, 1.29, 0.26], 0.07, 0.065, 0.072, P.cloth, lod ? 6 : 10, lod ? 4 : 7);
-    limb(soup, [0.19 * s, 1.28, 0.255], [0.28 * s, 1.07, 0.08], [0.29 * s, 1.07, -0.34], [0.062, 0.045, 0.032], P.cloth, lod);
-    glove(soup, [0.3 * s, 1.066, -0.385], lod, P.skin);
+  const fwd = o.pillion ? -0.11 : o.load ? -0.04 : 0;
+  person(soup, { hip: [0, 0.855, 0.37 + fwd], neck: [0, 1.345, 0.25 + fwd], elbow: [0.275, 1.075, 0.08 + fwd], hand: [0.3, 1.066, -0.345], knee: [0.14, 0.835, -0.07 + fwd], ankle: [0.13, 0.43, -0.17 + fwd] },
+    { helmet: o.hat ? 'cone' : o.cap ? null : 'open', mask: o.mask, shades: !o.mask, top: o.top, pants: o.pants }, lod);
+  if (o.cap) soup.ball([0, 1.575, 0.19 + fwd], 0.098, 0.066, 0.108, P.white, lod ? 8 : 12, 5, PI * 0.55);
+  if (o.umbrella) umbrella(soup, 1.95, 0.12, lod);
+  if (o.pillion) {
+    person(soup, { hip: [0, 0.87, 0.64], neck: [0, 1.36, 0.57], elbow: [0.24, 1.08, 0.54], hand: [0.14, 0.99, 0.37], knee: [0.215, 0.86, 0.28], ankle: [0.18, 0.43, 0.3] },
+      { helmet: 'open', mask: o.mask, hair: 'long', top: P.cloth2 }, lod);
   }
-  riderLegs(soup, 0.1, hip, [0.135, 0.83, -0.08], [0.13, 0.43, -0.19], lod);
   soup.driver = 0;
+  if (o.load) {
+    if (!lod) soup.tube([[0.11, 0.74, 0.7], [0.11, 0.79, 0.9], [-0.11, 0.79, 0.9], [-0.11, 0.74, 0.7]], 0.012, P.chrome, seg, false);
+    bikeLoad(soup, o.load, [0.79, 0.86], lod);
+  }
   return [
     { kind: 'moto', x: 0, y: 0.23, z: -0.62, r: 0.23, w: 0.12, side: 1 },
     { kind: 'moto', x: 0, y: 0.23, z: 0.56, r: 0.23, w: 0.14, side: 1 },
@@ -1550,6 +2006,743 @@ function buildBicycle(soup, region, lod) {
   ];
 }
 
+/* ================================ coach skin (double deckers and trams) ================================ */
+// A rounded box of sheet metal with real window openings. Each face is a grid over (u, y): u is z on
+// the sides and x on the ends. Windows have rounded corners, a rubber seal, and glass set back in it.
+// o: { half, zf, zr, rc (plan corner), y0, y1 (wall), dome (roof edge radius), crown, tumble: [y, amount],
+//      arches: [[z, wheelRadius, R]], windows: [{ f: 'R'|'L'|'F'|'B', a, b, lo, hi, r, part }],
+//      paint: (face, u, y) => part, cuts: [y...] }
+function coachSkin(soup, o, lod) {
+  const { half, zf, zr, rc, y0, y1, dome, crown = 0.05 } = o;
+  const [ty, tk] = o.tumble ?? [y1, 0];
+  const W = (y) => half - (y > ty ? tk * ((y - ty) / (y1 - ty)) ** 2 : 0);
+  const arches = o.arches || [];
+  const lift = (z, y) => {
+    for (const [zw, r, R] of arches) if (abs(z - zw) < R) y = max(y, r + sqrt(R * R - (z - zw) ** 2));
+    return y;
+  };
+  const bulge = o.bulge ?? 0.06;
+  // position on face f at (u, y), pushed `inset` towards the inside
+  const at = (f, u, y, inset = 0) => {
+    const w = W(y);
+    if (f === 'R' || f === 'L') { const s = f === 'R' ? 1 : -1; return [s * (w - inset), lift(u, y), u]; }
+    const s = f === 'F' ? -1 : 1, z = f === 'F' ? zf : zr, k = clamp01(abs(u) / (half - rc));
+    return [u, y, z + s * (bulge * (1 - k * k) - inset)];
+  };
+  const out = { R: [1, 0, 0], L: [-1, 0, 0], F: [0, 0, -1], B: [0, 0, 1] };
+  const tri = (a, b, c, part, towards, uv) => {
+    if (dot(cross(sub(b, a), sub(c, a)), towards) >= 0) soup.tri(a, b, c, part, null, uv);
+    else soup.tri(a, c, b, part, null, uv && [uv[0], uv[2], uv[1]]);
+  };
+  const span = { R: [zf + rc, zr - rc], L: [zf + rc, zr - rc], F: [-(half - rc), half - rc], B: [-(half - rc), half - rc] };
+  const nArc = lod ? 2 : 3;
+
+  for (const f of ['R', 'L', 'F', 'B']) {
+    const [ua, ub] = span[f];
+    const wins = o.windows.filter((w) => w.f === f);
+    const us = [ua, ub], ys = [y0, y1, ...(o.cuts || [])];
+    for (const w of wins) {
+      const r = w.r ?? 0.1;
+      us.push(w.a, w.b, w.a + r, w.b - r);
+      ys.push(w.lo, w.hi, w.lo + r, w.hi - r);
+    }
+    const sideFace = f === 'R' || f === 'L';
+    if (!sideFace) for (let u = ua + 0.3; u < ub; u += lod ? 0.7 : 0.36) us.push(u);
+    for (let y = ty + 0.3; y < y1; y += lod ? 1.4 : 0.4) ys.push(y);
+    if (f === 'R' || f === 'L') {
+      for (const [zw, r, R] of arches) {
+        const m = lod ? 4 : 8;
+        for (let i = 0; i <= m; i++) us.push(zw - R * cos((i / m) * PI));
+        us.push(zw - R - 0.001, zw + R + 0.001);
+        ys.push(r, r + R, r + R * 0.7);
+      }
+    }
+    const tidy = (list, lo, hi) => list.filter((v) => v >= lo - 1e-6 && v <= hi + 1e-6).sort((a, b) => a - b).filter((v, i, l) => !i || v - l[i - 1] > 0.004);
+    const U = tidy(us, ua, ub), Y = tidy(ys, y0, y1);
+    const nearArch = (a, b, v) => sideFace && arches.some(([zw, r, R]) => b > zw - R - 0.02 && a < zw + R + 0.02 && v < r + R);
+    for (let j = 0; j < Y.length - 1; j++) {
+      const v0 = Y[j], v1 = Y[j + 1], vm = (v0 + v1) / 2;
+      const winAt = (um) => wins.find((w) => um > w.a && um < w.b && vm > w.lo && vm < w.hi);
+      for (let i = 0; i < U.length - 1; i++) {
+        const u0 = U[i];
+        let u1 = U[i + 1];
+        const um = (u0 + u1) / 2;
+        const win = winAt(um);
+        const skin = o.paint(f, um, vm);
+        // run on over cells that are flat sheet of the same colour
+        if (sideFace && !win && !nearArch(u0, u1, v0)) {
+          while (i < U.length - 2 && !nearArch(U[i + 1], U[i + 2], v0) && !winAt((U[i + 1] + U[i + 2]) / 2) && o.paint(f, (U[i + 1] + U[i + 2]) / 2, vm) === skin) u1 = U[++i + 1];
+        }
+        const quad = (part, inset, uvs) => {
+          const a = at(f, u0, v0, inset), b = at(f, u1, v0, inset), c = at(f, u1, v1, inset), d = at(f, u0, v1, inset);
+          tri(a, b, c, part, out[f], uvs && [uvs[0], uvs[1], uvs[2]]);
+          tri(a, c, d, part, out[f], uvs && [uvs[0], uvs[2], uvs[3]]);
+        };
+        if (!win) { quad(skin, 0); continue; }
+        const r = win.r ?? 0.1, depth = lod ? 0 : win.depth ?? 0.025;
+        const cu = um < win.a + r ? win.a + r : um > win.b - r ? win.b - r : null;
+        const cv = vm < win.lo + r ? win.lo + r : vm > win.hi - r ? win.hi - r : null;
+        if (cu === null || cv === null || r < 0.02) continue;
+        // a rounded corner: paint outside the arc, glass inside it
+        const su = um < cu ? -1 : 1, sv = vm < cv ? -1 : 1;
+        for (let k = 0; k < nArc; k++) {
+          const g0 = (k / nArc) * PI / 2, g1 = ((k + 1) / nArc) * PI / 2;
+          const p = (g) => [cu + su * r * cos(g), cv + sv * r * sin(g)];
+          const [a, b] = [p(g0), p(g1)];
+          tri(at(f, cu + su * r, cv + sv * r), at(f, ...a), at(f, ...b), skin, out[f]);
+        }
+      }
+    }
+    for (const w of wins) {
+      const r = w.r ?? 0.1, depth = lod ? 0 : w.depth ?? 0.025;
+      const rows = [];
+      const nr = r < 0.02 ? 0 : nArc;
+      for (let k = 0; k <= nr; k++) { const g = nr ? (k / nr) * PI / 2 : PI / 2; rows.push([w.lo + r - r * cos(g), r - r * sin(g)]); }
+      for (let y = max(w.lo + r, ty) + 0.3; y < w.hi - r - 0.05; y += 0.4) rows.push([y, 0]);
+      for (let k = nr; k >= 0; k--) { const g = nr ? (k / nr) * PI / 2 : PI / 2; rows.push([w.hi - r + r * cos(g), r - r * sin(g)]); }
+      const nx = f === 'R' || f === 'L' ? 1 : lod ? 2 : 4;
+      for (let j = 0; j < rows.length - 1; j++) {
+        const [v0, i0] = rows[j], [v1, i1] = rows[j + 1];
+        if (v1 - v0 < 1e-4) continue;
+        for (let i = 0; i < nx; i++) {
+          const p = (t, v, inset) => at(f, mix(w.a + inset, w.b - inset, t), v, depth);
+          const a = p(i / nx, v0, i0), b = p((i + 1) / nx, v0, i0), c = p((i + 1) / nx, v1, i1), d = p(i / nx, v1, i1);
+          tri(a, b, c, w.part ?? P.glass, out[f]);
+          tri(a, c, d, w.part ?? P.glass, out[f]);
+        }
+      }
+    }
+    // the seals: a rubber reveal from the sheet down to the glass, and a lip round the opening
+    for (const w of wins) {
+      if (w.seal === false || lod) continue;
+      const r = w.r ?? 0.1, depth = w.depth ?? 0.025, nArc = 2;
+      const loop = [];
+      for (const [cu, cv, g0] of [[w.b - r, w.hi - r, 0], [w.a + r, w.hi - r, PI / 2], [w.a + r, w.lo + r, PI], [w.b - r, w.lo + r, PI * 1.5]]) {
+        for (let k = 0; k <= nArc; k++) {
+          const g = g0 + (k / nArc) * PI / 2;
+          loop.push([cu + r * cos(g), cv + r * sin(g)]);
+        }
+      }
+      const mid = [(w.a + w.b) / 2, (w.lo + w.hi) / 2];
+      for (let k = 0; k < loop.length; k++) {
+        const [a0, a1] = [loop[k], loop[(k + 1) % loop.length]];
+        const steps = f === 'R' || f === 'L' ? 1 : max(1, Math.ceil(abs(a1[0] - a0[0]) / (lod ? 1 : 0.36)));
+        for (let q = 0; q < steps; q++) {
+          const a = [mix(a0[0], a1[0], q / steps), mix(a0[1], a1[1], q / steps)];
+          const b = [mix(a0[0], a1[0], (q + 1) / steps), mix(a0[1], a1[1], (q + 1) / steps)];
+          const grow = (p, d) => [p[0] + Math.sign(p[0] - mid[0]) * d, p[1] + Math.sign(p[1] - mid[1]) * d];
+          const inward = (p) => sub(at(f, ...mid), at(f, ...p));
+          soup.face(at(f, ...a), at(f, ...b), at(f, ...b, depth), at(f, ...a, depth), P.matte, inward(a));
+          soup.face(at(f, ...grow(a, 0.022), -0.006), at(f, ...grow(b, 0.022), -0.006), at(f, ...b, -0.006), at(f, ...a, -0.006), w.lip ?? P.matte, out[f]);
+        }
+      }
+    }
+  }
+
+  // corners of the plan, then the domed roof and the underside
+  const corner = [[1, -1, half - rc, zf + rc, 0], [1, 1, half - rc, zr - rc, 1], [-1, 1, -(half - rc), zr - rc, 2], [-1, -1, -(half - rc), zf + rc, 3]];
+  const nC = lod ? 3 : 8;
+  const cornerPt = (c, g, y, inset) => {
+    const [sx, sz, cx, cz] = c, r = rc - inset, w = W(y) - half;
+    return [cx + sx * (cos(g) * (r + w)), lift(cz, y), cz + sz * sin(g) * r];
+  };
+  const ys = [y0, ...(o.cuts || []), y1].filter((v, i, l) => !i || v - l[i - 1] > 0.004);
+  for (const c of corner) {
+    for (let j = 0; j < ys.length - 1; j++) {
+      for (let k = 0; k < nC; k++) {
+        const g0 = (k / nC) * PI / 2, g1 = ((k + 1) / nC) * PI / 2, gm = (g0 + g1) / 2;
+        const part = o.paint(c[1] < 0 ? 'F' : 'B', c[0] * half, (ys[j] + ys[j + 1]) / 2);
+        soup.face(cornerPt(c, g0, ys[j], 0), cornerPt(c, g1, ys[j], 0), cornerPt(c, g1, ys[j + 1], 0), cornerPt(c, g0, ys[j + 1], 0), part, [c[0] * cos(gm), 0, c[1] * sin(gm)]);
+      }
+    }
+  }
+  // one closed outline of the plan at a given inset and height
+  const outline = (inset, y) => {
+    const pts = [], nS = lod ? 3 : 10, nE = lod ? 3 : 6;
+    const along = (f, from, to, n) => { for (let i = 0; i < n; i++) { const u = mix(from, to, i / n); const p = at(f, u, y, inset); if (f === 'R' || f === 'L') p[1] = y; pts.push(p); } };
+    const arc = (c, from, to) => { for (let k = 0; k < nC; k++) { const p = cornerPt(c, mix(from, to, k / nC), y, inset); p[1] = y; pts.push(p); } };
+    along('R', zf + rc, zr - rc, nS);
+    arc(corner[1], 0, PI / 2);
+    along('B', half - rc, -(half - rc), nE);
+    arc(corner[2], PI / 2, 0);
+    along('L', zr - rc, zf + rc, nS);
+    arc(corner[3], 0, PI / 2);
+    along('F', -(half - rc), half - rc, nE);
+    arc(corner[0], PI / 2, 0);
+    return pts;
+  };
+  const nD = lod ? 2 : 4;
+  let prev = outline(0, y1);
+  for (let k = 1; k <= nD; k++) {
+    const g = (k / nD) * PI / 2;
+    const next = outline(dome * (1 - cos(g)), y1 + dome * sin(g));
+    for (let i = 0; i < prev.length; i++) {
+      const j = (i + 1) % prev.length;
+      const towards = [prev[i][0] * 0.6, 1, (prev[i][2] - (zf + zr) / 2) * 0.2];
+      soup.face(prev[i], prev[j], next[j], next[i], o.roof ?? P.paint, towards);
+    }
+    prev = next;
+  }
+  const top = [0, y1 + dome + crown, (zf + zr) / 2];
+  const ring = prev.map((p) => [p[0] * 0.55, y1 + dome + crown * 0.7, mix(top[2], p[2], 0.82)]);
+  for (let i = 0; i < prev.length; i++) {
+    const j = (i + 1) % prev.length;
+    soup.face(prev[i], prev[j], ring[j], ring[i], o.roof ?? P.paint, [0, 1, 0]);
+    tri(ring[i], ring[j], top, o.roof ?? P.paint, [0, 1, 0]);
+  }
+  // rolled lower edge and floor pan
+  const low = outline(0, y0 + 0.001), under = outline(0.07, y0 - 0.07);
+  for (let i = 0; i < low.length; i++) {
+    const j = (i + 1) % low.length;
+    const arch = arches.some(([zw, , R]) => abs(low[i][2] - zw) < R + 0.05 && abs(low[i][0]) > half - 0.1);
+    if (!arch) soup.face(low[i], low[j], under[j], under[i], P.matte, [low[i][0], -0.5, (low[i][2] - (zf + zr) / 2) * 0.2]);
+  }
+  soup.face([-half + 0.1, y0 - 0.06, zf + 0.2], [half - 0.1, y0 - 0.06, zf + 0.2], [half - 0.1, y0 - 0.06, zr - 0.2], [-half + 0.1, y0 - 0.06, zr - 0.2], P.matte, [0, -1, 0]);
+  return { at, W };
+}
+
+// seated passenger, simplified: enough of a person to read through a window
+function sitter(soup, x, y, z, k, lod) {
+  const top = [P.cloth, P.cloth2, P.navy, P.cream, P.red, P.cloth2][k % 6];
+  soup.stack([[[x, y + 0.02, z + 0.02], 0.155, 0.11], [[x, y + 0.42, z + 0.02], 0.2, 0.105], [[x, y + 0.51, z + 0.02], 0.065, 0.055]], top, lod ? 5 : 7);
+  soup.ball([x, y + 0.63, z], 0.085, 0.108, 0.095, P.skin, lod ? 5 : 7, 4);
+  soup.ball([x, y + 0.66, z + 0.022], 0.096, k % 3 ? 0.096 : 0.13, 0.105, k % 7 === 3 ? P.helmet : P.hair, lod ? 5 : 7, 3, PI * 0.58);
+}
+// rows of two-and-two seats with some of them taken
+function saloonSeats(soup, { floor, from, to, x, step = 0.82, seed = 1, lod, skip = () => false, facing = 1 }) {
+  let k = seed;
+  for (let z = from; z <= to; z += step) {
+    for (const side of x) {
+      k = (k * 31 + 7) % 101;
+      if (skip(side, z)) continue;
+      // only the backs show above the window sills
+      const zb = z + 0.18 * facing;
+      soup.box(0.37, 0.58, 0.07, side, floor + 0.68, zb, P.navy);
+      if (!lod) soup.box(0.22, 0.035, 0.05, side, floor + 0.99, zb, P.yellow);
+      if (k % 9 < (lod ? 1 : 3)) sitter(soup, side, floor + 0.4, z - 0.03, k, lod);
+    }
+  }
+}
+// a front mirror on a curved arm
+function coachMirror(soup, x, y, z, side, lod) {
+  soup.tube([[(x - 0.1) * side, y + 0.62, z + 0.3], [x * side, y + 0.6, z - 0.12], [(x + 0.1) * side, y + 0.34, z - 0.3], [(x + 0.12) * side, y + 0.14, z - 0.32]], 0.022, P.matte, lod ? 4 : 6, false);
+  soup.rbox((x + 0.12) * side - 0.085, (x + 0.12) * side + 0.085, y - 0.24, y + 0.18, z - 0.38, z - 0.26, 0.045, P.matte);
+  soup.face([(x + 0.12) * side - 0.065, y - 0.21, z - 0.255], [(x + 0.12) * side + 0.065, y - 0.21, z - 0.255], [(x + 0.12) * side + 0.065, y + 0.15, z - 0.255], [(x + 0.12) * side - 0.065, y + 0.15, z - 0.255], P.chrome, [0, 0, 1]);
+}
+// round lamp in a chrome bezel, facing dir
+function roundLamp(soup, x, y, z, r, part, dir, lod) {
+  soup.geo(new THREE.SphereGeometry(r, lod ? 8 : 14, lod ? 4 : 7, 0, PI * 2, 0, PI / 2).scale(1, 0.45, 1).rotateX(dir < 0 ? -PI / 2 : PI / 2).translate(x, y, z), part);
+  if (!lod) soup.geo(new THREE.TorusGeometry(r, r * 0.16, 4, 12).translate(x, y, z), P.chrome);
+}
+// a flat picture from the atlas, seen from dir along z
+function sign(soup, w, y0, y1, z, dir, part, name) {
+  const [u0, v0, u1, v1] = cell(name);
+  const a = dir < 0 ? w : -w;
+  soup.face([a, y0, z], [-a, y0, z], [-a, y1, z], [a, y1, z], part, [0, 0, dir], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+}
+
+/* ---------- the double decker ---------- */
+function buildDecker(soup, region, lod, far) {
+  const half = 1.25, zf = -5.45, zr = 5.45, rc = 0.34, y0 = 0.42, y1 = 4.14, dome = 0.24;
+  const kerb = region.left ? -1 : 1, K = kerb > 0 ? 'R' : 'L', O = kerb > 0 ? 'L' : 'R';
+  const arches = [[-3.3, 0.5, 0.6], [2.85, 0.5, 0.6]];
+  const windows = [];
+  const glassPart = far ? P.pane : P.glass;
+  const win = (f, a, b, lo, hi, r = 0.11, part = glassPart) => windows.push({ f, a, b, lo, hi, r, part, seal: !far });
+  // upper deck: a ribbon of windows all round
+  for (const f of ['R', 'L']) for (let i = 0; i < 8; i++) win(f, -4.98 + i * 1.255, -4.98 + i * 1.255 + 1.15, 2.86, 3.8);
+  for (const f of ['F', 'B']) {
+    if (f === 'F') { win(f, -0.91, -0.025, 2.86, 3.82, 0.13); win(f, 0.025, 0.91, 2.86, 3.82, 0.13); } else win(f, -0.86, 0.86, 2.9, 3.74, 0.16);
+  }
+  // lower deck: doors on the kerb side, windows between them
+  const doors = [[-5.02, -3.95], [-0.2, 1.3]];
+  for (const [a, b] of doors) { const m = (a + b) / 2; win(K, a, m - 0.012, 0.47, 2.22, 0.07); win(K, m + 0.012, b, 0.47, 2.22, 0.07); }
+  for (const [a, b] of [[-3.83, -2.7], [-2.58, -1.45], [-1.33, -0.32], [1.42, 2.55], [2.67, 3.8], [3.92, 5.0]]) win(K, a, b, 1.3, 2.2);
+  for (let i = 0; i < 8; i++) win(O, -5.02 + i * 1.255, -5.02 + i * 1.255 + 1.15, i ? 1.3 : 1.15, 2.2);
+  win('F', -0.91, 0.91, 1.08, 2.3, 0.14);
+  win('F', -0.66, 0.66, 2.47, 2.73, 0.05, P.matte); // destination box
+  win('B', -0.82, 0.82, 1.62, 2.14, 0.12);
+  win('B', -0.3, 0.3, 2.47, 2.73, 0.05, P.matte);
+  soup.side = { zf, zr, h: y1 + dome + 0.08 };
+  soup.occlude = (x, y, z) => 0.66 + 0.34 * smooth(0.3, 0.95, y);
+  coachSkin(soup, {
+    half, zf, zr, rc, y0, y1, dome, crown: 0.07, tumble: [2.8, 0.035], arches: far ? [] : arches, windows, cuts: [0.62, 2.4, 2.62], bulge: 0.07,
+    paint: (f, u, y) => (y > 2.4 && y < 2.62 ? P.paint2 : y < 0.62 ? P.matte : P.paint),
+  }, lod);
+  soup.side = null;
+  for (const [zw, r, R] of far ? [] : arches) {
+    for (const side of [1, -1]) {
+      // dark wheel well and a moulded arch trim
+      const n = lod ? 5 : 12;
+      for (let i = 0; i < n; i++) {
+        const g0 = (i / n) * PI, g1 = ((i + 1) / n) * PI;
+        const p = (g, rr, x) => [x * side, r + rr * sin(g), zw - rr * cos(g)];
+        soup.face(p(g0, R, half + 0.012), p(g1, R, half + 0.012), p(g1, R + 0.07, half + 0.006), p(g0, R + 0.07, half + 0.006), P.matte, [side, 0, 0]);
+        soup.face(p(g0, R, half + 0.012), p(g1, R, half + 0.012), p(g1, R - 0.01, half - 0.42), p(g0, R - 0.01, half - 0.42), P.matte, [0, -sin((g0 + g1) / 2), cos((g0 + g1) / 2)]);
+        soup.face([(half - 0.42) * side, r * 0.4, zw - R * cos(g0)], p(g0, R, half - 0.42), p(g1, R, half - 0.42), [(half - 0.42) * side, r * 0.4, zw - R * cos(g1)], P.matte, [side, 0, 0]);
+      }
+    }
+  }
+  if (far) {
+    for (const s of [-1, 1]) {
+      soup.box(0.22, 0.16, 0.04, 0.78 * s, 0.84, zf - 0.03, P.head);
+      soup.box(0.14, 0.4, 0.04, 0.96 * s, 0.98, zr + 0.02, P.tail);
+    }
+    soup.occlude = null;
+    return;
+  }
+  // lamps, bumpers, plates, the lit destination
+  for (const s of [-1, 1]) {
+    roundLamp(soup, 0.82 * s, 0.84, zf - 0.02, 0.11, P.head, -1, lod);
+    roundLamp(soup, 0.56 * s, 0.82, zf - 0.045, 0.072, P.head, -1, lod);
+    roundLamp(soup, 1.02 * s, 0.84, zf + 0.04, 0.052, s > 0 ? P.indR : P.indL, -1, lod);
+    for (const [y, part] of [[1.14, P.tail], [0.98, s > 0 ? P.indR : P.indL], [0.82, P.tail]]) roundLamp(soup, 0.96 * s, y, zr + 0.012 + (y === 0.82 ? 0.004 : 0), 0.065, part, 1, lod);
+    soup.box(0.02, 0.07, 0.05, (half + 0.006) * s, 0.96, -2.4, s > 0 ? P.indR : P.indL);
+    if (!lod) for (const z of [-4.6, -1.0, 2.0, 5.0]) soup.box(0.012, 0.05, 0.09, (half + 0.004) * s, 0.72, z, P.orange);
+    coachMirror(soup, 1.22, 2.1, zf + 0.28, s, lod);
+  }
+  soup.rbox(-half + 0.04, half - 0.04, 0.34, 0.6, zf - 0.11, zf + 0.22, 0.09, P.matte);
+  soup.rbox(-half + 0.04, half - 0.04, 0.36, 0.62, zr - 0.22, zr + 0.09, 0.09, P.matte);
+  const art = PLATE_ART[region.plate];
+  const [pw, ph, plateName] = art?.car ?? [0.26, 0.11, 'plate_eu'];
+  sign(soup, pw, 0.47 - ph / 2, 0.47 + ph / 2, zf - 0.116, -1, P.sticker, plateName);
+  sign(soup, pw, 0.5 - ph / 2, 0.5 + ph / 2, zr + 0.096, 1, P.sticker, art?.rear?.[2] ?? plateName);
+  const blind = `blind_${region.blind ?? 0}`;
+  sign(soup, 0.6, 2.485, 2.715, zf - bulgeAt(0, 0.66, 0.07) + 0.012, -1, P.blind, blind);
+  sign(soup, 0.26, 2.485, 2.715, zr + 0.07 - 0.012, 1, P.blind, 'blind_n');
+  // louvres over the engine, chrome strips, wipers
+  if (!lod) {
+    for (let i = 0; i < 7; i++) soup.rbox(-0.72, 0.72, 0.74 + i * 0.09, 0.78 + i * 0.09, zr + 0.05, zr + 0.072, 0.008, P.matte);
+    for (const s of [-1, 1]) {
+      soup.tube([[0.5 * s, 1.14, zf - 0.075], [0.16 * s, 1.55, zf - 0.085]], 0.012, P.matte, 4, false);
+      soup.tube([[0.34 * s, 1.34, zf - 0.09], [0.1 * s, 1.63, zf - 0.09]], 0.018, P.matte, 4, false);
+      strake(soup, { sideX: () => half + 0.002 }, -2.62, 2.2, 0.99, 0.03, P.chrome, 0.004, 1);
+    }
+    soup.tube([[-0.7, 1.02, zf - 0.075], [0, 1.0, zf - 0.085], [0.7, 1.02, zf - 0.075]], 0.014, P.chrome, 5, false);
+  }
+  // roof hatches
+  soup.rbox(-0.55, 0.55, y1 + dome + 0.03, y1 + dome + 0.11, -2.9, -1.7, 0.035, P.paint);
+  soup.rbox(-0.55, 0.55, y1 + dome + 0.03, y1 + dome + 0.11, 1.9, 3.1, 0.035, P.paint);
+  soup.occlude = null;
+  // the two decks: floors, linings, lit ceilings, seats, passengers and the stair
+  const inner = half - 0.07;
+  for (const [y, part, dir] of [[0.52, P.interior, 1], [2.3, P.saloon, -1], [2.44, P.interior, 1], [4.08, P.saloon, -1]]) {
+    soup.face([-inner, y, zf + 0.2], [inner, y, zf + 0.2], [inner, y, zr - 0.2], [-inner, y, zr - 0.2], part, [0, dir, 0]);
+  }
+  for (const s of [-1, 1]) {
+    for (const [a, b] of s === kerb ? [[-3.9, -0.25], [1.35, 5.2]] : [[-5.2, 5.2]]) soup.face([inner * s, 0.52, a], [inner * s, 0.52, b], [inner * s, 1.27, b], [inner * s, 1.27, a], P.cream, [-s, 0, 0]);
+    soup.face([inner * s, 2.44, -5.2], [inner * s, 2.44, 5.2], [inner * s, 2.83, 5.2], [inner * s, 2.83, -5.2], P.cream, [-s, 0, 0]);
+  }
+  saloonSeats(soup, { floor: 0.52, from: -2.6, to: 4.6, x: [-0.92, -0.52, 0.52, 0.92], seed: 5, lod, skip: (x, z) => x * kerb > 0 && z > -0.5 && z < 1.5 });
+  saloonSeats(soup, { floor: 2.44, from: -4.55, to: 4.75, x: [-0.92, -0.52, 0.52, 0.92], seed: 17, lod, skip: (x, z) => x * kerb < 0 && z > 3.3 });
+  // stair at the back, and the upright poles
+  for (let i = 0; i < 7; i++) soup.box(0.62, 0.05, 0.27, -0.75 * kerb, 0.75 + i * 0.27, 3.5 + i * 0.22, P.matte);
+  if (!lod) for (const [x, z] of [[0.3, -3.8], [-0.3, -1.6], [0.3, 0.2], [-0.3, 2.4], [0.3, 4.2]]) soup.tube([[x, 0.52, z], [x, 2.3, z]], 0.018, P.yellow, 5, false);
+  soup.rbox(-inner, inner, 0.95, 1.12, zf + 0.12, zf + 0.5, 0.05, P.interior);
+  soup.driver = 0.66;
+  soup.geo(new THREE.TorusGeometry(0.22, 0.02, 6, 18).rotateX(-1.0).translate(-0.66, 1.3, zf + 0.6), P.matte);
+  soup.rbox(-0.9, -0.42, 1.0, 1.78, zf + 1.18, zf + 1.3, 0.05, P.interior);
+  person(soup, { hip: [-0.66, 1.0, zf + 1.02], neck: [-0.66, 1.53, zf + 1.06], elbow: [0.27, 1.27, zf + 0.82], hand: [0.17, 1.33, zf + 0.6], knee: [0.14, 1.02, zf + 0.62], ankle: [0.14, 0.6, zf + 0.5] },
+    { top: P.white, pants: P.navy, hair: 'short', shoes: false }, 1);
+  soup.driver = 0;
+}
+const bulgeAt = (u, k, b) => b * (1 - (u / k) ** 2);
+
+/* ================================ local vehicles ================================ */
+// Three wheelers, pedal carts, trams and the other vehicles particular to one place. Original
+// shapes throughout; front is -z like everything else.
+
+// a sheet stretched over a grid of points from fn(u across -1..1, v along 0..1), seen from both sides
+function canvasSheet(soup, fn, nu, nv, part, lining = part, gap = 0.015) {
+  for (let i = 0; i < nu; i++) {
+    for (let j = 0; j < nv; j++) {
+      const q = [fn((i / nu) * 2 - 1, j / nv), fn(((i + 1) / nu) * 2 - 1, j / nv), fn(((i + 1) / nu) * 2 - 1, (j + 1) / nv), fn((i / nu) * 2 - 1, (j + 1) / nv)];
+      const mid = lerp3(q[0], q[2], 0.5);
+      const out = norm([mid[0] * 0.8, 1, 0]);
+      soup.face(...q, part, out);
+      soup.face(...q.map((p) => add3(p, out, -gap)), lining, [-out[0], -out[1], -out[2]]);
+    }
+  }
+}
+// windscreen: a pane between two rails, in a tube frame
+function screen(soup, x0, y0, z0, x1, y1, z1, lod, frame = P.gloss) {
+  soup.face([-x0, y0, z0], [x0, y0, z0], [x1, y1, z1], [-x1, y1, z1], P.glass, [0, 0.2, -1]);
+  soup.tube([[-x0, y0, z0], [-x1, y1, z1], [x1, y1, z1], [x0, y0, z0], [-x0, y0, z0]], 0.022, frame, lod ? 4 : 6, false);
+  if (!lod) soup.tube([[x0 * 0.1, y0 + 0.02, z0 - 0.02], [-x0 * 0.55, mix(y0, y1, 0.55), mix(z0, z1, 0.55) - 0.022]], 0.008, P.matte, 4, false);
+}
+const sitting = (soup, x, floor, seat, z, look, lod, dir = -1) => person(soup, {
+  hip: [x, seat, z], neck: [x, seat + 0.5, z - 0.05 * dir], elbow: [0.23, seat + 0.24, z + 0.1 * dir], hand: [0.11, seat + 0.12, z + 0.3 * dir],
+  knee: [0.11, seat + 0.04, z + 0.4 * dir], ankle: [0.11, floor + 0.08, z + 0.46 * dir],
+}, { hair: 'short', ...look }, lod);
+
+// The auto rickshaw of India, and with o.tuktuk the longer, brighter one of Bangkok.
+function buildAuto(soup, region, lod, o) {
+  const tk = !!o.tuktuk, seg = lod ? 5 : 9, n = lod ? 8 : 18;
+  const zRear = tk ? 1.45 : 1.18, axle = tk ? 0.86 : 0.72;
+  // front wheel, forks and the rounded nose with its lamp
+  soup.guard(-1.05, 0.25, 0.3, 0.12, 0.88, 0.085, P.paint, lod ? 6 : 12);
+  for (const s of [1, -1]) soup.tube([[0.09 * s, 0.25, -1.05], [0.085 * s, 0.75, -0.92]], 0.022, P.chrome, seg);
+  if (tk) {
+    soup.loftZ([[-1.12, 0.82, 0.06, 0.07], [-1.04, 0.81, 0.14, 0.14], [-0.9, 0.78, 0.2, 0.19], [-0.7, 0.74, 0.3, 0.2], [-0.52, 0.72, 0.5, 0.23]], P.paint, n, 0.8);
+    soup.tube([[0, 0.9, -1.09], [0, 1.02, -0.9], [0, 1.06, -0.62]], [0.012, 0.016, 0.012], P.chrome, 6);
+  } else {
+    panel(soup, (u, v) => {
+      const w = mix(0.3, 0.6, v ** 0.6) * (1 - 0.06 * (1 - v));
+      return [u * w, mix(1.02, 0.34, v), -0.93 + 0.34 * u * u - 0.03 * sin(v * PI)];
+    }, lod ? 6 : 14, lod ? 2 : 5, P.paint);
+    soup.tube([[-0.29, 1.025, -0.83], [-0.15, 1.035, -0.912], [0, 1.04, -0.93], [0.15, 1.035, -0.912], [0.29, 1.025, -0.83]], 0.03, P.paint, seg, false);
+  }
+  roundLamp(soup, 0, tk ? 0.83 : 0.8, tk ? -1.13 : -0.965, 0.085, P.head, -1, lod);
+  for (const s of [-1, 1]) {
+    soup.ball([0.3 * s, 0.82, tk ? -0.8 : -0.86], 0.035, 0.03, 0.03, s > 0 ? P.indR : P.indL, 7, 4);
+    soup.tube([[0.02 * s, 1.0, -0.66], [0.2 * s, 1.07, -0.62], [0.33 * s, 1.06, -0.56]], 0.015, P.chrome, seg);
+    soup.tube([[0.25 * s, 1.066, -0.595], [0.35 * s, 1.058, -0.55]], 0.024, P.rubber, seg);
+    if (!lod) {
+      soup.tube([[0.5 * s, 1.2, -0.74], [0.66 * s, 1.3, -0.78]], 0.009, P.matte, 4, false);
+      soup.rbox(0.66 * s - 0.05, 0.66 * s + 0.05, 1.27, 1.42, -0.81, -0.775, 0.02, P.gloss);
+    }
+  }
+  // floor and lower body, with rounded flanks over the back wheels
+  soup.rbox(-0.56, 0.56, 0.3, 0.42, -0.72, zRear - 0.1, 0.05, P.matte);
+  for (const s of [-1, 1]) {
+    fender(soup, axle, 0.25, 0.6 * s * s, 0.2, P.paint, 0.02, 0.98, lod ? 4 : 9);
+    soup.rbox(0.6 * s - 0.06, 0.6 * s + 0.06, 0.34, 0.95, axle + 0.3, zRear, 0.055, P.paint);
+    soup.rbox(0.6 * s - 0.05, 0.6 * s + 0.05, 0.62, 0.95, axle - 0.36, axle + 0.34, 0.045, P.paint);
+    soup.rbox(0.57 * s - 0.035, 0.57 * s + 0.035, 0.4, 0.72, -0.5, -0.05, 0.03, P.paint);
+    if (!lod) soup.tube([[0.64 * s, 0.945, axle - 0.34], [0.64 * s, 0.955, zRear - 0.04]], 0.014, P.chrome, 5);
+  }
+  soup.rbox(-0.63, 0.63, 0.34, 1.05, zRear - 0.1, zRear, 0.07, P.paint);
+  // the tail: lamps and plate
+  for (const s of [-1, 1]) {
+    roundLamp(soup, 0.47 * s, 0.66, zRear + 0.004, 0.055, P.tail, 1, lod);
+    roundLamp(soup, 0.47 * s, 0.53, zRear + 0.004, 0.035, s > 0 ? P.indR : P.indL, 1, lod);
+  }
+  const art = PLATE_ART[region.plate]?.car ?? [0.24, 0.11, 'plate_eu'];
+  sign(soup, 0.17, 0.55, 0.72, zRear + 0.008, 1, P.sticker, art[2]);
+  // roof on its hoops
+  const roofY = tk ? 1.82 : 1.72, zFront = -0.66;
+  screen(soup, 0.5, 1.07, -0.78, 0.47, roofY - 0.05, -0.64, lod, tk ? P.chrome : P.gloss);
+  for (const s of [-1, 1]) {
+    for (const z of [0.12, zRear - 0.05]) soup.tube([[0.63 * s, z > 0.2 ? 1.0 : 0.42, z], [0.62 * s, roofY - 0.04, z]], tk ? 0.018 : 0.022, tk ? P.chrome : P.matte, seg, false);
+    soup.tube([[0.52 * s, 0.4, -0.7], [0.5 * s, 1.07, -0.78]], 0.022, tk ? P.chrome : P.matte, seg, false);
+    soup.tube([[0.62 * s, roofY - 0.06, zFront], [0.63 * s, roofY - 0.04, zRear - 0.02]], 0.016, tk ? P.chrome : P.matte, seg, false);
+  }
+  canvasSheet(soup, (u, v) => {
+    const z = mix(zFront - 0.1, zRear + 0.04, v);
+    const end = v > 0.88 && !tk ? -0.2 * ((v - 0.88) / 0.12) ** 2 : v < 0.07 ? -0.05 * ((0.07 - v) / 0.07) ** 2 : 0;
+    return [u * (tk ? 0.71 : 0.66), roofY + (tk ? 0.12 : 0.15) * (1 - u * u) - abs(u) ** 6 * 0.1 + end, z];
+  }, lod ? 6 : 12, lod ? 4 : 12, P.paint2, P.matte, 0.035);
+  for (const s of [-1, 1]) soup.tube([[0.66 * s, roofY - 0.085, zFront - 0.08], [0.66 * s, roofY - 0.085, zRear]], 0.026, P.paint2, seg);
+  if (tk) {
+    // chrome luggage rail and the little coloured lights of the night
+    for (const s of [-1, 1]) soup.tube([[0.56 * s, roofY + 0.06, -0.5], [0.57 * s, roofY + 0.2, -0.3], [0.57 * s, roofY + 0.2, 1.1], [0.56 * s, roofY + 0.06, 1.3]], 0.015, P.chrome, seg, false);
+    if (!lod) for (let i = 0; i < 7; i++) soup.ball([-0.51 + i * 0.17, roofY - 0.075, zFront - 0.09], 0.024, 0.024, 0.024, i % 2 ? P.sign : P.tail, 7, 4);
+  } else {
+    // the canvas back with its window
+    canvasSheet(soup, (u, v) => [u * 0.63, mix(roofY - 0.14, 1.04, v), zRear - 0.04 + 0.015 * sin(v * PI)], 4, 3, P.paint2, P.matte);
+    soup.rbox(-0.28, 0.28, 1.25, 1.5, zRear - 0.025, zRear - 0.01, 0.006, P.pane);
+  }
+  // benches, driver and passengers
+  soup.rbox(-0.3, 0.3, 0.62, 0.72, -0.35, -0.02, 0.04, P.matte);
+  soup.rbox(-0.54, 0.54, 0.62, 0.74, axle - 0.22, axle + 0.18, 0.05, tk ? P.red : P.interior);
+  soup.rbox(-0.54, 0.54, 0.74, 1.22, axle + 0.16, axle + 0.27, 0.05, tk ? P.red : P.interior);
+  soup.driver = 0.0001;
+  person(soup, { hip: [0, 0.76, -0.17], neck: [0, 1.27, -0.25], elbow: [0.27, 1.07, -0.33], hand: [0.3, 1.064, -0.545], knee: [0.17, 0.77, -0.55], ankle: [0.18, 0.46, -0.6] },
+    { hair: 'short', top: P.khaki }, lod);
+  soup.driver = 0;
+  sitting(soup, -0.25, 0.42, 0.82, axle - 0.02, { top: P.cloth2, hair: 'long', pants: o.tuktuk ? P.denim : P.red }, lod);
+  if (o.riders > 1) sitting(soup, 0.26, 0.42, 0.82, axle - 0.02, { top: P.cream }, lod);
+  return [
+    { kind: 'moto', x: 0, y: 0.25, z: -1.05, r: 0.25, w: 0.11, side: 1 },
+    ...[1, -1].map((side) => ({ kind: 'steel', x: 0.6 * side, y: 0.25, z: axle, r: 0.25, w: 0.13, side })),
+  ];
+}
+
+// The little Italian three wheeler: one seat cab on a single front wheel and a flat bed behind.
+function buildApe(soup, region, lod) {
+  const n = lod ? 7 : 16;
+  const windows = [
+    { f: 'F', a: -0.35, b: 0.35, lo: 1.08, hi: 1.5, r: 0.12 },
+    { f: 'R', a: -0.82, b: -0.32, lo: 1.08, hi: 1.5, r: 0.12 }, { f: 'L', a: -0.82, b: -0.32, lo: 1.08, hi: 1.5, r: 0.12 },
+    { f: 'B', a: -0.34, b: 0.34, lo: 1.12, hi: 1.44, r: 0.08, part: P.pane },
+  ];
+  coachSkin(soup, { half: 0.64, zf: -1.22, zr: -0.12, rc: 0.27, y0: 0.42, y1: 1.54, dome: 0.17, crown: 0.04, tumble: [1.0, 0.07], bulge: 0.1, windows, paint: (f, u, y) => (y < 0.5 ? P.matte : P.paint) }, lod);
+  soup.loftZ([[-1.5, 0.62, 0.05, 0.08], [-1.42, 0.66, 0.2, 0.17], [-1.25, 0.68, 0.3, 0.22], [-1.1, 0.68, 0.34, 0.22]], P.paint, n, 0.75);
+  soup.guard(-1.28, 0.22, 0.27, 0.12, 0.88, 0.08, P.paint, lod ? 6 : 12);
+  roundLamp(soup, 0, 0.82, -1.36, 0.075, P.head, -1, lod);
+  for (const s of [-1, 1]) {
+    roundLamp(soup, 0.34 * s, 0.66, -1.34, 0.038, s > 0 ? P.indR : P.indL, -1, lod);
+    soup.tube([[0.62 * s, 1.22, -0.92], [0.78 * s, 1.3, -0.98]], 0.012, P.matte, 4, false);
+    soup.rbox(0.78 * s - 0.04, 0.78 * s + 0.04, 1.2, 1.4, -1.02, -0.96, 0.02, P.gloss);
+    fender(soup, 0.86, 0.23, 0.63 * s * s, 0.18, P.matte, 0.05, 0.95, lod ? 4 : 8);
+    // the bed sides
+    soup.rbox(0.68 * s - 0.03, 0.68 * s + 0.03, 0.56, 0.92, 0.04, 1.56, 0.025, P.paint);
+    soup.tube([[0.68 * s, 0.945, 0.05], [0.68 * s, 0.945, 1.55]], 0.016, P.steel, lod ? 4 : 6);
+    roundLamp(soup, 0.55 * s, 0.6, 1.585, 0.045, P.tail, 1, lod);
+  }
+  soup.rbox(-0.68, 0.68, 0.48, 0.58, 0.0, 1.58, 0.02, P.paint);
+  soup.rbox(-0.68, 0.68, 0.56, 0.92, 0.02, 0.08, 0.02, P.paint);
+  soup.rbox(-0.68, 0.68, 0.56, 0.9, 1.52, 1.58, 0.02, P.paint);
+  chassis(soup, -0.3, 1.45, 0.4, 0.3);
+  for (const [x, z, k] of [[-0.34, 0.36, 1], [0.34, 0.36, 2], [-0.34, 0.86, 3], [0.34, 0.86, 4], [0, 1.3, 5]]) crate(soup, x - 0.3, x + 0.3, 0.6, 0.86, z - 0.22, z + 0.2, P.wood, k % 4 === 0 ? P.orange : k % 5 === 0 ? P.leaf : P.yellow, lod, k);
+  crate(soup, -0.3, 0.3, 0.87, 1.1, 0.4, 0.82, P.wood, P.yellow, lod, 9);
+  soup.driver = 0.24;
+  person(soup, { hip: [-0.24, 0.84, -0.45], neck: [-0.24, 1.34, -0.42], elbow: [0.2, 1.08, -0.62], hand: [0.14, 1.06, -0.82], knee: [0.11, 0.83, -0.85], ankle: [0.11, 0.54, -0.95] },
+    { hair: 'short', shoes: false }, 1);
+  soup.driver = 0;
+  return [
+    { kind: 'moto', x: 0, y: 0.22, z: -1.28, r: 0.22, w: 0.11, side: 1 },
+    ...[1, -1].map((side) => ({ kind: 'steel', x: 0.63 * side, y: 0.23, z: 0.86, r: 0.23, w: 0.13, side })),
+  ];
+}
+
+// a spoked pedal cart: frame tubes, the pedalling driver (who is at the origin, like the cyclist)
+function pedaller(soup, lod, seg, look) {
+  const hip = [0, BIKE.hipY + 0.02, BIKE.hipZ], neck = [0, 1.39, -0.02];
+  soup.driver = 0.0001;
+  torso(soup, hip, neck, lod, look.top ?? P.cloth);
+  soup.ball([0, hip[1] - 0.005, hip[2]], 0.145, 0.098, 0.112, P.denim, lod ? 8 : 12, lod ? 4 : 6);
+  soup.tube([[0, 1.37, -0.02], [0, 1.49, -0.08]], 0.048, P.skin, 8, false);
+  face(soup, 0, 1.55, -0.1, lod, { hair: 'short' });
+  if (look.helmet === 'cone') conicalHat(soup, 0, 1.585, -0.09, lod);
+  else soup.ball([0, 1.6, -0.09], 0.1, 0.075, 0.11, P.cream, lod ? 8 : 12, 5, PI * 0.5);
+  for (const s of [-1, 1]) {
+    soup.ball([0.17 * s, 1.335, -0.01], 0.066, 0.06, 0.068, look.top ?? P.cloth, lod ? 6 : 9, lod ? 4 : 6);
+    limb(soup, [0.18 * s, 1.33, -0.015], [0.26 * s, 1.14, -0.14], [0.24 * s, 1.04, -0.34], [0.056, 0.038, 0.027], look.top ?? P.cloth, lod);
+    glove(soup, [0.24 * s, 1.03, -0.37], lod, P.skin);
+  }
+  const n = lod ? 5 : 7;
+  for (const [s, o] of [[1, 0], [-1, 4]]) {
+    limbSegment(soup, o + 1, s * 0.105, 0.092, 0.062, P.denim, n);
+    limbSegment(soup, o + 2, s * 0.115, 0.062, 0.042, P.denim, n);
+    limbSegment(soup, o + 3, s * 0.12, 0.048, 0.036, P.matte, n);
+    limbSegment(soup, o + 4, s * 0.07, 0.014, 0.014, P.steel, 4);
+  }
+  soup.driver = 0;
+  soup.tube([[-0.24, 1.035, -0.37], [-0.12, 1.02, -0.36], [0.12, 1.02, -0.36], [0.24, 1.035, -0.37]], 0.014, P.chrome, seg);
+  soup.rbox(-0.075, 0.075, 0.875, 0.915, 0.08, 0.3, 0.018, P.matte);
+  soup.geo(new THREE.CylinderGeometry(0.095, 0.095, 0.012, lod ? 8 : 18).rotateZ(PI / 2).translate(0.05, BIKE.crankY, BIKE.crankZ), P.steel);
+}
+// folding hood of a pedal cart: ribs of canvas swung from behind the seat
+function hoodArc(soup, y, z, r, w, part, lod, dir = 1) {
+  canvasSheet(soup, (u, v) => {
+    const a = mix(-0.15, 1.75, v);
+    return [u * w * (1 - 0.04 * u * u), y + r * cos(a) - abs(u) ** 4 * 0.04, z + dir * r * sin(a) * 0.72];
+  }, lod ? 4 : 8, lod ? 3 : 8, part, part, 0.012);
+  if (!lod) for (const v of [-0.15, 0.5, 1.1, 1.75]) soup.tube([-1, -0.5, 0, 0.5, 1].map((u) => [u * w, y + r * cos(v) - abs(u) ** 4 * 0.04 + 0.008, z + dir * r * sin(v) * 0.72]), 0.01, P.matte, 4, false);
+}
+// India's cycle rickshaw: driver in front, the passengers' bench behind between two wheels
+function buildRickshaw(soup, region, lod) {
+  const seg = lod ? 4 : 7, t = 0.022;
+  const rear = 1.28;
+  soup.tube([[0, 0.34, -0.7], [0, 0.72, -0.5], [0, 0.98, -0.4]], t, P.paint, seg, false);
+  for (const s of [-1, 1]) soup.tube([[0.035 * s, 0.34, -0.7], [0.03 * s, 0.7, -0.51]], 0.012, P.paint, seg, false);
+  soup.tube([[0, 0.72, -0.5], [0, 0.3, 0.05], [0, 0.86, 0.2], [0, 0.72, -0.5]], t, P.paint, seg, false);
+  soup.tube([[0, 0.3, 0.05], [0, 0.45, 0.7], [0, 0.34, rear]], t * 1.2, P.paint, seg, false);
+  soup.tube([[0, 0.86, 0.2], [0, 0.62, 0.72]], t, P.paint, seg, false);
+  soup.tube([[-0.62, 0.34, rear], [0.62, 0.34, rear]], 0.02, P.matte, seg);
+  soup.guard(-0.7, 0.34, 0.38, 0.3, 0.72, 0.04, P.paint, lod ? 5 : 10);
+  pedaller(soup, lod, seg, { top: P.cloth2 });
+  // the bench, painted apron and arms
+  soup.rbox(-0.5, 0.5, 0.78, 0.86, 0.82, 1.32, 0.03, P.paint);
+  soup.rbox(-0.47, 0.47, 0.86, 0.97, 0.84, 1.28, 0.05, P.red);
+  soup.rbox(-0.5, 0.5, 0.86, 1.38, 1.3, 1.4, 0.05, P.red);
+  soup.rbox(-0.5, 0.5, 0.42, 0.56, 0.5, 0.82, 0.03, P.paint);
+  for (const s of [-1, 1]) {
+    soup.rbox(0.51 * s - 0.03, 0.51 * s + 0.03, 0.8, 1.14, 0.86, 1.38, 0.028, P.paint);
+    soup.tube([[0.53 * s, 1.15, 0.86], [0.53 * s, 1.17, 1.36]], 0.018, P.chrome, seg);
+    fender(soup, rear, 0.34, 0.6 * s * s, 0.08, P.paint, 0.08, 0.92, lod ? 4 : 9);
+    soup.tube([[0.45 * s, 0.56, 0.6], [0.5 * s, 0.8, 0.9]], 0.014, P.matte, 4, false);
+  }
+  soup.rbox(-0.5, 0.5, 0.5, 1.2, 1.4, 1.43, 0.012, P.paint2);
+  hoodArc(soup, 1.38, 1.3, 0.62, 0.55, P.paint2, lod, -1);
+  sitting(soup, 0.05, 0.56, 1.06, 1.08, { top: P.pink, pants: P.cream, hair: 'long' }, lod);
+  return [
+    { kind: 'bicycle', x: 0, y: 0.34, z: -0.7, r: 0.34, w: 0.045, side: 1 },
+    ...[1, -1].map((side) => ({ kind: 'bicycle', x: 0.6 * side, y: 0.34, z: rear, r: 0.34, w: 0.045, side })),
+  ];
+}
+// Hoi An's cyclo: the passenger rides in front between two wheels, the driver pedals behind
+function buildCyclo(soup, region, lod) {
+  const seg = lod ? 4 : 7, front = -0.86;
+  soup.tube([[0, 0.3, 0.05], [0, 0.86, 0.22]], 0.022, P.paint, seg, false);
+  soup.tube([[0, 0.3, 0.05], [0, 0.34, 0.58]], 0.022, P.paint, seg, false);
+  soup.tube([[0, 0.86, 0.22], [0, 0.34, 0.58]], 0.018, P.paint, seg, false);
+  soup.tube([[0, 0.3, 0.05], [0, 0.36, -0.4], [0, 0.36, front]], 0.028, P.paint, seg, false);
+  soup.tube([[0, 0.86, 0.22], [0, 0.78, -0.3]], 0.02, P.paint, seg, false);
+  soup.tube([[0, 0.36, -0.4], [0, 1.0, -0.33]], 0.022, P.paint, seg, false);
+  soup.tube([[-0.52, 0.32, front], [0.52, 0.32, front]], 0.02, P.matte, seg);
+  soup.guard(0.58, 0.34, 0.38, 0.3, 0.75, 0.04, P.paint, lod ? 5 : 10);
+  pedaller(soup, lod, seg, { top: P.cream, helmet: 'cone' });
+  soup.rbox(-0.38, 0.38, 0.42, 0.52, -1.14, -0.62, 0.03, P.paint);
+  soup.rbox(-0.36, 0.36, 0.52, 0.64, -0.98, -0.6, 0.05, P.red);
+  soup.rbox(-0.38, 0.38, 0.52, 1.06, -0.62, -0.53, 0.04, P.red);
+  soup.rbox(-0.32, 0.32, 0.26, 0.32, -1.42, -1.1, 0.02, P.wood);
+  for (const s of [-1, 1]) {
+    soup.tube([[0.4 * s, 0.44, -1.12], [0.42 * s, 0.82, -0.94], [0.41 * s, 0.84, -0.62]], 0.025, P.chrome, seg);
+    soup.tube([[0.33 * s, 0.3, -1.3], [0.38 * s, 0.46, -1.1]], 0.018, P.paint, seg, false);
+    fender(soup, front, 0.32, 0.49 * s * s, 0.075, P.paint, 0.08, 0.92, lod ? 4 : 9);
+    soup.ball([0.3 * s, 0.56, -1.14], 0.03, 0.03, 0.03, P.head, 7, 4);
+  }
+  hoodArc(soup, 1.02, -0.58, 0.58, 0.43, P.cream, lod, 1);
+  sitting(soup, 0, 0.33, 0.73, -0.76, { top: P.cloth2, hair: 'long', helmet: 'cone', pants: P.cream }, lod);
+  soup.box(0.04, 0.05, 0.03, 0, 0.62, 0.9, P.tail);
+  return [
+    ...[1, -1].map((side) => ({ kind: 'bicycle', x: 0.5 * side, y: 0.32, z: front, r: 0.32, w: 0.05, side })),
+    { kind: 'bicycle', x: 0, y: 0.34, z: 0.58, r: 0.34, w: 0.045, side: 1 },
+  ];
+}
+
+// Trams run on steel wheels under deep skirts. o.old: Lisbon's short, round-shouldered car with a
+// trolley pole; otherwise a longer two tone car with a pantograph (Prague).
+function buildTram(soup, region, lod, o, far) {
+  const old = !!o.old;
+  const half = old ? 1.12 : 1.22, L = old ? 4.2 : 6.6, y0 = 0.42, y1 = old ? 2.86 : 2.94, dome = old ? 0.3 : 0.26, rc = old ? 0.55 : 0.5;
+  const windows = [], glassPart = far ? P.pane : P.glass;
+  const win = (f, a, b, lo, hi, r = 0.1, part = glassPart) => windows.push({ f, a, b, lo, hi, r, part, seal: !far, lip: old ? P.cream : P.matte });
+  const sill = old ? 1.5 : 1.25;
+  const doors = old ? [[-L + 0.6, -L + 1.55]] : [[-L + 0.62, -L + 1.85], [-0.65, 0.65], [L - 2.0, L - 0.78]];
+  for (const f of ['R', 'L']) {
+    const kerb = f === (region.left ? 'L' : 'R');
+    const list = kerb ? doors : [];
+    for (const [a, b] of list) { const m = (a + b) / 2; win(f, a, m - 0.012, 0.55, 2.5, 0.07); win(f, m + 0.012, b, 0.55, 2.5, 0.07); }
+    const pane = old ? 0.62 : 1.0, gap = 0.12;
+    for (let z = -L + 0.6; z + pane < L - 0.5; z += pane + gap) {
+      if (list.some(([a, b]) => z + pane > a - 0.08 && z < b + 0.08)) continue;
+      win(f, z, z + pane, sill, 2.46, old ? 0.14 : 0.1);
+    }
+  }
+  for (const f of ['F', 'B']) {
+    const w = half - rc - 0.02;
+    win(f, -w, w, sill - 0.05, 2.42, 0.12);
+    win(f, -0.4, 0.4, 2.56, 2.8, 0.05, P.matte);
+  }
+  soup.side = { zf: -L, zr: L, h: y1 + dome + 0.08 };
+  coachSkin(soup, {
+    half, zf: -L, zr: L, rc, y0, y1, dome, crown: 0.05, windows, cuts: old ? [1.3, 1.4] : [0.62, 1.12, 2.55], bulge: old ? 0.2 : 0.16,
+    paint: (f, u, y) => (y < 0.6 ? P.matte : old ? (y > 1.3 && y < 1.4 ? P.cream : P.paint) : y < 1.12 ? P.paint : y > 2.55 ? P.paint : P.paint2),
+    roof: old ? P.cream : P.paint2,
+  }, lod);
+  soup.side = null;
+  const roofTop = y1 + dome + 0.04;
+  if (far) return [];
+  // skirts over the bogies, coupler, lamps, destination and current collector
+  for (const z of [-L + 1.7, L - 1.7]) {
+    soup.rbox(-0.66, 0.66, 0.24, 0.46, z - 0.95, z + 0.95, 0.07, P.matte);
+    for (const x of [-0.72, 0.72]) for (const dz of [-0.55, 0.55]) {
+      soup.geo(new THREE.CylinderGeometry(0.29, 0.29, 0.1, lod ? 9 : 18).rotateZ(PI / 2).translate(x, 0.29, z + dz), P.steel);
+      if (!lod) soup.geo(new THREE.CylinderGeometry(0.11, 0.11, 0.13, 10).rotateZ(PI / 2).translate(x, 0.29, z + dz), P.matte);
+    }
+  }
+  soup.box(0.16, 0.12, 0.42, 0, 0.42, -L - 0.2, P.matte);
+  soup.box(0.16, 0.12, 0.42, 0, 0.42, L + 0.2, P.matte);
+  const bz = (L + (old ? 0.2 : 0.16)) - 0.012;
+  sign(soup, 0.38, 2.57, 2.79, -bz, -1, P.blind, `blind_${region.blind || 3}`);
+  sign(soup, 0.38, 2.57, 2.79, bz, 1, P.blind, `blind_${region.blind || 3}`);
+  for (const s of [-1, 1]) {
+    for (const x of old ? [0] : [0.5]) {
+      roundLamp(soup, x * s, old && s < 0 ? 0.95 : 0.9, -L - (old ? 0.2 : 0.13), 0.1, P.head, -1, lod);
+      if (old) break;
+    }
+    roundLamp(soup, (old ? 0.4 : 0.56) * s, 0.86, L + (old ? 0.16 : 0.12), 0.07, P.tail, 1, lod);
+    soup.ball([(old ? 0.5 : 0.86) * s, 1.02, -L - (old ? 0.14 : 0.04)], 0.05, 0.05, 0.04, s > 0 ? P.indR : P.indL, 8, 5);
+    if (!lod) soup.tube([[half * s - 0.12 * s, 1.7, -L + 0.3], [(half + 0.14) * s, 1.74, -L + 0.08], [(half + 0.14) * s, 1.5, -L + 0.08]], 0.02, P.matte, 5, false);
+  }
+  if (old) {
+    soup.rbox(-0.62, 0.62, roofTop - 0.02, roofTop + 0.2, -L + 1.2, L - 1.2, 0.12, P.cream);
+    soup.tube([[0, roofTop + 0.2, -0.3], [0, roofTop + 0.32, 0.1], [0, roofTop + 1.5, L - 0.9]], [0.05, 0.028, 0.016], P.matte, 6);
+  } else {
+    soup.rbox(-0.75, 0.75, roofTop - 0.02, roofTop + 0.22, -L + 1.2, -1.2, 0.08, P.steel);
+    soup.rbox(-0.75, 0.75, roofTop - 0.02, roofTop + 0.18, 1.6, L - 1.4, 0.08, P.steel);
+    for (const s of [-1, 1]) soup.tube([[0.35 * s, roofTop + 0.04, 0.5], [0.3 * s, roofTop + 0.5, -0.4], [0.12 * s, roofTop + 1.3, 0.35]], 0.022, P.matte, 5, false);
+    soup.tube([[-0.75, roofTop + 1.3, 0.35], [0.75, roofTop + 1.3, 0.35]], 0.025, P.matte, 6);
+  }
+  // saloon: floor, lit ceiling, seats, passengers and the driver
+  const inner = half - 0.07;
+  soup.face([-inner, 0.66, -L + 0.3], [inner, 0.66, -L + 0.3], [inner, 0.66, L - 0.3], [-inner, 0.66, L - 0.3], P.interior, [0, 1, 0]);
+  soup.face([-inner, y1 - 0.06, -L + 0.3], [inner, y1 - 0.06, -L + 0.3], [inner, y1 - 0.06, L - 0.3], [-inner, y1 - 0.06, L - 0.3], P.saloon, [0, -1, 0]);
+  saloonSeats(soup, { floor: 0.66, from: -L + 2.0, to: L - 1.3, x: old ? [-0.72, 0.72] : [-0.85, 0.82], seed: 11, lod, step: 0.85, skip: (x, z) => !old && x * (region.left ? -1 : 1) > 0 && doors.some(([a, b]) => z > a - 0.3 && z < b + 0.3) });
+  soup.rbox(-inner, inner, 0.9, 1.22, -L + 0.12, -L + 0.45, 0.05, P.interior);
+  person(soup, { hip: [0, 1.14, -L + 0.9], neck: [0, 1.66, -L + 0.94], elbow: [0.26, 1.4, -L + 0.72], hand: [0.17, 1.36, -L + 0.48], knee: [0.14, 1.14, -L + 0.5], ankle: [0.14, 0.74, -L + 0.44] },
+    { top: P.navy, pants: P.navy, hair: 'short', shoes: false }, 1);
+  return [];
+}
+
+/* ---------- on top of the ordinary bikes and pickups ---------- */
+// a sun umbrella on a pole clamped to the frame
+function umbrella(soup, y, z, lod) {
+  soup.tube([[0.02, 0.9, z - 0.05], [0.02, y, z]], 0.014, P.chrome, lod ? 4 : 6);
+  const n = lod ? 8 : 16;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2;
+    const p = (g, r, h) => [cos(g) * r, y + h, z + sin(g) * r];
+    const part = i % 2 ? P.pink : P.cream;
+    for (const [r0, h0, r1, h1] of [[0.66, -0.05, 0.42, 0.14], [0.42, 0.14, 0.015, 0.22]]) {
+      soup.face(p(a, r0, h0), p(b, r0, h0), p(b, r1, h1), p(a, r1, h1), part, [cos(a), 1.5, sin(a)]);
+      soup.face(p(a, r0, h0 - 0.01), p(b, r0, h0 - 0.01), p(b, r1, h1 - 0.01), p(a, r1, h1 - 0.01), part, [-cos(a), -1.5, -sin(a)]);
+    }
+  }
+}
+// the fruit seller's side cart, on the kerb side of the bike
+function sidecart(soup, side, lod) {
+  const x = 0.78 * side, seg = lod ? 4 : 7;
+  soup.rbox(x - 0.4, x + 0.4, 0.5, 0.6, -0.42, 0.82, 0.02, P.steel);
+  soup.rbox(x - 0.4, x + 0.4, 0.6, 0.84, -0.42, 0.82, 0.03, P.chrome);
+  for (const z of [-0.2, 0.55]) soup.tube([[0.1 * side, 0.36, z], [x - 0.3 * side, 0.52, z]], 0.022, P.matte, seg);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
+    const k = i * 3 + j;
+    const part = [P.yellow, P.green, P.orange, P.red][(i + (j > 1)) % 4];
+    soup.ball([x - 0.22 + j * 0.22, 0.89 + noise(k) * 0.03, -0.27 + i * 0.31], 0.105, 0.09, 0.105, part, lod ? 6 : 10, lod ? 4 : 6);
+    if (!lod && noise(k + 7) > 0.4) soup.ball([x - 0.12 + j * 0.2, 1.0, -0.2 + i * 0.28], 0.07, 0.065, 0.07, part, 8, 5);
+  }
+  for (const z of [-0.38, 0.78]) soup.tube([[x + 0.36 * side, 0.84, z], [x + 0.36 * side, 1.85, z]], 0.014, P.chrome, seg);
+  canvasSheet(soup, (u, v) => [x + u * 0.52, 1.86 + 0.14 * (1 - u * u), mix(-0.55, 0.95, v)], lod ? 3 : 6, 2, P.yellow, P.yellow);
+  soup.guard(0.2, 0.26, 0.31, 0.2, 0.8, 0.05, P.steel, lod ? 4 : 8);
+}
+// Bali: a pickup taking a gamelan group, all in white, to a temple ceremony
+function bandInBed(soup, shell, lod) {
+  const y = shell.spec.top[shell.spec.top.length - 1][1];
+  let k = 0;
+  for (const x of [-0.55, 0.55]) for (const z of [1.15, 1.75, 2.35]) {
+    const s = Math.sign(x);
+    person(soup, { hip: [x, y + 0.34, z], neck: [x - 0.03 * -s, y + 0.84, z], elbow: [x * 0 + 0.2, y + 0.58, z - 0.05], hand: [0.1, y + 0.46, z - 0.12], knee: [0.16, y + 0.42, z - 0.3], ankle: [0.14, y + 0.08, z - 0.3] },
+      { top: P.white, pants: k % 2 ? P.yellow : P.cream, hair: 'short', shoes: false }, 1);
+    soup.ball([x, y + 1.12, z - 0.05], 0.1, 0.055, 0.108, P.white, 8, 3, PI * 0.55);
+    k++;
+  }
+  // a gong slung at the tail
+  soup.geo(new THREE.CylinderGeometry(0.3, 0.3, 0.08, lod ? 10 : 20).rotateX(PI / 2).translate(0, y + 0.45, 2.66), P.wood);
+  soup.geo(new THREE.SphereGeometry(0.11, 12, 6, 0, PI * 2, 0, PI / 2).rotateX(PI / 2).translate(0, y + 0.45, 2.7), P.yellow);
+}
+// Krabi's two bench pickup bus: a roofed frame over the bed, riders facing each other
+function songthaewBack(soup, shell, lod) {
+  const floor = shell.spec.top[shell.spec.top.length - 1][1], seg = lod ? 5 : 8;
+  const w = 0.92, z0 = 0.74, z1 = 2.88;
+  for (const s of [-1, 1]) {
+    for (const z of [z0 + 0.04, (z0 + z1) / 2, z1 - 0.06]) soup.tube([[w * s, 1.2, z], [(w - 0.04) * s, 2.28, z]], 0.024, P.chrome, seg, false);
+    soup.tube([[w * s, 1.52, z0], [w * s, 1.52, z1]], 0.022, P.chrome, seg);
+    soup.tube([[(w - 0.05) * s, 2.22, z0 - 0.1], [(w - 0.05) * s, 2.22, z1 + 0.1]], 0.02, P.chrome, seg);
+    soup.rbox(0.66 * s - 0.2, 0.66 * s + 0.2, floor + 0.3, floor + 0.4, z0 + 0.12, z1 - 0.16, 0.03, P.red);
+  }
+  canvasSheet(soup, (u, v) => [u * (w + 0.06), 2.3 + 0.13 * (1 - u * u) - abs(u) ** 6 * 0.05, mix(z0 - 0.55, z1 + 0.14, v)], lod ? 5 : 10, lod ? 2 : 6, P.paint, P.cream, 0.05);
+  for (const s of [-1, 1]) soup.tube([[(w + 0.05) * s, 2.24, z0 - 0.5], [(w + 0.05) * s, 2.24, z1 + 0.1]], 0.035, P.paint2, seg);
+  soup.rbox(-0.75, 0.75, 0.5, 0.62, z1 - 0.12, z1 + 0.34, 0.03, P.steel);
+  let k = 0;
+  for (const [s, z] of [[-1, 1.15], [1, 1.45], [-1, 1.85], [1, 2.25], [-1, 2.45]]) {
+    const x = 0.64 * s, y = floor + 0.46;
+    const look = { top: [P.cloth, P.cloth2, P.cream, P.white, P.red][k % 5], hair: k % 2 ? 'long' : 'short' };
+    // turned a quarter: knees towards the middle of the bed
+    const at = soup.pos.length;
+    sitting(soup, 0, floor, y, 0, look, lod || 1);
+    for (let i = at; i < soup.pos.length; i += 3) {
+      const px = soup.pos[i], pz = soup.pos[i + 2];
+      soup.pos[i] = x + s * pz;
+      soup.pos[i + 2] = z - s * px;
+    }
+    k++;
+  }
+}
+
 /* ================================ wheels ================================ */
 // Unit wheel: radius 1, width 1, axle along x, outer face towards +x.
 function revolve(soup, profile, segs, part) {
@@ -1641,6 +2834,20 @@ export function buildWheel(kind, lod) {
 
 /* ================================ catalogue ================================ */
 export const PLATES = { usa: 'us', europe: 'eu', japan: 'jp', iceland: 'eu' };
+// plates of the destination countries: [half width, height, atlas cell] for cars, and the two
+// wheelers' square one (made-up characters throughout)
+const PLATE_ART = {
+  vn: { car: [0.17, 0.165, 'plate_vn'], bike: 'plate_vn' },
+  th: { car: [0.18, 0.15, 'plate_th'], bike: 'plate_th' },
+  cn: { car: [0.22, 0.14, 'plate_cn'], bike: 'plate_cn' },
+  in: { car: [0.25, 0.12, 'plate_white'], bike: 'plate_th' },
+  kr: { car: [0.26, 0.11, 'plate_white'], bike: 'plate_th' },
+  gb: { car: [0.26, 0.11, 'plate_white'], rear: [0.26, 0.11, 'plate_yellow'], bike: 'plate_yellow' },
+  dark: { car: [0.24, 0.12, 'plate_dark'], bike: 'plate_dark' },
+  white: { car: [0.24, 0.12, 'plate_white'], bike: 'plate_th' },
+};
+const BLIND_OF = { gb: 0, sg: 1, kr: 2, cz: 3, pt: 4 };
+const PLATE_OF = { vn: 'vn', th: 'th', cn: 'cn', in: 'in', np: 'dark', id: 'dark', sg: 'dark', gb: 'gb', kr: 'kr', jo: 'white', ae: 'white' };
 
 // what the side sheet needs to know about a shell
 function sheetInfo(shell, kind) {
@@ -1648,10 +2855,42 @@ function sheetInfo(shell, kind) {
   return { zf: s.zf, zr: s.zr, h: s.zTop + 0.08, low: shell.low, belt: shell.belt, arches: s.arches, seams: s.seams, handles: s.handles, rail: s.rail, kind };
 }
 
+// two wheelers: builder and what it carries
+const TWO = {
+  moto: ['moto', {}], moto2: ['moto', { pillion: true }],
+  scooter: ['scooter', {}], scooter2: ['scooter', { pillion: true, mask: true }], scooterBox: ['scooter', { load: 'box' }],
+  cub: ['cub', { mask: true }], cub2: ['cub', { pillion: true }], cubBox: ['cub', { load: 'boxYellow' }],
+  cubCargo: ['cub', { load: 'crates', mask: true }], cubBasket: ['cub', { load: 'baskets', mask: true }], cubBlossom: ['cub', { load: 'blossom' }],
+  // destinations: Yangshuo's e-bike under an umbrella, delivery riders, Bali on the way to the temple, Krabi's fruit cart
+  ebike: ['scooter', { umbrella: true, hat: true, mask: true }], courierCn: ['scooter', { load: 'boxYellow', top: P.yellow }],
+  courierKr: ['cub', { load: 'box', top: P.navy, mask: true }], sarong: ['scooter', { pillion: true, cap: true, top: P.white, pants: P.yellow }],
+  sidecar: ['cub', { sidecar: true, mask: true }],
+};
+// builder, options, info, wheels hide nothing: the other vehicles of particular places
+const LOCAL = {
+  auto: [buildAuto, {}, { front: 1.32, rear: 1.22, half: 0.72, height: 1.9, head: [0, 0.8, -1.0], tail: [0.47, 0.66, 1.2] }],
+  auto2: [buildAuto, { riders: 2 }, { front: 1.32, rear: 1.22, half: 0.72, height: 1.9, head: [0, 0.8, -1.0], tail: [0.47, 0.66, 1.2] }],
+  tuktuk: [buildAuto, { tuktuk: true, riders: 1 }, { front: 1.34, rear: 1.5, half: 0.74, height: 2.05, head: [0, 0.83, -1.17], tail: [0.47, 0.66, 1.47] }],
+  ape: [buildApe, {}, { front: 1.55, rear: 1.6, half: 0.72, height: 1.75, head: [0, 0.82, -1.4], tail: [0.55, 0.6, 1.6] }],
+  rickshaw: [buildRickshaw, {}, { front: 1.06, rear: 1.66, half: 0.66, height: 1.85, head: null, tail: [0.5, 0.6, 1.45], pedal: true }],
+  cyclo: [buildCyclo, {}, { front: 1.45, rear: 0.93, half: 0.58, height: 1.75, head: null, tail: [0, 0.62, 0.92], pedal: true }],
+  trike: [buildTrike, {}, { front: 1.4, rear: 1.75, half: 0.76, height: 1.7, head: [0, 0.92, -0.96], tail: [0.55, 0.55, 1.73] }],
+};
+const TRAMS = {
+  tramOld: [{ old: true }, { front: 4.6, rear: 4.45, half: 1.14, height: 3.2, head: [0, 0.95, -4.4], tail: [0.4, 0.86, 4.36] }],
+  tram: [{}, { front: 6.95, rear: 6.85, half: 1.24, height: 3.25, head: [0.5, 0.9, -6.75], tail: [0.56, 0.86, 6.72] }],
+};
+const TWO_INFO = {
+  moto: { front: 1.08, rear: 1.08, half: 0.42, height: 1.75, head: [0, 0.93, -0.66], tail: [0, 0.82, 0.95] },
+  scooter: { front: 0.92, rear: 0.95, half: 0.38, height: 1.72, head: [0, 1.03, -0.62], tail: [0, 0.66, 0.9] },
+  cub: { front: 0.98, rear: 1.04, half: 0.38, height: 1.72, head: [0, 1.0, -0.62], tail: [0, 0.71, 0.93] },
+};
+
 // Returns { body, glass, wheels, front, rear, half, height, head, tail, kingpin, sheet }
 // left: left-hand traffic, which puts the bus doors on the other side
-export function buildVehicle(type, regionId, scene, lod, left = regionId === 'japan') {
-  const region = { id: regionId, plate: PLATES[regionId], left };
+// country: two letter code of a destination, for its number plates
+export function buildVehicle(type, regionId, scene, lod, left = regionId === 'japan', country = null) {
+  const region = { id: regionId, plate: PLATE_OF[country] ?? PLATES[regionId], left, blind: BLIND_OF[country] ?? 0 };
   const soup = new Soup();
   let wheels, info, sheet = null;
   const truck = (built) => { wheels = built.wheels; sheet = sheetInfo(built.shell, 'truck'); };
@@ -1670,13 +2909,37 @@ export function buildVehicle(type, regionId, scene, lod, left = regionId === 'ja
     const { body, glass } = soup.finish();
     return { body, glass, wheels: [] };
   }
-  if (lod === 2) lod = 1;
+  const far = lod === 2;
+  if (far) lod = 1;
   if (type === 'boxtruck') { truck(buildBoxTruck(soup, region, lod)); info = { front: 3.75, rear: 3.7, half: 1.26, height: 3.5, head: [0.9, 0.94, -3.75], tail: [0.92, 0.82, 3.7] }; }
   else if (type === 'tractorUS') { truck(buildTractorUS(soup, region, lod)); info = { front: 4.05, rear: 3.6, half: 1.25, height: 3.65, head: [0.98, 1.3, -3.8], tail: [0.85, 0.95, 3.6], kingpin: 2.3 }; }
   else if (type === 'tractorEU') { truck(buildTractorEU(soup, region, lod)); info = { front: 3.05, rear: 2.2, half: 1.26, height: 3.98, head: [0.98, 0.99, -3.08], tail: [0.82, 0.92, 2.2], kingpin: 1.0 }; }
   else if (type === 'trailer') { wheels = buildTrailer(soup, region, lod); info = { front: 1.1, rear: 12.35, half: 1.29, height: 4.0, head: null, tail: [0.95, 0.86, 12.28] }; }
-  else if (type === 'moto') { wheels = buildMoto(soup, region, lod); info = { front: 1.08, rear: 1.08, half: 0.42, height: 1.75, head: [0, 0.93, -0.66], tail: [0, 0.82, 0.95] }; }
-  else if (type === 'scooter') { wheels = buildScooter(soup, region, lod); info = { front: 0.92, rear: 0.95, half: 0.38, height: 1.72, head: [0, 1.03, -0.62], tail: [0, 0.66, 0.9] }; }
+  else if (type === 'decker') {
+    buildDecker(soup, region, lod, far);
+    wheels = [[-3.3, 0.33], [2.85, 0.5]].flatMap(([z, w]) => [1, -1].map((side) => ({ kind: 'truck', x: (1.2 - w / 2) * side, y: 0.5, z, r: 0.5, w, side })));
+    sheet = { zf: -5.45, zr: 5.45, h: 4.46, low: () => 0.42, belt: () => 1.3, arches: [[-3.3, 0.5, 0.6], [2.85, 0.5, 0.6]], seams: [], handles: [], kind: 'bus' };
+    info = { front: 5.62, rear: 5.57, half: 1.26, height: 4.45, head: [0.82, 0.84, -5.55], tail: [0.96, 1.1, 5.52] };
+  }
+  else if (LOCAL[type]) {
+    const [build, o, i] = LOCAL[type];
+    wheels = build(soup, region, lod, o);
+    info = { ...i };
+  }
+  else if (TRAMS[type]) {
+    const [o, i] = TRAMS[type];
+    wheels = buildTram(soup, region, lod, o, far);
+    info = { ...i };
+    const L = o.old ? 4.2 : 6.6;
+    sheet = { zf: -L, zr: L, h: 3.3, low: () => 0.42, belt: () => 1.3, arches: [], seams: [], handles: [], kind: 'bus' };
+  }
+  else if (TWO[type]) {
+    const [base, o] = TWO[type];
+    if (far) { farBike(soup, base, o); wheels = []; }
+    else wheels = { moto: buildMoto, scooter: buildScooter, cub: buildCub }[base](soup, region, lod, o);
+    info = { ...TWO_INFO[base] };
+    if (o.load) Object.assign(info, { rear: max(info.rear, 1.2), half: 0.5 });
+  }
   else if (type === 'bicycle') { wheels = buildBicycle(soup, region, lod); info = { front: 0.9, rear: 0.9, half: 0.28, height: 1.72, head: [0, 0.9, -0.46], tail: [0, 0.62, 0.45] }; }
   else {
     const spec = SPECS[type](region, scene);
@@ -1693,7 +2956,7 @@ export function buildVehicle(type, regionId, scene, lod, left = regionId === 'ja
       soup.occlude = null;
     } else shell = buildCar(soup, spec, lod);
     wheels = spec.wheels;
-    sheet = sheetInfo(shell, type === 'bus' ? 'bus' : type === 'van' || type === 'camper' || type === 'minivan' ? 'van' : type === 'keitruck' ? 'truck' : 'car');
+    sheet = sheetInfo(shell, type === 'bus' ? 'bus' : type === 'van' || type === 'camper' || type === 'minivan' ? 'van' : type === 'keitruck' || type === 'songthaew' || type === 'bandPickup' ? 'truck' : 'car');
     const h = spec.head, t = spec.tail;
     info = {
       front: -spec.zf + 0.07, rear: spec.zr + 0.07, half: spec.half, height: spec.zTop,
@@ -1702,7 +2965,7 @@ export function buildVehicle(type, regionId, scene, lod, left = regionId === 'ja
     };
   }
   const { body, glass } = soup.finish();
-  return { body, glass, wheels, sheet, ...info };
+  return { body, glass, wheels, sheet, pedal: type === 'bicycle', ...info };
 }
 
 /* ================================ materials ================================ */
@@ -1732,6 +2995,13 @@ varying vec3 vVCol, vVEmit;
 varying vec3 vVSurf;
 varying vec2 vDuv;
 varying vec2 vPic; // x: 1 atlas picture, 2 side sheet; y: baked occlusion
+
+// the clothes people wear, picked by the vehicle's seed
+vec3 vhWear(float k) {
+  return k < .12 ? vec3(.62,.6,.56) : k < .22 ? vec3(.2,.34,.52) : k < .34 ? vec3(.017,.032,.07) : k < .44 ? vec3(.02,.021,.024)
+    : k < .53 ? vec3(.3,.035,.03) : k < .61 ? vec3(.25,.27,.3) : k < .69 ? vec3(.07,.12,.055) : k < .77 ? vec3(.36,.22,.08)
+    : k < .85 ? vec3(.55,.24,.27) : k < .92 ? vec3(.45,.37,.24) : vec3(.05,.16,.18);
+}
 
 #ifdef PEDAL
 // hip, knee, ankle and pedal of one leg (y, z), knee solved from the bone lengths
@@ -1766,10 +3036,16 @@ const VERT_MAIN = /* glsl */`
   float rough = c.a, metal = q.x, clear = q.y;
   if (q.z > .5 && q.z < 1.5) { col = aPaint.rgb; metal = aPaint.a; rough = mix(.34, .27, aPaint.a); }
   else if (q.z > 1.5 && q.z < 2.5) col = aPaint2;
-  else if (q.z > 2.5) {
-    float k = fract(aExtra.x * 7.13 + .37);
-    col = k < .2 ? vec3(.017,.032,.07) : k < .4 ? vec3(.02,.021,.024) : k < .55 ? vec3(.22,.028,.022)
-        : k < .7 ? vec3(.25,.27,.3) : k < .85 ? vec3(.045,.085,.05) : vec3(.3,.17,.06);
+  else if (q.z > 2.5 && q.z < 3.5) col = vhWear(fract(aExtra.x * 7.13 + .37));
+  else if (q.z > 4.5 && q.z < 5.5) {
+    float k = fract(aExtra.x * 3.71 + .11);
+    col = k < .38 ? vec3(.035,.06,.12) : k < .62 ? vec3(.014,.015,.018) : k < .8 ? vec3(.16,.13,.085)
+        : k < .9 ? vec3(.07,.075,.085) : vec3(.09,.13,.2);
+  }
+  else if (q.z > 5.5 && q.z < 6.5) col = vhWear(fract(aExtra.x * 11.9 + .71));
+  else if (q.z > 6.5 && q.z < 7.5) {
+    float k = fract(aExtra.x * 5.3 + .23);
+    col = k < .3 ? vec3(.55,.52,.48) : k < .5 ? vec3(.14,.25,.42) : k < .7 ? vec3(.5,.18,.24) : k < .85 ? vec3(.05,.055,.065) : vec3(.2,.3,.22);
   }
   // road grime low down
   float grime = 1. - smoothstep(.25, .75, position.y);
@@ -1936,4 +3212,43 @@ function sideSheetBlank() {
     blankSheet.needsUpdate = true;
   }
   return blankSheet;
+}
+
+/* ================================ for scenery ================================ */
+// A finished vehicle for a destination pack to stand by the road or run in a swarm of its own:
+// wheels and colours baked per vertex into one geometry, so it goes into a Mesh or an InstancedMesh.
+// face: 1 if the model should face +z. parked: nobody on or in it, lamps off.
+let bakedMats = null;
+export function vehiclePart(type, { country = 'vn', region = 'europe', paint = '#b81d22', paint2 = '#e9e9e6', metal = 0.35,
+  seed = 0.3, lod = 0, parked = false, face = -1, left = false } = {}) {
+  bakedMats ||= makeVehicleMaterials();
+  const v = buildVehicle(type, region, 'city', lod, left, country);
+  const list = [v.body.clone()];
+  if (v.glass) {
+    // glazing in one opaque piece: dark gloss
+    const g = v.glass.clone();
+    g.attributes.part.array.fill(P.pane);
+    list.push(g);
+  }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  for (const w of v.wheels) {
+    m.compose(new THREE.Vector3(w.x, w.y, w.z), q.setFromAxisAngle(up, w.side < 0 ? PI : 0), new THREE.Vector3(w.w, w.r, w.r));
+    list.push(buildWheel(w.kind, lod).applyMatrix4(m));
+  }
+  const geo = mergeGeometries(list);
+  if (face > 0) geo.rotateY(PI);
+  const c = new THREE.Color(paint), c2 = new THREE.Color(paint2);
+  const n = geo.attributes.position.count;
+  const fill = (name, values) => {
+    const a = new Float32Array(n * values.length);
+    for (let i = 0; i < n; i++) a.set(values, i * values.length);
+    geo.setAttribute(name, new THREE.BufferAttribute(a, values.length));
+  };
+  fill('aPaint', [c.r, c.g, c.b, metal]);
+  fill('aPaint2', [c2.r, c2.g, c2.b]);
+  fill('aState', [0, 0, 0, parked ? 0 : 1]);
+  fill('aExtra', [seed, 0]);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return [geo, bakedMats.body];
 }

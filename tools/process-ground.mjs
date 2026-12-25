@@ -144,10 +144,33 @@ async function canopy() {
   return meanOf(color);
 }
 
+// Parched grass has no scan of its own: the blades of the meadow scan turned to straw, over a little of the
+// dead litter scan, so that it keeps the structure of grass.
+function straw(blades, litter) {
+  let mean = 0;
+  for (let i = 0; i < blades.length; i += 3) mean += 0.21 * lin[blades[i]] + 0.72 * lin[blades[i + 1]] + 0.07 * lin[blades[i + 2]];
+  mean /= blades.length / 3;
+  for (let i = 0; i < litter.length; i += 3) {
+    const v = (0.21 * lin[blades[i]] + 0.72 * lin[blades[i + 1]] + 0.07 * lin[blades[i + 2]]) / mean;
+    const tone = [0.25 * Math.pow(v, 1.1), 0.185 * Math.pow(v, 1.15), 0.062 * Math.pow(v, 1.3)];
+    for (let k = 0; k < 3; k++) litter[i + k] = srgb(tone[k] * 0.72 + lin[litter[i + k]] * [0.82, 0.9, 0.62][k] * 0.28);
+  }
+  return litter;
+}
+
 const info = {};
-for (const s of await sources()) {
-  const color = await raw(s.color, C, 3);
+let blades = null;
+const list = await sources();
+list.sort((a, b) => (a.name === 'grass' ? -1 : b.name === 'grass' ? 1 : 0));
+for (const s of list) {
+  let color = await raw(s.color, C, 3);
   flatten(color, C, s.name === 'paving' || s.name.startsWith('rock') ? 0.35 : 0.75);
+  if (s.name === 'grass') blades = { color: Buffer.from(color), normal: s.normal, height: s.height };
+  if (s.name === 'dry') {
+    color = straw(blades.color, color);
+    s.normal = blades.normal;
+    s.height = blades.height;
+  }
   const nor = await raw(s.normal, N, 3), hgt = await raw(s.height, N, 1);
   // height stretched to its own range, so that every layer blends with the same strength
   const sorted = Uint8Array.from(hgt).sort();

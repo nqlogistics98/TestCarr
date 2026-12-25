@@ -6,14 +6,15 @@
 // smooth across their seams, and whatever is planted or built with surfaceY() stands on the drawn ground.
 import * as THREE from 'three';
 import { fbm, noise, ridged, smooth } from './places/terrain.js';
-import { paint, LAYERS } from './ground.js';
+import { paint, LAYERS, SURF } from './ground.js';
 
 export const ROWS = 32; // rows per chunk
 
 // distances from the centre line at which the ground has a vertex, both sides of a road `half` wide
 export function columns(half, extra = []) {
-  const set = [half, ...extra];
-  const add = (v) => { if (v >= half && set.every((q) => Math.abs(q - v) > 0.3)) set.push(v); };
+  const set = [half];
+  const add = (v, gap = 0.3) => { if (v > half && set.every((q) => Math.abs(q - v) > gap)) set.push(v); };
+  for (const v of extra) add(v, 0.12); // two segments may name the same kerb
   for (const v of [0.3, 1.2, 2.4, 3.8, 5.4, 7.2]) add(half + v);
   for (let v = half + 9.4; v < 64; v += v < half + 30 ? 2.8 : 3.8) add(v);
   for (const v of [66, 72, 79, 87, 96, 107, 120, 135, 153, 175, 201, 233, 272, 322, 390, 480, 600]) add(v);
@@ -49,17 +50,20 @@ export class Terrain {
     return row;
   }
 
+  // returns the change of height; this.hollow says how deep in a gully (-1) or high on a spur (1) it is
   relief(s, d, y, slope, scale) {
     const a = Math.abs(d), half = this.half;
+    this.hollow = 0;
     if (scale <= 0.01 || a <= half + 4) return 0;
     let k = smooth(0.2, 0.72, slope) * scale * smooth(half + 4, half + 12, a);
     k *= smooth(this.level + 0.5, this.level + 1.8, y); // nothing moves at or under the water
     if (k <= 0) return 0;
     const side = d < 0 ? 3 : 8;
-    const amp = Math.min(3.6, 0.8 + (a - 10) * 0.05) + smooth(90, 230, a) * 6;
+    const amp = Math.min(3.6, 0.8 + (a - 10) * 0.05) + smooth(80, 210, a) * 9;
     const u = s + fbm(s / 27 + side, a / 33, 2) * 11 + a * 0.3 * fbm(a / 61, side);
     const fine = 1 - smooth(45, 95, a); // columns are too far apart out there for anything small
-    let h = (ridged(u / (17 + a * 0.22), a / (85 + a * 0.6) + side, 3) - 0.55) * amp * 1.7;
+    let h = (ridged(u / (19 + a * 0.24), a / (85 + a * 0.6) + side, 3) - 0.55) * amp * 1.8;
+    this.hollow = Math.max(-1, Math.min(1, h / amp)) * k;
     h += Math.max(0, noise(s / 23 + side, a / (17 + a * 0.12)) - 0.56) * amp * 2.2; // crags standing proud
     if (fine > 0) {
       h += (ridged(u / 6.5 + 31, a / 23, 2) - 0.55) * Math.min(1.5, amp * 0.55) * fine;
@@ -72,6 +76,22 @@ export class Terrain {
       }
     }
     return h * k;
+  }
+
+  // Terraces (flat, riser, flat): made by hand, and often paved or walled over by the place, so they are
+  // left exactly as given.
+  stepped(heights, j) {
+    const off = this.offsets;
+    let changes = 0, state = -1;
+    for (let c = Math.max(1, j - 5); c <= Math.min(off.length - 1, j + 5); c++) {
+      if (Math.abs(off[c]) <= this.half || Math.abs(off[c - 1]) <= this.half) continue;
+      const slope = Math.abs(heights[c] - heights[c - 1]) / (off[c] - off[c - 1]);
+      const now = slope < 0.08 ? 0 : slope > 0.3 ? 1 : -1;
+      if (now < 0) continue;
+      if (state >= 0 && now !== state) changes++;
+      state = now;
+    }
+    return changes >= 2;
   }
 
   row(r) {
@@ -95,17 +115,42 @@ export class Terrain {
         canopy = look.forest * smooth(80, 150, a) * smooth(-0.16, 0.1, fbm(s / 140 + 3, d / 110, 3))
           * smooth(0.06, 0.2, slope) * (1 - smooth(110, 170, mid[j] - this.roadY(s)));
       }
-      const scale = paint(look.mix, look.steep, canopy, look.shade ?? 1, row, j) * (look.relief ?? 1);
+      let scale = paint(look.mix, look.steep, canopy, look.shade ?? 1, row, j) * (look.relief ?? 1);
+      if (a > this.half + 4 && Math.abs(d) < 160 && this.stepped(mid, j)) {
+        scale = 0;
+        row.stone[j * 4 + 3] = 0; // earth banks, not crags
+      }
       let y = mid[j];
       if (a > this.half) {
         y += this.relief(s, d, y, slope, scale);
         if (mid[j] > this.level + 0.4) y = Math.max(y, this.level + 0.35);
+        this.erode(row, j);
       }
       row.y[j] = y;
       row.verge[j] = look.verge ?? 0;
     }
     this.rows.set(r, row);
     return row;
+  }
+
+  // spurs catch the light and dry out; gullies are shaded and full of fallen stone
+  erode(row, j) {
+    const h = this.hollow;
+    if (!h) return;
+    const k = 1 + 0.24 * h;
+    for (let c = 0; c < 3; c++) { row.tint[j * 3 + c] *= k; row.stone[j * 4 + c] *= k; }
+    if (h < -0.2 && row.stone[j * 4 + 3] > 0.5) {
+      const share = Math.min(0.55, (-h - 0.2) * 1.2), W = j * LAYERS;
+      for (let c = 0; c < LAYERS; c++) row.w[W + c] *= 1 - share;
+      row.w[W + SURF.stony] += share;
+    }
+  }
+
+  // works out a few rows of chunk k before it is needed, so that building it does not stall a frame
+  prepare(k, count = 2) {
+    for (let r = k * ROWS - 1; r <= (k + 1) * ROWS + 1 && count > 0; r++) {
+      if (!this.rows.has(r)) { this.row(r); count--; }
+    }
   }
 
   // the height of the drawn ground at any point

@@ -47,6 +47,52 @@ const PARKED_MIX = {
   iceland: { suv: 30, hatch: 28, lifted: 14, wagon: 12, sedan: 10, pickup: 5, camper: 6 },
 };
 const HEAVY = new Set(['bus', 'boxtruck', 'semiUS', 'semiEU']);
+
+// What "a scooter" and "a motorbike" look like from country to country (and in one city).
+// The type keeps its behaviour; only the model, its riders and its load differ.
+const BIKE_MODELS = {
+  vn: {
+    scooter: [['cub', 34], ['cub2', 18], ['scooter', 22], ['scooter2', 14], ['cubCargo', 5], ['cubBasket', 4], ['cubBox', 3]],
+    moto: [['cub', 5], ['cub2', 3], ['moto', 2], ['moto2', 1], ['cubCargo', 1]],
+  },
+  'vn-saigon': { scooter: [['cub', 30], ['cub2', 18], ['scooter', 24], ['scooter2', 16], ['cubBlossom', 6], ['cubBox', 5], ['cubCargo', 3]] },
+  th: { scooter: [['scooter', 30], ['scooter2', 14], ['cub', 30], ['cub2', 14], ['cubBox', 6], ['cubCargo', 4]], moto: [['cub', 4], ['moto', 3], ['moto2', 2]] },
+  id: { scooter: [['scooter', 40], ['scooter2', 24], ['cub', 24], ['cub2', 10], ['cubBasket', 4]], moto: [['cub', 4], ['moto', 3], ['moto2', 2]] },
+  in: { scooter: [['scooter', 40], ['scooter2', 26], ['cub', 8], ['cubCargo', 4]], moto: [['moto', 10], ['moto2', 7], ['cubCargo', 1]] },
+  np: { scooter: [['scooter', 40], ['scooter2', 22]], moto: [['moto', 10], ['moto2', 7]] },
+  cn: { scooter: [['scooter', 40], ['scooterBox', 20], ['scooter2', 10], ['cubCargo', 6]] },
+  kr: { scooter: [['scooter', 6], ['scooterBox', 2], ['cubBox', 3]] },
+  japan: { scooter: [['scooter', 6], ['cub', 4], ['cubBox', 2]] },
+  any: { scooter: [['scooter', 8], ['scooter2', 2], ['scooterBox', 1]], moto: [['moto', 6], ['moto2', 1]] },
+};
+
+// Vehicles that the destination packs name as their own and that are drawn here instead, so that they
+// have glazing, riders, wheels that turn and lamps: by the pack's part name.
+const LOCAL_MODELS = {
+  enl_bus: { build: 'decker', paint: '#ad131b', paint2: '#e6dcb8', metal: 0.12, wide: true },
+  sg_bus: { build: 'decker', paint: '#3d8c35', paint2: '#e9eae4', metal: 0.12, wide: true },
+  se_bus: { build: 'bus', paint: '#1f55a5', paint2: '#e8e8e4', metal: 0.1, wide: true },
+  enl_cab: { build: 'cab', paint: '#0c0e11', paint2: '#0c0e11', metal: 0.55, wide: true },
+  ecz_tram: { build: 'tram', paint: '#b01a1c', paint2: '#e8e0c4', metal: 0.12, wide: true },
+  lx_tram: { build: 'tramOld', paint: '#e6ab12', paint2: '#efe6c8', metal: 0.1, wide: true },
+  am_ape: { build: 'ape', paint: '#2f6f8f', paint2: '#2f6f8f', metal: 0.2 },
+  bk_tuktuk: { build: 'tuktuk', paint: '#1c4a9a', paint2: '#f0bd1a', metal: 0.3 },
+  ag_autoT: { build: 'auto', paint: '#1f7a3a', paint2: '#e8b616', metal: 0.15 },
+  ag_autoT2: { build: 'auto2', paint: '#1c6236', paint2: '#e4dcc0', metal: 0.15 },
+  jp_autoT: { build: 'auto', paint: '#1f7a3a', paint2: '#e8b616', metal: 0.15 },
+  kl_autoT: { build: 'auto2', paint: '#111316', paint2: '#e8b616', metal: 0.3 },
+  ag_rickT: { build: 'rickshaw', paint: '#1d4a8a', paint2: '#a8261c', metal: 0.3 },
+  jp_rickT: { build: 'rickshaw', paint: '#8a2a2a', paint2: '#1f6a8a', metal: 0.3 },
+  vn1_cyclo: { build: 'cyclo', paint: '#1f3f7a', paint2: '#c9c2a8', metal: 0.4 },
+  kb_songthaew: { build: 'songthaew', paint: '#e6e4de', paint2: '#1c62a8', metal: 0.15, wide: true },
+  kb_sidecar: { build: 'sidecar', paint: '#1c3a6a', paint2: '#c8241a', metal: 0.45 },
+  gw_trike: { build: 'trike', paint: '#a3261c', paint2: '#e9e9e6', metal: 0.25 },
+  gl_ebike: { build: 'ebike', paint: '#2a7a86', paint2: '#e9e9e6', metal: 0.35 },
+  sh_ebike: { build: 'courierCn', paint: '#1a1c20', paint2: '#e8b81a', metal: 0.35 },
+  se_delivery: { build: 'courierKr', paint: '#22252a', paint2: '#c8241a', metal: 0.4 },
+  bl_scooter: { build: 'sarong', paint: '#7a1c22', paint2: '#16181c', metal: 0.45 },
+  bl_pickup: { build: 'bandPickup', paint: '#2a5a3a', paint2: '#2a5a3a', metal: 0.4, wide: true },
+};
 const BIKES = new Set(['moto', 'scooter', 'bicycle']);
 
 // colour, how metallic, weight
@@ -241,12 +287,9 @@ export class Traffic {
   // half, laneWidth, lanes, oneWay, mix: {type: weight}, taxi: [paint, paint2], density: 0..1, speed: m/s,
   // locals: [{ geometry, material, kmh, share, lane: 'edge'|'road', oneWay }] }
   setProfile(profile) {
+    // the vehicles of a destination are built for it: drop them on the way out
+    for (const [key, k] of this.kinds) if (k.local || k.model || this.profile) this.dropKind(key, k);
     this.profile = profile;
-    for (const [key, k] of this.kinds) {
-      if (!k.local) continue;
-      for (const L of k.lods) for (const mesh of L.meshes) { this.root.remove(mesh); mesh.dispose(); }
-      this.kinds.delete(key);
-    }
     if (profile) {
       const lw = profile.laneWidth, two = profile.lanes < 4;
       this.OUT = two ? lw / 2 : lw * 1.5;
@@ -259,11 +302,35 @@ export class Traffic {
 
   get style() { return this.profile ? this.profile.style : region().id; }
   get keep() { return this.profile ? this.profile.keep : region().leftHand ? -1 : 1; }
+  get country() { return this.profile ? this.profile.id.slice(0, 2) : null; }
   get twoLane() { return !!this.profile && this.profile.lanes < 4; }
   get wide() { return !this.profile || this.profile.half >= 4.5; }
 
   /* ---------------- geometry ---------------- */
   // people's own vehicles of a destination (cyclo, ox cart, e-bike), drawn from the pack's parts
+  bikeModels(type) {
+    const table = (this.profile && (BIKE_MODELS[this.profile.id]?.[type] ?? BIKE_MODELS[this.country]?.[type])) ||
+      (!this.profile && this.style === 'japan' && BIKE_MODELS.japan[type]) || BIKE_MODELS.any[type];
+    return table || [[type, 1]];
+  }
+
+  localModel(type) {
+    return type.startsWith('local:') ? LOCAL_MODELS[this.profile.locals[Number(type.slice(6))].part] : null;
+  }
+
+  dropKind(key, k) {
+    for (const L of k.lods) {
+      for (const mesh of L.meshes) {
+        this.root.remove(mesh);
+        if (!k.local) mesh.geometry.dispose(); // a pack's own geometry stays the pack's
+        mesh.dispose();
+      }
+    }
+    k.material?.userData.sheet?.dispose();
+    if (!k.local) k.material?.dispose();
+    this.kinds.delete(key);
+  }
+
   localKind(type) {
     const key = `${type}:${this.profile.id}`;
     let k = this.kinds.get(key);
@@ -283,18 +350,20 @@ export class Traffic {
     return k;
   }
 
+  // type: a kind of the mix, a bike model, or 'local:n'
   kind(type) {
-    if (type.startsWith('local:')) return this.localKind(type);
-    const id = this.style, left = this.keep < 0;
+    const model = this.localModel(type);
+    if (type.startsWith('local:') && !model) return this.localKind(type);
+    const id = this.style, left = this.keep < 0, country = this.country;
     const scene = type === 'bus' ? this.sceneName() : '';
-    const key = `${type}:${id}:${scene}:${left ? 'l' : 'r'}`;
+    const key = `${type}:${id}:${scene}:${left ? 'l' : 'r'}:${model ? this.profile.id : country ?? ''}`;
     let k = this.kinds.get(key);
     if (k) return k;
-    const build = type === 'semiUS' ? 'tractorUS' : type === 'semiEU' ? 'tractorEU' : type;
-    k = { key, type, region: id, lods: [] };
+    const build = model ? model.build : type === 'semiUS' ? 'tractorUS' : type === 'semiEU' ? 'tractorEU' : type;
+    k = { key, type, region: id, lods: [], model };
     for (const lod of [0, 1, 2]) {
-      const v = buildVehicle(build, id, scene, lod, left);
-      if (lod === 0) Object.assign(k, { wheels: v.wheels, front: v.front, rear: v.rear, hw: v.half, height: v.height, head: v.head, tail: v.tail, kingpin: v.kingpin });
+      const v = buildVehicle(build, id, model?.build === 'bus' ? 'city' : scene, lod, left, country);
+      if (lod === 0) Object.assign(k, { wheels: v.wheels, front: v.front, rear: v.rear, hw: v.half, height: v.height, head: v.head, tail: v.tail, kingpin: v.kingpin, pedal: v.pedal });
       k.lodWheels ||= [];
       k.lodWheels.push(v.wheels);
       const capacity = lod ? 140 : 40;
@@ -302,8 +371,8 @@ export class Traffic {
       // far away the windows are simply dark gloss inside the same mesh
       const body = lod && v.glass ? mergeGeometries([v.body, v.glass]) : v.body;
       // each type wears its own side sheet; the two closer models share it
-      if (lod === 0) k.material = this.mats.forVehicle(v.sheet, type === 'bicycle');
-      const material = lod < 2 ? k.material : type === 'bicycle' ? this.mats.pedal : this.mats.body;
+      if (lod === 0) k.material = this.mats.forVehicle(v.sheet, v.pedal);
+      const material = lod < 2 ? k.material : v.pedal ? this.mats.pedal : this.mats.body;
       const mesh = instanced(body, material, capacity, attrs);
       mesh.castShadow = lod === 0;
       mesh.receiveShadow = true;
@@ -384,9 +453,9 @@ export class Traffic {
 
   spawn(lane, s, scene, cruise) {
     const type = this.pickType(lane, scene);
-    const k = this.kind(type);
+    const k = this.kind(BIKES.has(type) && type !== 'bicycle' ? weighted(this.bikeModels(type), random())[0] : type);
     const trailer = type.startsWith('semi') ? this.kind('trailer') : null;
-    const colors = livery(type, random(), random(), this.style, this.profile?.taxi);
+    const colors = k.model ?? livery(type, random(), random(), this.style, this.profile?.taxi);
     const v0 = this.desired(type, lane.dir, lane.u, scene, cruise);
     const car = {
       type, k, trailer, dir: lane.dir, s, p: s * lane.dir, u: lane.u, u1: lane.u, off: 0, lc: null,
@@ -442,7 +511,9 @@ export class Traffic {
       if (bikes) out.push({ dir, u: this.EDGE, key: `${dir}:${this.EDGE}` });
     }
     (p?.locals || []).forEach((item, local) => {
-      const u = item.lane === 'road' ? this.OUT : p.half - 0.35;
+      // full width vehicles belong in the lane; narrow ones hug the edge without hanging over the kerb
+      const model = LOCAL_MODELS[item.part];
+      const u = item.lane === 'road' || model?.wide ? this.OUT : model ? p.half - 0.8 : p.half - 0.35;
       for (const dir of item.oneWay || p.oneWay ? [1] : [1, -1]) out.push({ dir, u, local, key: `l${local}:${dir}` });
     });
     return out;
@@ -486,16 +557,7 @@ export class Traffic {
     this.recent = [id, ...(this.recent || []).filter((r) => r !== id)].slice(0, 2);
     for (const [key, k] of this.kinds) {
       if (k.local || this.recent.includes(k.region)) continue;
-      for (const L of k.lods) {
-        for (const mesh of L.meshes) {
-          this.root.remove(mesh);
-          mesh.geometry.dispose();
-          mesh.dispose();
-        }
-      }
-      k.material.userData.sheet?.dispose();
-      k.material.dispose();
-      this.kinds.delete(key);
+      this.dropKind(key, k);
     }
   }
 
@@ -517,8 +579,12 @@ export class Traffic {
   prepare() {
     const types = new Set(this.profile ? this.mix().map(([type]) => type)
       : [...Object.keys(MIX[this.style]), ...Object.keys(PARKED_MIX[this.style]), 'taxi']);
-    for (const type of types) this.kind(type);
-    this.kind('trailer');
+    for (const type of types) {
+      if (type === 'scooter' || type === 'moto') for (const [model] of this.bikeModels(type)) this.kind(model);
+      if (type !== 'scooter' && type !== 'moto' || !this.profile) this.kind(type);
+    }
+    if (types.has('semiUS') || types.has('semiEU')) this.kind('trailer');
+    (this.profile?.locals || []).forEach((item, i) => this.kind(`local:${i}`));
     for (const lod of [0, 1]) for (const k of ['alloy', 'steel', 'truck', 'offroad', 'moto', 'bicycle']) this.wheelMesh(k, lod);
   }
 
@@ -773,7 +839,7 @@ export class Traffic {
       c.s = c.p * c.dir;
       c.brake += ((c.a < -1.3 || c.v < 0.5 ? 1 : 0) - c.brake) * min(1, dt * 10);
       c.spin += c.v * dt;
-      if (c.type === 'bicycle') c.phase = (c.phase + (c.v * dt) / 0.34 / 2.4) % (PI * 2);
+      if (c.type === 'bicycle' || c.k.pedal) c.phase = (c.phase + (c.v * dt) / 0.34 / 2.4) % (PI * 2);
     }
   }
 
@@ -1021,7 +1087,8 @@ export class Traffic {
       const length = c.front + c.rear;
       if (dist > 30 + length && !inView(x, y + 1, z - (c.dir * (c.front - c.rear)) / 2, length * 0.75)) continue;
       const near = this.lodScale * this.reach;
-      const lod = dist < (55 + (c.trailer ? 15 : 0)) * near ? 0 : dist < 150 * near ? 1 : 2;
+      // two wheelers are small and dense: their fine model is only needed close by
+      const lod = dist < (BIKES.has(c.type) ? 32 : 55 + (c.trailer ? 15 : 0)) * near ? 0 : dist < 150 * near ? 1 : 2;
       const right = c.lc ? ((c.lc.to - c.lc.from) * keep > 0 ? 1 : 0) : 0;
       const state = [c.lc ? 1 - right : 0, right, c.brake, 1];
       // the matrix is shared scratch space, so keep a copy while wheels are placed
@@ -1030,7 +1097,7 @@ export class Traffic {
       this.wheels(c.k.lodWheels[lod], lod && 1, body, c.spin);
       this.contact(body, c.k.front, c.k.rear, c.k.hw);
       this.lamps(body, c.trailer ? { head: c.k.head } : c.k, night, c.brake);
-      if (night > 0.45 && c.type !== 'bicycle' && !c.k.local && dist < 260 && this.pools.count < 96) {
+      if (night > 0.45 && c.type !== 'bicycle' && !c.k.local && !c.k.pedal && dist < 260 && this.pools.count < 96) {
         t.m2.makeScale(BIKES.has(c.type) ? 3 : 5, 1, c.type === 'scooter' ? 10 : 18);
         t.m2.setPosition(0, 0.03, -c.k.front - 0.1);
         this.pools.setMatrixAt(this.pools.count++, t.m2.premultiply(body));
@@ -1059,7 +1126,7 @@ export class Traffic {
         if (dist > 460) continue;
         if (dist > 22 && !inView(x, c.y + 1, z, c.front + 1)) continue;
         const near = this.lodScale * this.reach;
-        const lod = dist < 55 * near ? 0 : dist < 130 * near ? 1 : 2;
+        const lod = dist < (BIKES.has(c.type) ? 30 : 55) * near ? 0 : dist < 130 * near ? 1 : 2;
         const M = this.pose(c.s, c.d, c.dir, 1.3, 1.3, c.y, 0, 0, c.lean);
         if (dist < 40) {
           const g = (c.group ||= new THREE.Object3D());

@@ -8,13 +8,14 @@ import { place, region } from './regions.js';
 import { parkingBay } from './parking.js';
 import { initStructures } from './structures.js';
 import { weatherize } from './weather.js';
-import { Forest, plantMaterial, swayByHeight, clumpGeometry } from './vegetation.js';
+import { Forest, plantMaterial, swayByHeight } from './vegetation.js';
+import { groundMaterial } from './ground.js';
+import { Terrain, columns } from './ground-terrain.js';
+import { coverChunk } from './ground-cover.js';
 
 export const CHUNK = 80;
 const AHEAD = 13, BEHIND = 2, DETAIL_AHEAD = 4;
-const FLOWERS = ['lupine', 'poppy', 'daisy', 'yellow'];
-const SWARDS = ['grass_a', 'grass_b'];
-const NEAR_ONLY = ['grass0', 'grass1', 'grass2', 'grass3', 'grass4', 'fern0', 'fern1', 'fern2', 'fern3', ...SWARDS, ...FLOWERS];
+const NEAR_ONLY = ['grass0', 'grass1', 'grass2', 'grass3', 'grass4', 'fern0', 'fern1', 'fern2', 'fern3'];
 
 let lighting, M, G, structures, surface, forest;
 const white = new THREE.Color('#ffffff');
@@ -25,32 +26,6 @@ const rgb = (r, g, b) => new THREE.Color(r, g, b);
 const groundPlant = (map, color = '#ffffff') => plantMaterial({
   map, color, side: THREE.DoubleSide, alphaTest: 0.28, alphaToCoverage: true, envMapIntensity: 0.45,
 }, { leaves: true });
-
-// sand / forest floor / paving / meadow are blended by weight; whatever is left is bare rock
-function groundMaterial(T) {
-  const m = new THREE.MeshStandardMaterial({ map: T.sand, normalMap: T.groundNor, vertexColors: true, roughness: 0.95 });
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, {
-      uGround: { value: T.ground }, uPaving: { value: T.paving }, uMeadow: { value: T.meadow }, uRock: { value: T.rock },
-    });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 splat; varying vec4 vSplat; varying float vHeight;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat; vHeight = position.y;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>',
-        '#include <common>\nuniform sampler2D uGround, uPaving, uMeadow, uRock; varying vec4 vSplat; varying float vHeight;')
-      .replace('#include <map_fragment>', `
-        float stone = clamp(1. - dot(vSplat, vec4(1.)), 0., 1.);
-        vec3 albedo = texture2D(map, vMapUv).rgb * vSplat.x + texture2D(uGround, vMapUv).rgb * vSplat.y
-          + texture2D(uPaving, vMapUv).rgb * vSplat.z + texture2D(uMeadow, vMapUv * .5).rgb * vSplat.w
-          + texture2D(uRock, vec2(vMapUv.y * .45, vHeight / 11.)).rgb * stone
-          * (1. + .28 * sin(vHeight * .83) * sin(vHeight * .29 + 1.3));
-        // large soft patches hide the texture repeating
-        float patches = texture2D(uGround, vMapUv * .061).g;
-        diffuseColor.rgb *= albedo * (.65 + patches * 1.6);`);
-  };
-  return m;
-}
 
 /* ---------- geometry ---------- */
 // Light leaf cards as if the whole crown were one rounded volume.
@@ -74,7 +49,6 @@ function scanned(part, crease) {
 }
 
 function build(A, scene) {
-  const T = A.tex;
   surface = createRoadSurface();
   const [glow, gg] = canvas(128, 128);
   const r = gg.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -83,7 +57,7 @@ function build(A, scene) {
 
   M = {
     road: surface.road,
-    ground: groundMaterial(T),
+    ground: groundMaterial(),
     rock: new THREE.MeshStandardMaterial({ map: A.models.boulder[0].map, roughness: 0.95 }),
     barrier: new THREE.MeshStandardMaterial({ map: A.models.barrier[0].map, roughness: 0.9 }),
     metal: new THREE.MeshStandardMaterial({ color: '#6d727c', roughness: 0.4, metalness: 0.85 }),
@@ -113,68 +87,28 @@ function build(A, scene) {
   };
   A.models.grass.forEach((p, i) => { G[`grass${i}`] = [swayByHeight(puff(scanned(p), 0, -0.1, 0)), groundPlant(p.map, '#d9d4a8')]; });
   A.models.fern.forEach((p, i) => { G[`fern${i}`] = [swayByHeight(puff(scanned(p), 0, -0.3, 0), 2), groundPlant(p.map)]; });
-  const petals = plantMaterial({
-    map: forest.cards, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: true, envMapIntensity: 0.5,
-  }, { leaves: true });
-  for (const name of FLOWERS) G[name] = [clumpGeometry(name), petals];
-  for (const name of SWARDS) G[name] = [clumpGeometry(name, 1.05), petals];
 }
 
 /* ---------- chunk generation ---------- */
-const OFFSETS = [-600, -300, -150, -90, -60, -48, -42, -36, -30, -25, -20, -14, -10, -7.6, -ROAD_HALF, ROAD_HALF, 7.6, 10, 14, 20, 25, 30, 36, 42, 48, 60, 90, 130, 180, 260, 400, 600];
-const STEP = 20; // segments per chunk
 const dummy = new THREE.Object3D();
+const FLORA = { usa: 'north-america', europe: 'europe', japan: 'asia', iceland: 'iceland' };
+const INLAND_WALK = { usa: [10.2, 17.8], europe: [9.3, 13.2], japan: [8.7, 11.3] }; // as in props.js
 
-function ribbon(s0, offsets, yFn, uvFn, extra, skip) {
-  const pos = [], uv = [], idx = [], attrs = {}, sizes = {};
-  const n = offsets.length;
-  for (let i = 0; i <= STEP; i++) {
-    const s = s0 + (i * CHUNK) / STEP;
-    for (const d of offsets) {
-      const y = yFn(s, d);
-      pos.push(roadX(s) + d, y, -(s - s0));
-      uv.push(...uvFn(s, d));
-      if (extra) for (const [k, v] of Object.entries(extra(s, d, y))) {
-        (attrs[k] ||= []).push(...v);
-        sizes[k] = v.length;
-      }
-    }
-  }
-  for (let i = 0; i < STEP; i++) {
-    for (let j = 0; j < n - 1; j++) {
-      if (skip === j) continue;
-      const a = i * n + j, b = a + 1, c = a + n, d = c + 1;
-      idx.push(a, b, c, b, d, c);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  for (const [k, v] of Object.entries(attrs)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, sizes[k]));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-// vertex colour = tint, splat = [sand, forest floor, paving, meadow], the rest is rock
+// per region: [beach layer, tint, inland layer, tint] and [mountain layer, tint, rock tint]
 const LAND = {
   usa: { coast: ['sand', [1, 1, 1], 'soil', [1, 1.05, 0.9]], hills: ['sand', [1.35, 0.72, 0.45], [1.5, 0.66, 0.42]] },
   europe: { coast: ['sand', [1, 0.95, 0.9], 'meadow', [1, 1.1, 0.85]], hills: ['meadow', [0.9, 1.35, 0.6], [1, 1.02, 1.05]] },
   japan: { coast: ['sand', [0.82, 0.78, 0.72], 'meadow', [0.8, 1.05, 0.65]], hills: ['meadow', [0.8, 1.1, 0.65], [0.75, 0.75, 0.72]] },
   iceland: { coast: ['sand', [0.13, 0.14, 0.17], 'meadow', [1.25, 1.2, 0.55]], hills: ['meadow', [1.2, 1.35, 0.45], [0.34, 0.36, 0.38]] },
 };
-const CHANNEL = { sand: 0, soil: 1, paving: 2, meadow: 3 };
 
+// what lies on the ground at a vertex, for ground-terrain.js
 function groundLook(s, d, y) {
   const [coast, city, hills] = biomeAt(s);
-  const land = LAND[region().id];
+  const id = region().id, land = LAND[id];
   const a = Math.abs(d);
-  const splat = [0, 0, 0, 0], color = [0, 0, 0];
-  const add = (channel, tint, weight) => {
-    if (channel) splat[CHANNEL[channel]] += weight;
-    for (let i = 0; i < 3; i++) color[i] += tint[i] * weight;
-  };
-  const verge = a < 9;
+  const mix = [];
+  const add = (layer, tint, w) => { if (w > 0) mix.push([layer, tint, w]); };
   // coast: beach on the sea side and by the road, greenery inland
   const [beachTex, beachTint, inTex, inTint] = land.coast;
   if (d < 0 || a < 12) add(beachTex, beachTint, coast);
@@ -184,26 +118,23 @@ function groundLook(s, d, y) {
   add('paving', [urban, urban, urban], city);
   // mountains: rock takes over on high or steep ground
   const [hillTex, hillTint, rockTint] = land.hills;
-  const rocky = region().id === 'usa' ? Math.min(1, Math.max(0, (y - roadY(s) - 1.5) / 4))
+  const rocky = id === 'usa' ? Math.min(1, Math.max(0, (y - roadY(s) - 1.5) / 4))
     : Math.min(1, Math.max(0, (y - roadY(s) - 22 + 9 * Math.sin(s / 33 + d / 11)) / 14));
-  add(verge ? 'sand' : hillTex, verge ? beachTint : hillTint, hills * (1 - rocky));
-  add(null, rockTint, hills * rocky);
-
-  const wet = y < 1.2 ? 0.55 : 1;
-  const shade = (verge ? 0.66 : 1) * wet;
-  return { color: color.map((c) => c * shade), splat };
+  const soft = hills * (1 - rocky);
+  if (a < 9) { add(hillTex, hillTint, soft * 0.65); add('sand', beachTint, soft * 0.35); }
+  else add(hillTex, hillTint, soft);
+  add('rock', rockTint, hills * rocky);
+  return {
+    mix, steep: hills > 0.5 ? rockTint : null, verge: 1 - city, relief: 1 - city,
+    forest: id === 'europe' || id === 'japan' ? hills : 0, shade: y < 1.2 ? 0.55 : 1,
+  };
 }
 
-function surfaceY(s, d) {
-  const step = CHUNK / STEP, s1 = Math.floor(s / step) * step, ts = (s - s1) / step;
-  let j = 0;
-  while (j < OFFSETS.length - 2 && d > OFFSETS[j + 1]) j++;
-  const d0 = OFFSETS[j], d1 = OFFSETS[j + 1], td = (d - d0) / (d1 - d0);
-  const at = (a, b) => (Math.abs(b) <= ROAD_HALF ? roadY(a) - 0.05 : groundY(a, b));
-  const near = at(s1, d0) + (at(s1, d1) - at(s1, d0)) * td;
-  const far = at(s1 + step, d0) + (at(s1 + step, d1) - at(s1 + step, d0)) * td;
-  return near + (far - near) * ts + (Math.abs(d) > ROAD_HALF ? lift(s) : 0);
-}
+const terrain = new Terrain({
+  chunk: CHUNK, offsets: columns(ROAD_HALF, [7.6]), half: ROAD_HALF,
+  roadX, roadY, base: groundY, describe: groundLook,
+});
+const surfaceY = (s, d) => terrain.surfaceY(s, d) + (Math.abs(d) > ROAD_HALF ? lift(s) : 0);
 
 function buildChunk(k) {
   const s0 = k * CHUNK;
@@ -215,8 +146,7 @@ function buildChunk(k) {
   group.add(...paved.meshes);
   owned.push(...paved.owned);
   detail.push(...paved.detail);
-  addMesh(ribbon(s0, OFFSETS, (s, d) => (Math.abs(d) <= ROAD_HALF ? roadY(s) - 0.05 : groundY(s, d)),
-    (s, d) => [(roadX(s) + d) / 6, (s - s0 + (k & 255) * CHUNK) / 6], groundLook, OFFSETS.indexOf(-ROAD_HALF)), M.ground);
+  addMesh(terrain.geometry(k), M.ground);
 
   let seed = k * 1009 + 7;
   const rnd = () => hash(seed++);
@@ -243,35 +173,7 @@ function buildChunk(k) {
       if (lift(s) <= 0.15 || Math.abs(d) >= 26.2) tree('bush', s, d, h, color, 1.15);
     }
   };
-  // wild flowers grow in drifts
-  const bloom = new THREE.Color(0.78, 0.76, 0.82);
-  const meadow = (name, drifts, each, from = 9, to = 30, size = 1) => {
-    for (let i = 0; i < drifts; i++) {
-      const s = inChunk(), d = side() * (from + Math.pow(rnd(), 1.5) * (to - from));
-      for (let j = 0; j < each; j++) {
-        const h = (0.45 + rnd() * 0.45) * size;
-        const sj = s + (rnd() - 0.5) * 7, dj = d + (rnd() - 0.5) * 4;
-        put(name, sj, Math.sign(d) * (8.4 + Math.abs(Math.abs(dj) - 8.4)), { rot: turn(), scale: [h * 1.15, h, h * 1.15], sink: 0.06, color: bloom });
-      }
-    }
-  };
-  // a carpet of grass clumps, thickest beside the road; the sea side of a coast stays bare
-  const sward = (count, color, to = 28, size = 1) => {
-    for (let i = 0; i < count; i++) {
-      const s = inChunk(), sd = coast > 0.5 ? 1 : side();
-      const d = sd * (8.4 + Math.pow(rnd(), 1.8) * (to - 8.4));
-      const h = (0.18 + rnd() * rnd() * 0.42) * size;
-      put(SWARDS[i & 1], s, d, { rot: turn(), scale: [h * 1.5, h, h * 1.5], sink: 0.04, color });
-    }
-  };
   const rock = (s, d, size, color) => put('rock', s, d, { rot: turn(), scale: uni(size), sink: 0.25, color });
-  const tufts = (count, color, size = 1) => {
-    for (let i = 0; i < count; i++) {
-      const s = inChunk(), sd = side();
-      const d = sd * (8.7 + Math.pow(rnd(), 1.7) * (sd < 0 && coast > 0.5 ? 9 : 30));
-      put(`grass${Math.floor(rnd() * 5)}`, s, d, { rot: turn(), scale: uni((3 + rnd() * 4) * size), sink: 0.06, color });
-    }
-  };
   const ferns = (count, chance) => {
     for (let i = 0; i < count; i++) {
       const s = inChunk(), d = side() * (10 + rnd() * 26);
@@ -290,7 +192,7 @@ function buildChunk(k) {
   // which scenery this chunk gets for planting; neighbours mix during a cross-fade
   const pick = rnd();
   const scene = pick < coast ? 'coast' : pick < coast + city ? 'city' : 'hills';
-  const dry = rgb(1.7, 1.25, 0.7), straw = rgb(1.6, 1.35, 0.65), redRock = rgb(3, 1.35, 0.85);
+  const redRock = rgb(3, 1.35, 0.85);
   const mossRock = rgb(0.55, 0.72, 0.3), darkRock = rgb(0.32, 0.34, 0.37);
   // desert leaves are dusty: grey sage and dry olive, never the green of a garden
   const sage = rgb(1.3, 0.98, 1.0), scrub = rgb(1.5, 1.02, 0.78);
@@ -303,19 +205,14 @@ function buildChunk(k) {
       for (let i = 0; i < 14; i++) tree('broad', inChunk(), 30 + rnd() * 100, 5 + rnd() * 5);
       shrubs(16, 11, 40, 1.4, undefined, inland);
       for (let i = 0; i < 8; i++) rock(inChunk(), -(24 + rnd() * 18), 0.5 + rnd() * rnd() * 3);
-      tufts(120);
-      sward(320, rgb(0.82, 0.8, 0.56), 22, 0.75);
     } else if (scene === 'city') {
       avenue('broad', 16, 6, 0.6);
       for (let i = 0; i < 2; i++) if (rnd() < 0.6) palm(s0 + 8 + i * 40, side() * (10.8 + rnd()));
     } else {
       for (let i = 0; i < 26; i++) rock(inChunk(), side() * (10 + rnd() * 45), 0.4 + rnd() * rnd() * 4, redRock);
-      tufts(150, dry, 0.7);
       shrubs(14, 9.5, 34, 1.1, sage);
-      sward(200, rgb(1.45, 0.92, 0.5), 30, 0.7);
       shrubs(10, 12, 80, 1.5, scrub);
       for (let i = 0; i < 5; i++) tree('airy', inChunk(), side() * (13 + rnd() * 30), 2.6 + rnd() * 2.4, rgb(1.12, 0.8, 0.72));
-      meadow('yellow', 3, 7, 9, 22, 0.7);
     }
   } else if (id === 'europe') {
     if (scene === 'coast') {
@@ -329,10 +226,6 @@ function buildChunk(k) {
       shrubs(14, 10, 45, 1.3, undefined, inland);
       for (let i = 0; i < 4; i++) palm(inChunk(), -(10 + rnd() * 2));
       for (let i = 0; i < 16; i++) rock(inChunk(), -(20 + rnd() * 20), 0.6 + rnd() * rnd() * 4);
-      tufts(130);
-      sward(600, rgb(0.92, 0.8, 0.46));
-      meadow('poppy', 4, 11);
-      meadow('daisy', 2, 8);
     } else if (scene === 'city') {
       avenue('broad', 9, 7, 0.85);
     } else {
@@ -340,11 +233,7 @@ function buildChunk(k) {
       for (let i = 0; i < 14; i++) tree('broad', inChunk(), side() * (13 + rnd() * 60), 5 + rnd() * 5, rgb(1.05, 1.12, 0.9));
       shrubs(16, 9.5, 28, 1.2);
       for (let i = 0; i < 10; i++) rock(inChunk(), side() * (12 + rnd() * 40), 0.4 + rnd() * rnd() * 2.5);
-      tufts(200, rgb(1, 1.25, 0.6));
-      sward(1300, rgb(0.56, 0.66, 0.38), 32);
       ferns(20, 0.6);
-      meadow('daisy', 4, 9);
-      meadow('yellow', 4, 9);
     }
   } else if (id === 'japan') {
     if (scene === 'coast') {
@@ -353,8 +242,6 @@ function buildChunk(k) {
       for (let i = 0; i < 8; i++) tree('fir', inChunk(), 30 + rnd() * 90, 7 + rnd() * 6, rgb(0.82, 0.95, 0.8));
       shrubs(14, 10, 40, 1.3, undefined, inland);
       for (let i = 0; i < 14; i++) rock(inChunk(), -(16 + rnd() * 24), 0.6 + rnd() * 2.2, rgb(0.7, 0.7, 0.68));
-      tufts(130);
-      sward(420, rgb(0.62, 0.7, 0.45), 24);
     } else if (scene === 'city') {
       avenue('sakura', 14, 5.5, 0.55);
     } else {
@@ -362,29 +249,17 @@ function buildChunk(k) {
       for (let i = 0; i < 26; i++) tree('sakura', inChunk(), side() * (18 + rnd() * 70), 6 + rnd() * 5);
       for (let i = 0; i < 80; i++) tree('fir', inChunk(), side() * (26 + Math.pow(rnd(), 1.3) * 130), 9 + rnd() * 10, rgb(0.78, 0.92, 0.8), 0.72);
       shrubs(10, 12, 30, 1.2);
-      tufts(150, rgb(1, 1.15, 0.7));
-      sward(1100, rgb(0.55, 0.66, 0.4), 30);
       ferns(30, 0.7);
-      meadow('yellow', 5, 11, 9, 24);
     }
   } else if (scene === 'coast') {
     for (let i = 0; i < 26; i++) rock(inChunk(), -(13 + rnd() * 30), 0.3 + rnd() * rnd() * 3, darkRock);
     for (let i = 0; i < 12; i++) rock(inChunk(), 12 + rnd() * 80, 0.5 + rnd() * 2.5, mossRock);
-    tufts(150, straw, 0.75);
-    sward(460, rgb(1.05, 0.86, 0.36), 30, 0.85);
-    meadow('lupine', 4, 18, 9, 40, 1.4);
   } else if (scene === 'city') {
     for (let i = 0; i < 4; i++) tree('broad', inChunk(), side() * (12 + rnd() * 20), 3 + rnd() * 2);
     shrubs(6, 10, 24, 1);
-    tufts(40, straw, 0.6);
-    meadow('lupine', 2, 10, 9, 16, 1.3);
   } else {
     for (let i = 0; i < 60; i++) rock(inChunk(), side() * (11 + Math.pow(rnd(), 1.4) * 80), 0.4 + rnd() * rnd() * 3.5, rnd() < 0.7 ? mossRock : darkRock);
-    tufts(230, straw, 0.65);
-    // dwarf birch and purple lupine fields
-    sward(1000, rgb(0.92, 0.82, 0.32), 36, 0.8);
     shrubs(10, 10, 50, 0.8, rgb(1.15, 1.05, 0.7));
-    meadow('lupine', 7, 26, 9, 48, 1.45);
   }
 
   // street lamps and the rest of the street furniture are props.js's work
@@ -409,6 +284,16 @@ function buildChunk(k) {
   structures.populate({
     region: id, weights: [coast, city, hills], k, s0, length: CHUNK, rnd, put, add, roadX, roadY: (s) => roadY(s) + lift(s), groundY: surfaceY,
   });
+
+  // grass, weeds, flowers and stones beside the road
+  // nothing grows through the paving of a town, a parking bay or the seaside footway that props.js lays
+  const walk = INLAND_WALK[id];
+  const nearBay = (s, d) => (Math.abs(d) < 13 && (lift(s) > 0.15 || parkingBay(s, Math.sign(d), 0.5)))
+    || (biomeAt(s)[0] > 0.5 && ((d < -8 && d > -12.7) || (walk && d > walk[0] - 0.3 && d < walk[1] + 0.3)));
+  const cover = coverChunk({ terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: nearBay, lift, rockMaterial: M.rock });
+  group.add(...cover.meshes);
+  detail.push(...cover.meshes);
+  owned.push(...cover.owned);
 
   // the light of the built-in buildings, reflector tabs on the posts, paper lanterns under the blossom
   owned.push(...lighting.chunk(group, { lists, parts: G, region: id, weights: [coast, city, hills], s0, roadX, roadY }));
@@ -469,7 +354,7 @@ export class World {
       c.owned.forEach((o) => o.dispose());
     }
     this.chunks.clear();
-    if (route) return;
+    terrain.reset();
   }
 
   // what a destination borrows: shared materials, parts and the forest
@@ -499,6 +384,8 @@ export class World {
       this.chunks.set(k, c);
       budget--;
     }
+    // nothing to build this frame: get the ground of the next chunk ready bit by bit
+    if (budget > 0) (route ? route.terrain : terrain).prepare(last + 1);
     for (const [k, c] of this.chunks) {
       c.group.position.z = -(k * CHUNK - origin);
       const near = this.details && k - here <= Math.min(DETAIL_AHEAD, quality.detailChunks) && here - k <= 1;

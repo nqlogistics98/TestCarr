@@ -4,6 +4,7 @@
 // for each set piece is recorded in that place's `authentic`.
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
+import { standIn } from '../vegetation.js';
 
 const { sides, flat, hills, coast, lake, river, terraces, clamp01, smooth, lerp, fbm, noise, ridged, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -474,7 +475,8 @@ function karst(b, rnd, { r = 34, h = 80, seg = 34, rings = 18, tufts = 260, blun
       const up = (N(i, j).y + N(i + 1, j + 1).y) / 2;
       // pale limestone shows in tall ragged streaks where the face is too steep for trees
       const streak = (c) => up < 0.42 && j > 1 && fbm(sx + c.x * 0.11 + c.z * 0.07, sz + c.z * 0.11 - c.x * 0.05 + c.y * 0.012) > 0.02;
-      const mat = (c) => (streak(c) ? `concrete${patchTone(rock, c, 0.09, 3 + sx)}` : `leaf${patchTone(veg, c, 0.055, 11 + sz)}`);
+      // photographed rock everywhere; where shrubs cling it is mossed over, all of one dark green
+      const mat = (c) => (streak(c) ? `rock${patchTone(rock, c, 0.09, 3 + sx)}` : `rock${veg[0]}`);
       const c0 = V().add(p).add(s).add(q).divideScalar(3), c1 = V().add(p).add(t).add(s).divideScalar(3), bare = streak(c0) || streak(c1), patch = fbm(sx + c0.x * 0.2, sz + c0.y * 0.2);
       b.tri(p, s, q, mat(c0), null, [N(i, j), N(i + 1, j + 1), N(i + 1, j)]);
       b.tri(p, t, s, mat(c1), null, [N(i, j), N(i, j + 1), N(i + 1, j + 1)]);
@@ -483,14 +485,10 @@ function karst(b, rnd, { r = 34, h = 80, seg = 34, rings = 18, tufts = 260, blun
     }
   }
   const size = (h + r) * 0.019 * tuft;
-  for (let k = 0; k < tufts && vegAt.length; k++) {
+  for (let k = 0; k < Math.round(tufts * 0.72) && vegAt.length; k++) {
     const [p, n] = vegAt[(rnd() * vegAt.length) | 0];
-    const c = p.clone().addScaledVector(n, size * 0.45).add(V((rnd() - 0.5) * size, (rnd() - 0.5) * size, (rnd() - 0.5) * size));
-    for (let q = 0; q < 3; q++) {
-      const nn = n.clone().add(V((rnd() - 0.5) * 0.9, 0.5 + rnd() * 0.5, (rnd() - 0.5) * 0.9)).normalize();
-      const u = V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(size), w = V().crossVectors(u, nn).normalize().multiplyScalar(size * 0.8);
-      card(b, c.clone().addScaledVector(u, -0.6), c.clone().add(w), c.clone().addScaledVector(u, 0.6), `leaf${veg[(k + q) % veg.length]}`, nn);
-    }
+    const c = p.clone().addScaledVector(n, size * 0.2).add(V((rnd() - 0.5) * size, (rnd() - 0.5) * size, (rnd() - 0.5) * size));
+    sprout(b, c.x, c.y - size * 0.55, c.z, size * (1.5 + rnd() * 1.3), rnd() < 0.7 ? 'camphor' : 'bush', { lod: 4, w: 1.15 });
   }
 }
 // a height field of karst towers for the far horizon
@@ -609,16 +607,31 @@ function shopfront(b, x0, x1, y0, z, fh, { bays = 3, wall = 'plaster', frame = '
 const every = (f, step, phase, fn) => {
   for (let s = Math.ceil((f.s0 - phase) / step) * step + phase; s < f.s0 + f.length; s += step) fn(s);
 };
+// a tree of the forest that grows out of a part: h metres tall, at (x, y, z) of what is being built
+const sprout = (b, x, y, z, h, species, extra) => { (b.sprouts ||= []).push({ at: V(x, y, z).applyMatrix4(b.matrix), h, species, ...extra }); };
 // parts registry of one destination: add(name, builder), lod(name, builder(far)), small(name, builder)
 function partsFor(kit, pk) {
   const parts = {};
+  const made = (fn) => {
+    let built;
+    const [geometry, material] = kit.make((b) => { built = b; fn(b); });
+    if (built.sprouts) geometry.userData.sprouts = built.sprouts;
+    return [geometry, material];
+  };
   return {
     parts,
-    add: (name, fn, extra) => { const [geometry, material] = kit.make(fn); parts[`${pk}_${name}`] = { geometry, material, ...extra }; },
-    lod: (name, fn, extra) => { parts[`${pk}_${name}`] = { ...kit.makeLod((b) => fn(b, false), (b) => fn(b, true)), ...extra }; },
-    small: (name, fn, extra) => { const [geometry, material] = kit.make(fn); parts[`${pk}_${name}`] = { geometry, material, detail: true, ...extra }; },
+    add: (name, fn, extra) => { const [geometry, material] = made(fn); parts[`${pk}_${name}`] = { geometry, material, ...extra }; },
+    lod: (name, fn, extra) => {
+      const [geometry, material] = made((b) => fn(b, false)), [lod] = kit.make((b) => fn(b, true));
+      parts[`${pk}_${name}`] = { geometry, material, lod, ...extra };
+    },
+    small: (name, fn, extra) => { const [geometry, material] = made(fn); parts[`${pk}_${name}`] = { geometry, material, detail: true, ...extra }; },
     // a soft or thin thing that must not throw shadows
-    light: (name, fn) => { const [geometry, material] = kit.make(fn); parts[`${pk}_${name}`] = { geometry, material, castShadow: false }; },
+    light: (name, fn) => { const [geometry, material] = made(fn); parts[`${pk}_${name}`] = { geometry, material, castShadow: false }; },
+    // a tree or bush: the forest draws it (see standIn in vegetation.js)
+    forest: (name, spec) => { parts[`${pk}_${name}`] = { geometry: standIn(spec), material: kit.material, castShadow: false }; },
+    // grass, rice and reeds: tufts of cards, only near the car
+    tuft: (name, spec) => { parts[`${pk}_${name}`] = { geometry: standIn(spec), material: kit.material, detail: true }; },
   };
 }
 // moving things of an event: list of { mesh, step(t, mesh) }
@@ -1033,16 +1046,16 @@ function greatwallInit(assets, kit) {
   const fu = board('福', { w: 0.5, h: 0.5, bg: '#c8201a', fg: '#f2c94a', size: 0.34, border: false, lit: 0.1 });
 
   // trees: the leaf colour comes from the planting tint
-  P.lod('tree', (b, far) => broadTree(b, kit.rng(3), { h: 7, r: 3, tones: GW_TONES, far, density: 0.8, fork: 0.28 }));
-  P.lod('tree2', (b, far) => broadTree(b, kit.rng(5), { h: 4.6, r: 2.4, tones: GW_TONES, far, clumps: 5, density: 0.8, fork: 0.16 }));
-  P.add('treefar', (b) => broadTree(b, kit.rng(6), { h: 6, r: 3.2, tones: GW_TONES, far: true, fork: 0.2 }), { castShadow: false });
-  P.add('grove', (b) => gwGrove(b, kit.rng(8)), { castShadow: false });
-  P.add('pgrove', (b) => gwPineGrove(b, kit.rng(9)), { castShadow: false });
-  P.lod('pine', (b, far) => flatPine(b, kit.rng(11), { h: 7.5, far }));
-  P.lod('persimmon', (b, far) => (far ? broadTree(b, kit.rng(12), { h: 5, r: 2.2, tones: ['leaf#e8861c', 'leaf#b0601c', 'leaf#6a4a22'], far: true, trunk: 'bark#5a4a3c' }) : gwPersimmon(b, kit.rng(12))));
-  P.lod('willow', (b, far) => willow(b, kit.rng(13), { far }));
-  P.small('grass', (b) => tuft(b, kit.rng(14), { h: 0.5, n: 13, tones: ['leaf#c8a848', 'leaf#a8862c', 'leaf#8a8a34'], heads: 'leaf#e8d49a' }));
-  P.small('bush', (b) => shrub(b, kit.rng(15), { r: 0.75, tones: ['leaf#d0661c', 'leaf#a8361a', 'leaf#7a4e1c'], n: 80, leaf: 0.17 }));
+  P.forest('tree', { species: 'autumn', h: 8 });
+  P.forest('tree2', { species: 'autumn', h: 5.4, w: 1.1 });
+  P.forest('treefar', { species: 'autumn', h: 7.5, lod: 1.6 });
+  P.forest('grove', { species: 'autumn', h: 8, lod: 2 });
+  P.forest('pgrove', { species: 'redpine', h: 8.5, lod: 2 });
+  P.forest('pine', { species: 'redpine', h: 8 });
+  P.forest('persimmon', { species: 'persimmon', h: 5.2 });
+  P.forest('willow', { species: 'willow', h: 7.5 });
+  P.tuft('grass', { clump: 'tussock', h: 0.72, w: 0.42, tint: '#dcc89c' });
+  P.forest('bush', { species: 'autumnbush', h: 1.25, w: 1.1 });
   P.add('rock', (b) => {
     const r = kit.rng(16), geo = new THREE.IcosahedronGeometry(1, 1), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) { const k = 0.75 + 0.5 * noise(p.getX(i) * 3.1 + p.getZ(i), p.getY(i) * 3.3); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k); }
@@ -1454,8 +1467,8 @@ const GREATWALL = {
           { kind: 'gw_persimmon', per100: 4, d: [6, 11], scale: [0.85, 1.15] },
           { kind: 'gw_tree', per100: 7, d: [18, 40], scale: [0.8, 1.2], tints: GW_AUTUMN },
           { kind: 'gw_treefar', per100: 30, d: [30, 110], scale: [0.9, 1.4], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_grove', per100: 16, d: [70, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_pgrove', per100: 5, d: [70, 330], scale: [0.9, 1.4], bias: 1 },
+          { kind: 'gw_grove', per100: 96, d: [70, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
+          { kind: 'gw_pgrove', per100: 40, d: [70, 330], scale: [0.9, 1.4], bias: 1 },
           { kind: 'gw_bush', per100: 24, d: [5, 24], scale: [0.6, 1.2] },
           { kind: 'gw_grass', per100: 91, d: [3.8, 14], scale: [0.7, 1.3] },
         ],
@@ -1467,8 +1480,8 @@ const GREATWALL = {
           { kind: 'gw_tree2', per100: 16, d: [5.5, 24], scale: [0.55, 1], tints: GW_AUTUMN },
           { kind: 'gw_pine', per100: 3, d: [7, 45], scale: [0.8, 1.25] },
           { kind: 'gw_treefar', per100: 56, d: [28, 110], scale: [0.8, 1.35], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_grove', per100: 22, d: [70, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_pgrove', per100: 6, d: [60, 300], scale: [0.9, 1.4], bias: 1 },
+          { kind: 'gw_grove', per100: 132, d: [70, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
+          { kind: 'gw_pgrove', per100: 48, d: [60, 300], scale: [0.9, 1.4], bias: 1 },
           { kind: 'gw_grass', per100: 91, d: [3.8, 15], scale: [0.7, 1.4] },
           { kind: 'gw_bush', per100: 46, d: [4.6, 30], scale: [0.6, 1.5] },
         ],
@@ -1481,9 +1494,9 @@ const GREATWALL = {
           { kind: 'gw_tree', per100: 7, d: [10, 40], side: 'left', scale: [0.6, 1], tints: GW_AUTUMN },
           { kind: 'gw_tree', per100: 16, d: [7, 40], side: 'right', scale: [0.75, 1.2], tints: GW_AUTUMN },
           { kind: 'gw_treefar', per100: 56, d: [28, 120], side: 'right', scale: [0.8, 1.35], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_grove', per100: 22, d: [80, 320], side: 'right', scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_grove', per100: 26, d: [215, 420], side: 'left', scale: [0.9, 1.4], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_pgrove', per100: 8, d: [215, 420], side: 'left', scale: [0.9, 1.4], bias: 1 },
+          { kind: 'gw_grove', per100: 132, d: [80, 320], side: 'right', scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
+          { kind: 'gw_grove', per100: 156, d: [215, 420], side: 'left', scale: [0.9, 1.4], tints: GW_AUTUMN, bias: 1 },
+          { kind: 'gw_pgrove', per100: 64, d: [215, 420], side: 'left', scale: [0.9, 1.4], bias: 1 },
           { kind: 'gw_bush', per100: 34, d: [4.6, 24], side: 'right', scale: [0.6, 1.4] },
           { kind: 'gw_grass', per100: 84, d: [3.8, 11], scale: [0.7, 1.4] },
         ],
@@ -1495,7 +1508,7 @@ const GREATWALL = {
           { kind: 'gw_tree2', per100: 14, d: [23, 60], side: 'right', scale: [0.7, 1.2], tints: GW_AUTUMN },
           { kind: 'gw_tree2', per100: 6, d: [5.5, 8.5], side: 'right', scale: [0.45, 0.75], tints: GW_AUTUMN },
           { kind: 'gw_treefar', per100: 50, d: [28, 120], scale: [0.8, 1.35], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_grove', per100: 20, d: [80, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
+          { kind: 'gw_grove', per100: 120, d: [80, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
           { kind: 'gw_grass', per100: 84, d: [3.8, 12], scale: [0.6, 1.2] },
           { kind: 'gw_bush', per100: 40, d: [4.6, 12], scale: [0.6, 1.2] },
         ],
@@ -1507,7 +1520,7 @@ const GREATWALL = {
           { kind: 'gw_tree2', per100: 22, d: [5.5, 30], scale: [0.6, 1.1], tints: GW_AUTUMN },
           { kind: 'gw_tree', per100: 10, d: [16, 50], scale: [0.7, 1.1], tints: GW_AUTUMN },
           { kind: 'gw_treefar', per100: 46, d: [34, 130], scale: [0.8, 1.35], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_grove', per100: 18, d: [80, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
+          { kind: 'gw_grove', per100: 108, d: [80, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
           { kind: 'gw_bush', per100: 60, d: [4.6, 26], scale: [0.6, 1.5] },
           { kind: 'gw_grass', per100: 70, d: [3.8, 12], scale: [0.6, 1.2] },
         ],
@@ -1518,7 +1531,7 @@ const GREATWALL = {
           { kind: 'gw_persimmon', per100: 6, d: [6, 18], scale: [0.85, 1.25] },
           { kind: 'gw_tree', per100: 14, d: [9, 40], scale: [0.75, 1.2], tints: GW_AUTUMN },
           { kind: 'gw_treefar', per100: 46, d: [30, 130], scale: [0.8, 1.35], tints: GW_AUTUMN, bias: 1 },
-          { kind: 'gw_grove', per100: 20, d: [80, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
+          { kind: 'gw_grove', per100: 120, d: [80, 340], scale: [0.8, 1.4], tints: GW_AUTUMN, bias: 1 },
           { kind: 'gw_bush', per100: 30, d: [4.6, 22], scale: [0.6, 1.3] },
           { kind: 'gw_grass', per100: 91, d: [3.8, 14], scale: [0.7, 1.4] },
         ],
@@ -1663,7 +1676,7 @@ function glMoonHill(b, rnd) {
         const patch = fbm(i * 0.34 + side * 7, j * 0.09);
         const ringNear = Math.hypot(a.p.x - hx, a.p.y - hy) < hr * 1.45;
         const bare = patch > 0.14 || ringNear && patch > -0.2;
-        const mat = bare ? `concrete${patchTone(rock, a.p, 0.07, 5)}` : `leaf${patchTone(veg, a.p, 0.045, 17)}`;
+        const mat = bare ? `rock${patchTone(rock, a.p, 0.07, 5)}` : `rock${veg[0]}`;
         if (side > 0) { b.tri(a.p, c.p, d.p, mat); b.tri(a.p, d.p, e.p, mat); } else { b.tri(a.p, d.p, c.p, mat); b.tri(a.p, e.p, d.p, mat); }
         if (!bare && (i + j) % 2 === 0) spots.push([a.p, side]);
       }
@@ -1684,13 +1697,9 @@ function glMoonHill(b, rnd) {
       limb(b, m, m.clone().add(V(0, -2.5 - rnd() * 4, 0)), 0.9, 0.1, 'rock#9a9280', 5);
     }
   }
-  for (let k = 0; k < 1100 && spots.length; k++) {
-    const [p, side] = spots[(rnd() * spots.length) | 0], size = 2.4 + rnd() * 1.8;
-    const c = p.clone().add(V((rnd() - 0.5) * 3, (rnd() - 0.5) * 3, side * (0.8 + rnd() * 1.6)));
-    for (let q = 0; q < 2; q++) {
-      const n = V((rnd() - 0.5), 0.6, side).normalize(), u = V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(size), w = V().crossVectors(u, n).normalize().multiplyScalar(size * 0.7);
-      card(b, c.clone().addScaledVector(u, -0.6), c.clone().add(w), c.clone().addScaledVector(u, 0.6), `leaf${veg[(k + q) % veg.length]}`, n);
-    }
+  for (let k = 0; k < 420 && spots.length; k++) {
+    const [p, side] = spots[(rnd() * spots.length) | 0], size = 3.6 + rnd() * 3;
+    sprout(b, p.x + (rnd() - 0.5) * 3, p.y - size * 0.45 + (rnd() - 0.5) * 2, p.z + side * (0.6 + rnd() * 1.2), size, rnd() < 0.7 ? 'camphor' : 'bush', { lod: 4, w: 1.15 });
   }
 }
 function glStoneBridge(b) {
@@ -1791,10 +1800,10 @@ function glNineHorse(b, rnd) {
     b.tri(P(i, j), P(i + 1, j), P(i + 1, j + 1), mat); b.tri(P(i, j), P(i + 1, j + 1), P(i, j + 1), mat);
   }
   for (let i = 0; i < nx; i++) b.quad(P(i, ny), P(i + 1, ny), P(i + 1, 0).setZ(-40), P(i, 0).setZ(-40), 'leaf#3a5522', { double: true });
-  for (let k = 0; k < 420; k++) {
+  for (let k = 0; k < 260; k++) {
     const i = (rnd() * nx) | 0, j = (ny * (0.45 + 0.55 * Math.sqrt(rnd()))) | 0;
     const p = P(i, Math.min(ny, j));
-    leaves(b, rnd, p.x, p.y, p.z + 1.2, 3, 2.2, 2, 3, 3.4, ['leaf#4c6b2a', 'leaf#3d5a24', 'leaf#31491f'], { shell: 0.3 });
+    sprout(b, p.x, p.y - 2, p.z + 1.4, 3.5 + rnd() * 3, rnd() < 0.6 ? 'camphor' : 'bush', { lod: 4, w: 1.2 });
   }
 }
 
@@ -1811,23 +1820,15 @@ function guilinInit(assets, kit) {
     const o = [{ r: 34, h: 104, blunt: 0.56 }, { r: 46, h: 88, blunt: 0.7, lean: 0.2 }, { r: 30, h: 122, blunt: 0.46, lean: 0.06 }, { r: 55, h: 72, blunt: 0.62 }][i];
     P.lod(`karst${i}`, (b, far) => karst(b, kit.rng(300 + i), far ? { ...o, seg: 15, rings: 8, tufts: 90, tuft: 2.4 } : { ...o, seg: 32, rings: 17, tufts: 560 }), { castShadow: false });
   }
-  for (let i = 0; i < 2; i++) P.lod(`bamboo${i}`, (b, far) => bambooClump(b, kit.rng(310 + i), { h: 9, canes: 14, far }));
-  P.lod('osmanthus', (b, far) => {
-    const r = kit.rng(320);
-    broadTree(b, r, { h: 4.6, r: 2.2, tones: ['leaf#4c6e2a', 'leaf#36561e', 'leaf#253c16'], far, fork: 0.2, clumps: 5 });
-    if (!far) leaves(b, r, 0, 3.2, 0, 2.3, 1.7, 2.3, 230, 0.13, ['fabric#f4b422', 'fabric#e89a14', 'fabric#d8880e'], { shell: 0.85 });
-  });
-  P.lod('camphor', (b, far) => broadTree(b, kit.rng(321), { h: 9.5, r: 4.4, tones: ['leaf#6a9032', 'leaf#4e7426', 'leaf#35541c'], far, clumps: 7 }));
-  P.add('camphorfar', (b) => broadTree(b, kit.rng(322), { h: 7.5, r: 3.6, tones: ['leaf#5a7e2e', 'leaf#466824', 'leaf#30501a'], far: true, fork: 0.2 }), { castShadow: false });
-  P.lod('pomelotree', (b, far) => {
-    const r = kit.rng(323);
-    broadTree(b, r, { h: 3.8, r: 1.9, tones: ['leaf#4a7426', 'leaf#35591c', 'leaf#264216'], fork: 0.18, clumps: 5, density: 0.65, far });
-    for (let i = 0; i < (far ? 0 : 22); i++) { const a = r() * TAU, k = 1 + r() * 0.8; ball(b, Math.cos(a) * k, 1.5 + r() * 1.8, Math.sin(a) * k, 0.15, r() < 0.5 ? 'paint#e8cc3a' : 'paint#d8c41e', { seg: 5, steps: 3 }); }
-  });
-  P.add('banana', (b) => banana(b, kit.rng(324)));
-  P.small('rice', (b) => tuft(b, kit.rng(325), { h: 0.55, n: 24, r: 0.55, tones: ['leaf#e8bc3a', 'leaf#d8a428', 'leaf#c8a43a'], heads: 'leaf#f4d466' }));
-  P.small('grass', (b) => tuft(b, kit.rng(326), { h: 0.5, n: 18, tones: ['leaf#8aae3a', 'leaf#6a9030', 'leaf#b4b448'] }));
-  P.small('reed', (b) => tuft(b, kit.rng(327), { h: 1.15, n: 20, r: 0.4, tones: ['leaf#7a9a3a', 'leaf#5e8030'], heads: 'leaf#d8ccae' }));
+  for (let i = 0; i < 2; i++) P.forest(`bamboo${i}`, { species: 'bamboo', h: 9.6 - i });
+  P.forest('osmanthus', { species: 'osman', h: 5.2, w: 1.05 });
+  P.forest('camphor', { species: 'camphor', h: 10 });
+  P.forest('camphorfar', { species: 'camphor', h: 8, lod: 1.8 });
+  P.forest('pomelotree', { species: 'lemon', h: 4.2, w: 1.15 });
+  P.forest('banana', { species: 'banana', h: 3.4 });
+  P.tuft('rice', { clump: 'rice', h: 0.74, w: 0.52, tint: '#d4d4a4' });
+  P.tuft('grass', { clump: 'grass_a', h: 0.52, w: 0.78 });
+  P.tuft('reed', { clump: 'tussock', h: 1.25, w: 0.72, tint: '#d4eab4' });
   P.add('straw', (b) => {
     b.lathe(0, 0, 0, [[0.2, -0.1], [0.62, 0.35], [0.5, 0.9], [0.2, 1.3], [0.02, 1.55]], 'thatch#d8b456', { seg: 11 });
     b.beam(V(0, 1.4, 0), V(0, 1.85, 0), 0.05, 'wood#7a5a30');
@@ -1902,7 +1903,9 @@ function guilinInit(assets, kit) {
       }
     },
     ninehorse(f) {
-      f.build((b) => glNineHorse(b, kit.rng(340)), f.at, -212, { face: 'road', y: -2 });
+      let green;
+      const hill = f.build((b) => { glNineHorse(b, kit.rng(340)); green = b.sprouts; }, f.at, -212, { face: 'road', y: -2 });
+      hill.geometry.userData.sprouts = green;
     },
     osmanthus(f) {
       for (let i = 0; i < 24; i++) {
@@ -2001,19 +2004,13 @@ function guilinInit(assets, kit) {
     },
     banyan(f) {
       // the ancient great banyan of Yangshuo, its roots dropping to the ground
-      f.build((b) => {
+      const ring = f.build((b) => {
         const r = kit.rng(347);
-        for (let i = 0; i < 9; i++) { const a = i * 0.7, k = i ? 1.1 : 0; tube(b, [V(Math.cos(a) * k * 1.6, -0.4, Math.sin(a) * k * 1.6), V(Math.cos(a) * k, 2.4, Math.sin(a) * k), V(Math.cos(a) * k * 0.7, 5, Math.sin(a) * k * 0.7)], i ? 0.45 : 0.9, i ? 0.25 : 0.7, 'bark#8a7a68', 8); }
-        const limbs = [];
-        for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU + r() * 0.4, k = 6 + r() * 5, end = V(Math.cos(a) * k, 7 + r() * 3.5, Math.sin(a) * k); tube(b, [V(0, 4.4, 0), V(Math.cos(a) * k * 0.45, 6.6 + r(), Math.sin(a) * k * 0.45), end], 0.42, 0.14, 'bark#857562', 7); limbs.push(end); }
-        for (const e of limbs.concat([V(0, 11.5, 0), V(3, 10.5, -2), V(-3, 10, 3)])) {
-          leaves(b, r, e.x, e.y + 1, e.z, 4.2, 2.3, 4.2, 300, 0.62, ['leaf#628a30', 'leaf#466c22', 'leaf#2c4a18']);
-          for (let k = 0; k < 7; k++) { const p = e.clone().add(V((r() - 0.5) * 5, 0, (r() - 0.5) * 5)); b.beam(p, V(p.x + (r() - 0.5), r() < 0.35 ? -0.3 : p.y - 2 - r() * 3, p.z), 0.035, 'bark#9a8a74'); }
-        }
         for (let i = 0; i < 16; i++) { const a = r() * TAU; b.quad(V(Math.cos(a) * 1.9, 2.4, Math.sin(a) * 1.9), V(Math.cos(a + 0.16) * 1.9, 2.4, Math.sin(a + 0.16) * 1.9), V(Math.cos(a + 0.16) * 1.95, 1.5, Math.sin(a + 0.16) * 1.95), V(Math.cos(a) * 1.95, 1.5, Math.sin(a) * 1.95), 'fabric#c8241a', { double: true }); }
         b.lathe(0, -0.6, 0, [[4.6, 0], [4.6, 0.9], [4.2, 0.95]], 'stone#a8a090', { seg: 18 });
         for (let i = 0; i < 5; i++) person(b, r, 3.6 + r() * 2, 0.0, -4 + i * 2, { pose: i % 2 ? 'sit' : 'stand' }, -1.6);
       }, f.at, -(f.half + 14), { y: f.roadY(f.at) - 0.2 });
+      ring.geometry.userData.sprouts = [{ at: V(0, -0.4, 0), species: 'banyan', h: 15 }];
     },
     waterwheel(f) {
       const s = f.at, d = f.half + 11;
@@ -2564,12 +2561,12 @@ function shanghaiInit(assets, kit) {
     },
   });
 
-  P.lod('plane', (b, far) => shPlane(b, kit.rng(311), { far }));
-  P.lod('plane2', (b, far) => shPlane(b, kit.rng(312), { far, reach: 4.4 }));
-  P.lod('camphor', (b, far) => broadTree(b, kit.rng(313), { h: 7, r: 3, tones: ['leaf#5a8a32', 'leaf#3e6a26', 'leaf#2a4a1c'], far }));
-  P.add('camphorfar', (b) => broadTree(b, kit.rng(314), { h: 8, r: 3.8, tones: ['leaf#4e7a2c', 'leaf#376020', 'leaf#24421a'], far: true, fork: 0.2 }), { castShadow: false });
-  P.small('hedge', (b) => shrub(b, kit.rng(315), { r: 0.6, tones: ['leaf#4e7a2c', 'leaf#376020', 'leaf#24421a'], n: 70, leaf: 0.14 }));
-  P.small('mum', (b) => shrub(b, kit.rng(316), { r: 0.42, tones: ['leaf#4e7a2c', 'leaf#376020', 'leaf#24421a'], bloom: 'fabric#f4c41e', n: 50, leaf: 0.12 }));
+  P.forest('plane', { species: 'plane', h: 11, w: 1.15 });
+  P.forest('plane2', { species: 'plane', h: 10, w: 1.1 });
+  P.forest('camphor', { species: 'camphor', h: 7.5 });
+  P.forest('camphorfar', { species: 'camphor', h: 9, lod: 1.8 });
+  P.forest('hedge', { species: 'bush', h: 0.85, w: 1.6 });
+  P.forest('mum', { species: 'azalea', group: 'gold', h: 0.62, w: 1.2 });
   for (let v = 0; v < 3; v++) {
     P.add(`lane${v}`, (b) => shShikumen(b, kit.rng(320 + v), v, null));
     P.add(`shop${v}`, (b) => shShikumen(b, kit.rng(325 + v), v, shops[v]));
@@ -2603,7 +2600,7 @@ function shanghaiInit(assets, kit) {
     b.cyl(0, 2.05, -6.8, 0.09, 0.06, 3.6, 'metal#22302a', { seg: 8 });
     for (const [x, y] of [[-0.5, 5.35], [0.5, 5.35], [0, 5.95]]) { b.beam(V(0, y - 0.3, -6.8), V(x, y - 0.1, -6.8), 0.05, 'metal#22302a'); ball(b, x, y, -6.8, 0.21, { l: 'paint', c: '#fff0c4', glow: 2.4 }, { seg: 9, steps: 6 }); }
   });
-  P.small('flowers', (b) => { const r = kit.rng(340); for (let x = -1.1; x < 1.2; x += 0.4) leaves(b, r, x, 0.14, 0, 0.3, 0.2, 0.3, 24, 0.11, ['fabric#e8341a', 'fabric#f4c41e', 'leaf#3e6a26'], { shell: 0.4 }); });
+  P.forest('flowers', { species: 'azalea', h: 0.42, w: 2.1 });
   P.add('lamp', (b) => {
     b.cyl(0, -0.2, 0, 0.13, 0.08, 8.4, 'metal#3a4248', { seg: 8 });
     b.beam(V(0, 7.6, 0), V(0, 8.3, 1.6), 0.08, 'metal#3a4248');
@@ -2623,7 +2620,7 @@ function shanghaiInit(assets, kit) {
     b.box(-40, -6, -5, 40, 1.4, 5, 'stone#8f887a');
     for (let x = -38; x <= 38; x += 4) ball(b, x, 2.6, 4.6, 0.4, { l: 'paint', c: '#ffd890', glow: 3 }, { seg: 6, steps: 3 });
     const r = kit.rng(341);
-    for (let x = -34; x <= 34; x += 8) leaves(b, r, x + r() * 3, 4.2, -2, 4.4, 3, 3.4, 40, 2.2, ['leaf#4e7a2c', 'leaf#376020', 'leaf#24421a'], { shell: 0.5 });
+    for (let x = -36; x <= 36; x += 4.5) sprout(b, x + r() * 3, 1.4, -3 + r() * 4, 5 + r() * 3.5, 'camphor');
   });
   P.add('lowblock', (b) => {
     for (const [x, w, h] of [[-26, 22, 26], [0, 24, 40], [27, 20, 20]]) b.at(x, 0, 0, 0, () => glassTower(b, w, 18, h, { tint: '#b4bec6', crown: false }));
@@ -3293,9 +3290,9 @@ function seChannel(b, rnd) {
   rail(b, -4, 4, -0.2, { mat: 'metal#3a4048', gap: 2, y: 0.18, h: 0.9 });
   // reeds at the water's edge
   for (let i = 0; i < 9; i++) { const x = -3.6 + rnd() * 7, z = rnd() < 0.5 ? -3.2 : -10.4; b.at(x, -4.6, z, rnd() * 6, () => tuft(b, rnd, { h: 1.2, n: 16, r: 0.4, tones: ['leaf#c8b860', 'leaf#9aa044'], heads: 'fabric#f0e6cc' })); }
-  for (let i = 0; i < 3; i++) { const x = -3 + rnd() * 6, z = rnd() < 0.5 ? -1.2 : -12.2; leaves(b, rnd, x, -3.4, z, 0.8, 0.55, 0.7, 26, 0.24, ['leaf#8ab03a', 'leaf#c8a832', 'leaf#5e8a30']); }
+  for (let i = 0; i < 3; i++) { const x = -3 + rnd() * 6, z = rnd() < 0.5 ? -1.2 : -12.2; sprout(b, x, -3.9, z, 0.8 + rnd() * 0.4, 'bush', { w: 1.3 }); }
   // maples and vines spilling over the top of the walls
-  if (rnd() < 0.8) leaves(b, rnd, -2 + rnd() * 4, -0.5, -13.0, 1.6, 0.8, 0.5, 40, 0.22, ['leaf#c85a1c', 'leaf#e0902a', 'leaf#7a9a34']);
+  if (rnd() < 0.8) sprout(b, -2 + rnd() * 4, -1.2, -13.0, 1.5, 'autumnbush', { w: 1.5 });
 }
 // stepping stones across the stream, with people sitting on the warm stone beside it
 function seChannelPeople(b, rnd) {
@@ -3361,29 +3358,16 @@ function seoulInit(assets, kit) {
     park: board('반포 한강공원', { w: 3.2, h: 0.6, bg: '#14503a', fg: '#ffffff', lit: 0.3 }),
   };
 
-  for (let v = 0; v < 2; v++) P.lod(`ginkgo${v}`, (b, far) => seGinkgo(b, kit.rng(401 + v), { h: 9 - v * 1.4, far }));
-  P.lod('pine', (b, far) => flatPine(b, kit.rng(404), { h: 7.5, far, bark: 'bark#a86848' }));
-  P.lod('maple', (b, far) => broadTree(b, kit.rng(405), { h: 6.4, r: 2.8, tones: ['leaf#d8321c', 'leaf#b02014', 'leaf#7a180c'], leaf: 0.3, far }));
-  P.lod('zelkova', (b, far) => broadTree(b, kit.rng(406), { h: 8.5, r: 3.6, tones: ['leaf#d08428', 'leaf#a8621c', 'leaf#6a4a1a'], far, fork: 0.3 }));
-  P.add('hillfar', (b) => broadTree(b, kit.rng(407), { h: 7, r: 3.6, tones: ['leaf#c87a22', 'leaf#9a4a1a', 'leaf#5a5a22'], far: true, fork: 0.2 }), { castShadow: false });
-  P.add('pinefar', (b) => flatPine(b, kit.rng(408), { h: 8, far: true }), { castShadow: false });
-  P.lod('persimmon', (b, far) => {
-    const r = kit.rng(409);
-    broadTree(b, r, { h: 4.6, r: 2.3, tones: ['leaf#b8741c', 'leaf#8a5a1c', 'leaf#5a4a18'], density: 0.34, clumps: 5, fork: 0.28, far });
-    for (let i = 0; i < (far ? 14 : 46); i++) { const a = r() * TAU, k = 0.7 + r() * 1.5; ball(b, Math.cos(a) * k, 2.2 + r() * 2.1, Math.sin(a) * k, far ? 0.15 : 0.11, i % 3 ? 'paint#f2841c' : 'paint#e85a14', { seg: 5, steps: far ? 2 : 3 }); }
-  });
+  for (let v = 0; v < 2; v++) P.forest(`ginkgo${v}`, { species: 'ginkgo', h: 9.8 - v * 1.4 });
+  P.forest('pine', { species: 'redpine', h: 8 });
+  P.forest('maple', { species: 'maple', group: 'red', h: 6.8, w: 1.1 });
+  P.forest('zelkova', { species: 'maple', group: 'orange', h: 9.2 });
+  P.forest('hillfar', { species: 'autumn', h: 8, lod: 1.8 });
+  P.forest('pinefar', { species: 'redpine', h: 8.5, lod: 1.8 });
+  P.forest('persimmon', { species: 'persimmon', h: 5 });
   P.small('fallen', (b) => seFallen(b, kit.rng(410)), { castShadow: false });
-  P.small('silver', (b) => { const r = kit.rng(411); tuft(b, r, { h: 1.35, n: 46, r: 0.42, tones: ['leaf#b8a860', 'leaf#9a9248'], heads: 'fabric#f4ecd8' }); });
-  P.small('cosmos', (b) => {
-    const r = kit.rng(412);
-    for (let i = 0; i < 17; i++) {
-      const x = (r() - 0.5) * 1.5, z = (r() - 0.5) * 1.5, y = 0.45 + r() * 0.45;
-      b.beam(V(x, 0, z), V(x, y, z), 0.012, 'leaf#5a7a34');
-      const c = pick(r, ['#f472a8', '#fbe4ec', '#d8307a', '#f472a8']);
-      for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU, q = a + 0.75; card(b, V(x, y, z), V(x + Math.cos(a) * 0.085, y + 0.02, z + Math.sin(a) * 0.085), V(x + Math.cos(q) * 0.085, y + 0.02, z + Math.sin(q) * 0.085), `fabric${c}`, V(0, 1, 0)); }
-      ball(b, x, y + 0.02, z, 0.025, 'paint#f4c81e', { seg: 4, steps: 2 });
-    }
-  });
+  P.tuft('silver', { clump: 'tussock', h: 1.6, w: 0.85 });
+  P.tuft('cosmos', { clump: 'daisy', h: 0.95, w: 0.65, tint: '#ff7ab8' });
   P.add('gate', (b) => seGate(b, names.plate));
   P.add('southgate', (b) => {
     seGate(b, names.south, { arches: [[0, 5]], half: 12, deep: 9, high: 6.6 });
@@ -3427,7 +3411,7 @@ function seoulInit(assets, kit) {
     b.box(-40, -6, -5, 40, 1.6, 5, 'stone#8f887a');
     const r = kit.rng(455);
     for (let x = -38; x <= 38; x += 4) ball(b, x, 2.6, 4.6, 0.42, { l: 'paint', c: '#ffd890', glow: 3 }, { seg: 6, steps: 3 });
-    for (let x = -34; x <= 34; x += 9) leaves(b, r, x, 4, -1, 4, 2.6, 3, 34, 2.2, ['leaf#8a7a2a', 'leaf#6a6a24', 'leaf#4a4a1c'], { shell: 0.5 });
+    for (let x = -36; x <= 36; x += 5) sprout(b, x + r() * 3, 1.6, -3 + r() * 4, 5 + r() * 3.5, 'autumn');
   });
   P.add('apartments', (b) => {
     // the pale slab apartment blocks that line the river, numbered like every Korean estate
@@ -4144,24 +4128,24 @@ function krabiInit(assets, kit) {
     monkey: board(['ระวังลิง', 'BEWARE OF MONKEYS'], { w: 2.0, h: 0.8, bg: '#f4c81e', fg: '#14100a', lit: 0.15 }),
   };
 
-  for (let v = 0; v < 2; v++) P.lod(`coco${v}`, (b, far) => coconut(b, kit.rng(501 + v), { h: 9 - v * 1.6, lean: 1.4 + v * 1.4, far }));
-  P.lod('casuarina', (b, far) => kbCasuarina(b, kit.rng(504), { far }));
+  for (let v = 0; v < 2; v++) P.forest(`coco${v}`, { species: 'palm', h: 10.2 - v * 1.6 });
+  P.forest('casuarina', { species: 'casuarina', h: 10 });
   P.lod('rubber', (b, far) => kbRubber(b, kit.rng(505), { far }));
   P.add('rubberfar', (b) => kbRubber(b, kit.rng(515), { far: true }), { castShadow: false });
-  P.lod('mangrove', (b, far) => kbMangrove(b, kit.rng(506), { far }));
-  P.add('mangrovefar', (b) => kbMangrove(b, kit.rng(507), { far: true }), { castShadow: false });
-  P.lod('jungle', (b, far) => broadTree(b, kit.rng(508), { h: 9, r: 3.8, tones: ['leaf#4e8a2c', 'leaf#356a22', 'leaf#1f441a'], far, fork: 0.35 }));
-  P.add('junglefar', (b) => broadTree(b, kit.rng(509), { h: 9, r: 4.4, tones: ['leaf#468028', 'leaf#2e601e', 'leaf#1c3c16'], far: true, fork: 0.2 }), { castShadow: false });
-  P.lod('banana', (b, far) => banana(b, kit.rng(510), { h: far ? 2 : 2.4 }));
+  P.forest('mangrove', { species: 'mangrove', h: 4.5, w: 1.1 });
+  P.forest('mangrovefar', { species: 'mangrove', h: 5, lod: 1.8 });
+  P.forest('jungle', { species: 'camphor', h: 10, w: 1.05 });
+  P.forest('junglefar', { species: 'camphor', h: 9.5, lod: 1.8 });
+  P.forest('banana', { species: 'banana', h: 3.3 });
   P.small('pineapple', (b) => {
     const r = kit.rng(511);
     for (let i = 0; i < 24; i++) { const a = i * 2.4, k = 0.35 + r() * 0.3; card(b, V(0, 0.1, 0), V(Math.cos(a + 0.2) * 0.1, 0.16, Math.sin(a + 0.2) * 0.1), V(Math.cos(a) * k, 0.2 + r() * 0.35, Math.sin(a) * k), pick(r, ['leaf#8aa84a', 'leaf#6a8a3a', 'leaf#9aa85a']), V(0, 1, 0)); }
     ball(b, 0, 0.45, 0, 0.12, 'paint#e8a020', { seg: 8, steps: 5, sy: 1.35 });
     for (let i = 0; i < 7; i++) { const a = i * 0.9; card(b, V(0, 0.58, 0), V(Math.cos(a) * 0.04, 0.6, Math.sin(a) * 0.04), V(Math.cos(a) * 0.1, 0.76, Math.sin(a) * 0.1), 'leaf#6a8a3a', V(0, 1, 0)); }
   });
-  P.small('grass', (b) => tuft(b, kit.rng(512), { h: 0.34, n: 14, r: 0.55, tones: ['leaf#9ab83c', 'leaf#6e9430'] }));
-  P.lod('fern', (b, far) => shrub(b, kit.rng(513), { r: 0.95, tones: ['leaf#5a9a30', 'leaf#3c7624', 'leaf#285418'], n: far ? 14 : 76, leaf: far ? 0.6 : 0.24 }));
-  P.small('bougain', (b) => shrub(b, kit.rng(514), { r: 0.8, tones: ['leaf#4e8a2c', 'leaf#356a22', 'leaf#1f441a'], bloom: 'fabric#e8308a', n: 70, leaf: 0.16 }));
+  P.tuft('grass', { clump: 'grass_a', h: 0.4, w: 0.75 });
+  P.forest('fern', { species: 'bush', h: 1.1, w: 1.05, tint: '#c4e6a8' });
+  P.forest('bougain', { species: 'azalea', group: 'pink', h: 1.4, w: 1.25 });
   for (let v = 0; v < 2; v++) {
     // limestone towers for the bay: tall, sheer and forested on top
     const big = [{ r: 30, h: 92 }, { r: 46, h: 68 }][v];
@@ -4399,7 +4383,7 @@ function krabiInit(assets, kit) {
         const r = kit.rng(574);
         b.box(-9, -1, -0.6, 9, 24, 0, 'rock#d8c8a8');
         for (let i = 0; i < 46; i++) { const x = -8.6 + r() * 17, y = r() * 23; b.box(x - 0.5 - r(), y, -0.05, x + 0.5 + r(), y + 0.4 + r() * 1.4, 0.15 + r() * 0.5, `rock${pick(r, ['#c4a884', '#e4dac0', '#a89074', '#b89c7c'])}`); }
-        for (let i = 0; i < 16; i++) leaves(b, r, -9 + r() * 18, 6 + r() * 18, 0.2, 1.3, 1.0, 0.8, 40, 0.3, ['leaf#4e8a2c', 'leaf#356a22', 'leaf#1f441a']);
+        for (let i = 0; i < 22; i++) sprout(b, -9 + r() * 18, 5 + r() * 18, 0.4, 1.2 + r() * 1.6, 'bush', { w: 1.2 });
         for (const [x, h, c] of [[-4, 9, '#e8582c'], [0.6, 15, '#2a9ad8'], [5, 6, '#f4c41e']]) {
           b.beam(V(x + 0.15, h + 1.1, 0.8), V(x + 0.9, 0.9, 1.9), 0.03, 'paint#e8308a');
           b.at(x, h, 0.75, Math.PI, () => person(b, r, 0, 0, 0, { arms: 'up', pose: 'walk', top: c, legs: '#2a2c30', bare: true }));
@@ -4849,14 +4833,13 @@ function bangkokInit(assets, kit) {
   for (let v = 0; v < 3; v++) P.add(`shop${v}`, (b) => bkShop(b, kit.rng(601 + v), v, shops[v], blades[v]));
   for (let v = 0; v < 3; v++) P.add(`shopb${v}`, (b) => bkShop(b, kit.rng(605 + v), v, shops[v + 3], blades[(v + 3) % 5]));
   for (let v = 0; v < 3; v++) P.add(`old${v}`, (b) => bkShop(b, kit.rng(610 + v), v, null, null));
-  P.lod('tamarind', (b, far) => broadTree(b, kit.rng(620), { h: 8, r: 3.6, tones: ['leaf#6a9a38', 'leaf#4a7a2c', 'leaf#30561e'], leaf: 0.28, clumps: 7, far }));
-  P.lod('raintree', (b, far) => broadTree(b, kit.rng(621), { h: 9.5, r: 5, tones: ['leaf#5e8a30', 'leaf#3e6c24', 'leaf#285018'], squash: 0.45, fork: 0.32, clumps: 8, far }));
-  P.add('treefar', (b) => broadTree(b, kit.rng(622), { h: 8, r: 4.2, tones: ['leaf#547e2a', 'leaf#386220', 'leaf#244618'], far: true, fork: 0.25 }), { castShadow: false });
-  P.lod('palm', (b, far) => coconut(b, kit.rng(623), { h: 8, lean: 0.8, far }));
+  P.forest('tamarind', { species: 'tamarind', h: 8.5 });
+  P.forest('raintree', { species: 'raintree', h: 10 });
+  P.forest('treefar', { species: 'camphor', h: 9, lod: 1.8 });
+  P.forest('palm', { species: 'palm', h: 9 });
   P.small('pot', (b) => {
     b.lathe(0, 0, 0, [[0.28, 0], [0.4, 0.45], [0.36, 0.55]], 'paint#8a5a3a', { seg: 12 });
-    leaves(b, kit.rng(624), 0, 0.85, 0, 0.45, 0.4, 0.45, 46, 0.18, ['leaf#5a9a30', 'leaf#3c7624', 'leaf#285418']);
-    leaves(b, kit.rng(625), 0, 0.95, 0, 0.45, 0.35, 0.45, 14, 0.1, ['fabric#e8308a', 'fabric#e8308a', 'fabric#e8308a'], { shell: 0.95 });
+    sprout(b, 0, 0.5, 0, 0.75, 'azalea', { w: 1.05 });
   });
   P.add('wall', (b) => bkPalaceWall(b));
   P.add('chedi', (b) => bkChedi(b));
@@ -4877,7 +4860,7 @@ function bangkokInit(assets, kit) {
     const r = kit.rng(635);
     for (let x = -36; x <= 36; x += 9) {
       if (r() < 0.55) { b.box(x - 3.6, 1.7, -3, x + 3.6, 4.4, 3, `wood${pick(r, ['#c8b898', '#a88a6a', '#8ab4ac'])}`); b.gable(x, 4.4, 0, 7.2, 6, 1.8, { l: 'metal', c: pick(r, ['#b4502c', '#3a7a9a', '#8a8a86']), rough: 0.5 }, { over: 0.5, wall: 'wood#a88a6a' }); for (const dx of [-2, 0.6]) b.quad(V(x + dx, 2.4, 3.02), V(x + dx + 1.2, 2.4, 3.02), V(x + dx + 1.2, 3.7, 3.02), V(x + dx, 3.7, 3.02), 'window'); }
-      else leaves(b, r, x, 4.6, -1, 4.4, 3.2, 3.2, 38, 2.0, ['leaf#547e2a', 'leaf#386220', 'leaf#244618'], { shell: 0.5 });
+      else for (let k = 0; k < 2; k++) sprout(b, x - 2 + k * 4, 1.7, -2 + r() * 3, 5.5 + r() * 3, 'tamarind');
       ball(b, x + 4, 2.6, 3.6, 0.36, { l: 'paint', c: '#ffd890', glow: 3 }, { seg: 5, steps: 3 });
     }
   });
@@ -5442,23 +5425,18 @@ function baliInit(assets, kit) {
     galungan: board(['Rahajeng Rahina', 'Galungan lan Kuningan'], { w: 5.4, h: 1.1, bg: '#f4ecd0', fg: '#7a1c14', lit: 0.3 }),
   };
 
-  for (let v = 0; v < 2; v++) P.lod(`coco${v}`, (b, far) => coconut(b, kit.rng(701 + v), { h: 10 - v * 2, lean: 1.2 + v * 1.6, far }));
-  P.lod('banana', (b, far) => banana(b, kit.rng(704), { h: far ? 2 : 2.3 }));
-  P.lod('frangipani', (b, far) => (far ? shrub(b, kit.rng(705), { r: 1.8, tones: ['leaf#6f9a3a', 'leaf#4f7a2c', 'leaf#3c6024'], n: 16, leaf: 0.9 }) : frangipani(b, kit.rng(705))));
-  P.lod('jungle', (b, far) => broadTree(b, kit.rng(706), { h: 11, r: 4.2, tones: ['leaf#4e8a2c', 'leaf#2e6420', 'leaf#1a3c16'], far, fork: 0.4, clumps: 7 }));
-  P.add('junglefar', (b) => broadTree(b, kit.rng(707), { h: 8.5, r: 6, tones: ['leaf#428028', 'leaf#285a1c', 'leaf#173414'], far: true, fork: 0.12, squash: 0.85 }), { castShadow: false });
-  P.lod('fern', (b, far) => shrub(b, kit.rng(708), { r: 1.0, tones: ['leaf#5a9a30', 'leaf#3c7624', 'leaf#285418'], n: far ? 14 : 70, leaf: far ? 0.6 : 0.28 }));
-  P.lod('banyan', (b, far) => {
-    const r = kit.rng(709);
-    for (let i = 0; i < (far ? 3 : 9); i++) { const a = i * 0.7, k = i ? 1.2 : 0; tube(b, [V(Math.cos(a) * k * 1.7, -0.4, Math.sin(a) * k * 1.7), V(Math.cos(a) * k, 3, Math.sin(a) * k), V(Math.cos(a) * k * 0.6, 6, Math.sin(a) * k * 0.6)], i ? 0.4 : 1.0, i ? 0.2 : 0.7, 'bark#8a7a68', far ? 4 : 8); }
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, e = V(Math.cos(a) * 5.5, 8 + r() * 3, Math.sin(a) * 5.5); if (!far) tube(b, [V(0, 5.4, 0), V(Math.cos(a) * 2.6, 7.6, Math.sin(a) * 2.6), e], 0.4, 0.14, 'bark#857562', 6); leaves(b, r, e.x, e.y + 0.8, e.z, 4, 2.4, 4, far ? 16 : 170, far ? 1.5 : 0.6, ['leaf#528a2c', 'leaf#366a20', 'leaf#1f4416']); if (!far) for (let k = 0; k < 8; k++) { const p = e.clone().add(V((r() - 0.5) * 5, 0, (r() - 0.5) * 5)); b.beam(p, V(p.x, p.y - 2 - r() * 4, p.z), 0.04, 'bark#9a8a74'); } }
-    if (!far) blPoleng(b, 0, 0.5, 0, 1.4, 1.2);
-  });
-  P.small('rice', (b) => tuft(b, kit.rng(710), { h: 0.48, n: 22, r: 0.6, tones: ['leaf#8ac82a', 'leaf#6aaa20', 'leaf#a8d438'] }));
-  P.small('ricegold', (b) => tuft(b, kit.rng(711), { h: 0.55, n: 22, r: 0.6, tones: ['leaf#d8b838', 'leaf#c8a02a', 'leaf#e8cc4a'], heads: 'leaf#f4dc7a' }));
-  P.small('grass', (b) => tuft(b, kit.rng(712), { h: 0.4, n: 16, r: 0.6, tones: ['leaf#8ab83a', 'leaf#5e8a2c'] }));
-  P.small('flowers', (b) => shrub(b, kit.rng(713), { r: 0.55, tones: ['leaf#5a9a30', 'leaf#3c7624', 'leaf#285418'], bloom: 'fabric#e8305a', n: 55, leaf: 0.14 }));
-  P.small('marigold', (b) => shrub(b, kit.rng(714), { r: 0.45, tones: ['leaf#5a9a30', 'leaf#3c7624', 'leaf#285418'], bloom: 'fabric#f8a814', n: 50, leaf: 0.12 }));
+  for (let v = 0; v < 2; v++) P.forest(`coco${v}`, { species: 'palm', h: 11.2 - v * 2 });
+  P.forest('banana', { species: 'banana', h: 3.2 });
+  P.forest('frangipani', { species: 'frangipani', h: 5.5 });
+  P.forest('jungle', { species: 'camphor', h: 12.5 });
+  P.forest('junglefar', { species: 'camphor', h: 9, w: 1.3, lod: 1.8 });
+  P.forest('fern', { species: 'bush', h: 1.2, w: 1.05, tint: '#c4e6a8' });
+  P.add('banyan', (b) => { sprout(b, 0, -0.3, 0, 14, 'banyan'); blPoleng(b, 0, 0.5, 0, 1.4, 1.2); });
+  P.tuft('rice', { clump: 'grass_a', h: 0.55, w: 0.8, tint: '#e4ffb0' });
+  P.tuft('ricegold', { clump: 'rice', h: 0.68, w: 0.7 });
+  P.tuft('grass', { clump: 'grass_a', h: 0.45, w: 0.85 });
+  P.forest('flowers', { species: 'azalea', group: 'red', h: 0.66, w: 1.2 });
+  P.forest('marigold', { species: 'azalea', group: 'gold', h: 0.55, w: 1.2 });
   P.add('penjor', (b) => blPenjor(b, kit.rng(720)));
   P.lod('gate', (b, far) => blGate(b, far));
   P.add('wall', (b) => blWall(b));
@@ -6344,37 +6322,13 @@ function singaporeInit(assets, kit) {
   P.add('wheelstand', (b) => sgWheelStand(b), { castShadow: false });
   P.add('glasshouses', (b) => sgGlassHouses(b), { castShadow: false });
   [28, 38, 48].forEach((H, v) => P.lod(`super${v}`, (b, far) => sgSupertree(b, kit.rng(820 + v), H, far)));
-  P.lod('raintree', (b, far) => broadTree(b, kit.rng(830), { h: 10, r: 6.6, tones: ['leaf#5a9a34', 'leaf#3c7a26', 'leaf#245418'], far, fork: 0.3, clumps: 9, squash: 0.5 }));
-  P.lod('frangipani', (b, far) => (far ? shrub(b, kit.rng(831), { r: 1.8, tones: ['leaf#6f9a3a', 'leaf#4f7a2c', 'leaf#3c6024'], n: 16, leaf: 0.9 }) : frangipani(b, kit.rng(831))));
-  P.lod('palm', (b, far) => {
-    // royal palm: smooth grey bulging trunk, green crownshaft, drooping fronds
-    const r = kit.rng(832);
-    b.lathe(0, -0.3, 0, [[0.32, 0], [0.36, 2.4], [0.24, 7.6]], 'concrete#c4c0b4', { seg: far ? 6 : 10 });
-    b.cyl(0, 7.3, 0, 0.24, 0.16, 1.5, 'leaf#5a8a34', { seg: far ? 6 : 10 });
-    for (let f = 0; f < (far ? 7 : 12); f++) {
-      const yaw = f * 2.4 + r(), dir = V(Math.cos(yaw), 0, Math.sin(yaw)), side = V(-dir.z, 0, dir.x), rise = r() * 1.6, len = 3 + r();
-      const rib = (t) => dir.clone().multiplyScalar(len * t).setY(8.7 + rise * Math.sin(t * 2.4) - t * t * 2.0);
-      const n = far ? 3 : 9;
-      for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const a = rib(i / n), c = rib((i + 1) / n), k = 0.75 * Math.sin(Math.PI * clamp01(0.1 + (i / n) * 0.85)); card(b, a, c.clone(), a.clone().addScaledVector(side, s * k).add(V(0, -k * 0.55, 0)), i % 2 ? 'leaf#35661c' : 'leaf#264e14', V(0, 1, 0)); }
-    }
-  });
-  P.lod('traveller', (b, far) => {
-    // the traveller's tree: one flat fan of great paddle leaves
-    const r = kit.rng(833);
-    b.cyl(0, -0.2, 0, 0.24, 0.2, 3.0, 'bark#8a7a60', { seg: 8 });
-    const n = far ? 9 : 19;
-    for (let i = 0; i < n; i++) {
-      const a = -1.25 + (2.5 * i) / (n - 1), dir = V(Math.sin(a), Math.cos(a), 0), base = V(0, 2.8, 0);
-      const mid = base.clone().addScaledVector(dir, 2.4), tip = base.clone().addScaledVector(dir, 4.4 + r() * 0.6);
-      b.beam(base, mid, 0.09, 'leaf#8aa844');
-      const side = V(Math.cos(a), -Math.sin(a), 0).multiplyScalar((far ? 0.9 : 0.42)), z = (i % 2 ? 0.06 : -0.06);
-      card(b, mid.clone().addScaledVector(dir, -0.6), mid.clone().add(side).setZ(z), tip, i % 2 ? 'leaf#4e8a2e' : 'leaf#629a34', V(0, 0.2, 1).normalize());
-      card(b, mid.clone().addScaledVector(dir, -0.6), tip, mid.clone().sub(side).setZ(z), i % 2 ? 'leaf#4e8a2e' : 'leaf#629a34', V(0, 0.2, 1).normalize());
-    }
-  });
-  P.small('heliconia', (b) => { const r = kit.rng(834); shrub(b, r, { r: 0.7, tones: ['leaf#5a9a30', 'leaf#3c7624', 'leaf#285418'], n: 46, leaf: 0.3 }); for (let i = 0; i < 6; i++) { const x = (r() - 0.5) * 1.1, z = (r() - 0.5) * 1.1, y = 0.7 + r() * 0.5; for (let k = 0; k < 4; k++) card(b, V(x, y + k * 0.11, z), V(x + (k % 2 ? 0.2 : -0.2), y + k * 0.11 + 0.08, z), V(x, y + k * 0.11 + 0.13, z), 'fabric#e8381c', V(0, 0.4, 1).normalize()); } });
-  P.small('flowers', (b) => shrub(b, kit.rng(835), { r: 0.6, tones: ['leaf#5a9a30', 'leaf#3c7624'], bloom: 'fabric#e8307a', n: 60, leaf: 0.14 }));
-  P.small('orchid', (b) => shrub(b, kit.rng(836), { r: 0.5, tones: ['leaf#6aa838', 'leaf#3c7624'], bloom: 'fabric#b04ad0', n: 55, leaf: 0.12 }));
+  P.forest('raintree', { species: 'raintree', h: 11.5, w: 1.1 });
+  P.forest('frangipani', { species: 'frangipani', h: 5.5 });
+  P.forest('palm', { species: 'areca', h: 10.5 });
+  P.forest('traveller', { species: 'traveller', h: 7.5 });
+  P.forest('heliconia', { species: 'banana', h: 1.8, w: 1.1 });
+  P.forest('flowers', { species: 'azalea', group: 'pink', h: 0.75, w: 1.2 });
+  P.forest('orchid', { species: 'azalea', group: 'purple', h: 0.65, w: 1.1 });
   P.add('bus', (b) => {
     // a double-decker city bus
     const white = 'paint#e8ece8', green = 'paint#1c7a4a';

@@ -60,6 +60,11 @@ function gurungHouse(b, v, r) {
   b.railing(V(-W / 2, 2.92, D / 2 + 0.8), V(W / 2, 2.92, D / 2 + 0.8), 0.8, wood, { gap: 0.2 });
   for (let x = -W / 2 + 0.1; x <= W / 2; x += (W - 0.2) / 4) { b.beam(V(x, 0.35, D / 2 + 0.8), V(x, 4.95, D / 2 + 0.8), 0.13, wood); }
   b.gable(0, 5.0, 0.25, W + 0.3, D + 1.5, 1.9, 'stone#5c5e66', { over: 0.55, wall: upper });
+  // the end walls have their own carved windows and a stack of firewood
+  for (const side of [-1, 1]) {
+    b.at(side * (W / 2 + 0.012), 0, 0, side * HALF_PI, () => { for (const x of [-2.0, 0.9]) { b.opening(x, 3.35, x + 1.0, 4.5, 0, `shutters${['#2a5a9a', '#6a3a1c', '#1f6a5a'][v]}`, { wall: upper, frame: wood, depth: 0.04 }); b.opening(x, 1.75, x + 1.0, 2.6, 0, 'window', { wall: upper, frame: wood, depth: 0.04 }); } });
+    for (let i = 0; i < 22; i++) b.at(side * (W / 2 + 0.3), 0.5 + Math.floor(i / 11) * 0.24, -1.8 + (i % 11) * 0.3 + r() * 0.05, 0, () => tube(b, [V(-0.28, 0, 0), V(0.28, 0, 0)], [0.1, 0.09], `bark${i % 3 ? '#8a6a48' : '#a8845c'}`, { seg: 6 }));
+  }
   for (let i = 0; i < 16; i++) ball(b, (r() - 0.5) * W, 5.55 + r() * 0.3, D / 2 + 0.1 - r() * 1.2, 0.16, 0.07, 0.14, 'stone#6a6a70', { seg: 5, rings: 3 });
   // maize cobs drying under the gallery and marigold garlands for Tihar
   for (let i = 0; i < 26; i++) ball(b, -W / 2 + 0.3 + i * 0.11, 2.55 - (i % 3) * 0.14, D / 2 + 0.3, 0.05, 0.13, 0.05, `paint${i % 4 ? '#e8b020' : '#c8761c'}`, { seg: 5, rings: 3 });
@@ -223,7 +228,12 @@ async function nepalInit(assets, kit) {
   make('moored', (b) => { const tones = [['#1f6ab0', '#e8c030'], ['#c22a2a', '#f2f0e8'], ['#e8b018', '#1f6a4a'], ['#2a8a5a', '#e8c030'], ['#1f6ab0', '#f2f0e8']]; tones.forEach(([h, s], i) => b.at(-4 + i * 2, 0, (i % 2) * 0.4, HALF_PI + 0.06 * (i - 2), () => doonga(b, { hull: h, stripe: s, people: 0 }))); });
   make('wall', (b) => {
     const r = rng(95);
-    for (let k = 0; k < 4; k++) for (let x = -3; x < 3; ) { const w = 0.35 + r() * 0.45; ball(b, x + w / 2, 0.13 + k * 0.2, (r() - 0.5) * 0.08, w / 2 + 0.03, 0.13 + r() * 0.04, 0.24, `stone${pick(r, ['#8c857a', '#9c968a', '#77716a', '#a8a092'])}`, { seg: 6, rings: 4 }); x += w; }
+    for (let k = 0; k < 4; k++) for (let x = -3; x < 2.9; ) {
+      const w = Math.min(0.24 + r() * 0.42, 3 - x), h = 0.17 + r() * 0.04, y = k * 0.19;
+      b.box(x + 0.012, y, -0.22 + r() * 0.06, x + w - 0.012, y + h, 0.2 + r() * 0.06, `stone${pick(r, ['#8c857a', '#9c968a', '#77716a', '#a8a092', '#6c6a62'])}`);
+      x += w;
+    }
+    for (let i = 0; i < 26; i++) ball(b, -3 + r() * 6, 0.77 + r() * 0.04, (r() - 0.5) * 0.3, 0.12 + r() * 0.1, 0.06, 0.11, `leaf${pick(r, ['#4a6a2a', '#5a7a30', '#6a6a58'])}`, { seg: 5, rings: 3 });
   });
   await kit.breathe();
   make('barahi', barahi);
@@ -402,7 +412,7 @@ async function nepalInit(assets, kit) {
       b.range({ r0: 1750, r1: 2500, na: 1080, nr: 34, height: wall }, { rock: '#4c5262', rock2: '#676a76', snow: '#f4f6fc', snowLine: 205, snowAmt: 1, streak: 0.8, haze: 0.3, bump: 1.3, mist: 0.6 }, -34);
       for (const [r0, r1, h, haze, order, seed] of [[900, 1150, 110, 0.26, -22, 2], [1200, 1500, 170, 0.44, -26, 7]]) {
         b.range({ r0, r1, na: 720, nr: 18, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.3) * h * (0.35 + 0.7 * b.ridged(x / 240 + seed, z / 240) + 0.2 * b.fbm(x / 80, z / 80)) },
-          { rock: '#4a4a3a', veg: '#2e4a24', vegLine: 400, vegAmt: 1, haze, bump: 0.8, mist: 0.65 }, order);
+          { rock: '#28361f', rock2: '#3a4a2a', veg: '#1c3a18', vegLine: 600, vegAmt: 1, haze: haze * 0.85, bump: 1.4, mist: 0.2 }, order);
       }
     },
     setNight() {},

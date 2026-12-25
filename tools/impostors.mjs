@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
 import sharp from 'sharp';
 import { NodeIO } from '@gltf-transform/core';
@@ -46,6 +47,22 @@ for (const id of Object.values(BARKS)) {
   await get(d.nor_gl['1k'].jpg.url, join(raw, `${id}_nor.jpg`));
 }
 
+// scanned leaf sets (ambientCG, CC0): each zip goes into an empty folder of its own and only the two
+// images named here are taken out of it
+const SETS = ['LeafSet004', 'LeafSet010', 'LeafSet013', 'LeafSet022', 'LeafSet024', 'LeafSet027', 'LeafSet028'];
+for (const id of SETS) {
+  const dir = join(root, '.cache/veg/acg', id);
+  if (await have(join(dir, 'color.jpg')) && await have(join(dir, 'opacity.jpg'))) continue;
+  const res = await fetch(`https://ambientcg.com/get?file=${id}_1K-JPG.zip`, { headers: UA });
+  if (!res.ok) throw new Error(`${res.status} ${id}`);
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'src.zip'), Buffer.from(await res.arrayBuffer()));
+  for (const [kind, name] of [['Color', 'color.jpg'], ['Opacity', 'opacity.jpg']]) {
+    const data = execFileSync('unzip', ['-p', join(dir, 'src.zip'), `${id}_1K-JPG_${kind}.jpg`], { maxBuffer: 64 << 20 });
+    await writeFile(join(dir, name), data);
+  }
+}
+
 await mkdir(out, { recursive: true });
 for (const [name, id] of Object.entries(BARKS)) {
   for (const map of ['diff', 'nor']) {
@@ -63,7 +80,7 @@ await boulder.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio:
 await writeFile(join(out, 'boulder_low.glb'), await io.writeBinary(boulder));
 
 /* ---------- card atlas ---------- */
-const SIZE = 2048;
+const WIDE = 4096, HIGH = 2048;
 // name: [x, y, width, height]
 const CELLS = {
   fir_a: [0, 0, 512, 512], fir_b: [512, 0, 512, 512], fir_tip: [1024, 0, 512, 512], pine: [1536, 0, 512, 512],
@@ -74,6 +91,12 @@ const CELLS = {
   grass_a: [1280, 1024, 256, 256], grass_b: [1280, 1280, 256, 256],
   palm: [0, 1536, 1024, 256], palm_dead: [0, 1792, 1024, 256],
   lupine: [1024, 1536, 256, 512], poppy: [1280, 1536, 256, 512], daisy: [1536, 1536, 256, 512], yellow: [1792, 1536, 256, 512],
+  // right-hand page: autumn, garden and tropical trees, crops and dry grass
+  maple_red: [2048, 0, 512, 512], maple_gold: [2560, 0, 512, 512], plane: [3072, 0, 512, 512], ginkgo: [3584, 0, 512, 512],
+  ginkgo_b: [2048, 512, 512, 512], flame: [2560, 512, 512, 512], osman: [3072, 512, 512, 512], bamboo: [3584, 512, 512, 512],
+  acacia: [2048, 1024, 512, 512], lemon: [2560, 1024, 512, 512], frangi: [3072, 1024, 512, 512], bract: [3584, 1024, 512, 512],
+  birch: [2048, 1536, 512, 512], pipal: [2560, 1536, 512, 512], willow: [3072, 1536, 256, 512], banana: [3328, 1536, 256, 512],
+  rice: [3584, 1536, 256, 512], tussock: [3840, 1536, 256, 512],
 };
 
 const js = (await build({ entryPoints: [join(root, 'tools/impostor-page.js')], bundle: true, write: false, format: 'iife' })).outputFiles[0].text;
@@ -105,10 +128,10 @@ for (const [name, [x, y, w, h]] of Object.entries(CELLS)) {
 await browser.close();
 server.close();
 
-const sheet = await sharp({ create: { width: SIZE, height: SIZE, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+const sheet = await sharp({ create: { width: WIDE, height: HIGH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
   .composite(layers).png().toBuffer();
 await sharp(sheet).webp({ quality: 86, alphaQuality: 90, effort: 6 }).toFile(join(out, 'cards.webp'));
-await writeFile(join(out, 'atlas.json'), JSON.stringify({ size: SIZE, cells: CELLS }));
+await writeFile(join(out, 'atlas.json'), JSON.stringify({ width: WIDE, height: HIGH, cells: CELLS }));
 console.log('cards.webp', ((await stat(join(out, 'cards.webp'))).size / 1024).toFixed(0), 'KB');
 const preview = process.argv.indexOf('--preview');
 if (preview > 0) await sharp(sheet).flatten({ background: '#9fb4c8' }).png().toFile(process.argv[preview + 1]);

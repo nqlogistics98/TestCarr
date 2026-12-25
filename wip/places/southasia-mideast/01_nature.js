@@ -85,7 +85,7 @@ function acacia(b, r, detail = 0) {
   for (const [ex, ez] of [[-0.9, 0.2], [0.8, -0.5], [0.3, 0.8]]) tube(b, [V(0, -0.2, 0), V(ex * 0.35, h * 0.55, ez * 0.35), V(ex, h, ez)], [0.14, 0.085, 0.03], 'bark#6a5442', { seg: 5 });
   for (let i = 0; i < (detail ? 4 : 9); i++) {
     const a = i * 2.4, rr = i ? 1.3 + r() * 0.8 : 0;
-    tuftCloud(b, r, V(Math.sin(a) * rr, h + 0.15 + r() * 0.3, Math.cos(a) * rr), 1.2, 0.22, 1.2, detail ? 18 : 34, detail ? 0.45 : 0.2, ['leaf#6e7c48', 'leaf#85905a', 'leaf#5c6a3a'], 0.05);
+    tuftCloud(b, r, V(Math.sin(a) * rr, h + 0.15 + r() * 0.3, Math.cos(a) * rr), 1.2, 0.22, 1.2, detail ? 36 : 130, detail ? 0.6 : 0.3, ['leaf#7e8c52', 'leaf#98a466', 'leaf#6c7a44'], 0.05);
   }
 }
 

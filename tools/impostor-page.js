@@ -217,9 +217,9 @@ function pineTuft(s) {
 }
 
 // A spray of broad leaves on a forking twig.
-function leafSpray(s, { leaves, boxes, size, color, tex, spread = 1, petiole = 0.06, gaps = 0 }) {
+function leafSpray(s, { leaves, boxes, size, color, tex, spread = 1, petiole = 0.06, gaps = 0, narrow = 0 }) {
   seed = s;
-  const wood = [], out = [];
+  const wood = [], out = {};
   const root = V(0, -1, 0);
   const shoots = [];
   const main = twig([root, V(range(-0.1, 0.1), -0.45, 0), V(range(-0.15, 0.15), 0.1, 0.02), V(range(-0.1, 0.1), 0.62, 0)], 0.03, 0.006, BARK());
@@ -244,9 +244,10 @@ function leafSpray(s, { leaves, boxes, size, color, tex, spread = 1, petiole = 0
     if (rnd() < gaps) continue;
     const len = size * range(0.7, 1.2);
     const base = at.clone().addScaledVector(dir.clone().normalize(), petiole);
-    out.push(aim(blade(pick(boxes), { len, color: jitter(color, 0.2), fold: range(0.04, 0.22), curl: range(-0.05, 0.3) }), base, dir, range(-1.1, 1.1)));
+    const leaf = pick(boxes), own = !Array.isArray(leaf);
+    (out[own ? leaf.tex : tex] ||= []).push(aim(blade(own ? leaf.box : leaf, { len, along: own ? leaf.along : 'up', wide: narrow ? len * narrow : null, color: jitter(color, 0.2), fold: range(0.04, 0.22), curl: range(-0.05, 0.3) }), base, dir, range(-1.1, 1.1)));
   }
-  return [[wood, null], [out, tex]];
+  return [[wood, null], ...Object.entries(out).map(([name, list]) => [list, name])];
 }
 
 // Ferny compound leaves (jacaranda): light and airy.
@@ -565,6 +566,471 @@ function blooms(s, { heads, petals, size, color, centre, hue, broad }) {
   return [[out, null, { depth: 0.3 }]];
 }
 
+
+/* ---------- scanned leaf sets (ambientCG, CC0): every leaf is found by its cut-out ---------- */
+const SETS = {};
+async function loadSet(name, id, along) {
+  await load(name, `/veg/acg/${id}/color.jpg`, `/veg/acg/${id}/opacity.jpg`);
+  const N = 512;
+  const read = (tex) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(tex.image, 0, 0, N, N);
+    return g.getImageData(0, 0, N, N).data;
+  };
+  const mask = read(textures[name].alpha), colour = read(textures[name].map);
+  const seen = new Uint8Array(N * N), found = [];
+  for (let start = 0; start < N * N; start++) {
+    if (seen[start] || mask[start * 4] < 128) continue;
+    let x0 = N, y0 = N, x1 = 0, y1 = 0, n = 0;
+    const sum = [0, 0, 0], stack = [start];
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop(), x = i % N, y = (i / N) | 0;
+      n++;
+      for (let k = 0; k < 3; k++) sum[k] += colour[i * 4 + k];
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) {
+        if (j >= 0 && j < N * N && !seen[j] && mask[j * 4] >= 128) { seen[j] = 1; stack.push(j); }
+      }
+    }
+    if (n < 500 || x1 - x0 < 16 || y1 - y0 < 16) continue;
+    found.push({ box: [x0 / N, y0 / N, (x1 + 1) / N, (y1 + 1) / N], along, tex: name, n, rgb: sum.map((v) => v / n) });
+  }
+  SETS[name] = found;
+  if (!found.length) console.error(`no leaves found in ${id}`);
+}
+
+/* ---------- autumn and garden trees ---------- */
+const reds = () => [...SETS.maple, ...SETS.maple2].filter((l) => l.rgb[0] > l.rgb[1] * 1.08);
+const golds = () => [...SETS.maple, ...SETS.maple2].filter((l) => l.rgb[0] <= l.rgb[1] * 1.3 && l.rgb[0] > l.rgb[2] * 1.5);
+
+// A ginkgo leaf: a fan on a long stalk, notched in the middle, veins running out from the base.
+function fanLeaf(size, color) {
+  const n = 16, rings = [0.02, 0.55, 1], pos = [], col = [], uv = [], idx = [];
+  const A = range(0.95, 1.25);
+  for (let r = 0; r < rings.length; r++) {
+    for (let i = 0; i <= n; i++) {
+      const a = -A + (2 * A * i) / n;
+      const notch = 1 - 0.24 * Math.exp(-((a * 7) ** 2)) - 0.04 * Math.abs(Math.sin(a * 11));
+      const rad = size * 0.68 * rings[r] * (r === 2 ? notch : 1);
+      pos.push(Math.sin(a) * rad, size * 0.34 + Math.cos(a) * rad, size * 0.14 * rings[r] * rings[r] * Math.sin(a * 2.3 + size * 40));
+      const vein = (i % 2 ? 1.05 : 0.93) * (0.86 + 0.2 * rings[r]);
+      col.push(color.r * vein, color.g * vein * (r === 0 ? 1.02 : 1), color.b * vein);
+      uv.push(0, 0);
+    }
+  }
+  for (let r = 0; r < rings.length - 1; r++) {
+    for (let i = 0; i < n; i++) {
+      const a = r * (n + 1) + i, b = a + 1, d = a + n + 1, e = d + 1;
+      idx.push(a, b, d, b, e, d);
+    }
+  }
+  const stalk = new THREE.PlaneGeometry(size * 0.035, size * 0.36).translate(0, size * 0.18, 0).toNonIndexed();
+  paint(stalk, color.clone().multiplyScalar(0.7));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return mergeGeometries([g.toNonIndexed(), stalk]);
+}
+const branchlets = (s, { count = 7, spread = 1, rise = [0.05, 0.45], r = 0.03 } = {}) => {
+  seed = s;
+  const wood = [], shoots = [];
+  const main = twig([V(0, -1, 0), V(range(-0.1, 0.1), -0.45, 0), V(range(-0.15, 0.15), 0.1, 0.02), V(range(-0.1, 0.1), 0.66, 0)], r, r * 0.2, BARK());
+  wood.push(main.g);
+  shoots.push(main.curve);
+  for (let i = 0; i < count; i++) {
+    const at = main.curve.getPointAt(0.14 + (i / count) * 0.74);
+    const side = i % 2 ? 1 : -1;
+    const end = at.clone().add(V(side * range(0.36, 0.7) * spread, range(rise[0], rise[1]), range(-0.3, 0.3)));
+    const br = twig([at, at.clone().lerp(end, 0.5).add(V(0, range(0.02, 0.14), range(-0.08, 0.08))), end], r * 0.5, r * 0.13, BARK(), 5);
+    wood.push(br.g);
+    shoots.push(br.curve);
+  }
+  return { wood, shoots };
+};
+function ginkgoSpray(s, { spurs, hue, light }) {
+  const { wood, shoots } = branchlets(s, { count: 7, spread: 0.95 });
+  const out = [];
+  for (let i = 0; i < spurs; i++) {
+    const curve = shoots[i % shoots.length];
+    const at = curve.getPointAt(i % shoots.length === 0 ? range(0.25, 1) : Math.pow(rnd(), 0.7));
+    // ginkgo leaves grow in rosettes from short spurs
+    const n = 4 + Math.floor(rnd() * 4), tone = range(-0.015, 0.02);
+    for (let k = 0; k < n; k++) {
+      const dir = V(range(-1, 1), range(-0.8, 0.9), range(-0.4, 0.6)).normalize();
+      const c = tint(hue + tone + range(-0.012, 0.012), range(0.72, 0.95), light * range(0.82, 1.15));
+      out.push(aim(fanLeaf(range(0.14, 0.21), c), at.clone().addScaledVector(dir, 0.02), dir, range(-1.4, 1.4)));
+    }
+  }
+  return [[wood, null], [out, null, { depth: 0.35, floor: 0.45, deep: [0.92, 0.78, 0.6] }]];
+}
+
+// Flamboyant in flower: heads of scarlet blooms over fine green leaflets.
+function scarletFlower(out, at, facing, size) {
+  const parts = [], hue = range(0.0, 0.035);
+  const red = tint(hue, range(0.85, 0.95), range(0.42, 0.52)), deep = tint(hue - 0.008 < 0 ? 0 : hue - 0.008, 0.9, range(0.33, 0.42));
+  for (let i = 0; i < 5; i++) {
+    // one petal of five is pale and streaked
+    const g = i === 0 ? petal(size * 1.05, size * 0.7, tint(0.02, 0.85, 0.5), tint(0.11, 0.8, 0.82)) : petal(size * range(0.9, 1.1), size * 0.66, deep, red);
+    g.rotateX(range(-0.05, 0.3));
+    g.translate(0, size * 0.1, 0);
+    g.rotateZ((i / 5) * Math.PI * 2 + range(-0.15, 0.15));
+    parts.push(g);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = range(-0.8, 0.8), end = V(Math.sin(a) * size * 0.7, Math.cos(a) * size * 0.7, size * range(0.35, 0.6));
+    parts.push(flat(twig([V(0, 0, size * 0.05), end.clone().multiplyScalar(0.55).add(V(0, 0, size * 0.2)), end], size * 0.016, size * 0.014, tint(0.02, 0.8, 0.45), 3).g, tint(0.02, 0.8, 0.45)));
+  }
+  const g = mergeGeometries(parts);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), facing.clone().normalize()));
+  g.translate(at.x, at.y, at.z);
+  out.push(g);
+}
+function flameSpray(s) {
+  const { wood, shoots } = branchlets(s, { count: 6, spread: 0.85 });
+  const leaves = [], petals = [];
+  for (let i = 0; i < 12; i++) {
+    const curve = shoots[i % shoots.length], at = curve.getPointAt(range(0.35, 1));
+    const f = pick(JACARANDA), len = range(0.35, 0.55);
+    leaves.push(aim(blade(f.box, { len, wide: len * 0.5, along: f.along, color: jitter('#cfe4a8', 0.16), curl: range(0, 0.2) }),
+      at, V(range(-1, 1), range(-0.5, 0.8), range(-0.4, 0.1)), range(-0.6, 0.6)));
+  }
+  for (let h = 0; h < 15; h++) {
+    const curve = shoots[h % shoots.length];
+    const c = curve.getPointAt(h < shoots.length ? 1 : range(0.45, 0.95)).add(V(range(-0.1, 0.1), range(-0.06, 0.12), range(0, 0.2)));
+    for (let k = 0; k < 11; k++) {
+      const off = V(range(-1, 1), range(-0.8, 0.8), range(-0.6, 0.8)).normalize().multiplyScalar(range(0.04, 0.17));
+      scarletFlower(petals, c.clone().add(off), V(off.x * 3, off.y * 3 + 0.3, 1), range(0.065, 0.095));
+    }
+  }
+  return [[wood, null], [leaves, 'jacaranda'], [petals, null, { depth: 0.3, floor: 0.66, flat: true }]];
+}
+
+// Sweet osmanthus: dense leathery leaves with knots of tiny orange-gold flowers in their arms.
+function osmanSpray(s) {
+  const [wood, leaves] = leafSpray(s, { leaves: 330, boxes: SETS.oval, size: 0.19, color: '#93a87e', tex: 'oval', spread: 0.95, narrow: 0.42 });
+  const flowers = [];
+  seed = s + 7;
+  for (let i = 0; i < 70; i++) {
+    const c = V(range(-0.62, 0.62), range(-0.55, 0.75), range(-0.05, 0.45));
+    const gold = tint(range(0.075, 0.11), 0.92, range(0.52, 0.62));
+    for (let k = 0; k < 14; k++) {
+      const p = c.clone().add(V(range(-0.04, 0.04), range(-0.035, 0.035), range(-0.03, 0.03)));
+      flowers.push(flat(new THREE.CircleGeometry(range(0.011, 0.017), 5).translate(p.x, p.y, p.z), gold.clone().multiplyScalar(range(0.8, 1.15))));
+    }
+  }
+  return [wood, leaves, [flowers, null, { depth: 0.3, floor: 0.7, flat: true }]];
+}
+
+// Bamboo: thin wiry twigs, each joint letting go a fan of long narrow leaves.
+function bambooSpray(s) {
+  seed = s;
+  const wood = [], out = [];
+  const stem = tint(0.16, 0.45, 0.42);
+  const main = twig([V(0, -1, 0), V(range(-0.08, 0.08), -0.3, 0), V(range(-0.12, 0.12), 0.25, 0), V(range(-0.2, 0.2), 0.6, 0)], 0.018, 0.005, stem);
+  wood.push(main.g);
+  const shoots = [main.curve];
+  for (let i = 0; i < 9; i++) {
+    const at = main.curve.getPointAt(0.08 + i * 0.1), side = i % 2 ? 1 : -1;
+    const end = at.clone().add(V(side * range(0.25, 0.55), range(0.05, 0.4), range(-0.25, 0.25)));
+    const br = twig([at, at.clone().lerp(end, 0.55).add(V(0, range(0.05, 0.14), 0)), end], 0.008, 0.003, stem, 4);
+    wood.push(br.g);
+    shoots.push(br.curve);
+  }
+  for (const curve of shoots) {
+    for (let k = 0; k < 4; k++) {
+      const at = curve.getPointAt(0.34 + k * 0.22);
+      const n = 3 + Math.floor(rnd() * 4);
+      for (let i = 0; i < n; i++) {
+        const leaf = pick(SETS.lance);
+        const len = range(0.26, 0.46);
+        const dir = V(range(-1, 1), range(-0.95, 0.35), range(-0.4, 0.5)).normalize().addScaledVector(curve.getTangentAt(0.34 + k * 0.22), 0.45);
+        out.push(aim(blade(leaf.box, { len, wide: len * range(0.13, 0.17), along: leaf.along, color: jitter('#e4f0b4', 0.18), fold: 0.25, curl: range(0, 0.3) }), at, dir, range(-0.9, 0.9)));
+      }
+    }
+  }
+  return [[wood, null], [out, 'lance']];
+}
+
+// Acacia and khejri: zigzag twigs, thorns, and tiny paired leaflets that let the sky through.
+function acaciaSpray(s) {
+  seed = s;
+  const wood = [], out = [];
+  const bark = tint(0.07, 0.18, 0.3);
+  const root = V(0, -1, 0), shoots = [];
+  const main = twig([root, V(-0.14, -0.55, 0), V(0.1, -0.1, 0), V(-0.08, 0.3, 0), V(0.05, 0.62, 0)], 0.026, 0.006, bark);
+  wood.push(main.g); shoots.push(main.curve);
+  for (let i = 0; i < 8; i++) {
+    const at = main.curve.getPointAt(0.14 + i * 0.105), side = i % 2 ? 1 : -1;
+    const end = at.clone().add(V(side * range(0.34, 0.66), range(-0.02, 0.36), range(-0.25, 0.25)));
+    const br = twig([at, at.clone().lerp(end, 0.33).add(V(0, range(0.04, 0.1), 0)), at.clone().lerp(end, 0.66).add(V(0, range(-0.05, 0.03), 0)), end], 0.012, 0.003, bark, 4);
+    wood.push(br.g); shoots.push(br.curve);
+  }
+  for (const curve of shoots) {
+    for (let k = 0; k < 9; k++) {
+      const t = 0.12 + k * 0.105, at = curve.getPointAt(Math.min(1, t));
+      // thorns
+      if (k % 2) wood.push(aim(flat(new THREE.ConeGeometry(0.006, 0.07, 3).translate(0, 0.035, 0), tint(0.09, 0.2, 0.5)), at, V(range(-1, 1), range(-0.3, 1), range(-0.5, 0.5))));
+      const dir = V(range(-1, 1), range(-0.6, 0.9), range(-0.45, 0.55)).normalize();
+      const len = range(0.13, 0.24), pairs = 8, hue = range(0.2, 0.26), light = range(0.3, 0.44);
+      const parts = [flat(twig([V(0, 0, 0), V(0, len * 0.5, 0.012), V(0, len, 0)], 0.0035, 0.002, tint(hue, 0.25, 0.3), 3).g, tint(hue, 0.25, 0.3))];
+      for (let j = 0; j < pairs; j++) {
+        for (const side of [-1, 1]) {
+          const g = leaflet(range(0.038, 0.056), 0.0095, tint(hue + range(-0.01, 0.01), range(0.22, 0.34), light * range(0.85, 1.15)), 0);
+          g.rotateZ(-side * range(1.0, 1.35));
+          g.translate(0, len * ((j + 0.6) / pairs), 0);
+          parts.push(g);
+        }
+      }
+      out.push(aim(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), at, dir, range(-1.3, 1.3)));
+    }
+  }
+  return [[wood, null], [out, null, { depth: 0.3, floor: 0.66 }]];
+}
+
+// Lemon: glossy pointed leaves with the fruit hanging among them.
+function lemonSpray(s) {
+  const [wood, leaves] = leafSpray(s, { leaves: 270, boxes: SETS.oval, size: 0.22, color: '#a8c488', tex: 'oval', spread: 0.9 });
+  seed = s + 3;
+  const fruit = [], petals = [];
+  for (let i = 0; i < 11; i++) {
+    const at = V(range(-0.52, 0.52), range(-0.5, 0.52), range(0.0, 0.36));
+    const skin = tint(range(0.128, 0.162), range(0.8, 0.95), range(0.44, 0.56));
+    const g = new THREE.SphereGeometry(0.052, 14, 10).scale(1, 1.3, 1);
+    const p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) if (Math.abs(p.getY(k)) > 0.07) p.setY(k, p.getY(k) * 1.18);
+    g.rotateZ(range(-0.6, 0.6));
+    g.computeVertexNormals();
+    g.translate(at.x, at.y, at.z);
+    fruit.push(flat(g, skin));
+  }
+  for (let i = 0; i < 9; i++) flower(petals, V(range(-0.6, 0.6), range(-0.4, 0.7), range(0.15, 0.4)), V(range(-0.4, 0.4), range(-0.2, 0.6), 1), 0.035);
+  return [wood, leaves, [fruit, null, { depth: 0.3, floor: 0.75 }], [petals, null, { depth: 0.3, floor: 0.7, flat: true }]];
+}
+
+// Frangipani: long leaves in a rosette at the tip of a blunt branch, white and yellow flowers on top.
+function frangiSpray(s) {
+  seed = s;
+  const wood = [], leaves = [], petals = [];
+  const bark = tint(0.09, 0.08, 0.55);
+  const tips = [V(-0.34, 0.1, 0.05), V(0.36, 0.24, 0), V(0.0, 0.44, -0.05)];
+  for (const tip of tips) {
+    wood.push(twig([V(0, -1, 0), V(tip.x * 0.4, -0.45, 0), tip], 0.055, 0.035, bark, 7).g);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + range(-0.2, 0.2), leaf = pick(SETS.oval);
+      const dir = V(Math.sin(a), Math.cos(a) * 0.8, range(-0.3, 0.45)).normalize();
+      const len = range(0.34, 0.52);
+      leaves.push(aim(blade(leaf.box, { len, wide: len * 0.34, along: leaf.along, color: jitter('#bcd896', 0.18), fold: 0.18, curl: range(0, 0.25) }), tip, dir, range(-0.6, 0.6)));
+    }
+    for (let i = 0; i < 9; i++) {
+      const at = tip.clone().add(V(range(-0.11, 0.11), range(0, 0.18), range(0.12, 0.28)));
+      const tilt = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(range(-0.5, 0.5), range(0, 0.9), 1).normalize());
+      const sz = range(0.07, 0.095), spin = range(0, 6.3);
+      for (let k = 0; k < 5; k++) {
+        const g = petal(sz, sz * 0.8, tint(0.13, 0.95, 0.6), tint(0.13, 0.3, 0.95));
+        g.rotateZ(spin + (k / 5) * Math.PI * 2);
+        g.applyQuaternion(tilt);
+        g.translate(at.x, at.y, at.z);
+        petals.push(g);
+      }
+    }
+  }
+  return [[wood, null], [leaves, 'oval'], [petals, null, { depth: 0.3, floor: 0.72, flat: true }]];
+}
+
+// Bougainvillea: papery bracts in threes, so thick that the leaves only peep through.
+function bractSpray(s) {
+  const { wood, shoots } = branchlets(s, { count: 8, spread: 0.95, r: 0.022 });
+  const leaves = [], bracts = [];
+  for (let i = 0; i < 90; i++) {
+    const curve = shoots[i % shoots.length], at = curve.getPointAt(Math.pow(rnd(), 0.6));
+    const leaf = pick(SETS.small), len = range(0.11, 0.17);
+    leaves.push(aim(blade(leaf.box, { len, along: leaf.along, color: jitter('#b8d490', 0.18), curl: 0.15 }), at, V(range(-1, 1), range(-0.8, 0.8), range(-0.4, 0.2)), range(-1, 1)));
+  }
+  for (let i = 0; i < 170; i++) {
+    const curve = shoots[i % shoots.length];
+    const at = curve.getPointAt(range(0.25, 1)).add(V(range(-0.11, 0.11), range(-0.11, 0.11), range(-0.1, 0.24)));
+    const tilt = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(range(-0.9, 0.9), range(-0.5, 0.9), 1).normalize());
+    const hue = range(0.89, 0.94), l = range(0.42, 0.6), spin = range(0, 6.3), sz = range(0.055, 0.085);
+    for (let k = 0; k < 3; k++) {
+      const g = petal(sz, sz * 1.02, tint(hue, 0.85, l * 0.82), tint(hue, range(0.7, 0.9), l));
+      g.rotateX(range(0.1, 0.5));
+      g.rotateZ(spin + (k / 3) * Math.PI * 2);
+      g.applyQuaternion(tilt);
+      g.translate(at.x, at.y, at.z);
+      bracts.push(g);
+    }
+  }
+  return [[wood, null], [leaves, 'small'], [bracts, null, { depth: 0.3, floor: 0.64, flat: true }]];
+}
+
+// Birch: whip-thin hanging twigs strung with small serrated leaves.
+function birchSpray(s) {
+  seed = s;
+  const wood = [], out = [];
+  const bark = tint(0.04, 0.22, 0.22);
+  const main = twig([V(0, -1, 0), V(range(-0.1, 0.1), -0.4, 0), V(range(-0.15, 0.15), 0.2, 0), V(range(-0.1, 0.1), 0.7, 0)], 0.02, 0.004, bark);
+  wood.push(main.g);
+  const shoots = [main.curve];
+  for (let i = 0; i < 13; i++) {
+    const at = main.curve.getPointAt(0.08 + i * 0.07), side = i % 2 ? 1 : -1;
+    const end = at.clone().add(V(side * range(0.3, 0.62), range(-0.12, 0.3), range(-0.25, 0.25)));
+    const br = twig([at, at.clone().lerp(end, 0.55).add(V(0, range(0.05, 0.14), 0)), end], 0.006, 0.0025, bark, 3);
+    wood.push(br.g);
+    shoots.push(br.curve);
+  }
+  for (let i = 0; i < 330; i++) {
+    const curve = shoots[i % shoots.length], t = range(0.1, 1);
+    const at = curve.getPointAt(t), leaf = pick(SETS.small), len = range(0.09, 0.15);
+    const dir = V(range(-0.9, 0.9), range(-1, 0.35), range(-0.35, 0.6)).normalize();
+    out.push(aim(blade(leaf.box, { len, along: leaf.along, color: jitter('#e8f4b8', 0.2), fold: 0.12, curl: range(0, 0.3) }), at.clone().addScaledVector(dir, 0.025), dir, range(-1.1, 1.1)));
+  }
+  return [[wood, null], [out, 'small']];
+}
+
+// Weeping willow: long strands (rooted at the bottom of the card; the game hangs them downwards).
+function willowStrands(s) {
+  seed = s;
+  const wood = [], out = [];
+  const stem = tint(0.15, 0.4, 0.4);
+  for (let k = 0; k < 6; k++) {
+    const x = -0.34 + (k / 5) * 0.68 + range(-0.05, 0.05), top = range(0.55, 0.96);
+    const c = twig([V(x * 0.25, -1, range(-0.05, 0.05)), V(x * 0.8 + range(-0.05, 0.05), -0.45, range(-0.1, 0.1)), V(x + range(-0.05, 0.05), top * 0.3, range(-0.1, 0.1)), V(x * 1.1 + range(-0.06, 0.06), top, 0)], 0.006, 0.002, stem, 3);
+    wood.push(c.g);
+    for (let i = 0; i < 34; i++) {
+      const t = (i + rnd()) / 34, at = c.curve.getPointAt(Math.min(1, t));
+      const leaf = pick(SETS.lance), len = range(0.13, 0.22) * (1 - t * 0.3), side = i % 2 ? 1 : -1;
+      out.push(aim(blade(leaf.box, { len, wide: len * 0.14, along: leaf.along, color: jitter('#eaf4b0', 0.16), fold: 0.2, curl: range(-0.1, 0.2) }),
+        at, V(side * range(0.15, 0.6), 1, range(-0.35, 0.45)), range(-0.8, 0.8)));
+    }
+  }
+  return [[wood, null], [out, 'lance']];
+}
+
+// Cards drawn flat: a banana leaf with its midrib, side veins and the tears the wind makes.
+function drawnCard(name, w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  const a = new THREE.CanvasTexture((() => {
+    const m = document.createElement('canvas');
+    m.width = w; m.height = h;
+    const g = m.getContext('2d');
+    g.drawImage(c, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, w, h);
+    const flatMask = document.createElement('canvas');
+    flatMask.width = w; flatMask.height = h;
+    const f = flatMask.getContext('2d');
+    f.fillStyle = '#000'; f.fillRect(0, 0, w, h); f.drawImage(m, 0, 0);
+    return flatMask;
+  })());
+  textures[name] = { map: t, alpha: a };
+  const g = new THREE.PlaneGeometry((2 * w) / h, 2);
+  paint(g, new THREE.Color(1, 1, 1));
+  return [[[g], name, { depth: 0.3, floor: 0.9, flat: true }]];
+}
+function bananaLeaf(s) {
+  seed = s;
+  return drawnCard(`banana${s}`, 512, 1024, (g, w, h) => {
+    const cx = w / 2;
+    const half = (y) => { const t = 1 - y / h; return w * 0.47 * Math.pow(Math.max(0, Math.sin(Math.PI * (0.04 + 0.92 * t))), 0.55); };
+    // tears split the blade along its veins
+    const tears = Array.from({ length: 13 }, () => ({ side: rnd() < 0.5 ? -1 : 1, y: range(0.1, 0.88) * h, deep: range(0.25, 0.92), wide: range(3, 16) }));
+    for (let y = 0; y < h; y += 2) {
+      const t = 1 - y / h;
+      if (t < 0.03 || t > 0.985) continue;
+      for (const side of [-1, 1]) {
+        let reach = half(y);
+        for (const q of tears) {
+          if (q.side !== side) continue;
+          const u = y - q.y; // veins rise towards the edge
+          if (u < 0 && u > -q.wide - 60) reach = Math.min(reach, half(y) * (1 - q.deep * Math.max(0, 1 - Math.abs(u + 30) / (30 + q.wide))));
+        }
+        const l = 33 + 2.5 * Math.sin(y * 0.11 + side) + 3 * Math.sin(y * 0.031 + s) + 4 * Math.sin(y * 0.0093 + side * 2) + (t > 0.9 ? 5 : 0);
+        const gr = g.createLinearGradient(cx, 0, cx + side * reach, 0);
+        gr.addColorStop(0, `hsl(78,55%,${l + 8}%)`);
+        gr.addColorStop(0.75, `hsl(88,52%,${l - 4}%)`);
+        gr.addColorStop(0.93, `hsl(80,48%,${l - 2}%)`);
+        gr.addColorStop(1, `hsl(40,45%,${l - 6}%)`);
+        g.fillStyle = gr;
+        // the veins sweep outwards and up
+        g.beginPath(); g.moveTo(cx, y); g.lineTo(cx + side * reach, y - reach * 0.32); g.lineTo(cx + side * reach, y - reach * 0.32 + 3); g.lineTo(cx, y + 3); g.fill();
+      }
+    }
+    for (let y = 20; y < h; y += 17) {
+      for (const side of [-1, 1]) {
+        g.strokeStyle = 'rgba(225,235,150,.2)'; g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(cx, y); g.quadraticCurveTo(cx + side * half(y) * 0.5, y - half(y) * 0.1, cx + side * half(y) * 0.94, y - half(y) * 0.3); g.stroke();
+      }
+    }
+    g.strokeStyle = '#b9c46a'; g.lineCap = 'round';
+    for (let i = 0; i < 20; i++) { g.lineWidth = 15 * (1 - i / 22); g.beginPath(); g.moveTo(cx, h - (i * h) / 20); g.lineTo(cx, h - ((i + 1) * h) / 20); g.stroke(); }
+  });
+}
+// Rice in the paddy: fine blades and heads bowing under their grain.
+function ricePlant(s, ripe) {
+  seed = s;
+  const out = [];
+  const leaf = () => (ripe ? tint(range(0.13, 0.19), range(0.45, 0.65), range(0.36, 0.52)) : tint(range(0.21, 0.26), range(0.5, 0.66), range(0.3, 0.46)));
+  for (let i = 0; i < 230; i++) {
+    const x = range(-0.34, 0.34);
+    const g = leaflet(range(0.7, 1.7) * (1 - Math.abs(x) * 0.6), range(0.01, 0.018), leaf(), range(-0.3, 0.3));
+    g.rotateY(range(-0.9, 0.9));
+    g.rotateZ(-x * 0.55 + range(-0.2, 0.2));
+    g.translate(x * 0.8, -1, range(-0.2, 0.2));
+    out.push(g);
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = range(-0.3, 0.3), top = range(0.25, 0.86), z = range(-0.16, 0.24), lean = range(-0.3, 0.3);
+    const straw = tint(ripe ? range(0.1, 0.13) : range(0.17, 0.22), 0.6, range(0.45, 0.6));
+    const tip = V(x + lean, top - 0.2, z);
+    const c = twig([V(x * 0.5, -1, z), V(x * 0.8, (top - 1) / 2, z), V(x, top, z), tip], 0.006, 0.004, straw, 3);
+    out.push(flat(c.g, straw));
+    for (let k = 0; k < 24; k++) {
+      const p = c.curve.getPointAt(0.66 + 0.34 * (k / 24));
+      const g = new THREE.SphereGeometry(0.013, 5, 4).scale(0.75, 1.9, 0.75);
+      g.translate(p.x + range(-0.022, 0.022), p.y - 0.012, p.z);
+      out.push(flat(g, straw.clone().multiplyScalar(range(0.85, 1.2))));
+    }
+  }
+  return [[out, null, { depth: 0.3, floor: 0.6 }]];
+}
+// Dry autumn grass with silver-buff plumes (also silver grass and reeds).
+function tussock(s) {
+  seed = s;
+  const out = [];
+  for (let i = 0; i < 300; i++) {
+    const x = range(-0.34, 0.34);
+    const g = leaflet(range(0.45, 1.55) * (1 - Math.abs(x) * 0.7), range(0.006, 0.014), tint(range(0.095, 0.17), range(0.32, 0.55), range(0.34, 0.62)), range(-0.4, 0.4));
+    g.rotateY(range(-0.9, 0.9));
+    g.rotateZ(-x * 0.9 + range(-0.3, 0.3));
+    g.translate(x * 0.7, -1, range(-0.22, 0.22));
+    out.push(g);
+  }
+  for (let i = 0; i < 17; i++) {
+    const x = range(-0.34, 0.34), top = range(0.35, 0.93), z = range(-0.16, 0.2), lean = range(-0.2, 0.2);
+    const straw = tint(range(0.085, 0.12), 0.35, range(0.52, 0.66));
+    stemTo(out, x + lean, top, z, -x * 0.5, straw, 0.0055);
+    for (let k = 0; k < 40; k++) {
+      const t = k / 40, g = leaflet(range(0.05, 0.11) * (1 - t * 0.5), 0.0055, tint(range(0.08, 0.12), range(0.18, 0.34), range(0.66, 0.86)), 0);
+      g.rotateZ(range(-0.9, 0.9) - Math.sign(lean) * 0.5);
+      g.translate(x + lean + range(-0.012, 0.012), top - 0.22 + t * 0.22, z);
+      out.push(g);
+    }
+  }
+  return [[out, null, { depth: 0.3, floor: 0.66 }]];
+}
+
 /* ---------- photographing ---------- */
 const CELLS = {
   fir_a: () => firBough(11),
@@ -590,6 +1056,24 @@ const CELLS = {
   poppy: () => blooms(15, { heads: 9, petals: 5, size: 0.11, broad: 1.15, color: () => tint(range(0, 0.025), 0.8, range(0.45, 0.55)), centre: tint(0.1, 0.3, 0.09), hue: 0.23 }),
   daisy: () => blooms(21, { heads: 14, petals: 14, size: 0.075, broad: 0.32, color: () => tint(0.14, range(0, 0.2), range(0.86, 0.96)), centre: tint(0.12, 0.85, 0.52), hue: 0.24 }),
   yellow: () => blooms(27, { heads: 17, petals: 5, size: 0.06, broad: 0.95, color: () => tint(range(0.12, 0.15), 0.9, range(0.5, 0.6)), centre: tint(0.1, 0.8, 0.4), hue: 0.21 }),
+  maple_red: () => leafSpray(61, { leaves: 165, boxes: reds(), size: 0.25, color: '#ffd8cc', tex: 'maple', spread: 0.82, gaps: 0.04 }),
+  maple_gold: () => leafSpray(67, { leaves: 165, boxes: golds(), size: 0.245, color: '#fff2d8', tex: 'maple', spread: 0.82, gaps: 0.04 }),
+  plane: () => leafSpray(71, { leaves: 170, boxes: SETS.plane, size: 0.27, color: '#e4eccc', tex: 'plane', spread: 0.86 }),
+  ginkgo: () => ginkgoSpray(5, { spurs: 70, hue: 0.128, light: 0.47 }),
+  ginkgo_b: () => ginkgoSpray(19, { spurs: 56, hue: 0.14, light: 0.5 }),
+  flame: () => flameSpray(37),
+  osman: () => osmanSpray(43),
+  bamboo: () => bambooSpray(9),
+  acacia: () => acaciaSpray(47),
+  lemon: () => lemonSpray(53),
+  frangi: () => frangiSpray(3),
+  bract: () => bractSpray(73),
+  birch: () => birchSpray(83),
+  pipal: () => leafSpray(89, { leaves: 190, boxes: SETS.heart, size: 0.27, color: '#dce8d0', tex: 'heart', gaps: 0.05 }),
+  willow: () => willowStrands(97),
+  banana: () => bananaLeaf(2),
+  rice: () => ricePlant(12, false),
+  tussock: () => tussock(14),
 };
 
 // cell: [name, width, height] in atlas pixels
@@ -619,5 +1103,8 @@ window.prepare = async () => {
   await load('island', t('island_tree_02_diff.png'), t('island_tree_02_alpha.png'));
   await load('searsia', t('searsia_lucida_diff.png'), t('searsia_lucida_alpha.png'));
   await load('jacaranda', t('jacaranda_tree_diff.png'), t('jacaranda_tree_alpha.png'));
+  // name, ambientCG set, the way its leaves point away from the stalk
+  for (const [name, id, along] of [['maple', 'LeafSet027', 'up'], ['maple2', 'LeafSet028', 'right'], ['plane', 'LeafSet010', 'up'],
+    ['lance', 'LeafSet013', 'up'], ['oval', 'LeafSet022', 'up'], ['small', 'LeafSet024', 'up'], ['heart', 'LeafSet004', 'up']]) await loadSet(name, id, along);
 };
 window.shoot = shoot;

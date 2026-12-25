@@ -87,11 +87,11 @@ export function reading(layer, tint = [1, 1, 1]) {
     r.rockable = 0.4;
     r.relief = 0.4;
   } else if (layer === 'meadow') {
-    const lush = smooth(0.86, 1.1, gr), dry = 1 - smooth(0.64, 0.86, gr), rough = Math.max(0, 1 - lush - dry);
-    add('grass', lush * 0.72);
-    add('rough', rough + lush * 0.28);
-    add('dry', dry * 0.8);
-    add('rough', dry * 0.2);
+    const lush = smooth(0.86, 1.1, gr), dry = 1 - smooth(0.58, 0.82, gr), rough = Math.max(0, 1 - lush - dry);
+    add('grass', lush * 0.72 + (1 - lush) * 0.16); // fresh tufts survive everywhere
+    add('rough', (rough * 0.84 + lush * 0.28));
+    add('dry', dry * 0.72);
+    add('rough', dry * 0.12);
     leafy();
     r.green = 1 - dry;
     r.tint = blend((n) => ratio(target, n, 0.8));
@@ -243,16 +243,18 @@ export function loadGround() {
 }
 
 /* ================================ material ================================ */
+// centroid: with multisampling, a sliver of a far ridge would otherwise be shaded from far outside its
+// triangle, and one wild pixel blooms into a glowing ball
 const VERT_PARS = /* glsl */`
   attribute vec4 aW0, aW1, aW2, aGnd, aStone; attribute vec3 aTint; attribute float aWarm;
-  varying vec4 vW0, vW1, vW2, vGnd, vStone; varying vec3 vTint, vWN; varying float vWarm, vWY;
+  centroid varying vec4 vW0, vW1, vW2, vGnd, vStone; centroid varying vec3 vTint, vWN; centroid varying float vWarm, vWY;
 `;
 
 const FRAG_PARS = /* glsl */`
   precision highp sampler2DArray;
   uniform sampler2DArray uGC, uGN;
   uniform sampler2D uGNoise;
-  varying vec4 vW0, vW1, vW2, vGnd, vStone; varying vec3 vTint, vWN; varying float vWarm, vWY;
+  centroid varying vec4 vW0, vW1, vW2, vGnd, vStone; centroid varying vec3 vTint, vWN; centroid varying float vWarm, vWY;
 
   // metres covered by one repeat (all divide 720, the period of the coordinate along the road)
   const float G_TILE[12] = float[12](2.5, 3.2, 3.0, 3.6, 3.0, 3.6, 4.0, 9.0, 12.0, 6.0, 3.0, 45.0);
@@ -302,10 +304,20 @@ const FRAG_MAIN = /* glsl */`
     float sum = 0.; for (int i = 0; i < 12; i++) sum += w[i];
     for (int i = 0; i < 12; i++) w[i] /= max(sum, 1e-4);
 
+    // flat stone underfoot is rubble; the jointed faces belong to cliffs
+    float flatness = smoothstep(.84, .95, N.y) * (1. - w[10]) * .8;
+    w[5] += (w[7] + w[8]) * flatness; w[7] *= 1. - flatness; w[8] *= 1. - flatness;
+
     // rock breaks through steep ground, with scree where it is nearly as steep
     float ny = N.y + (nA.g - .5) * .24 + (nB.r - .5) * .12 + (nF - .5) * .08;
     float steep = vStone.a * (1. - smoothstep(.6, .8, ny)) * (1. - .8 * w[11]);
     float scree = vStone.a * (1. - smoothstep(.76, .9, ny)) * (1. - steep) * smoothstep(.42, .7, nA.b * .4 + nB.g * .6) * (1. - w[11]);
+    // bare knuckles of rock show on the open slopes, and stones run down from them in streaks
+    float tilt = vStone.a * (1. - w[11]) * smoothstep(.04, .16, 1. - N.y);
+    float knob = tilt * smoothstep(.63, .72, texture2D(uGNoise, P / 144. + .63).r * .65 + nA.b * .2 + nF * .15);
+    float run = tilt * smoothstep(.64, .76, texture2D(uGNoise, vec2(P.y / 90., P.x / 360.) + .31).r * .8 + nF * .2);
+    steep = max(steep, knob * .92);
+    scree = max(scree, run * (1. - steep) * .8);
     for (int i = 0; i < 12; i++) if (i != 7 && i != 8) w[i] *= (1. - steep) * (1. - .7 * scree);
     w[7] += steep * (1. - vWarm); w[8] += steep * vWarm; w[5] += scree * .7;
 
@@ -329,7 +341,8 @@ const FRAG_MAIN = /* glsl */`
       else if (x > a3) a3 = x;
     }
     int ids[3] = int[3](i0, i1, i2);
-    float ws[3] = float[3](a0 - a3, a1 - a3, a2 - a3);
+    // (never all nothing: four equal weights would leave a black mirror that blooms like a lamp)
+    float ws[3] = float[3](a0 - a3 + .004, a1 - a3, a2 - a3);
     float norm = max(ws[0] + ws[1] + ws[2], 1e-4);
 
     float k = texture2D(uGNoise, P / 45.).r;
@@ -374,7 +387,8 @@ const FRAG_MAIN = /* glsl */`
         vec2 q = (nh.xy * 2. - 1.) * G_BUMP[L];
         dn = vec3(q.x, 0., -q.y); height = nh.z;
       }
-      vec3 tint = stone ? vStone.rgb : L == 9 ? vec3(1.) : L == 11 ? mix(vec3(1.), vTint, .2) : vTint;
+      // (fresh grass stays fresher than its surroundings)
+      vec3 tint = stone ? vStone.rgb : L == 9 ? vec3(1.) : L == 11 ? mix(vec3(1.), vTint, .2) : L == 0 ? mix(vTint, vec3(1.), .4) : vTint;
       if (L == 5 || L == 6) tint = mix(tint, mix(vec3(1.), vStone.rgb, .45), max(verge, scree * .8));
       // crevices are darker than the crests
       col[n] = alb * tint * (.76 + .48 * height);
@@ -389,20 +403,33 @@ const FRAG_MAIN = /* glsl */`
       alb += col[n] * b; dn += bump[n] * b; r += rough[n] * b; total += b;
     }
     total = max(total, 1e-4);
-    alb /= total; dn /= total; gRough = r / total;
+    alb /= total; dn /= total; gRough = clamp(r / total, .55, 1.);
+
+    // slopes are furrowed down the fall line by water and streaked with bare stone
+    float slant = smoothstep(.025, .2, 1. - N.y) * (1. - w[10]);
+    if (slant > .01) {
+      float furrow = texture2D(uGNoise, vec2(P.y / 48., P.x / 240.) + .13).g * .65 + texture2D(uGNoise, vec2(P.y / 16., P.x / 90.) + .77).r * .35;
+      alb *= 1. + slant * (furrow - .5) * .75;
+      // lichen and damp on the rock faces
+      float stain = w[7] + w[8];
+      alb *= mix(vec3(1.), mix(vec3(.72, .74, .66), vec3(1.18, 1.13, 1.04), smoothstep(.3, .7, nB.r * .5 + nA.g * .5)), stain * .8);
+    }
 
     // broad changes of light and colour, the way real land is never one shade
     float plants = 0.; for (int i = 0; i < 4; i++) plants += w[i];
     alb *= .7 + .6 * (nB.r * .55 + nC.g * .45);
     alb *= mix(vec3(1.), vec3(1.24, 1.04, .7), smoothstep(.5, .74, nC.r * .6 + nA.g * .4) * plants * .7);
     alb *= mix(vec3(1.), vec3(.78, .88, .8), smoothstep(.55, .76, nB.g * .7 + nF * .3) * plants * .75);
+    // tussocks and hollows, still read where the single plants are too far off to draw
+    float tuft = texture2D(uGNoise, P / 90. + .19).b - .5;
+    alb *= 1. + tuft * plants * .55 * smoothstep(14., 45., dist);
     // canyon walls keep their beds
     alb *= 1. + .2 * vWarm * steep * sin(vWY * .83 + nB.r * 3.) * sin(vWY * .29 + 1.3);
     // a distant slope still has grain
     float far = smoothstep(90., 260., dist);
     alb *= 1. + far * ((texture2D(uGNoise, vec2(P.x + vWY * 2., P.y) / 90.).r - .5) * .5 + (texture2D(uGNoise, vec2(P.x, P.y + vWY * 3.) / 30.).g - .5) * .3);
 
-    diffuseColor.rgb *= alb;
+    diffuseColor.rgb *= clamp(alb, 0., .9);
     gNormalW = normalize(N + dn * (1. - smoothstep(120., 420., dist) * .7));
   }
 `;

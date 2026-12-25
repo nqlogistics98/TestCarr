@@ -9,12 +9,14 @@ import { weatherize } from '../weather.js';
 import { addRoadSigns } from '../signs-road.js';
 import { Terrain, columns } from '../ground-terrain.js';
 import { reading } from '../ground.js';
+import { coverChunk } from '../ground-cover.js';
 
 export const CHUNK = 80;
 const STEP = 20;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const WHITE = new THREE.Color('#ffffff');
 const WOODS = ['fir', 'pine', 'broad', 'olive'];
+const SOUTHERN = ['Ý', 'Pháp', 'Tây Ban Nha', 'Hy Lạp', 'Bồ Đào Nha', 'Croatia'];
 const TIME_KEYS = ['sunset', 'night', 'dawn', 'day']; // same order as TIMES in sky.js
 const WEATHER_KEYS = ['clear', 'overcast', 'rain', 'storm', 'snow', 'fog']; // WEATHERS in weather.js
 const MPH = 1.609344;
@@ -300,12 +302,7 @@ export class Route {
     this.warned = new Set();
     this.dummy = new THREE.Object3D();
     this.cables = new Map();
-    this.offsets = columns(this.half, this.segments.flatMap((s) => (s.pavement ? [this.half + s.pavement, this.half + s.pavement + 0.35] : [])));
-    this.terrain = new Terrain({
-      chunk: CHUNK, offsets: this.offsets, half: this.half, level: this.level,
-      roadX: (s) => this.roadX(s), roadY: (s) => this.roadY(s), base: (s, d) => this.groundY(s, d),
-      describe: (s, d, y) => this.describe(s, d, y),
-    });
+    this.makeTerrain();
     this.parts = {};
     for (const [name, p] of Object.entries(made.parts || {})) {
       this.parts[name] = Array.isArray(p) ? { geometry: p[0], material: p[1] } : { ...p };
@@ -428,6 +425,16 @@ export class Route {
     return y;
   }
 
+  // the drawn ground: the profiles of the segments, given relief and surfaces (ground-terrain.js)
+  makeTerrain() {
+    this.offsets = columns(this.half, this.segments.flatMap((s) => (s.pavement ? [this.half + s.pavement, this.half + s.pavement + 0.35] : [])));
+    this.terrain = new Terrain({
+      chunk: CHUNK, offsets: this.offsets, half: this.half, level: this.level,
+      roadX: (s) => this.roadX(s), roadY: (s) => this.roadY(s), base: (s, d) => this.groundY(s, d),
+      describe: (s, d, y) => this.describe(s, d, y),
+    });
+  }
+
   // the height of the drawn ground, which everything is stood on
   surfaceY(s, d) {
     return Math.abs(d) <= this.half ? this.roadY(s) : this.terrain.surfaceY(s, d);
@@ -523,7 +530,21 @@ export class Route {
     f.segmentAt = (s) => this.segmentAt(s);
     this.made.populate?.(f);
     this.plant(f);
+    this.cover(f);
     return f.realise();
+  }
+
+  // grass, weeds, flowers and stones beside the road
+  cover(f) {
+    const def = this.def;
+    const flora = def.country === 'Iceland' ? 'iceland' : SOUTHERN.includes(def.country) ? 'mediterranean' : def.continent;
+    const { meshes, owned } = coverChunk({
+      terrain: this.terrain, k: f.k, s0: f.s0, length: CHUNK, flora, skip: (s, d) => !f.free(s, d, 0.3),
+      rockMaterial: this.lib.M.rock,
+    });
+    for (const m of meshes) f.group.add(m);
+    f.detail.push(...meshes);
+    f.owned.push(...owned);
   }
 
   plant(f) {

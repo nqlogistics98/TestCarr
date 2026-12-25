@@ -3,6 +3,7 @@
 // built until a place is chosen. Shared toolkit first, then one block per destination.
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
+import { standIn, standWood } from '../vegetation.js';
 
 const { sides, flat, clamp01, smooth, lerp, fbm, noise, ridged, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -261,109 +262,9 @@ function strip(soup, cell, rib, side, width, colour, segs = 4, fold = 0.18) {
   }
 }
 
-// one part from kit geometry (trunks, stems, fruit) and leaf cards: two draw groups
-function woody(kit, leafMat, fn) {
-  const b = new kit.Builder(), soup = new Soup();
-  fn(b, soup);
-  const n = b.p.length / 3, m = soup.count;
-  const g = new THREE.BufferGeometry();
-  const set = (name, data, size) => g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
-  const zero = (k) => new Array(k).fill(0);
-  set('position', b.p.concat(soup.p), 3);
-  set('normal', b.n.concat(soup.n), 3);
-  set('tuv', b.t.concat(zero(m * 2)), 2);
-  set('uv', zero(n * 2).concat(soup.u), 2);
-  set('color', b.c.concat(soup.c), 3);
-  set('glow', b.g.concat(zero(m * 3)), 3);
-  set('surf', b.s.concat(zero(m * 4)), 4);
-  g.computeBoundingSphere(); g.computeBoundingBox();
-  if (n) g.addGroup(0, n, 0);
-  g.addGroup(n, m, n ? 1 : 0);
-  return [g, n ? [kit.material, leafMat] : [leafMat]];
-}
-const tree = (kit, leafMat, fn, farFn) => {
-  const [geometry, material] = woody(kit, leafMat, fn);
-  if (!farFn) return { geometry, material };
-  const [lod] = woody(kit, leafMat, farFn);
-  return { geometry, material, lod };
-};
 const leafOnly = (soup, leafMat, detail = false) => ({ geometry: soup.geometry(), material: leafMat, detail, castShadow: false });
 
 /* ============================ Vietnamese plants ============================ */
-function branchTo(b, from, to, r0, r1, mat) {
-  const mid = from.clone().lerp(to, 0.5).add(V(0, from.distanceTo(to) * 0.08, 0));
-  b.beam(from, mid, r0, mat).beam(mid, to, (r0 + r1) / 2, mat);
-}
-// a rounded broadleaf crown: street and village trees. opt: {h, crown, trunk, cards, colours, cell, flower}
-function broadleaf(b, soup, rnd, { h = 8, crown = 3.2, flat: squash = 0.72, trunk = 'bark#8a7a66', cards = 60, colours = ['#4f7a24', '#628c2c', '#76a034'], cell = LEAF.broad, size = 1.5, flower = null, flowers = 0, clear = 0.42 }) {
-  const lean = V(rnd() - 0.5, 0, rnd() - 0.5).multiplyScalar(h * 0.08), top = V(lean.x, h * clear, lean.z);
-  b.beam(V(0, -0.3, 0), top, h * 0.045, trunk);
-  const o = V(lean.x * 1.6, h - crown * squash, lean.z * 1.6);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + rnd();
-    branchTo(b, top, o.clone().add(V(Math.cos(a) * crown * 0.62, (rnd() - 0.4) * crown * 0.5, Math.sin(a) * crown * 0.62)), h * 0.022, h * 0.008, trunk);
-  }
-  for (let i = 0; i < cards + flowers; i++) {
-    const u = rnd() * 2 - 1, a = rnd() * TAU, k = 0.45 + 0.55 * Math.sqrt(rnd()), q = Math.sqrt(1 - u * u);
-    const p = o.clone().add(V(Math.cos(a) * q * crown * k, u * crown * squash * k, Math.sin(a) * q * crown * k));
-    const bloom = i >= cards;
-    if (bloom) p.y += crown * 0.18;
-    card(soup, bloom ? LEAF.bloom : cell, p, size * (0.8 + rnd() * 0.5), size * (0.8 + rnd() * 0.5), col(bloom ? flower : colours[(rnd() * colours.length) | 0]), o, rnd() * TAU, -0.5 + rnd() * 0.3, rnd() - 0.5);
-  }
-}
-function coconut(b, soup, rnd, { h = 9, lite = false } = {}) {
-  const lean = 0.6 + rnd() * 1.8, a = rnd() * TAU, dir = V(Math.cos(a), 0, Math.sin(a));
-  const at = (t) => dir.clone().multiplyScalar(lean * t * t).setY(h * t - 0.2);
-  const segs = lite ? 3 : 9;
-  for (let i = 0; i < segs; i++) b.cyl(at((i + 0.5) / segs).x, at(i / segs).y, at((i + 0.5) / segs).z, 0.24 - (i / segs) * 0.1, 0.22 - (i / segs) * 0.1, h / segs + 0.05, i % 2 ? 'bark#8d8172' : 'bark#9a8e7c', { seg: lite ? 5 : 8, cap: false });
-  const top = at(1);
-  if (!lite) for (let i = 0; i < 7; i++) b.dome(top.x + Math.cos(i * 0.9) * 0.28, top.y - 0.35 - (i % 2) * 0.16, top.z + Math.sin(i * 0.9) * 0.28, 0.15, i % 3 ? 'paint#7d8a2c' : 'paint#a68a3a', { seg: 7, steps: 3 });
-  const fronds = lite ? 7 : 16;
-  for (let f = 0; f < fronds; f++) {
-    const yaw = (f / fronds) * TAU + rnd() * 0.5, d = V(Math.cos(yaw), 0, Math.sin(yaw)), side = V(-d.z, 0, d.x);
-    const rise = 0.2 + ((f % 4) / 3) * 2.6, len = 4 + rnd() * 1.4, old = f === 5;
-    const rib = (t) => top.clone().addScaledVector(d, len * t * (1 - 0.08 * t)).add(V(0, Math.sin(t * 1.7) * rise - t * t * 2.6, 0));
-    strip(soup, LEAF.frond, rib, side, (t) => 2.3 - t * 0.7, col(old ? '#a08a48' : f % 3 ? '#5c7c22' : '#789426'), lite ? 3 : 5, -0.25);
-  }
-}
-function areca(b, soup, rnd) {
-  const h = 6.4 + rnd() * 2;
-  b.cyl(0, -0.2, 0, 0.13, 0.085, h, 'bark#c8c2aa', { seg: 8, cap: false });
-  for (let y = 0.6; y < h - 0.3; y += 0.55) b.cyl(0, y, 0, 0.138 - (y / h) * 0.045, 0.134 - (y / h) * 0.045, 0.045, 'paint#8c8870', { seg: 8, cap: false });
-  b.cyl(0, h - 0.2, 0, 0.115, 0.075, 1.15, 'paint#8ba645', { seg: 8 });
-  for (let k = 0; k < 16; k++) b.dome((rnd() - 0.5) * 0.36, h - 0.45 + rnd() * 0.28, (rnd() - 0.5) * 0.36, 0.07, 'paint#d8a232', { seg: 6, steps: 2 });
-  const top = V(0, h + 0.85, 0);
-  for (let f = 0; f < 11; f++) {
-    const yaw = (f / 11) * TAU + rnd() * 0.5, d = V(Math.cos(yaw), 0, Math.sin(yaw)), side = V(-d.z, 0, d.x), rise = 0.7 + (f % 3) * 0.55;
-    const rib = (t) => top.clone().addScaledVector(d, 2.5 * t).add(V(0, Math.sin(t * 2.1) * rise - 1.6 * t * t, 0));
-    strip(soup, LEAF.frond, rib, side, (t) => 1.55 - t * 0.5, col(f % 2 ? '#4a7426' : '#64902e'), 4, -0.45);
-  }
-}
-function banana(b, soup, rnd) {
-  for (let k = 0; k < 3; k++) {
-    const x = (rnd() - 0.5) * 1.4, z = (rnd() - 0.5) * 1.4, h = k ? 1 + rnd() : 2 + rnd() * 0.5;
-    b.cyl(x, -0.2, z, 0.13, 0.08, h + 0.2, 'leaf#8a9448', { seg: 7, cap: false });
-    for (let f = 0; f < 8; f++) {
-      const yaw = f * 2.4 + rnd(), d = V(Math.cos(yaw), 0, Math.sin(yaw)), side = V(-d.z, 0, d.x), rise = 0.4 + rnd() * 1.3, len = 1.7 + rnd() * 0.8;
-      const rib = (t) => V(x, h - 0.15, z).addScaledVector(d, len * t).add(V(0, rise * Math.sin(t * 2.2) - t * t * 0.45, 0));
-      strip(soup, LEAF.banana, rib, side, () => 0.95, col(f === 6 ? '#a89a4a' : f % 3 ? '#5f8a2a' : '#82a638'), 4, 0.35);
-    }
-    if (!k) b.cyl(x + 0.25, h - 0.75, z, 0.04, 0.17, 0.5, 'paint#8aa030', { seg: 8 }).dome(x + 0.25, h - 1.0, z, 0.09, 'paint#7a2a4a', { seg: 7, steps: 2 });
-  }
-}
-function bamboo(b, soup, rnd, { culms = 12, leaves = 90, h = 7 } = {}) {
-  for (let c = 0; c < culms; c++) {
-    const base = V(rnd() * 1.8 - 0.9, -0.2, rnd() * 1.8 - 0.9), H = h * (0.75 + rnd() * 0.45);
-    const out = V(base.x * 2.6 + rnd() - 0.5, 0, base.z * 2.6 + rnd() - 0.5);
-    const at = (t) => base.clone().addScaledVector(out, t * t).setY(H * t - 0.2);
-    for (let i = 0; i < 4; i++) b.beam(at(i / 4), at((i + 1) / 4), 0.09 - i * 0.014, c % 3 ? 'paint#8f9a40' : 'paint#b0a44c');
-    const o = at(0.8);
-    for (let i = 0; i < leaves / culms; i++) {
-      const p = at(0.45 + rnd() * 0.56).add(V(rnd() * 1.5 - 0.75, rnd() * 0.7 - 0.45, rnd() * 1.5 - 0.75));
-      card(soup, LEAF.bamboo, p, 1.15, 1.15, col(pick(rnd, ['#6a8c2a', '#82a034', '#98ac3c'])), o.clone().setY(H * 0.6), rnd() * TAU, rnd() * 0.3 - 0.15);
-    }
-  }
-}
 // a soft low bush; also shrubs on rocks
 function bush(soup, rnd, { r = 0.9, h = 1, n = 14, colours = ['#3f6420', '#557a26', '#6c8c30'], cell = LEAF.shrub, size = 0.9, x = 0, y = 0, z = 0 } = {}) {
   const o = V(x, y + h * 0.25, z);
@@ -385,91 +286,6 @@ function tuftPart(leafMat, rnd, cell, colours, { n = 4, spread = 0.9, w = 0.75, 
   const s = new Soup();
   for (let i = 0; i < n; i++) tuft(s, cell, (rnd() - 0.5) * spread, (rnd() - 0.5) * spread, w * (0.8 + rnd() * 0.4), h * (0.75 + rnd() * 0.45), col(pick(rnd, colours)), rnd() * 3, -0.04);
   return leafOnly(s, leafMat, detail);
-}
-// Pinus kesiya, the three-needle pine of the Đà Lạt plateau: tall clean trunk, open rounded tiers
-function dalatPine(b, soup, rnd, { h = 17, lite = false } = {}) {
-  const lean = V(rnd() - 0.5, 0, rnd() - 0.5).multiplyScalar(0.8);
-  b.cyl(0, -0.4, 0, h * 0.016, h * 0.011, h * 0.55, 'bark#8a6450', { seg: lite ? 5 : 8, cap: false });
-  b.beam(V(0, h * 0.55 - 0.4, 0), V(lean.x, h * 0.94, lean.z), h * 0.018, 'bark#96705a');
-  const whorls = lite ? 4 : 9;
-  for (let w = 0; w < whorls; w++) {
-    const t = w / (whorls - 1), y = h * (0.46 + 0.5 * t), reach = h * (0.24 - 0.17 * t * t) * (0.8 + rnd() * 0.4), n = lite ? 3 : 4;
-    for (let k = 0; k < n; k++) {
-      const a = w * 1.9 + (k * TAU) / n + rnd() * 0.7, end = V(lean.x * t + Math.cos(a) * reach, y + reach * 0.12 + rnd() * 0.5, lean.z * t + Math.sin(a) * reach);
-      if (!lite) b.beam(V(lean.x * t * 0.8, y - 0.4, lean.z * t * 0.8), end, 0.09, 'bark#7c5a48');
-      const clumps = lite ? 1 : 4;
-      for (let i = 0; i < clumps; i++) {
-        const u = lite ? 0.7 : 0.35 + i * 0.22;
-        const p = V(lean.x * t, y - 0.3, lean.z * t).lerp(end, u).add(V(rnd() * 0.8 - 0.4, rnd() * 0.5 + 0.25, rnd() * 0.8 - 0.4));
-        const size = (lite ? 0.24 : 0.12) * h * (0.8 + rnd() * 0.45);
-        const tone = col(pick(rnd, ['#587c3c', '#6a8a42', '#4c6e38', '#7c9648']));
-        card(soup, LEAF.pine, p, size, size * 0.72, tone, V(lean.x, h * 0.62, lean.z), a + Math.PI / 2 + rnd() * 0.5, -0.9 + rnd() * 0.4);
-        if (!lite) card(soup, LEAF.pine, p.clone().add(V(0, 0.15, 0)), size * 0.9, size * 0.6, tone, V(lean.x, h * 0.62, lean.z), a + rnd(), -0.15);
-      }
-    }
-  }
-  card(soup, LEAF.pine, V(lean.x, h * 0.99, lean.z), h * 0.14, h * 0.13, col('#66863e'), V(lean.x, h * 0.7, lean.z), rnd() * 3);
-  card(soup, LEAF.pine, V(lean.x, h * 0.99, lean.z), h * 0.14, h * 0.13, col('#5c7c3a'), V(lean.x, h * 0.7, lean.z), rnd() * 3 + 1.5);
-}
-// casuarina (phi lao), the windbreak of central Vietnam's beaches
-function casuarina(b, soup, rnd, { lite = false } = {}) {
-  const h = 9 + rnd() * 4;
-  b.beam(V(0, -0.3, 0), V(rnd() - 0.5, h, rnd() - 0.5), 0.2, 'bark#8c8074');
-  const n = lite ? 12 : 46;
-  for (let i = 0; i < n; i++) {
-    const t = 0.3 + (i / n) * 0.7, a = i * 2.4, reach = (1 - t) * 2.8 + 0.5;
-    const p = V(Math.cos(a) * reach * 0.7, h * t, Math.sin(a) * reach * 0.7);
-    if (!lite && i % 3 === 0) b.beam(V(0, h * t - 0.5, 0), p, 0.05, 'bark#7a6e62');
-    const size = lite ? 2.6 : 1.5;
-    card(soup, LEAF.willow, p, size, size * 1.2, col(pick(rnd, ['#6c7c46', '#7e8c52', '#8c9860'])), V(0, h * 0.6, 0), a, 0.15);
-  }
-}
-// tall dipterocarp (cây dầu rái) that lines Saigon's colonial streets
-function dipterocarp(b, soup, rnd, { lite = false } = {}) {
-  const h = 19 + rnd() * 5;
-  b.cyl(0, -0.3, 0, 0.42, 0.28, h * 0.68, 'bark#a89c8a', { seg: lite ? 6 : 10, cap: false });
-  const top = V(0, h * 0.68, 0), o = V(0, h * 0.86, 0);
-  for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + rnd(); branchTo(b, top, o.clone().add(V(Math.cos(a) * 3.2, rnd() * 2 - 1, Math.sin(a) * 3.2)), 0.2, 0.08, 'bark#998d7c'); }
-  const n = lite ? 16 : 62;
-  for (let i = 0; i < n; i++) {
-    const u = rnd() * 2 - 1, a = rnd() * TAU, k = Math.sqrt(rnd()), q = Math.sqrt(1 - u * u);
-    const p = o.clone().add(V(Math.cos(a) * q * 4.2 * k, u * 3 * k, Math.sin(a) * q * 4.2 * k));
-    const size = lite ? 3.4 : 1.9;
-    card(soup, LEAF.broad, p, size, size, col(pick(rnd, ['#46701f', '#5a8428', '#6e9430'])), o, rnd() * TAU, -0.5);
-  }
-}
-function treeFern(b, soup, rnd) {
-  const h = 2.5 + rnd() * 2.5;
-  b.cyl(0, -0.2, 0, 0.16, 0.11, h, 'bark#5a4636', { seg: 7, cap: false });
-  for (let f = 0; f < 11; f++) {
-    const yaw = (f / 11) * TAU + rnd() * 0.4, d = V(Math.cos(yaw), 0, Math.sin(yaw)), side = V(-d.z, 0, d.x);
-    const rib = (t) => V(0, h, 0).addScaledVector(d, 2.3 * t).add(V(0, Math.sin(t * 2.4) * 0.8 - t * t * 0.5, 0));
-    strip(soup, LEAF.fern, rib, side, (t) => 1.25 - t * 0.5, col(f % 3 ? '#4a7a26' : '#679434'), 3, -0.2);
-  }
-}
-// sa mộc (Cunninghamia), the narrow dark conifer of the northern highlands
-function samu(b, soup, rnd, { lite = false } = {}) {
-  const h = 11 + rnd() * 5;
-  b.cyl(0, -0.3, 0, 0.2, 0.05, h, 'bark#6c5446', { seg: 6, cap: false });
-  const n = lite ? 9 : 40;
-  for (let i = 0; i < n; i++) {
-    const t = i / n, y = h * (0.18 + 0.82 * t), a = i * 2.4, reach = (1 - t) * 2.1 + 0.25;
-    const size = lite ? 2.4 : 1.35;
-    card(soup, LEAF.pine, V(Math.cos(a) * reach * 0.55, y, Math.sin(a) * reach * 0.55), size * (1.2 - t * 0.5), size * 0.75, col(pick(rnd, ['#33582c', '#3e6434', '#4a6e38'])), V(0, y - 1, 0), -a + Math.PI / 2, -0.55);
-  }
-  card(soup, LEAF.pine, V(0, h, 0), 0.9, 1.4, col('#3e6434'), V(0, h - 2, 0), 0);
-  card(soup, LEAF.pine, V(0, h, 0), 0.9, 1.4, col('#3e6434'), V(0, h - 2, 0), Math.PI / 2);
-}
-function willow(b, soup, rnd) {
-  const h = 6 + rnd() * 1.5;
-  b.beam(V(0, -0.3, 0), V(0.3, h * 0.55, 0), 0.3, 'bark#6e6252');
-  const o = V(0.3, h * 0.78, 0);
-  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; branchTo(b, V(0.3, h * 0.55, 0), o.clone().add(V(Math.cos(a) * 1.9, rnd(), Math.sin(a) * 1.9)), 0.12, 0.05, 'bark#6e6252'); }
-  for (let i = 0; i < 54; i++) {
-    const a = rnd() * TAU, d = Math.sqrt(rnd()) * 3;
-    const p = o.clone().add(V(Math.cos(a) * d, 0.9 - d * d * 0.16 - 1.1, Math.sin(a) * d));
-    card(soup, LEAF.willow, p, 1.5, 2.6, col(pick(rnd, ['#86a040', '#9ab04a', '#728c34'])), o.clone().setY(o.y - 0.5), a + Math.PI / 2, 0.05);
-  }
 }
 
 /* ============================ people, two wheels, animals ============================ */
@@ -975,9 +791,20 @@ function toolbox(assets, kit, seed) {
     make(name, fn) { parts[name] = kit.make(fn); return parts[name]; },
     lod(name, fn, far) { parts[name] = kit.makeLod(fn, far); return parts[name]; },
     small(name, fn) { const [geometry, material] = kit.make(fn); parts[name] = { geometry, material, detail: true }; return parts[name]; },
-    tree(name, fn, far) { parts[name] = tree(kit, leafMat, fn, far); return parts[name]; },
     leaves(name, fn, detail = false) { const s = new Soup(); fn(s); parts[name] = leafOnly(s, leafMat, detail); return parts[name]; },
     tuft(name, cell, colours, opt) { parts[name] = tuftPart(leafMat, kit.rng(seed + name.length), cell, colours, opt); return parts[name]; },
+    // a tree or bush: the forest draws it (see standIn in vegetation.js)
+    forest(name, spec) { parts[name] = { geometry: standIn(spec), material: kit.material, castShadow: false }; return parts[name]; },
+    // grass, rice and reeds as tufts of photographic cards, drawn near the car only
+    blades(name, spec) { parts[name] = { geometry: standIn(spec), material: kit.material, detail: true }; return parts[name]; },
+    // a far piece of woodland: n trees of about h metres scattered over `wide` metres
+    wood(name, species, { n = 6, wide = 14, h = 7, seed: own = 5 } = {}) {
+      const r = kit.rng(own);
+      const list = [];
+      for (let i = 0; i < n; i++) list.push({ at: V((r() - 0.5) * wide, -0.4 - r() * 0.5, (r() - 0.5) * wide), h: h * (0.7 + r() * 0.6), species: species[i % species.length], lod: 2.2 });
+      parts[name] = { geometry: standWood(list), material: kit.material, castShadow: false };
+      return parts[name];
+    },
     stone(name, fn, lite) {
       const s = new Soup(); fn(s, kit.rng(seed + 77));
       parts[name] = { geometry: s.geometry(), material: rockMat };
@@ -987,14 +814,6 @@ function toolbox(assets, kit, seed) {
   };
   return t;
 }
-const farCrown = (kit, leafMat, colours, y, r, cell = LEAF.broad) => (b, soup) => {
-  const rnd = rng(9);
-  b.beam(V(0, -0.2, 0), V(0, y, 0), 0.2, 'bark#6e6252');
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4, d = i ? r * 0.55 : 0;
-    card(soup, cell, V(Math.cos(a) * d, y + (i % 3) * r * 0.25, Math.sin(a) * d), r * 1.4, r * 1.25, col(colours[i % colours.length]), V(0, y - 0.5, 0), rnd() * TAU, -0.3);
-  }
-};
 
 /* =====================================================================================
    HẠ LONG: limestone towers standing in an emerald bay, sail boats, Hòn Gai's fishing port,
@@ -1260,11 +1079,11 @@ function hlInit(assets, kit) {
     const o = { w: [4.4, 4, 5, 4.2][v], floors: [3, 4, 3, 5][v], colour: PASTEL[[0, 2, 4, 3][v]], sign: sg[[0, 1, 6, 5][v]], roof: v === 2 ? 'tile' : 'flat' };
     t.lod(`hl_house${v}`, (b) => tubeHouse(b, rng(340 + v), o), (b) => tubeFar(b, o));
   }
-  t.tree('hl_coco', (b, s) => coconut(b, s, rng(350)), (b, s) => coconut(b, s, rng(350), { lite: true }));
-  t.tree('hl_flame', (b, s) => broadleaf(b, s, rng(351), { h: 8.5, crown: 4.2, flat: 0.5, cards: 46, cell: LEAF.fine, size: 2.1, flower: '#e8381c', flowers: 30, colours: ['#4c7a22', '#64902a', '#7aa434'] }), farCrown(kit, leafMat, ['#5a8426', '#d8441c', '#4c7a22'], 6, 3.6, LEAF.fine));
-  t.tree('hl_tree', (b, s) => broadleaf(b, s, rng(352), { h: 7, crown: 3.4, cards: 56 }), farCrown(kit, leafMat, ['#4f7a24', '#628c2c'], 4.6, 3));
-  t.leaves('hl_bush', (s) => bush(s, rng(353), { r: 1.4, h: 1.6, n: 22 }), true);
-  t.leaves('hl_shrubfar', (s) => bush(s, rng(354), { r: 2.6, h: 3.4, n: 14, size: 2.4 }));
+  t.forest('hl_coco', { species: 'palm', h: 10.5 });
+  t.forest('hl_flame', { species: 'flame', h: 9.5, w: 1.05 });
+  t.forest('hl_tree', { species: 'camphor', h: 7.6 });
+  t.forest('hl_bush', { species: 'bush', h: 1.7, w: 1.08 });
+  t.wood('hl_shrubfar', ['camphor', 'bush', 'tamarind'], { n: 4, wide: 6, h: 4.5, seed: 354 });
   t.stone('hl_rocks', (s, rnd) => { for (let i = 0; i < 9; i++) boulder(s, rnd, rnd() * 5 - 2.5, rnd() * 0.5, rnd() * 9 - 4.5, 0.5 + rnd() * 1.2, 0.4 + rnd() * 0.7, 0.5 + rnd() * 1.2, pick(rnd, ['#7c776c', '#90897c', '#66625a'])); });
   // Núi Bài Thơ: the limestone hill rising out of Hòn Gai, with the flag on its summit
   parts.hl_peak = { ...karst(rockMat, leafMat, 260, { h: 108, r: 62, kind: 0 }) };
@@ -1950,16 +1769,16 @@ function spInit(assets, kit) {
   ]);
   const board = fanSign(kit);
 
-  t.tree('sp_samu', (b, s) => samu(b, s, rng(141)), (b, s) => samu(b, s, rng(141), { lite: true }));
-  t.tree('sp_bamboo', (b, s) => bamboo(b, s, rng(142), { h: 8 }), (b, s) => bamboo(b, s, rng(142), { culms: 5, leaves: 24, h: 8 }));
-  t.tree('sp_fern', (b, s) => treeFern(b, s, rng(143)));
-  t.tree('sp_tree', (b, s) => broadleaf(b, s, rng(144), { h: 9, crown: 3.6, cards: 58, colours: ['#3c5a24', '#4c6c2c', '#5c7a34'] }), farCrown(kit, leafMat, ['#40602a', '#54722e'], 6, 3.2));
-  t.tree('sp_banana', (b, s) => banana(b, s, rng(145)));
-  t.leaves('sp_bush', (s) => bush(s, rng(146), { r: 1.2, h: 1.3, n: 20, colours: ['#38561e', '#4c6a26', '#64802c'] }), true);
-  t.leaves('sp_forest', (s) => { const r = rng(147); for (let i = 0; i < 5; i++) bush(s, r, { r: 3.5, h: 6, n: 11, size: 3.4, x: r() * 14 - 7, z: r() * 14 - 7, colours: ['#2c4820', '#3a5826', '#4a682c', '#5a7430'] }); });
-  t.tuft('sp_rice', LEAF.rice, ['#d8a828', '#e8c040', '#c89420', '#dcb438'], { n: 4, spread: 1.4, w: 0.85, h: 0.6 });
-  t.tuft('sp_ricegreen', LEAF.rice, ['#8ca82c', '#a4b834', '#c4b438'], { n: 4, spread: 1.4, w: 0.85, h: 0.6 });
-  t.tuft('sp_reed', LEAF.grass, ['#7c9438', '#a8a850', '#5c7c2c', '#c8b868'], { n: 4, spread: 1.6, w: 1.1, h: 0.9 });
+  t.forest('sp_samu', { species: 'fir', h: 13.5, w: 0.82 });
+  t.forest('sp_bamboo', { species: 'bamboo', h: 8.5 });
+  t.forest('sp_fern', { species: 'treefern', h: 4.8 });
+  t.forest('sp_tree', { species: 'broad', h: 9.5 });
+  t.forest('sp_banana', { species: 'banana', h: 3.3 });
+  t.forest('sp_bush', { species: 'bush', h: 1.45, w: 1.08 });
+  t.wood('sp_forest', ['broad', 'camphor', 'fir', 'broad', 'camphor', 'pine'], { n: 7, wide: 17, h: 9, seed: 147 });
+  t.blades('sp_rice', { clump: 'rice', h: 0.68, w: 0.66 });
+  t.blades('sp_ricegreen', { clump: 'grass_a', h: 0.62, w: 0.85, tint: '#e2ee9c' });
+  t.blades('sp_reed', { clump: 'tussock', h: 1.0, w: 0.72, tint: '#cbdc9c' });
   t.stone('sp_rock', (s, r) => { boulder(s, r, 0, 0.6, 0, 1.6, 1.2, 1.4, '#7c7a70', 0.7); boulder(s, r, 1.4, 0.2, 0.7, 0.8, 0.6, 0.7, '#8a867a', 0.5); });
   t.stone('sp_crag', (s, r) => { for (let i = 0; i < 9; i++) boulder(s, r, r() * 8 - 4, r() * 6, r() * 3 - 1.5, 2 + r() * 2, 2 + r() * 2.4, 1.6 + r(), pick(r, ['#6c6a60', '#807c70']), 0.75); });
   t.stone('sp_bigrock', (s, r) => boulder(s, r, 0, 0.7, 0, 1.9, 1.3, 1.35, '#968e7e', 0.15));
@@ -2666,14 +2485,14 @@ function dnInit(assets, kit) {
   const roadSign = kit.sign({ w: 4.2, h: 1.2, lines: [{ t: '↑ Cầu Rồng', size: 0.4 }, { t: 'Trung tâm thành phố', size: 0.3, weight: 500 }], bg: '#1d4f91', fg: '#ffffff', border: '#ffffff', lit: 0.2 });
   const pagodaSign = kit.sign({ w: 4.6, h: 0.8, lines: [{ t: 'CHÙA LINH ỨNG · SƠN TRÀ', size: 0.34, font: kit.fonts.serif }], bg: '#6a140c', fg: '#f4cf6a', border: '#f4cf6a', lit: 0.3 });
 
-  t.tree('dn_coco', (b, s) => coconut(b, s, rng(311)), (b, s) => coconut(b, s, rng(311), { lite: true }));
-  t.tree('dn_coco2', (b, s) => coconut(b, s, rng(319), { h: 9 }), (b, s) => coconut(b, s, rng(319), { lite: true, h: 9 }));
-  t.tree('dn_casu', (b, s) => casuarina(b, s, rng(312)), (b, s) => casuarina(b, s, rng(312), { lite: true }));
-  t.tree('dn_tree', (b, s) => broadleaf(b, s, rng(313), { h: 7, crown: 3.4, flat: 0.62, cards: 56 }), farCrown(kit, leafMat, ['#4a7424', '#5c8a2c'], 4.8, 3));
-  t.tree('dn_flower', (b, s) => broadleaf(b, s, rng(314), { h: 6, crown: 3, flat: 0.55, cards: 40, flower: '#e8388c', flowers: 30 }), farCrown(kit, leafMat, ['#4a7424', '#d83c84'], 4.2, 2.8));
-  t.leaves('dn_bush', (s) => bush(s, rng(315), { r: 0.9, h: 0.8, n: 16, colours: ['#3c6a22', '#54842a'] }), true);
-  t.leaves('dn_forest', (s) => { const r = rng(316); for (let i = 0; i < 5; i++) bush(s, r, { r: 3.8, h: 6, n: 11, size: 3.6, x: r() * 16 - 8, z: r() * 16 - 8, colours: ['#2c4c20', '#3a5c26', '#4a6c2c'] }); });
-  t.tuft('dn_dune', LEAF.grass, ['#8a9a48', '#a8a860', '#6c8438'], { n: 3, spread: 0.8, w: 0.7, h: 0.5 });
+  t.forest('dn_coco', { species: 'palm', h: 10.5 });
+  t.forest('dn_coco2', { species: 'palm', h: 9.5 });
+  t.forest('dn_casu', { species: 'casuarina', h: 11 });
+  t.forest('dn_tree', { species: 'camphor', h: 7.4 });
+  t.forest('dn_flower', { species: 'blossom', group: 'pink', h: 6 });
+  t.forest('dn_bush', { species: 'bush', h: 0.9, w: 1.08 });
+  t.wood('dn_forest', ['camphor', 'tamarind', 'camphor', 'broad'], { n: 7, wide: 18, h: 8.5, seed: 316 });
+  t.blades('dn_dune', { clump: 'tussock', h: 0.55, w: 0.55, tint: '#d4e0ac' });
 
   for (let v = 0; v < 2; v++) t.make(`dn_thung${v}`, (b) => thung(b, rng(320 + v)));
   t.make('dn_thungup', (b) => thung(b, rng(322), { upside: true }));
@@ -3441,12 +3260,12 @@ function sgInit(assets, kit) {
   const tet = kit.sign({ w: 12, h: 1.0, lines: [{ t: 'CHÚC MỪNG NĂM MỚI · XUÂN AN KHANG', size: 0.46, weight: 800 }], bg: '#c41410', fg: '#ffe25c', border: '#ffe25c', lit: 0.6, ppm: 90 });
   const board = kit.sign({ w: 2.7, h: 0.9, lines: [{ t: 'TẾT SUM VẦY', size: 0.4, font: kit.fonts.serif, weight: 800 }, { t: 'Đường hoa Nguyễn Huệ', size: 0.2 }], bg: '#a81410', fg: '#ffe25c', border: '#ffe25c', lit: 0.6 });
 
-  t.tree('sg_sao', (b, s) => dipterocarp(b, s, rng(411)), (b, s) => dipterocarp(b, s, rng(411), { lite: true }));
-  t.tree('sg_me', (b, s) => broadleaf(b, s, rng(412), { h: 10, crown: 4.4, flat: 0.7, cards: 62, cell: LEAF.fine, size: 2.0, colours: ['#4c7826', '#629030', '#78a23a'] }), farCrown(kit, leafMat, ['#547c28', '#6a942e'], 7, 3.8, LEAF.fine));
-  t.tree('sg_mai', (b, s) => broadleaf(b, s, rng(413), { h: 3.2, crown: 1.7, flat: 0.8, cards: 14, size: 0.8, clear: 0.34, flower: '#ffc814', flowers: 70, trunk: 'bark#6a5440' }), farCrown(kit, leafMat, ['#f4bc10', '#ffd030'], 2.2, 1.5));
-  t.tree('sg_paper', (b, s) => broadleaf(b, s, rng(414), { h: 4.2, crown: 2.4, flat: 0.6, cards: 26, flower: '#e0287c', flowers: 46 }), farCrown(kit, leafMat, ['#c82470', '#4a7a26'], 3, 2.2));
-  t.tree('sg_coco', (b, s) => coconut(b, s, rng(415)), (b, s) => coconut(b, s, rng(415), { lite: true }));
-  t.leaves('sg_bush', (s) => bush(s, rng(416), { r: 0.8, h: 0.8, n: 14, colours: ['#38661e', '#4c822a'] }), true);
+  t.forest('sg_sao', { species: 'sao', h: 22 });
+  t.forest('sg_me', { species: 'tamarind', h: 11 });
+  t.forest('sg_mai', { species: 'blossom', group: 'gold', h: 3.4, w: 1.1 });
+  t.forest('sg_paper', { species: 'blossom', group: 'pink', h: 4.4, w: 1.05 });
+  t.forest('sg_coco', { species: 'palm', h: 10.5 });
+  t.forest('sg_bush', { species: 'bush', h: 0.85, w: 1.08 });
 
   for (let i = 0; i < 6; i++) t.make(`sg_house${i}`, (b) => {
     const o = { w: [4.2, 3.6, 5, 4.4, 3.8, 4.8][i], floors: [4, 3, 5, 3, 6, 4][i], colour: PASTEL[[0, 1, 2, 3, 4, 7][i]], sign: sg[[0, 1, 2, 3, 6, 4][i]], roof: i === 3 ? 'tile' : 'flat' };
@@ -3911,17 +3730,17 @@ function dlInit(assets, kit) {
   const stationSign = kit.sign({ w: 7, h: 1.0, lines: [{ t: 'GA ĐÀ LẠT', size: 0.6, font: kit.fonts.serif }], bg: '#f8ecd0', fg: '#8a2a18', border: '#8a2a18', lit: 0.5 });
   const cafeSign = kit.sign({ w: 4.6, h: 0.75, lines: [{ t: 'THỦY TẠ', size: 0.44, font: kit.fonts.serif }], bg: '#f8f6ee', fg: '#1c5c4c', border: '#1c5c4c', lit: 0.4 });
 
-  for (let i = 0; i < 3; i++) t.tree(`dl_pine${i}`, (b, s) => dalatPine(b, s, rng(511 + i), { h: [11, 14, 17][i] }), (b, s) => dalatPine(b, s, rng(511 + i), { h: [11, 14, 17][i], lite: true }));
-  t.tree('dl_willow', (b, s) => willow(b, s, rng(515)));
-  t.tree('dl_maianh', (b, s) => broadleaf(b, s, rng(516), { h: 6.5, crown: 3.4, flat: 0.62, cards: 8, clear: 0.34, flower: '#f472b0', flowers: 110, trunk: 'bark#5c3c34' }), farCrown(kit, leafMat, ['#f27cb4', '#e85c9c'], 4.4, 3));
-  t.tree('dl_broad', (b, s) => broadleaf(b, s, rng(517), { h: 7, crown: 3.2, cards: 52, colours: ['#3c6428', '#4c742c', '#62862e'] }), farCrown(kit, leafMat, ['#46702a', '#5a822e'], 4.8, 2.9));
-  t.leaves('dl_daquy', (s) => daquy(s, rng(518)), true);
-  t.leaves('dl_daquybig', (s) => { const r = rng(519); for (let i = 0; i < 4; i++) daquy(s, r, r() * 4 - 2, r() * 6 - 3); });
+  for (let i = 0; i < 3; i++) t.forest(`dl_pine${i}`, { species: 'dalatpine', h: [12, 15, 18][i] });
+  t.forest('dl_willow', { species: 'willow', h: 7.5 });
+  t.forest('dl_maianh', { species: 'sakura', h: 6.8, tint: '#ffc4d4' });
+  t.forest('dl_broad', { species: 'broad', h: 8 });
+  t.forest('dl_daquy', { species: 'azalea', group: 'gold', h: 1.5, w: 1.1 });
+  t.wood('dl_daquybig', ['azalea'], { n: 5, wide: 5, h: 2.1, seed: 519 });
   t.leaves('dl_hydra', (s) => hydrangea(s, rng(520)), true);
-  t.leaves('dl_bush', (s) => bush(s, rng(521), { r: 1.0, h: 1.0, n: 18, colours: ['#38601e', '#507826'] }), true);
-  t.leaves('dl_forest', (s) => { const r = rng(522); for (let i = 0; i < 5; i++) bush(s, r, { r: 3.4, h: 5.5, n: 11, size: 3.2, x: r() * 16 - 8, z: r() * 16 - 8, colours: ['#2c4a22', '#38582a', '#48662c'] }); });
-  t.tuft('dl_grass', LEAF.grass, ['#7c9440', '#98a850', '#b8b068'], { n: 3, spread: 0.9, w: 0.8, h: 0.55 });
-  t.tuft('dl_flowers', LEAF.bloom, ['#f4f0e8', '#f8c820', '#e84878', '#a868d0'], { n: 4, spread: 1.3, w: 0.7, h: 0.55 });
+  t.forest('dl_bush', { species: 'bush', h: 1.1, w: 1.08 });
+  t.wood('dl_forest', ['dalatpine', 'dalatpine', 'camphor'], { n: 7, wide: 18, h: 10, seed: 522 });
+  t.blades('dl_grass', { clump: 'grass_a', h: 0.55, w: 0.88 });
+  t.blades('dl_flowers', { clump: 'daisy', h: 0.6, w: 0.5, tints: ['#f4f0e8', '#ffd040', '#ff74a0', '#c490e8'] });
   t.stone('dl_rock', (s, r) => { boulder(s, r, 0, 0.6, 0, 1.7, 1.2, 1.5, '#706c62', 0.6); boulder(s, r, 1.5, 0.3, 0.6, 0.9, 0.7, 0.8, '#84807a', 0.4); });
   t.stone('dl_cliff', (s, r) => { for (let i = 0; i < 14; i++) boulder(s, r, r() * 12 - 6, r() * 12 - 1, r() * 3 - 1.5, 2 + r() * 2.6, 2 + r() * 2.6, 1.6 + r(), pick(r, ['#5c5850', '#726c62']), 0.7); });
 
@@ -4322,14 +4141,14 @@ function hvInit(assets, kit) {
   const plaque = kit.sign({ w: 6.4, h: 1.05, lines: [{ t: '天下第一雄關', size: 0.72, font: kit.fonts.serif }], bg: '#c8c2b0', fg: '#241c14', border: '#5c5446', lit: 0 });
   const board = kit.sign({ w: 3.6, h: 1.4, lines: [{ t: 'HẢI VÂN QUAN', size: 0.46, font: kit.fonts.serif }, { t: 'Đỉnh đèo Hải Vân · cao khoảng 500 m', size: 0.22 }, { t: 'Di tích quốc gia', size: 0.2, weight: 500 }], bg: '#2c4c34', fg: '#f4ecd0', border: '#f4ecd0', lit: 0.25 });
 
-  t.leaves('hv_forest', (s) => { const r = rng(611); for (let i = 0; i < 5; i++) bush(s, r, { r: 3.2, h: 4.8, n: 12, size: 3.0, x: r() * 13 - 6.5, z: r() * 13 - 6.5, colours: ['#2e4c20', '#3c5e26', '#4e702c', '#62842e'] }); });
-  t.leaves('hv_bush', (s) => bush(s, rng(612), { r: 1.3, h: 1.4, n: 20, colours: ['#3c6020', '#507826', '#688c2e'] }), true);
-  t.tree('hv_tree', (b, s) => broadleaf(b, s, rng(613), { h: 6.5, crown: 3.1, flat: 0.66, cards: 50, colours: ['#3c6024', '#507428', '#688a2e'] }), farCrown(kit, leafMat, ['#46702a', '#5a822e'], 4.4, 2.8));
-  t.tree('hv_casu', (b, s) => casuarina(b, s, rng(614)), (b, s) => casuarina(b, s, rng(614), { lite: true }));
-  t.tree('hv_coco', (b, s) => coconut(b, s, rng(615)), (b, s) => coconut(b, s, rng(615), { lite: true }));
-  t.tree('hv_banana', (b, s) => banana(b, s, rng(616)));
-  t.tuft('hv_grass', LEAF.grass, ['#7c9440', '#a8a858', '#5c7c30'], { n: 3, spread: 0.9, w: 0.9, h: 0.6 });
-  t.tuft('hv_lau', LEAF.grass, ['#c8c098', '#e0d8b8', '#8c9448'], { n: 4, spread: 0.7, w: 1.0, h: 1.4 });
+  t.wood('hv_forest', ['camphor', 'broad', 'tamarind', 'camphor'], { n: 7, wide: 15, h: 7, seed: 611 });
+  t.forest('hv_bush', { species: 'bush', h: 1.55, w: 1.08 });
+  t.forest('hv_tree', { species: 'camphor', h: 7 });
+  t.forest('hv_casu', { species: 'casuarina', h: 11 });
+  t.forest('hv_coco', { species: 'palm', h: 10.5 });
+  t.forest('hv_banana', { species: 'banana', h: 3.3 });
+  t.blades('hv_grass', { clump: 'grass_a', h: 0.6, w: 0.95 });
+  t.blades('hv_lau', { clump: 'tussock', h: 1.55, w: 0.9 });
   t.stone('hv_rock', (s, r) => { boulder(s, r, 0, 0.7, 0, 1.8, 1.4, 1.5, '#7c746a', 0.45); boulder(s, r, 1.6, 0.3, 0.7, 1.0, 0.8, 0.9, '#948a7c', 0.3); });
   t.stone('hv_cliff', (s, r) => { for (let i = 0; i < 13; i++) boulder(s, r, r() * 5 - 2.5, r() * 6 - 1, r() * 14 - 7, 1.4 + r() * 2, 1.4 + r() * 2.4, 1.4 + r() * 2, pick(r, ['#6c655a', '#857c6e', '#5c584e']), 0.65); });
   t.stone('hv_searock', (s, r) => { for (let i = 0; i < 9; i++) boulder(s, r, r() * 12 - 6, r() * 1.4, r() * 12 - 6, 1.2 + r() * 2.2, 0.9 + r() * 1.6, 1.2 + r() * 2, pick(r, ['#5c564c', '#776e62']), 0.1); });

@@ -17,6 +17,11 @@ const CELLS = {
   grille_hex: [384, 640, 256, 128], grille_slat: [640, 640, 256, 128],
   intake: [0, 768, 512, 96], diffuser: [512, 768, 512, 96],
   plate_eu: [0, 864, 256, 56], plate_us: [256, 864, 128, 64], plate_jp: [384, 864, 128, 64], plate_kei: [512, 864, 128, 64],
+  plate_vn: [0, 640, 128, 64], plate_th: [128, 640, 128, 64], plate_cn: [0, 704, 128, 64], plate_dark: [128, 704, 128, 64],
+  plate_white: [640, 864, 256, 56], plate_yellow: [640, 928, 256, 56],
+  // destination blinds: London, Singapore, Seoul, Prague, Lisbon, and a bare route number
+  blind_0: [0, 928, 256, 48], blind_1: [256, 928, 256, 48], blind_2: [0, 976, 256, 48], blind_3: [256, 976, 256, 48],
+  blind_4: [512, 976, 256, 48], blind_n: [896, 640, 112, 48],
 };
 
 // texture rectangle [u0, v0, u1, v1] of a cell (v0 is its bottom edge)
@@ -277,6 +282,20 @@ function trim(g) {
   plate('plate_us', '#eeeee6', '#1c2f57', '7LRK214', 34, 'us');
   plate('plate_jp', '#eef0ea', '#1d6042', ['300  さ', '48-27'], 36);
   plate('plate_kei', '#e2b514', '#17181a', ['580  あ', '16-35'], 36);
+  // destination countries, all made up
+  plate('plate_vn', '#eef0ee', '#14161a', ['59-X2', '481.26'], 36);
+  plate('plate_th', '#eef0ee', '#14161a', ['7กข 4821', 'กรุงเทพ'].reverse(), 30);
+  plate('plate_cn', '#1b4fb0', '#f2f4f8', '沪K·7F42X', 27);
+  plate('plate_dark', '#101216', '#eef0f2', 'SBK 4821 T', 27);
+  plate('plate_white', '#eef0ee', '#14161a', 'DK 48 RM 2175', 36);
+  plate('plate_yellow', '#ecc21c', '#14161a', 'LK71 RMD', 42);
+  for (const [name, text] of [['blind_0', '27  Portobello Road'], ['blind_1', '961  Marina Bay'], ['blind_2', '370  광화문'], ['blind_3', '9  Spojovací'], ['blind_4', '28  Graça'], ['blind_n', '27']]) {
+    const [x, y, w, h] = CELLS[name];
+    g.fillStyle = '#07080a'; g.fillRect(x, y, w, h);
+    g.fillStyle = '#ffb628'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `bold 30px "Arial Narrow", Arial, sans-serif`;
+    g.fillText(text, x + w / 2, y + h / 2 + 2, w - 12);
+  }
 }
 
 /* ---------- wheels ---------- */
