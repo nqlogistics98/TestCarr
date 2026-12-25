@@ -822,8 +822,7 @@ function person(soup, pose, look, lod) {
     if (!lod) soup.tube([lerp3(e, h, 0.86), lerp3(e, h, 0.97)], 0.034, top, 9, false); // cuff
     glove(soup, [h[0], h[1] - 0.006, h[2] - 0.03], lod, look.glovePart ?? P.skin);
     const k = [hip[0] + knee[0] * s, knee[1], knee[2]], a = [hip[0] + ankle[0] * s, ankle[1], ankle[2]];
-    limb(soup, [hip[0] + 0.088 * s, hip[1] - 0.015, hip[2] - 0.01], k, a, [0.096, 0.062, 0.044], pants, lod);
-    if (!lod) soup.ball([k[0], k[1] - 0.004, k[2] - 0.006], 0.068, 0.064, 0.066, pants, 8, 5);
+    limb(soup, [hip[0] + 0.088 * s, hip[1] - 0.015, hip[2] - 0.01], k, a, [0.096, 0.066, 0.046], pants, lod);
     if (look.shoes !== false) shoe(soup, [a[0], a[1] - 0.035, a[2] - 0.035], lod);
   }
 }
@@ -1254,11 +1253,7 @@ const SPECS = {
         endPatch(soup, shell, 1, [[0.62, 2.8], [0.82, 2.8], [0.82, 2.9], [0.62, 2.9]], P.tail, { offset: 0.016, nu: 1, nv: 1 });
         // destination board, windscreen base, mirrors on horns
         endPatch(soup, shell, -1, [[0, 2.66], [0.82, 2.66], [0.8, 2.96], [0, 2.98]], P.matte, { offset: 0.02, nu: 5, nv: 2 });
-        const dashes = lod ? [[-0.55, 0.55]] : [[-0.66, -0.5], [-0.44, -0.3], [-0.2, 0.02], [0.08, 0.2], [0.26, 0.5], [0.56, 0.66]];
-        for (const [a, b] of dashes) {
-          const z = shell.endZ(0.3, 2.81, -1) - 0.045;
-          soup.face([a, 2.75, z], [b, 2.75, z], [b, 2.87, z], [a, 2.87, z], P.sign, [0, 0, -1]);
-        }
+        sign(soup, 0.6, 2.72, 2.91, shell.endZ(0.3, 2.81, -1) - 0.045, -1, P.blind, region.blind ? `blind_${region.blind}` : region.id === 'japan' ? 'blind_jp' : 'blind_bus');
         endPatch(soup, shell, -1, [[0, 0.95], [1.1, 0.95], [1.1, 1.06], [0, 1.06]], P.gloss, { offset: 0.012, nu: 5, nv: 1 });
         for (const side of [1, -1]) coachMirror(soup, 1.2, 2.2, -5.5, side, lod);
         // roof units
@@ -1622,7 +1617,12 @@ function buildTrike(soup, region, lod) {
 // on it in a few hundred triangles, wheels included.
 function farBike(soup, base, o) {
   const z = base === 'moto' ? 0.72 : 0.6, r = base === 'scooter' ? 0.23 : 0.3;
-  for (const zw of [-z, z]) soup.geo(new THREE.CylinderGeometry(r, r, 0.09, 8, 1).rotateZ(PI / 2).translate(0, r, zw), P.rubber);
+  for (const zw of [-z, z]) {
+    soup.geo(new THREE.CylinderGeometry(r, r, 0.08, 12, 1, true).rotateZ(PI / 2).translate(0, r, zw), P.rubber);
+    for (const side of [-1, 1]) soup.geo(new THREE.RingGeometry(r * 0.66, r, 12, 1).rotateY((side * PI) / 2).translate(0.04 * side, r, zw), P.rubber);
+    soup.geo(new THREE.CylinderGeometry(r * 0.12, r * 0.12, 0.09, 5).rotateZ(PI / 2).translate(0, r, zw), P.steel);
+    soup.tube([[0, r, zw], [0, r + 0.42, zw + (zw < 0 ? 0.12 : -0.08)]], 0.022, P.steel, 3, false);
+  }
   soup.loftZ([[-0.45, 0.45, 0.09, 0.12], [0.1, 0.5, 0.13, 0.14], [0.45, 0.66, 0.15, 0.14], [0.9, 0.72, 0.06, 0.05]], P.paint, 6);
   soup.loftZ([[-0.6, 0.98, 0.08, 0.06], [-0.46, 0.7, 0.16, 0.3], [-0.36, 0.42, 0.12, 0.1]], P.paint, 5);
   soup.box(0.08, 0.05, 0.03, 0, 1.0, -0.62, P.head);
@@ -1892,7 +1892,7 @@ function buildScooter(soup, region, lod, o = {}) {
   person(soup, { hip: [0, 0.855, 0.37 + fwd], neck: [0, 1.345, 0.25 + fwd], elbow: [0.275, 1.075, 0.08 + fwd], hand: [0.3, 1.066, -0.345], knee: [0.14, 0.835, -0.07 + fwd], ankle: [0.13, 0.43, -0.17 + fwd] },
     { helmet: o.hat ? 'cone' : o.cap ? null : 'open', mask: o.mask, shades: !o.mask, top: o.top, pants: o.pants }, lod);
   if (o.cap) soup.ball([0, 1.575, 0.19 + fwd], 0.098, 0.066, 0.108, P.white, lod ? 8 : 12, 5, PI * 0.55);
-  if (o.umbrella) umbrella(soup, 1.95, 0.12, lod);
+  if (o.umbrella) umbrella(soup, 1.97, -0.1, lod);
   if (o.pillion) {
     person(soup, { hip: [0, 0.87, 0.64], neck: [0, 1.36, 0.57], elbow: [0.24, 1.08, 0.54], hand: [0.14, 0.99, 0.37], knee: [0.215, 0.86, 0.28], ankle: [0.18, 0.43, 0.3] },
       { helmet: 'open', mask: o.mask, hair: 'long', top: P.cloth2 }, lod);
@@ -2015,7 +2015,7 @@ function buildBicycle(soup, region, lod) {
 function coachSkin(soup, o, lod) {
   const { half, zf, zr, rc, y0, y1, dome, crown = 0.05 } = o;
   const [ty, tk] = o.tumble ?? [y1, 0];
-  const W = (y) => half - (y > ty ? tk * ((y - ty) / (y1 - ty)) ** 2 : 0);
+  const W = (y) => half - (tk && y > ty ? tk * ((y - ty) / (y1 - ty)) ** 2 : 0);
   const arches = o.arches || [];
   const lift = (z, y) => {
     for (const [zw, r, R] of arches) if (abs(z - zw) < R) y = max(y, r + sqrt(R * R - (z - zw) ** 2));
@@ -2467,11 +2467,11 @@ function buildApe(soup, region, lod) {
     { f: 'B', a: -0.34, b: 0.34, lo: 1.12, hi: 1.44, r: 0.08, part: P.pane },
   ];
   coachSkin(soup, { half: 0.64, zf: -1.22, zr: -0.12, rc: 0.27, y0: 0.42, y1: 1.54, dome: 0.17, crown: 0.04, tumble: [1.0, 0.07], bulge: 0.1, windows, paint: (f, u, y) => (y < 0.5 ? P.matte : P.paint) }, lod);
-  soup.loftZ([[-1.5, 0.62, 0.05, 0.08], [-1.42, 0.66, 0.2, 0.17], [-1.25, 0.68, 0.3, 0.22], [-1.1, 0.68, 0.34, 0.22]], P.paint, n, 0.75);
+  soup.loftZ([[-1.385, 0.74, 0.14, 0.09], [-1.35, 0.72, 0.28, 0.16], [-1.22, 0.7, 0.4, 0.2], [-1.08, 0.7, 0.44, 0.2]], P.paint, n, 0.6);
   soup.guard(-1.28, 0.22, 0.27, 0.12, 0.88, 0.08, P.paint, lod ? 6 : 12);
-  roundLamp(soup, 0, 0.82, -1.36, 0.075, P.head, -1, lod);
+  roundLamp(soup, 0, 0.74, -1.39, 0.08, P.head, -1, lod);
   for (const s of [-1, 1]) {
-    roundLamp(soup, 0.34 * s, 0.66, -1.34, 0.038, s > 0 ? P.indR : P.indL, -1, lod);
+    roundLamp(soup, 0.3 * s, 0.66, -1.375, 0.038, s > 0 ? P.indR : P.indL, -1, lod);
     soup.tube([[0.62 * s, 1.22, -0.92], [0.78 * s, 1.3, -0.98]], 0.012, P.matte, 4, false);
     soup.rbox(0.78 * s - 0.04, 0.78 * s + 0.04, 1.2, 1.4, -1.02, -0.96, 0.02, P.gloss);
     fender(soup, 0.86, 0.23, 0.63 * s * s, 0.18, P.matte, 0.05, 0.95, lod ? 4 : 8);
@@ -2523,13 +2523,14 @@ function pedaller(soup, lod, seg, look) {
   soup.rbox(-0.075, 0.075, 0.875, 0.915, 0.08, 0.3, 0.018, P.matte);
   soup.geo(new THREE.CylinderGeometry(0.095, 0.095, 0.012, lod ? 8 : 18).rotateZ(PI / 2).translate(0.05, BIKE.crankY, BIKE.crankZ), P.steel);
 }
-// folding hood of a pedal cart: ribs of canvas swung from behind the seat
-function hoodArc(soup, y, z, r, w, part, lod, dir = 1) {
-  canvasSheet(soup, (u, v) => {
-    const a = mix(-0.15, 1.75, v);
-    return [u * w * (1 - 0.04 * u * u), y + r * cos(a) - abs(u) ** 4 * 0.04, z + dir * r * sin(a) * 0.72];
-  }, lod ? 4 : 8, lod ? 3 : 8, part, part, 0.012);
-  if (!lod) for (const v of [-0.15, 0.5, 1.1, 1.75]) soup.tube([-1, -0.5, 0, 0.5, 1].map((u) => [u * w, y + r * cos(v) - abs(u) ** 4 * 0.04 + 0.008, z + dir * r * sin(v) * 0.72]), 0.01, P.matte, 4, false);
+// folding hood of a pedal cart: canvas on ribs, swung up from a pivot behind the seat and forward
+function hoodArc(soup, y, z, r, to, w, part, lod) {
+  const at = (u, v) => {
+    const g = mix(-1.35, to, v), k = g < 0 ? 0.36 : 0.74;
+    return [u * w * (1 - 0.04 * u * u), y + r * cos(g) - abs(u) ** 4 * 0.05, z - r * sin(g) * k];
+  };
+  canvasSheet(soup, at, lod ? 4 : 8, lod ? 3 : 8, part, part, 0.012);
+  if (!lod) for (const v of [0, 0.36, 0.68, 1]) soup.tube([-1, -0.5, 0, 0.5, 1].map((u) => add3(at(u, v), [0, 0.008, 0])), 0.01, P.matte, 4, false);
 }
 // India's cycle rickshaw: driver in front, the passengers' bench behind between two wheels
 function buildRickshaw(soup, region, lod) {
@@ -2555,8 +2556,8 @@ function buildRickshaw(soup, region, lod) {
     soup.tube([[0.45 * s, 0.56, 0.6], [0.5 * s, 0.8, 0.9]], 0.014, P.matte, 4, false);
   }
   soup.rbox(-0.5, 0.5, 0.5, 1.2, 1.4, 1.43, 0.012, P.paint2);
-  hoodArc(soup, 1.38, 1.3, 0.62, 0.55, P.paint2, lod, -1);
-  sitting(soup, 0.05, 0.56, 1.06, 1.08, { top: P.pink, pants: P.cream, hair: 'long' }, lod);
+  hoodArc(soup, 1.3, 1.38, 0.82, 0.72, 0.55, P.paint2, lod);
+  sitting(soup, 0.05, 0.56, 1.06, 1.08, { top: P.pink, pants: P.red, hair: 'long' }, lod);
   return [
     { kind: 'bicycle', x: 0, y: 0.34, z: -0.7, r: 0.34, w: 0.045, side: 1 },
     ...[1, -1].map((side) => ({ kind: 'bicycle', x: 0.6 * side, y: 0.34, z: rear, r: 0.34, w: 0.045, side })),
@@ -2584,8 +2585,8 @@ function buildCyclo(soup, region, lod) {
     fender(soup, front, 0.32, 0.49 * s * s, 0.075, P.paint, 0.08, 0.92, lod ? 4 : 9);
     soup.ball([0.3 * s, 0.56, -1.14], 0.03, 0.03, 0.03, P.head, 7, 4);
   }
-  hoodArc(soup, 1.02, -0.58, 0.58, 0.43, P.cream, lod, 1);
-  sitting(soup, 0, 0.33, 0.73, -0.76, { top: P.cloth2, hair: 'long', helmet: 'cone', pants: P.cream }, lod);
+  hoodArc(soup, 0.95, -0.54, 0.82, 0.42, 0.43, P.cream, lod);
+  sitting(soup, 0, 0.33, 0.73, -0.76, { top: P.cloth2, hair: 'long', helmet: 'cone' }, lod);
   soup.box(0.04, 0.05, 0.03, 0, 0.62, 0.9, P.tail);
   return [
     ...[1, -1].map((side) => ({ kind: 'bicycle', x: 0.5 * side, y: 0.32, z: front, r: 0.32, w: 0.05, side })),
@@ -2707,7 +2708,7 @@ function bandInBed(soup, shell, lod) {
     const s = Math.sign(x);
     person(soup, { hip: [x, y + 0.34, z], neck: [x - 0.03 * -s, y + 0.84, z], elbow: [x * 0 + 0.2, y + 0.58, z - 0.05], hand: [0.1, y + 0.46, z - 0.12], knee: [0.16, y + 0.42, z - 0.3], ankle: [0.14, y + 0.08, z - 0.3] },
       { top: P.white, pants: k % 2 ? P.yellow : P.cream, hair: 'short', shoes: false }, 1);
-    soup.ball([x, y + 1.12, z - 0.05], 0.1, 0.055, 0.108, P.white, 8, 3, PI * 0.55);
+    soup.ball([x, y + 1.065, z - 0.04], 0.1, 0.06, 0.108, P.white, 8, 3, PI * 0.55);
     k++;
   }
   // a gong slung at the tail
@@ -2931,7 +2932,7 @@ export function buildVehicle(type, regionId, scene, lod, left = regionId === 'ja
     wheels = buildTram(soup, region, lod, o, far);
     info = { ...i };
     const L = o.old ? 4.2 : 6.6;
-    sheet = { zf: -L, zr: L, h: 3.3, low: () => 0.42, belt: () => 1.3, arches: [], seams: [], handles: [], kind: 'bus' };
+    sheet = { zf: -L, zr: L, h: 3.3, low: () => 0.42, belt: () => 1.3, arches: [], seams: [], handles: [], kind: 'tram' };
   }
   else if (TWO[type]) {
     const [base, o] = TWO[type];
@@ -3215,28 +3216,15 @@ function sideSheetBlank() {
 }
 
 /* ================================ for scenery ================================ */
-// A finished vehicle for a destination pack to stand by the road or run in a swarm of its own:
-// wheels and colours baked per vertex into one geometry, so it goes into a Mesh or an InstancedMesh.
-// face: 1 if the model should face +z. parked: nobody on or in it, lamps off.
+// Finished vehicles for a destination pack to stand by the road or run in a swarm of its own:
+// wheels and colours baked per vertex, no instance attributes needed.
+// opts: country, region, paint, paint2, metal, seed, lod (0 fine, 1 middle, 2 far), parked (nobody
+// on or in it, lamps off), face (1 if the model should face +z), left (left hand traffic), x, z, ry
 let bakedMats = null;
-export function vehiclePart(type, { country = 'vn', region = 'europe', paint = '#b81d22', paint2 = '#e9e9e6', metal = 0.35,
-  seed = 0.3, lod = 0, parked = false, face = -1, left = false } = {}) {
-  bakedMats ||= makeVehicleMaterials();
-  const v = buildVehicle(type, region, 'city', lod, left, country);
-  const list = [v.body.clone()];
-  if (v.glass) {
-    // glazing in one opaque piece: dark gloss
-    const g = v.glass.clone();
-    g.attributes.part.array.fill(P.pane);
-    list.push(g);
-  }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  for (const w of v.wheels) {
-    m.compose(new THREE.Vector3(w.x, w.y, w.z), q.setFromAxisAngle(up, w.side < 0 ? PI : 0), new THREE.Vector3(w.w, w.r, w.r));
-    list.push(buildWheel(w.kind, lod).applyMatrix4(m));
-  }
-  const geo = mergeGeometries(list);
+function bake(geo, { paint = '#b81d22', paint2 = '#e9e9e6', metal = 0.35, seed = 0.3, parked = false, face = -1, x = 0, z = 0, ry = 0 }) {
   if (face > 0) geo.rotateY(PI);
+  if (ry) geo.rotateY(ry);
+  if (x || z) geo.translate(x, 0, z);
   const c = new THREE.Color(paint), c2 = new THREE.Color(paint2);
   const n = geo.attributes.position.count;
   const fill = (name, values) => {
@@ -3250,5 +3238,47 @@ export function vehiclePart(type, { country = 'vn', region = 'europe', paint = '
   fill('aExtra', [seed, 0]);
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
+  return geo;
+}
+function pieces(type, { country = 'vn', region = 'europe', lod = 0, left = false }) {
+  bakedMats ||= makeVehicleMaterials();
+  const v = buildVehicle(type, region, 'city', lod, left, country);
+  const body = [v.body.clone()];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  for (const w of v.wheels) {
+    m.compose(new THREE.Vector3(w.x, w.y, w.z), q.setFromAxisAngle(up, w.side < 0 ? PI : 0), new THREE.Vector3(w.w, w.r, w.r));
+    body.push(buildWheel(w.kind, Math.min(lod, 1)).applyMatrix4(m));
+  }
+  return { body, glass: v.glass?.clone() };
+}
+// one opaque [geometry, material] pair (glazing as dark gloss): goes into a Mesh or an InstancedMesh
+export function vehiclePart(type, opts = {}) {
+  const { body, glass } = pieces(type, opts);
+  if (glass) {
+    glass.attributes.part.array.fill(P.pane);
+    body.push(glass);
+  }
+  return [bake(mergeGeometries(body), opts), bakedMats.body];
+}
+// several of them in one [geometry, material]: a row of parked bikes, say. list: [[type, opts], ...]
+export function vehicleRow(list) {
+  const geos = list.map(([type, opts]) => vehiclePart(type, opts)[0]);
+  const geo = mergeGeometries(geos);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
   return [geo, bakedMats.body];
+}
+// a Group with see-through glazing, for a vehicle that is looked at close up
+export function vehicleObject(type, opts = {}) {
+  const { body, glass } = pieces(type, opts);
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(bake(mergeGeometries(body), opts), bakedMats.body);
+  mesh.castShadow = mesh.receiveShadow = true;
+  group.add(mesh);
+  if (glass) {
+    const pane = new THREE.Mesh(bake(glass, opts), bakedMats.glass);
+    pane.renderOrder = 3;
+    group.add(pane);
+  }
+  return group;
 }

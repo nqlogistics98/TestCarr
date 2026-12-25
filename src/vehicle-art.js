@@ -21,7 +21,7 @@ const CELLS = {
   plate_white: [640, 864, 256, 56], plate_yellow: [640, 928, 256, 56],
   // destination blinds: London, Singapore, Seoul, Prague, Lisbon, and a bare route number
   blind_0: [0, 928, 256, 48], blind_1: [256, 928, 256, 48], blind_2: [0, 976, 256, 48], blind_3: [256, 976, 256, 48],
-  blind_4: [512, 976, 256, 48], blind_n: [896, 640, 112, 48],
+  blind_4: [512, 976, 256, 48], blind_n: [896, 640, 112, 48], blind_bus: [768, 976, 256, 48], blind_jp: [896, 864, 128, 56],
 };
 
 // texture rectangle [u0, v0, u1, v1] of a cell (v0 is its bottom edge)
@@ -289,7 +289,7 @@ function trim(g) {
   plate('plate_dark', '#101216', '#eef0f2', 'SBK 4821 T', 27);
   plate('plate_white', '#eef0ee', '#14161a', 'DK 48 RM 2175', 36);
   plate('plate_yellow', '#ecc21c', '#14161a', 'LK71 RMD', 42);
-  for (const [name, text] of [['blind_0', '27  Portobello Road'], ['blind_1', '961  Marina Bay'], ['blind_2', '370  광화문'], ['blind_3', '9  Spojovací'], ['blind_4', '28  Graça'], ['blind_n', '27']]) {
+  for (const [name, text] of [['blind_0', '27  Portobello Road'], ['blind_1', '961  Marina Bay'], ['blind_2', '370  광화문'], ['blind_3', '9  Spojovací'], ['blind_4', '28  Graça'], ['blind_n', '27'], ['blind_bus', '12  Central'], ['blind_jp', '5 駅前']]) {
     const [x, y, w, h] = CELLS[name];
     g.fillStyle = '#07080a'; g.fillRect(x, y, w, h);
     g.fillStyle = '#ffb628'; g.textAlign = 'center'; g.textBaseline = 'middle';

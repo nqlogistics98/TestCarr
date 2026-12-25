@@ -360,7 +360,7 @@ export class Traffic {
     let k = this.kinds.get(key);
     if (k) return k;
     const build = model ? model.build : type === 'semiUS' ? 'tractorUS' : type === 'semiEU' ? 'tractorEU' : type;
-    k = { key, type, region: id, lods: [], model };
+    k = { key, type, region: id, lods: [], model, rail: !!model && model.build.startsWith('tram') };
     for (const lod of [0, 1, 2]) {
       const v = buildVehicle(build, id, model?.build === 'bus' ? 'city' : scene, lod, left, country);
       if (lod === 0) Object.assign(k, { wheels: v.wheels, front: v.front, rear: v.rear, hw: v.half, height: v.height, head: v.head, tail: v.tail, kingpin: v.kingpin, pedal: v.pedal });
@@ -513,7 +513,9 @@ export class Traffic {
     (p?.locals || []).forEach((item, local) => {
       // full width vehicles belong in the lane; narrow ones hug the edge without hanging over the kerb
       const model = LOCAL_MODELS[item.part];
-      const u = item.lane === 'road' || model?.wide ? this.OUT : model ? p.half - 0.8 : p.half - 0.35;
+      // narrow ones: far enough out for a car in the lane to pass, without hanging far over the kerb
+      const u = item.lane === 'road' || model?.wide ? this.OUT
+        : model ? clamp(this.OUT + 1.8, p.half - 0.8, p.half - 0.35) : p.half - 0.35;
       for (const dir of item.oneWay || p.oneWay ? [1] : [1, -1]) out.push({ dir, u, local, key: `l${local}:${dir}` });
     });
     return out;
@@ -766,7 +768,8 @@ export class Traffic {
   // move over for cyclists, if the lane beside allows it
   nudge(c, dt) {
     let want = 0;
-    if (c.type !== 'bicycle' && !c.edge && abs(c.u - this.OUT) < 1.2) {
+    // (a tram stays on its rails)
+    if (c.type !== 'bicycle' && !c.edge && !c.k?.rail && abs(c.u - this.OUT) < 1.2) {
       for (const o of this.cars) {
         if (o.dir !== c.dir || (o.type !== 'bicycle' && !o.edge)) continue;
         const d = o.p - c.p;

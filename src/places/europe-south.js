@@ -313,6 +313,50 @@ function toolbox(assets, kit, seed, pk) {
   return t;
 }
 
+// Trees planted by set pieces. The engine hands only the verge rules to the forest, so these are
+// drawn here from the forest's own mid-distance models and materials. Same arguments as Forest.plant.
+const TREE_GEO = new Map();
+const TREE_MAX = 80;
+function plantTree(f, species, x, y, z, height, opts) {
+  const forest = f.route.lib.forest;
+  if (!forest) return;
+  const t = forest.plant(species, x, y, z, height, opts);
+  const v = t.variant;
+  const frames = (f.trees ||= new Map());
+  let meshes = frames.get(v);
+  if (!meshes) {
+    let geos = TREE_GEO.get(v);
+    if (!geos) {
+      geos = ['wood', 'leaves'].map((k) => {
+        const src = v.lods[1][k], g = new THREE.BufferGeometry();
+        for (const [name, a] of Object.entries(src.attributes)) g.setAttribute(name, a);
+        g.setIndex(src.index);
+        g.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(TREE_MAX).fill(1), 1));
+        return g;
+      });
+      TREE_GEO.set(v, geos);
+    }
+    meshes = geos.map((g, i) => {
+      const src = v.buckets[1].meshes[i];
+      const m = new THREE.InstancedMesh(g, src.material, TREE_MAX);
+      m.count = 0;
+      m.castShadow = m.receiveShadow = true;
+      m.customDepthMaterial = src.customDepthMaterial;
+      f.group.add(m);
+      f.own(m);
+      return m;
+    });
+    frames.set(v, meshes);
+  }
+  const matrix = new THREE.Matrix4().fromArray(t.matrix), colour = new THREE.Color(t.r, t.g, t.b);
+  for (const m of meshes) {
+    if (m.count >= TREE_MAX) return;
+    m.setMatrixAt(m.count, matrix);
+    m.setColorAt(m.count, colour);
+    m.count++;
+  }
+}
+
 // a mesh that follows the road through one chunk: walls, parapets, rails, kerbs, pergolas
 function along(f, fn) {
   const x0 = f.roadX(f.s0);
@@ -1609,7 +1653,7 @@ function tsInit(assets, kit) {
   };
 
   const put = (f, name, ds, d, o = {}) => f.put(name, f.at + ds, d, o);
-  const cypressAt = (f, s, d, h, w = 1) => { if (!f.route.lib.forest) return; f.plants.push(f.route.lib.forest.plant('cypress', f.roadX(s) + d, f.groundY(s, d) - 0.2, -(s - f.zero), h, { rot: (s % 7), width: w, pick: (s * 0.37) % 1 })); };
+  const cypressAt = (f, s, d, h, w = 1) => { if (!f.route.lib.forest) return; plantTree(f, 'cypress', f.roadX(s) + d, f.groundY(s, d) - 0.2, -(s - f.zero), h, { rot: (s % 7), width: w, pick: (s * 0.37) % 1 }); };
   const events = {
     podere(f, p) {
       const side = p.side || 1, H = f.half;
@@ -1660,7 +1704,7 @@ function tsInit(assets, kit) {
       const forest = f.route.lib.forest;
       for (let k = 0; k < pts.length; k += 2) {
         const [s, d, y] = pts[k];
-        if (forest) f.plants.push(forest.plant('cypress', f.roadX(s) + d, y - 0.4, -(s - f.zero) - 3.2, 6.5, { rot: k, pick: (k % 5) / 5 }));
+        if (forest) plantTree(f, 'cypress', f.roadX(s) + d, y - 0.4, -(s - f.zero) - 3.2, 6.5, { rot: k, pick: (k % 5) / 5 });
       }
       const top = pts[pts.length - 1];
       put(f, 'ts_podere1', top[0] - f.at + 12, top[1] - 6, { y: top[2] - 0.6, rot: Math.PI / 2 });
@@ -2209,7 +2253,7 @@ function snInit(assets, kit) {
         const low = side < 0 && id === 'imerovigli' ? { y: Math.min(f.groundY(q, d) - 0.2, f.roadY(q) - (dist < 15 ? 4.4 : 8)) } : { sink: dist < 20 ? 0.15 : 0.2 };
         if (dist < 20) f.put(`sn_h${(hash(i * 5.5 + row * 1.3) * 5) | 0}`, q, d, { face, rot: turn, color: colour, ...low });
         else f.put(`sn_f${(hash(i * 5.5 + row * 1.3) * 3) | 0}`, q, d, { face, rot: turn, color: colour, ...low });
-        if (hash(i * 2.7 + row) < 0.07) f.put(`sn_cat${i % 3}`, q + 1.6, d - side * 2.9, { y: f.groundY(q, d) + 0.95, rot: hash(i) * 6 });
+        if (hash(i * 2.7 + row) < 0.07) f.put(`sn_cat${Math.abs(i) % 3}`, q + 1.6, d - side * 2.9, { y: f.groundY(q, d) + 0.95, rot: hash(i) * 6 });
       });
       if (VILLAGE.has(id) && i % 3 === 0 && f.free(s, half + 3.2, 1)) f.put(i % 2 ? 'sn_oleander' : 'sn_lamp', s, half + (i % 2 ? 3.0 : 1.6), { y: f.roadY(s) - 0.15, scale: i % 2 ? 0.8 : 1 });
     });
@@ -2219,7 +2263,7 @@ function snInit(assets, kit) {
       if (id !== 'imerovigli' && id !== 'fira') return;
       for (let k = 0; k < 3; k++) {
         const d = -(half + 18 + k * 13 + hash(i * 3 + k) * 9);
-        if (hash(i * 8.1 + k * 3.3) < 0.55 && f.free(s, d, 3)) f.put(`sn_lava${(i + k) % 3}`, s + k * 2, d, { sink: 1.6, rot: hash(i + k) * 6, scale: 0.8 + hash(i * k + 2) * 1.6 });
+        if (hash(i * 8.1 + k * 3.3) < 0.55 && f.free(s, d, 3)) f.put(`sn_lava${Math.abs(i + k) % 3}`, s + k * 2, d, { sink: 1.6, rot: hash(i + k) * 6, scale: 0.8 + hash(i * k + 2) * 1.6 });
       }
     });
   };
@@ -2793,7 +2837,7 @@ function pvInit(assets, kit) {
     mas(f, p) {
       const side = p.side || 1, d = side * (f.half + (p.d || 30));
       put(f, `pv_mas${p.v || 0}`, 8, d, { face: 'road', y: g(f, 8, d) + 0.15 });
-      for (const [ds, dd, h] of [[-4, -2, 12], [-6, 2, 10], [22, 3, 11]]) if (f.route.lib.forest) f.plants.push(f.route.lib.forest.plant('cypress', f.roadX(f.at + ds) + d + side * dd, g(f, ds, d + side * dd) - 0.2, -(f.at + ds - f.zero), h, { width: 1.1, pick: 0.4 }));
+      for (const [ds, dd, h] of [[-4, -2, 12], [-6, 2, 10], [22, 3, 11]]) if (f.route.lib.forest) plantTree(f, 'cypress', f.roadX(f.at + ds) + d + side * dd, g(f, ds, d + side * dd) - 0.2, -(f.at + ds - f.zero), h, { width: 1.1, pick: 0.4 });
     },
     ruches(f, p) {
       const side = p.side || 1;
@@ -2835,7 +2879,7 @@ function pvInit(assets, kit) {
         const dd = -(f.half + 12 + k * 6);
         f.put(k % 2 ? 'pv_lav2' : 'pv_lav', f.at + ds, dd, { y: g(f, ds, dd) - 0.05, rot: f.heading(f.at + ds) });
       }
-      for (const [ds, dd] of [[-12, -4], [-8, -14], [52, -6], [58, 6]]) if (f.route.lib.forest) f.plants.push(f.route.lib.forest.plant('broad', f.roadX(f.at + ds) + d + dd, g(f, ds, d + dd) - 0.2, -(f.at + ds - f.zero), 13, { pick: 0.5 }));
+      for (const [ds, dd] of [[-12, -4], [-8, -14], [52, -6], [58, 6]]) if (f.route.lib.forest) plantTree(f, 'broad', f.roadX(f.at + ds) + d + dd, g(f, ds, d + dd) - 0.2, -(f.at + ds - f.zero), 13, { pick: 0.5 });
     },
     perche(f, p) {
       const side = p.side || 1, d = side * (p.d || 170), s = f.at + 40, y = f.roadY(f.at) + 6;
@@ -2857,7 +2901,7 @@ function pvInit(assets, kit) {
       for (let i = 0; i < 4; i++) { put(f, 'pv_cafe', 1 + i * 2.6, -(f.half + 3.4 + (i % 2) * 7.6), { y: y - 0.05, rot: i }); }
       for (const ds of [2, 30]) put(f, 'pv_umb', ds, -(f.half + 8), { y: y - 0.1 });
       for (const ds of [17, 34]) put(f, 'pv_bench', ds, -(f.half + 5.5), { face: 'road', y: y - 0.1 });
-      for (const [ds, dd] of [[0, 13], [16, 15], [34, 12]]) if (f.route.lib.forest) f.plants.push(f.route.lib.forest.plant('broad', f.roadX(f.at + ds) - (f.half + dd), y - 0.3, -(f.at + ds - f.zero), 12, { pick: 0.3 }));
+      for (const [ds, dd] of [[0, 13], [16, 15], [34, 12]]) if (f.route.lib.forest) plantTree(f, 'broad', f.roadX(f.at + ds) - (f.half + dd), y - 0.3, -(f.at + ds - f.zero), 12, { pick: 0.3 });
     },
     petanque(f) {
       const y = f.roadY(f.at + 6) - 0.12;
@@ -3480,7 +3524,7 @@ function lxInit(assets, kit) {
       if (id !== 'belem' && id !== 'ponte' && id !== 'baixa') return;
       for (let row = 0; row < 9; row++) {
         const d = -(half + 38 + row * 14 + hash(i * 3.3 + row) * 5), q = s + (row % 2) * 5;
-        if (hash(i * 7.1 + row * 2.3) < (id === 'ponte' ? 0.42 : 0.7) && f.free(q, d, 5)) f.put(`lx_far${(i + row) % 3}`, q, d, { face: 'road', color: LX_PASTEL[(hash(i + row * 5.7) * LX_PASTEL.length) | 0], rot: (hash(i * row + 1) - 0.5) * 0.4, sink: 0.5 });
+        if (hash(i * 7.1 + row * 2.3) < (id === 'ponte' ? 0.42 : 0.7) && f.free(q, d, 5)) f.put(`lx_far${Math.abs(i + row) % 3}`, q, d, { face: 'road', color: LX_PASTEL[(hash(i + row * 5.7) * LX_PASTEL.length) | 0], rot: (hash(i * row + 1) - 0.5) * 0.4, sink: 0.5 });
       }
     });
     grid(f, 6.9, 2, (s, i) => {
@@ -3495,7 +3539,7 @@ function lxInit(assets, kit) {
           if (f.free(s, d2, 3.4)) f.put(`lx_h${(v + 2) % 5}`, s + 3, d2, { face: 'road', y: side < 0 ? f.roadY(s) + 3 : f.groundY(s, d2) });
           for (let row = 0; row < 5; row++) {
             const d3 = side * (half + 26 + row * 14 + hash(i + row) * 4);
-            if (hash(i * 9.1 + row * 4.7 + side) < 0.75 && f.free(s, d3, 5) && f.groundY(s, d3) > 1) f.put(`lx_far${(i + row) % 3}`, s + (row % 2) * 3, d3, { face: 'road', color: LX_PASTEL[(hash(i * 2 + row * 5.7 + side) * LX_PASTEL.length) | 0], sink: 1 });
+            if (hash(i * 9.1 + row * 4.7 + side) < 0.75 && f.free(s, d3, 5) && f.groundY(s, d3) > 1) f.put(`lx_far${Math.abs(i + row) % 3}`, s + (row % 2) * 3, d3, { face: 'road', color: LX_PASTEL[(hash(i * 2 + row * 5.7 + side) * LX_PASTEL.length) | 0], sink: 1 });
           }
         }
         if (i % 4 === 2) f.put('lx_lamp', s, -(half + 0.6), { y: f.roadY(s) });
@@ -3705,4 +3749,1194 @@ const LISBOA = {
   init: lxInit,
 };
 
-export const PLACES = [AMALFI, TOSCANA, SANTORINI, PROVENCE, LISBOA];
+/* =====================================================================================
+   DALMACIJA in September: the Adriatic highway under white karst, islands lying on clear
+   water, the salt pans and long wall of Ston, olive terraces, a stone fishing harbour and
+   the walled city of red roofs seen from the road above.
+   ===================================================================================== */
+const DM_H = (s) => {
+  const low = smooth(1100, 1400, s) * (1 - smooth(2200, 2500, s)) + smooth(2850, 3100, s) * (1 - smooth(3800, 4100, s));
+  return lerp(19 + 3 * Math.sin(s / 210), 3, low) + 17 * smooth(3900, 4150, s) * (1 - 0.75 * smooth(4250, 4900, s));
+};
+const dmShore = (start, width) => (s, a, ry) => {
+  const e = start + 4 * noise(s / 38, 3) + 2 * noise(s / 11, 6);
+  if (a < e) return ry - 0.3;
+  return lerp(ry - 0.3, -5, Math.pow(smooth(e, e + width, a), 0.75)) + 1.8 * fbm(s / 9, a / 6) * smooth(e, e + 6, a) * (1 - smooth(e + width - 8, e + width, a));
+};
+const dmKarst = (s, a, ry) => ry - 0.3 + smooth(8, 70, a) * 20 + smooth(70, 260, a) * 34 + (5 * fbm(s / 80, a / 55) + 1.6 * fbm(s / 19, a / 17)) * smooth(9, 30, a);
+const dmPanL = (s, a, ry) => (a < 62 ? ry - 0.35 : ry - 0.35 - smooth(62, 70, a) * 9);
+const dmPanR = (s, a, ry) => ry - 0.35 + smooth(34, 150, a) * (30 + 14 * fbm(s / 160, 1)) + 4 * fbm(s / 70, a / 50) * smooth(40, 70, a);
+const dmGroveL = (s, a, ry) => ry - 0.35 - smooth(12, 140, a) * (ry + 6) + 2 * fbm(s / 60, a / 40) * smooth(10, 30, a);
+const dmGroveR = (s, a, ry) => ry - 0.35 + smooth(10, 180, a) * 34 + 3 * fbm(s / 60, a / 45) * smooth(10, 30, a);
+const dmQuay = (s, a, ry) => (a < 21 ? ry - 0.3 : a < 21.6 ? lerp(ry - 0.3, -6, (a - 21) / 0.6) : -6);
+const dmBack = (s, a, ry) => ry - 0.3 + smooth(30, 200, a) * 48 + 5 * fbm(s / 90, a / 70) * smooth(36, 70, a);
+const DM_ROOF = ['tile#c8603a', 'tile#d47848', 'tile#b85432', 'tile#dc8c54'];
+const DM_STONE = ['rubble#e0d4ba', 'stone#e8dcc2', 'rubble#d8c8a8', 'plaster#efe0c0'];
+
+// a konoba / dwelling of squared limestone with green shutters and a red roof
+function dmHouse(b, soup, rnd, v, sign) {
+  const W = [7, 8.4, 6.2, 7.6][v], wall = DM_STONE[v];
+  house(b, rnd, { w: W, d: 7.2, floors: [3, 2, 3, 2][v], fh: 2.9, wall, win: `shutters#${['3a6a4a', '2f5a44', '4a7a8a', '5a6a3a'][v]}`, frame: 'stone#f2ead8', trim: 'stone#e4d8bc', roof: 'tile', roofMat: DM_ROOF[v], rise: 1.4, bays: v === 2 ? 2 : 3, door: v % 2, doorFill: 'door#3a5a44', sign, plinth: 'rubble#b8ac94' });
+  for (const s of [-1, 1]) {
+    const x = s * (W / 2 - 0.5);
+    pot(b, x, 4.0, { r: 0.28, h: 0.46, mat: 'tile#c87850' });
+    mass(soup, rnd, { x, y: 0.82, z: 4.0, rx: 0.34, ry: 0.36, rz: 0.34, n: 9, size: 0.42, cell: s > 0 ? LEAF.flower : LEAF.herb, colours: s > 0 ? ['#e8303a'] : ['#4a7a30'] });
+  }
+  if (v % 2 === 0) {
+    // vine pergola over the door
+    for (const x of [-W / 2 + 0.3, W / 2 - 0.3]) b.beam(V(x, 0, 5.4), V(x, 2.7, 5.4), 0.1, 'wood#7a5a3a');
+    b.beam(V(-W / 2, 2.72, 5.4), V(W / 2, 2.72, 5.4), 0.1, 'wood#7a5a3a');
+    for (let x = -W / 2 + 0.4; x < W / 2; x += 0.9) b.beam(V(x, 2.76, 3.6), V(x, 2.76, 5.5), 0.07, 'wood#8a6a48');
+    for (let i = 0; i < 60; i++) card(soup, LEAF.vine, V((rnd() - 0.5) * W, 2.85 + rnd() * 0.3, 3.8 + rnd() * 1.8), 0.75, 0.75, col(i % 2 ? '#5c8a2a' : '#74a036'), V(0, 1, 4.6), rnd() * 6, -1.3 + rnd() * 0.6, rnd() * 6);
+  }
+}
+// the bell tower with a pointed stone cap that marks every Dalmatian village
+function dmBell(b, h = 16) {
+  const w = 'stone#e6dac0', t = 'stone#f4ecd8', dk = 'paint#3a3028';
+  b.box(-2, -3, -2, 2, h, 2, w);
+  for (const y of [h * 0.42, h * 0.72, h]) b.box(-2.2, y, -2.2, 2.2, y + 0.28, 2.2, t);
+  for (const ry of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) b.at(0, 0, 0, ry, () => {
+    b.box(-0.55, h * 0.76, 1.99, 0.55, h * 0.76 + 2.0, 2.07, dk).cyl(0, h * 0.76 + 2.0, 2.03, 0.55, 0.02, 0.55, dk, { seg: 8 });
+    b.box(-0.28, h * 0.48, 1.99, 0.28, h * 0.48 + 1.1, 2.06, dk);
+  });
+  b.cyl(0, h + 0.28, 0, 1.7, 1.6, 2, w, { seg: 8 });
+  b.lathe(0, h + 2.28, 0, [[1.9, 0], [1.0, 1.6], [0.06, 3.4]], t, { seg: 8, flat: true });
+  b.beam(V(0, h + 5.6, 0), V(0, h + 6.7, 0), 0.08, 'metal#3a3a3a').beam(V(-0.35, h + 6.3, 0), V(0.35, h + 6.3, 0), 0.08, 'metal#3a3a3a');
+}
+function dmChurch(b) {
+  const w = 'stone#e6dac0', t = 'stone#f4ecd8';
+  b.box(-5, -4, -8, 5, 0.3, 5, 'rubble#c4b498');
+  b.box(-4, 0.3, -7, 4, 6.5, 4, w);
+  b.at(0, 0, -1.5, Math.PI / 2, () => b.gable(0, 6.5, 0, 11, 8, 2.2, DM_ROOF[0], { over: 0.25, wall: w }));
+  b.tri(V(-4, 6.5, 4.02), V(4, 6.5, 4.02), V(0, 8.7, 4.02), w);
+  b.opening(-0.9, 0.3, 0.9, 3.2, 4.06, 'door#5a3c28', { wall: w, frame: t, depth: 0.05, sill: false });
+  b.cyl(0, 5.7, 4.02, 0.75, 0.75, 0.08, 'archwindow', { seg: 16 });
+  for (let k = 0; k < 18; k++) { const a = (k / 18) * TAU, c = ((k + 1) / 18) * TAU; b.beam(V(Math.cos(a) * 0.85, 5.7 + Math.sin(a) * 0.85, 4.1), V(Math.cos(c) * 0.85, 5.7 + Math.sin(c) * 0.85, 4.1), 0.18, t); }
+  b.at(6.6, 0, 1, 0, () => dmBell(b, 13));
+}
+function dmChapel(b) {
+  const w = 'rubble#e2d6bc';
+  b.box(-2.3, -3, -3.2, 2.3, 3.4, 2.2, w);
+  b.at(0, 0, -0.5, Math.PI / 2, () => b.gable(0, 3.4, 0, 5.4, 4.6, 1.3, DM_ROOF[1], { over: 0.2, wall: w }));
+  b.opening(-0.6, 0, 0.6, 2.1, 2.24, 'door#4a5a3a', { wall: w, frame: 'stone#f2ead8', depth: 0.05, sill: false });
+  b.box(-0.8, 4.4, 2.0, -0.45, 6.0, 2.3, w).box(0.45, 4.4, 2.0, 0.8, 6.0, 2.3, w).box(-0.95, 6.0, 1.95, 0.95, 6.25, 2.35, 'stone#f2ead8');
+  b.tri(V(-0.95, 6.25, 2.3), V(0.95, 6.25, 2.3), V(0, 6.9, 2.3), w);
+  b.lathe(0, 4.9, 2.15, [[0.34, 0], [0.26, 0.18], [0.17, 0.5], [0.02, 0.6]], 'metal#7a6a3a', { seg: 9 });
+  b.box(-0.4, 3.0, 2.22, 0.4, 3.02, 2.3, 'paint#3a3028');
+}
+function lighthouse(b) {
+  const w = 'plaster#f4f0e4', t = 'stone#e0d6c0';
+  b.box(-5, -8, -4, 5, 0.3, 4, t);
+  b.box(-4, 0.3, -3, 4, 3.8, 3, 'stone#e8dcc4');
+  b.gable(0, 3.8, 0, 8, 6, 1.4, DM_ROOF[0], { over: 0.3, wall: 'stone#e8dcc4' });
+  for (const x of [-2.6, 2.6]) b.box(x - 0.5, 1.1, 3.0, x + 0.5, 2.6, 3.06, 'window');
+  b.box(-0.6, 0.3, 3.0, 0.6, 2.5, 3.07, 'door#3a5a44');
+  b.cyl(0, 3.8, -1, 1.7, 1.35, 9, w, { seg: 16 });
+  b.cyl(0, 12.8, -1, 2.0, 2.0, 0.35, t, { seg: 16 });
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; b.beam(V(Math.sin(a) * 1.9, 13.1, -1 + Math.cos(a) * 1.9), V(Math.sin(a) * 1.9, 14.0, -1 + Math.cos(a) * 1.9), 0.05, 'metal#2a2e32'); }
+  b.cyl(0, 13.15, -1, 1.05, 1.05, 1.5, { l: 'window', c: '#ffe8a0', glow: 2 }, { seg: 10 });
+  b.dome(0, 14.65, -1, 1.3, 'metal#3a4a52', { seg: 14, steps: 5 }).cyl(0, 15.9, -1, 0.1, 0.05, 0.8, 'metal#2a2e32', { seg: 6 });
+}
+// shallow salt pans in their stone dykes with heaps of white salt and a wooden rake
+function saltPan(b, rnd) {
+  b.box(-6, -0.5, -4.5, 6, -0.12, 4.5, 'soil#8a7a6a');
+  b.quad(V(-5.7, -0.08, 4.2), V(5.7, -0.08, 4.2), V(5.7, -0.08, -4.2), V(-5.7, -0.08, -4.2), 'glass#b8a8a0');
+  for (const [x0, z0, x1, z1] of [[-6.2, -4.8, 6.2, -4.3], [-6.2, 4.3, 6.2, 4.8], [-6.2, -4.3, -5.7, 4.3], [5.7, -4.3, 6.2, 4.3]]) b.box(x0, -0.5, z0, x1, 0.16, z1, 'rubble#d0c4a8');
+  if (rnd() < 0.8) for (let i = 0; i < 4; i++) { const x = -3.6 + i * 2.4 + rnd() * 0.5; b.lathe(x, -0.1, (rnd() - 0.5) * 3, [[0.85, 0], [0.5, 0.42], [0.04, 0.78]], 'plaster#fbfaf6', { seg: 11 }); }
+  b.beam(V(2, 0.1, 3.4), V(4.6, 0.5, 3.9), 0.06, 'wood#8a6a44').box(1.7, -0.02, 3.0, 2.3, 0.14, 3.8, 'wood#8a6a44');
+}
+// the old city on its rock: a ring of huge walls, round bastions, and red roofs packed inside
+function oldCity(b, rnd) {
+  const wall = 'rubble#dccfb0', cap = 'stone#ece2c8';
+  const ring = [[-78, -40], [-40, -66], [8, -70], [52, -58], [82, -28], [86, 14], [62, 46], [20, 60], [-28, 54], [-68, 30], [-86, -6]];
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length];
+    const len = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(-(z1 - z0), x1 - x0);
+    b.at((x0 + x1) / 2, 0, (z0 + z1) / 2, a, () => {
+      b.box(-len / 2, -6, -2.2, len / 2, 15, 2.2, wall);
+      b.box(-len / 2, 15, -2.4, len / 2, 15.5, 2.4, cap);
+      for (let x = -len / 2 + 1.2; x < len / 2 - 0.5; x += 2.6) for (const z of [-2.1, 2.1]) b.box(x - 0.75, 15.5, z - 0.35, x + 0.75, 16.6, z + 0.35, wall);
+    });
+    const big = i % 3 === 0, r = big ? 9 : 5.5, h = big ? 23 : 18.5;
+    b.cyl(x0, -6, z0, r * 1.14, r, h + 6, wall, { seg: 18 });
+    b.cyl(x0, h, z0, r + 0.5, r + 0.5, 0.6, cap, { seg: 18 });
+    for (let k = 0; k < 14; k++) { const t = (k / 14) * TAU; b.at(x0 + Math.sin(t) * (r + 0.1), h + 0.6, z0 + Math.cos(t) * (r + 0.1), t, () => b.box(-0.9, 0, -0.4, 0.9, 1.3, 0.4, wall)); }
+  }
+  // streets of houses; one broad straight street left open through the middle
+  for (let z = -52; z <= 44; z += 8.6) {
+    if (Math.abs(z - 2) < 7) continue;
+    for (let x = -70; x <= 70; x += 7.6) {
+      if ((x / 80) ** 2 + ((z + 6) / 58) ** 2 > 0.86) continue;
+      if (Math.abs(x - 18) < 11 && Math.abs(z + 24) < 10) continue;
+      const w = 6.4 + rnd() * 1.6, h = 10 + rnd() * 6, d = 6.6, m = DM_STONE[(rnd() * 4) | 0], roof = DM_ROOF[(rnd() * 4) | 0];
+      const xx = x + (rnd() - 0.5), zz = z + (rnd() - 0.5);
+      b.box(xx - w / 2, -2, zz - d / 2, xx + w / 2, h, zz + d / 2, m, { top: false });
+      b.gable(xx, h, zz, w, d, 2.2, roof, { over: 0.15, wall: m, ridge: false });
+      for (let k = 0; k < 2; k++) for (const y of [h - 2.6, h - 5.6]) b.quad(V(xx - w / 4 + (k * w) / 2 - 0.5, y, zz + d / 2 + 0.03), V(xx - w / 4 + (k * w) / 2 + 0.5, y, zz + d / 2 + 0.03), V(xx - w / 4 + (k * w) / 2 + 0.5, y + 1.6, zz + d / 2 + 0.03), V(xx - w / 4 + (k * w) / 2 - 0.5, y + 1.6, zz + d / 2 + 0.03), 'window');
+    }
+  }
+  b.box(-70, -2, -4, 70, 4, 8, 'paving#f0e6d0');
+  // the cathedral dome and two bell towers over the roofs
+  b.box(8, -2, -34, 30, 18, -15, 'stone#e8dcc2');
+  b.gable(19, 18, -24.5, 22, 19, 4, DM_ROOF[2], { over: 0.2, wall: 'stone#e8dcc2' });
+  b.cyl(19, 18, -24.5, 6, 6, 9, 'stone#e8dcc2', { seg: 16 }).dome(19, 27, -24.5, 6.4, 'stone#c8c0b0', { seg: 20, steps: 7, h: 7 });
+  b.cyl(19, 34, -24.5, 1.4, 1.2, 2.4, 'stone#e8dcc2', { seg: 8 }).dome(19, 36.4, -24.5, 1.4, 'stone#c8c0b0', { seg: 8, steps: 3 });
+  b.at(52, 0, 2, 0, () => dmBell(b, 26));
+  b.at(-52, 0, 2, 0, () => dmBell(b, 20));
+}
+// a fortress standing alone on a sea rock beside the city
+function fortress(b) {
+  const w = 'rubble#d4c6a6', cap = 'stone#e8dec4';
+  const pts = [[-16, -9], [14, -13], [20, 4], [4, 13], [-18, 8]];
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
+    const len = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(-(z1 - z0), x1 - x0);
+    b.at((x0 + x1) / 2, 0, (z0 + z1) / 2, a, () => {
+      b.box(-len / 2 - 0.8, -6, -1.6, len / 2 + 0.8, 17, 1.6, w);
+      b.box(-len / 2 - 0.8, 12.4, -1.95, len / 2 + 0.8, 13, 1.95, cap);
+      for (let x = -len / 2 + 1; x < len / 2; x += 2.4) b.box(x - 0.6, 17, -1.6, x + 0.6, 18.3, 1.6, w);
+      for (let x = -len / 2 + 3; x < len / 2 - 2; x += 5) b.box(x - 0.4, 8, -1.66, x + 0.4, 10, 1.66, 'paint#2a2418');
+    });
+  }
+  b.box(-6, 0, -5, 6, 23, 4, w).box(-6.4, 23, -5.4, 6.4, 23.7, 4.4, cap);
+}
+// a stretch of the Ston wall: it climbs whatever ground it is given
+function stonWall(f, pts) {
+  const base = f.roadX(f.at);
+  f.build((b) => {
+    const Q = ([s, d], dy) => V(f.roadX(s) + d - base, f.groundY(s, d) + dy, -(s - f.at));
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [s0, d0] = pts[k], [s1, d1] = pts[k + 1], n = Math.ceil(Math.hypot(s1 - s0, d1 - d0) / 3.2);
+      for (let i = 0; i < n; i++) {
+        const a = [lerp(s0, s1, i / n), lerp(d0, d1, i / n)], c = [lerp(s0, s1, (i + 1) / n), lerp(d0, d1, (i + 1) / n)];
+        const len = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, ns = (-(c[1] - a[1]) / len) * 1.0, nd = ((c[0] - a[0]) / len) * 1.0;
+        const L = [a[0] + ns, a[1] + nd], L2 = [c[0] + ns, c[1] + nd], R = [a[0] - ns, a[1] - nd], R2 = [c[0] - ns, c[1] - nd];
+        b.quad(Q(L, -1.5), Q(L2, -1.5), Q(L2, 4), Q(L, 4), 'rubble#dccfb2', { double: true });
+        b.quad(Q(R, -1.5), Q(R2, -1.5), Q(R2, 4), Q(R, 4), 'rubble#dccfb2', { double: true });
+        b.quad(Q(L, 4), Q(L2, 4), Q(R2, 4), Q(R, 4), 'stone#e8ddc0', { double: true });
+        if (i % 2 === 0) for (const [p, q] of [[L, L2], [R, R2]]) {
+          const m = [lerp(p[0], q[0], 0.6), lerp(p[1], q[1], 0.6)];
+          b.quad(Q(p, 4), Q(m, 4), Q(m, 5), Q(p, 5), 'rubble#dccfb2', { double: true });
+        }
+      }
+      const t = Q(pts[k], 0);
+      b.cyl(t.x, t.y - 2, t.z, 3.1, 2.8, 9.4, 'rubble#d8caac', { seg: 12 });
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; b.box(t.x + Math.sin(a) * 2.7 - 0.45, t.y + 7.4, t.z + Math.cos(a) * 2.7 - 0.45, t.x + Math.sin(a) * 2.7 + 0.45, t.y + 8.4, t.z + Math.cos(a) * 2.7 + 0.45, 'rubble#d8caac'); }
+    }
+  }, f.at, 0, { y: 0 });
+}
+function kayak(b, c) {
+  b.hull(0, -0.05, 0, 3.6, 0.8, 0.28, `paint${c}`, { sheer: 0.14, deck: `paint${c}`, stern: 0.3 });
+  b.box(-0.3, 0.2, -0.2, 0.3, 0.3, 0.2, 'paint#1c1c1e');
+  b.beam(V(-0.5, 0.5, -1.2), V(0.6, 0.42, 1.2), 0.05, 'metal#c8ccd0');
+  for (const s of [-1, 1]) b.box(0.05 + s * 0.55 - 0.13, 0.42, s * 1.2 - 0.22, 0.05 + s * 0.55 + 0.13, 0.46, s * 1.2 + 0.22, 'paint#f4f2ea');
+}
+
+function dmInit(assets, kit) {
+  const T = toolbox(assets, kit, 606, 'dm');
+  const P = T.parts;
+  const boardIt = board(kit, { bg: '#f4ecd6', fg: '#1c3a5a' });
+  const signs = {
+    kon: boardIt('KONOBA', { bg: '#5a2a1c', fg: '#f4e8c8', w: 2 }), pek: boardIt('PEKARA', { w: 1.9 }),
+    ulje: boardIt('MASLINOVO ULJE · VINO', { bg: '#3a4a24', fg: '#f4ecd0', w: 3 }), sla: boardIt('SLADOLED', { bg: '#f8f4e8', fg: '#c83a5a', w: 2 }),
+    sol: boardIt('SOL IZ STONA', { w: 2.4 }), lav: boardIt('LAVANDA · SMOKVE · MED', { bg: '#f4ecd6', fg: '#4a2a6a', w: 3 }),
+  };
+  [signs.kon, signs.pek, signs.sla, signs.kon].forEach((sg, v) => T.green(`shop${v}`, (b, s) => dmHouse(b, s, kit.rng(140 + v), v, sg)));
+  [0, 1, 2, 3].forEach((v) => T.green(`h${v}`, (b, s) => dmHouse(b, s, kit.rng(150 + v), v, null)));
+  for (let v = 0; v < 3; v++) T.make(`far${v}`, (b) => farHouse(b, kit.rng(160 + v), { w: [8, 10, 7][v], d: 7, floors: [2, 3, 3][v], fh: 2.8, wall: DM_STONE[v], roof: 'tile', roofMat: DM_ROOF[v] }));
+  T.make('church', dmChurch);
+  T.make('chapel', dmChapel);
+  T.make('light', lighthouse);
+  T.make('pan', (b) => saltPan(b, kit.rng(161)), 0);
+  T.make('city', (b) => oldCity(b, kit.rng(162)), 0);
+  T.make('fort', fortress);
+  for (let i = 0; i < 3; i++) T.stone(`crag${i}`, (s, rnd) => { crag(s, rnd, 0, 0.1, 0, 2.2 + i * 0.9, 1.0 + i * 0.5, 1.8 + i * 0.6, ['#a8a290', '#989282', '#b4ae9c'][i], { detail: 5, rough: 0.6, veg: 0.3 }); for (let k = 0; k < 4; k++) crag(s, rnd, (rnd() - 0.5) * 7, 0, (rnd() - 0.5) * 6, 0.5 + rnd() * 0.8, 0.35 + rnd() * 0.6, 0.5 + rnd() * 0.7, ['#aaa492', '#96907e'][k % 2], { detail: 3, rough: 0.55, veg: 0.2 }); });
+  T.stone('isle', (s, rnd) => { crag(s, rnd, 0, -9, 0, 34, 20, 30, '#cfc4a8', { rough: 0.24 }); crag(s, rnd, 14, -10, -14, 20, 17, 18, '#bcb096', { rough: 0.3 }); });
+  T.leaves('rosemary', (s, rnd) => mass(s, rnd, { y: 0.35, rx: 0.75, ry: 0.45, rz: 0.75, n: 13, size: 0.6, cell: LEAF.needle, colours: ['#5c7448', '#728a5c'] }));
+  T.leaves('oleander', (s, rnd) => { mass(s, rnd, { y: 1.0, rx: 1.0, ry: 0.95, rz: 1.0, n: 14, size: 1.0, cell: LEAF.broad, colours: ['#46682e'] }); mass(s, rnd, { y: 1.45, rx: 0.95, ry: 0.65, rz: 0.95, n: 12, size: 0.62, cell: LEAF.flower, colours: ['#f27aa8', '#fbe4ec'] }); });
+  T.make('agave', (b) => agave(b, kit.rng(163)));
+  T.make('yacht', (b) => sailboat(b, { len: 11 }));
+  T.make('yacht2', (b) => sailboat(b, { len: 8, hull: '#1c3a5a', band: '#f4f2ec' }));
+  T.make('barka', (b) => gozzo(b, { hull: '#f4f2ea', band: '#2a6aa8', len: 6 }));
+  T.make('barka2', (b) => gozzo(b, { hull: '#f4f2ea', band: '#b83a2a', len: 5.2, awning: '#e8e0cc' }));
+  T.make('kayak', (b) => kayak(b, '#f26a1c'), 0);
+  T.make('kayak2', (b) => kayak(b, '#f4c81c'), 0);
+  T.make('ferry', (b) => {
+    b.hull(0, -0.6, 0, 34, 10, 3.2, 'paint#f4f4ee', { sheer: 0.5, rim: 'paint#1c3a7a', deck: 'paint#d8d0c0', stern: 0.8 });
+    b.box(-12, 2.4, -4, 9, 6, 4, 'paint#f4f4ee');
+    for (const z of [-4.02, 4.02]) for (let x = -11; x <= 7.4; x += 1.6) b.box(x, 3.6, z - 0.02, x + 1.15, 4.8, z + 0.02, 'window');
+    b.box(-2, 6, -3, 6, 8.2, 3, 'paint#f4f4ee').box(-1.8, 6.8, -3.02, 5.8, 7.7, 3.02, 'window');
+    b.cyl(-7, 6, 0, 1.1, 0.9, 2.6, 'paint#1c3a7a', { seg: 12 });
+  });
+  T.green('stall', (b, s) => {
+    const rnd = kit.rng(164);
+    stall(b, rnd, { goods: ['#6a3a6a', '#7a4a7a', '#5a6a2a'], cloth: '#b83a2a', sign: signs.lav, size: 0.065 });
+    for (let i = 0; i < 8; i++) b.lathe(-1.1 + i * 0.22, 0.92, 0.35, [[0.06, 0], [0.07, 0.18], [0.02, 0.24], [0.022, 0.31]], i % 2 ? 'glass#6a7a1c' : 'glass#8a6a1c', { seg: 9 });
+    for (const x of [-1.9, 1.9]) { b.cyl(x, 0, 0.3, 0.3, 0.36, 0.5, 'thatch#c8a060', { seg: 12 }); for (let i = 0; i < 12; i++) card(s, LEAF.lavender, V(x + (rnd() - 0.5) * 0.4, 0.78 + rnd() * 0.15, 0.3 + (rnd() - 0.5) * 0.4), 0.5, 0.62, col('#f0e4ff'), V(x, 0, 0.3), rnd() * 6, (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 0.6); }
+  });
+  T.make('solstall', (b) => {
+    stall(b, kit.rng(165), { goods: ['#f4f2ea'], cloth: '#2a5a8a', sign: signs.sol, size: 0.01 });
+    for (let i = 0; i < 12; i++) b.lathe(-1.0 + (i % 6) * 0.4, 0.9, -0.1 + Math.floor(i / 6) * 0.35, [[0.13, 0], [0.15, 0.12], [0.07, 0.2], [0.09, 0.25]], 'fabric#e8e0c8', { seg: 9 });
+  });
+  T.make('press', (b) => {
+    b.sign(signs.ulje, 0, 2.3, -0.3, { width: 3 });
+    for (const x of [-1.4, 1.4]) b.beam(V(x, 0, -0.34), V(x, 2.1, -0.34), 0.09, 'wood#6a4a30');
+    b.box(-1.5, 0.75, -0.3, 1.5, 0.85, 0.5, 'wood#8a6038');
+    for (let i = 0; i < 9; i++) b.lathe(-1.2 + i * 0.3, 0.85, 0.1, [[0.07, 0], [0.08, 0.22], [0.025, 0.3], [0.028, 0.4]], i % 3 ? 'glass#6a7a1c' : 'glass#3a1a1c', { seg: 9 });
+    for (const x of [-2.4, 2.4]) b.lathe(x, 0, 0.2, [[0.22, 0], [0.5, 0.5], [0.42, 0.95], [0.2, 1.14], [0.26, 1.22]], 'tile#c47448', { seg: 12 });
+    barrel(b, 3.4, 0, 0.1);
+  });
+  T.make('bench', (b) => bench(b, 0, 0));
+  T.make('cafe', (b) => bistro(b, 0, 0, { cloth: '#f4f0e4', chair: 'wood#2a5a8a' }));
+  T.make('umb', (b) => parasol(b, 0, 0, '#f4efe2', { r: 1.5, h: 2.4 }));
+  T.make('lamp', (b) => lantern(b, 0, 0, { h: 3.4, mat: 'metal#20262a' }));
+  T.make('donkey', (b) => donkey(b, kit.rng(166), { cloth: '#8a2a20' }));
+
+  const populate = (f) => {
+    const half = f.half;
+    along(f, (b, at) => {
+      const Q = (s, d, dy = 0) => at(s, d, f.roadY(s) + dy);
+      // white kerb stones above the sea
+      for (let s = f.s0; s < f.s0 + f.length; s += 2.4) {
+        const id = f.segmentAt(s).id;
+        if ((id === 'magistrala' || id === 'grad') && f.free(s, -(half + 0.9), 0)) {
+          const x = -(half + 0.9);
+          b.quad(Q(s, x + 0.2, -0.3), Q(s + 1.1, x + 0.2, -0.3), Q(s + 1.1, x + 0.2, 0.55), Q(s, x + 0.2, 0.55), 'stone#f0ead8', { double: true });
+          b.quad(Q(s, x - 0.2, -0.3), Q(s + 1.1, x - 0.2, -0.3), Q(s + 1.1, x - 0.2, 0.55), Q(s, x - 0.2, 0.55), 'stone#f0ead8', { double: true });
+          b.quad(Q(s, x - 0.2, 0.55), Q(s, x + 0.2, 0.55), Q(s + 1.1, x + 0.2, 0.55), Q(s + 1.1, x - 0.2, 0.55), 'stone#f8f4e6', { double: true });
+          for (const e of [s, s + 1.1]) b.quad(Q(e, x - 0.2, -0.3), Q(e, x + 0.2, -0.3), Q(e, x + 0.2, 0.55), Q(e, x - 0.2, 0.55), 'stone#e8e0cc', { double: true });
+        }
+        if (id === 'luka') {
+          b.quad(Q(s, -20.4, -0.24), Q(s + 2.4, -20.4, -0.24), Q(s + 2.4, -21.7, -0.24), Q(s, -21.7, -0.24), 'stone#e8e0ca', { double: true });
+          b.quad(Q(s, -21.7, -7), Q(s + 2.4, -21.7, -7), Q(s + 2.4, -21.7, -0.24), Q(s, -21.7, -0.24), 'rubble#c4b89c', { double: true });
+        }
+      }
+      // drystone walls
+      for (const side of [-1, 1]) wallRun(b, at, f, { d: side * (half + 2.0), y0: -0.8, y1: 0.75, t: 0.55, mat: 'rubble#d4cab2', cap: 'rubble#e2dac6', when: (s) => { const id = f.segmentAt(s).id; return id === 'maslinik' && noise(s / 37, side * 4) > 0.3 && f.free(s, side * (half + 2), 0); } });
+      // and across the olive terraces
+      for (let k = 0; k < 4; k++) for (const side of [-1, 1]) {
+        const d = side * (half + 12 + k * 10);
+        for (let s = f.s0; s < f.s0 + f.length; s += 4) if (f.segmentAt(s).id === 'maslinik' && noise(s / 45, k + side) > 0.34) {
+          const y0 = f.groundY(s, d), y1 = f.groundY(s + 4, d);
+          b.quad(at(s, d, y0 - 0.6), at(s + 4, d, y1 - 0.6), at(s + 4, d, y1 + 0.85), at(s, d, y0 + 0.85), 'rubble#d4cab2', { double: true });
+          b.quad(at(s, d - 0.25, y0 + 0.85), at(s + 4, d - 0.25, y1 + 0.85), at(s + 4, d + 0.25, y1 + 0.85), at(s, d + 0.25, y0 + 0.85), 'rubble#e8e0cc', { double: true });
+        }
+      }
+    });
+    // broken white limestone on the slopes and along the shore
+    grid(f, 6.5, 2, (s, i) => {
+      const id = f.segmentAt(s).id;
+      if (id !== 'magistrala' && id !== 'grad' && id !== 'maslinik') return;
+      for (let k = 0; k < 4; k++) {
+        const side = k < 2 ? 1 : -1;
+        if (side < 0 && id !== 'magistrala') continue;
+        const d = side > 0 ? half + 7 + k * 11 + hash(i * 3 + k) * 9 : -(half + 8 + (k - 2) * 9 + hash(i * 5 + k) * 6);
+        if (hash(i * 8.1 + k * 3.3) < (side > 0 ? 0.5 : 0.62) && f.free(s, d, 3)) {
+          const y = f.groundY(s, d);
+          if (y > -0.5) f.put(`dm_crag${Math.abs(i + k) % 3}`, s + k * 1.7, d, { sink: 0.55, rot: hash(i + k) * 6, scale: 0.45 + hash(i * k + 2) * (side > 0 ? 0.8 : 0.4) });
+        }
+      }
+    });
+    grid(f, 40, 13, (s, i) => {
+      if (f.segmentAt(s).id !== 'solana') return;
+      for (let k = 0; k < 4; k++) for (let j = 0; j < 4; j++) {
+        const d = -(half + 8 + k * 13.6);
+        if (f.free(s + j * 10, d, 5)) f.put('dm_pan', s + j * 10, d, { y: f.roadY(s) - 0.12, rot: f.heading(s) + Math.PI / 2 });
+      }
+    });
+    grid(f, 8, 3, (s, i) => {
+      const seg = f.segmentAt(s);
+      if (seg.id !== 'luka') return;
+      const d = half + seg.pavement + 4.8, v = (hash(i * 5.3) * 4) | 0, W = [7, 8.4, 6.2, 7.6][v];
+      if (f.free(s, d, 3.6)) f.put(i % 4 === 1 ? `dm_shop${v}` : `dm_h${v}`, s, d, { face: 'road', y: f.roadY(s) - 0.15, scale: [8.1 / W, 0.94 + hash(i) * 0.16, 1] });
+      for (let row = 0; row < 4; row++) {
+        const d2 = half + 17 + row * 10.5 + hash(i + row) * 3, q = s + (row % 2) * 4;
+        if (hash(i * 9.1 + row * 4.7) < 0.8 && f.free(q, d2, 4)) f.put(`dm_far${Math.abs(i + row) % 3}`, q, d2, { face: 'road', y: row < 2 ? f.roadY(q) + row * 1.8 : f.groundY(q, d2) - 0.4, rot: (hash(i * row + 1) - 0.5) * 0.4 });
+      }
+      if (i % 3 === 0) f.put('dm_lamp', s, -(half + 1.0), { y: f.roadY(s) - 0.1 });
+      // boats tied along the quay
+      if (i % 2 === 0 && f.free(s, -(half + 22), 0)) f.put(hash(i * 2.2) > 0.5 ? 'dm_barka' : 'dm_barka2', s, -24.4 - hash(i) * 1.5, { y: 0.06, rot: (hash(i * 4) - 0.5) * 0.3 });
+    });
+  };
+
+  const put = (f, name, ds, d, o = {}) => f.put(name, f.at + ds, d, o);
+  const g = (f, ds, d) => f.groundY(f.at + ds, d);
+  const forest = (f, kind, ds, d, h, o = {}) => { const lib = f.route.lib.forest; if (lib) plantTree(f, kind, f.roadX(f.at + ds) + d, (o.y ?? g(f, ds, d)) - 0.2, -(f.at + ds - f.zero), h, { rot: ds % 7, width: o.w || 1, pick: (Math.abs(ds * 0.37 + d) % 1) }); };
+  const floating = (f, list) => {
+    const meshes = list.map(([name, ds, d, rot]) => f.add(new THREE.Mesh(P[name].geometry, P[name].material), f.at + ds, d, { y: 0.04, rot }));
+    return { update: ({ t }) => meshes.forEach((m, i) => { m.position.y = 0.04 + 0.07 * Math.sin(t * 1.1 + i * 1.7); }) };
+  };
+  const events = {
+    jedrilice(f) { return floating(f, Array.from({ length: 8 }, (_, i) => [i % 3 ? 'dm_yacht' : 'dm_yacht2', i * 18 + f.rnd() * 14, -(f.half + 55 + f.rnd() * 190), f.rnd() * 6])); },
+    kajaci(f) { return floating(f, Array.from({ length: 7 }, (_, i) => [i % 2 ? 'dm_kayak' : 'dm_kayak2', i * 7 + f.rnd() * 3, -(f.half + 36 + f.rnd() * 16), 1.3 + (f.rnd() - 0.5) * 0.5])); },
+    trajekt(f) {
+      const m = f.add(new THREE.Mesh(P.dm_ferry.geometry, P.dm_ferry.material), f.at + 60, -(f.half + 170), { y: 0, rot: Math.PI / 2 - 0.2 });
+      const z0 = m.position.z;
+      return { update: ({ t }) => { m.position.z = z0 - ((t * 3) % 200) + 100; } };
+    },
+    otok(f, p) {
+      // an islet with its chapel and cypresses
+      const d = -(f.half + (p.d || 130)), s = f.at + 30;
+      put(f, 'dm_isle', 30, d, { y: 0 });
+      put(f, 'dm_chapel', 30, d, { y: 8.6, rot: 1.2, scale: 1.25 });
+      for (let i = 0; i < 12; i++) forest(f, i % 3 ? 'cypress' : 'pine', 30 + Math.cos(i * 2.4) * (8 + i), d + Math.sin(i * 2.4) * (7 + i * 0.7), 8 + (i % 4), { y: 7.5 - i * 0.35 });
+    },
+    vidikovac(f) {
+      const y = f.roadY(f.at + 6) - 0.2;
+      for (const ds of [3, 10]) put(f, 'dm_bench', ds, -(f.half + 3.6), { face: 'road', y });
+      put(f, 'dm_agave', -2, -(f.half + 4), { y });
+      put(f, 'dm_oleander', 16, -(f.half + 4.4), { y: y - 0.1 });
+      forest(f, 'pine', -6, -(f.half + 5.5), 9);
+      forest(f, 'pine', 22, -(f.half + 6), 8);
+    },
+    konoba(f, p) {
+      const side = p.side || 1;
+      put(f, `dm_shop${p.v ?? 0}`, 6, side * (f.half + 7.6), { face: 'road', y: f.roadY(f.at + 6) - 0.2 });
+      for (let i = 0; i < 3; i++) { put(f, 'dm_cafe', 1 + i * 4, side * (f.half + 2.9), { y: f.roadY(f.at + 1 + i * 4) - 0.2, rot: i }); if (i !== 1) put(f, 'dm_umb', 2 + i * 4, side * (f.half + 3.3), { y: f.roadY(f.at + 2 + i * 4) - 0.25 }); }
+      forest(f, 'cypress', -3, side * (f.half + 6), 9);
+      forest(f, 'olive', 15, side * (f.half + 5), 4);
+    },
+    kapelica(f, p) {
+      const side = p.side || 1, d = side * (f.half + 8);
+      put(f, 'dm_chapel', 4, d, { face: 'road', y: f.roadY(f.at + 4) - 0.2 });
+      for (const [ds, dd] of [[-1, 1], [10, 2], [8, -1]]) forest(f, 'cypress', ds, d + side * dd, 7 + dd);
+    },
+    svjetionik(f) {
+      const d = -(f.half + 42), y = 4;
+      put(f, 'dm_isle', 8, d - 6, { y: -5, scale: 0.5 });
+      put(f, 'dm_light', 8, d, { face: 'road', y });
+    },
+    tezge(f, p) {
+      const side = p.side || 1;
+      put(f, 'dm_stall', 3, side * (f.half + 3.4), { face: 'road', y: f.roadY(f.at + 3) - 0.2 });
+      put(f, 'dm_stall', 8, side * (f.half + 3.5), { face: 'road', y: f.roadY(f.at + 8) - 0.2, scale: 0.95 });
+    },
+    sol(f) { put(f, 'dm_solstall', 3, f.half + 3.4, { face: 'road', y: f.roadY(f.at + 3) - 0.2 }); put(f, 'dm_shop1', 12, f.half + 9, { face: 'road', y: f.roadY(f.at + 12) - 0.2 }); },
+    zidine(f) {
+      // the wall that runs up one hill and down the next
+      stonWall(f, [[f.at - 10, f.half + 24], [f.at + 18, f.half + 68], [f.at + 2, f.half + 120], [f.at + 50, f.half + 150], [f.at + 92, f.half + 112], [f.at + 78, f.half + 66], [f.at + 108, f.half + 26]]);
+      for (let i = 0; i < 7; i++) put(f, `dm_far${i % 3}`, 20 + i * 11, f.half + 26 + (i % 2) * 9, { face: 'road', y: g(f, 20 + i * 11, f.half + 26 + (i % 2) * 9) - 0.3 });
+    },
+    uljara(f, p) {
+      const side = p.side || 1;
+      put(f, 'dm_press', 4, side * (f.half + 4), { face: 'road', y: f.roadY(f.at + 4) - 0.2 });
+      put(f, 'dm_h1', 14, side * (f.half + 11), { face: 'road', y: g(f, 14, side * (f.half + 11)) - 0.1 });
+    },
+    magarci(f) {
+      for (let i = 0; i < 3; i++) put(f, 'dm_donkey', 3 + i * 4, f.half + 4.2 + (i % 2), { y: f.roadY(f.at + 3 + i * 4) - 0.25, rot: Math.PI / 2 + f.heading(f.at) + i * 0.5 - 0.3 });
+    },
+    riva(f) {
+      for (let i = 0; i < 7; i++) {
+        const y = f.roadY(f.at + i * 6) - 0.2;
+        forest(f, 'palm', i * 9, -(f.half + 9), 7, { y });
+        put(f, 'dm_cafe', i * 6 + 2, -(f.half + 4.4 + (i % 2) * 2), { y, rot: i });
+        if (i % 2 === 0) put(f, 'dm_umb', i * 6 + 3, -(f.half + 4.8), { y: y - 0.05 });
+        if (i % 3 === 1) put(f, 'dm_bench', i * 8, -(f.half + 12), { face: 'road', y });
+      }
+    },
+    crkva(f) {
+      const d = f.half + 9;
+      put(f, 'dm_church', 8, d + 2, { face: 'road', y: f.roadY(f.at + 8) });
+      put(f, 'dm_oleander', -2, f.half + 3.6, { y: f.roadY(f.at - 2) - 0.2 });
+      put(f, 'dm_oleander', 18, f.half + 3.6, { y: f.roadY(f.at + 18) - 0.2 });
+    },
+    grad(f) {
+      // the walled city far below, its harbour bobbing with small boats
+      const d = -(f.half + 122), s = f.at + 330;
+      put(f, 'dm_city', 330, d, { y: 3.4, rot: 0.35, scale: 0.75 });
+      return floating(f, Array.from({ length: 9 }, (_, i) => [i % 2 ? 'dm_barka' : 'dm_barka2', 240 + i * 9 + (i % 3) * 3, d + 40 + (i % 4) * 9, i * 0.7]));
+    },
+    tvrdava(f) {
+      const d = -(f.half + 78);
+      put(f, 'dm_isle', 20, d, { y: -3, scale: 0.75 });
+      put(f, 'dm_fort', 20, d, { y: 9, rot: 0.6 });
+    },
+    cempresi(f, p) {
+      const side = p.side || 1;
+      for (let i = 0; i < 9; i++) forest(f, 'cypress', i * 6, side * (f.half + 3.8), 8 + (i % 3) * 1.4, { y: f.roadY(f.at + i * 6) });
+    },
+    oleandri(f) {
+      for (let i = 0; i < 10; i++) { put(f, 'dm_oleander', i * 5, (i % 2 ? 1 : -1) * (f.half + 3.4), { y: f.roadY(f.at + i * 5) - 0.25, rot: i, scale: 0.9 + (i % 3) * 0.12 }); }
+    },
+  };
+
+  return {
+    parts: P, populate, events,
+    backdrop(b) {
+      // the long islands lying one behind another on the sea side
+      for (const [r0, r1, ang, wide, h, haze] of [[900, 1150, 152, 0.34, 46, 0.3], [1500, 1850, 208, 0.42, 80, 0.48], [2300, 2750, 172, 0.7, 130, 0.68]]) {
+        b.range({ r0, r1, na: 900, nr: 14, height: (x, z, th, t) => b.crest(t, x, z) * Math.exp(-((b.angle(th, ang * b.DEG) / wide) ** 4)) * h * (0.45 + 0.75 * Math.max(0, b.fbm(x / (r0 * 0.3), z / (r0 * 0.3)) + 0.3)) },
+          { rock: '#cfc6b0', rock2: '#b4aa94', veg: '#3c5636', vegLine: h * 0.75, vegAmt: 0.9, haze, bump: 0.55, mist: 0.15 }, -16);
+      }
+      // bare grey limestone mountains behind the coast
+      b.range({ r0: 1250, r1: 1900, na: 900, nr: 20, height: (x, z, th, t) => b.crest(t, x, z) * b.inland(th) * (90 + 170 * Math.max(0, b.ridged(x / 540, z / 540) - 0.25)) },
+        { rock: '#c4c0b4', rock2: '#9a968c', veg: '#46603a', vegLine: 100, vegAmt: 0.9, strata: 0.3, haze: 0.42, bump: 1 }, -30);
+    },
+  };
+}
+
+const DM_KARST = { verge: ['soil', [1.15, 1.08, 0.9]], land: ['meadow', [1.3, 1.22, 0.92]], shore: ['rock', [1.45, 1.42, 1.32]], at: (s, d) => (Math.abs(d) > 7 && noise(s / 14, d / 9) > 0.62 ? ['soil', [1.35, 1.3, 1.16]] : null) };
+const DM_PAN = { verge: ['soil', [1.1, 0.96, 0.76]], land: ['soil', [1.2, 1.02, 0.82]], shore: ['rock', [1.2, 1.15, 1.0]] };
+const DM_OLIVE = { verge: ['soil', [1.2, 0.9, 0.62]], land: ['soil', [1.25, 0.9, 0.62]], shore: ['rock', [1.4, 1.36, 1.25]] };
+const DM_TOWN = { pave: ['paving', [1.3, 1.24, 1.08]], verge: ['paving', [1.2, 1.12, 0.96]], land: ['paving', [1.1, 1.02, 0.86]], shore: ['rock', [1.2, 1.15, 1.0]] };
+const DM_SCRUB = [
+  { kind: 'dm_rosemary', per100: 16, d: [4.6, 40], scale: [0.6, 1.3] },
+  { kind: 'grass', per100: 30, d: [3.6, 14], h: [0.2, 0.45], tint: '#c8c088' },
+  { kind: 'yellow', per100: 8, d: [4.6, 24], h: [0.3, 0.7] },
+  { kind: 'bush', per100: 34, d: [7, 90], h: [0.8, 2.0], tint: '#90a878' },
+];
+
+const DALMACIJA = {
+  id: 'hr-dalmacija', country: 'Croatia', name: 'Bờ biển Dalmatia', flag: '🇭🇷', continent: 'europe', leftHand: false,
+  blurb: 'Biển Adriatic trong vắt, núi đá trắng, tường thành Ston và phố mái ngói đỏ',
+  kind: ['coast', 'island', 'old-town', 'mountain'], season: 'summer',
+  road: { lanes: 2, laneWidth: 2.9, shoulder: 0.3, surface: 'asphalt', bend: 1.05, height: DM_H, markings: { centre: 'solid-white', edge: 'white' } },
+  water: { level: 0, color: '#0a6a82', mix: 0.74, waves: 0.55 },
+  times: { sunset: 5, day: 5, dawn: 2, night: 1 },
+  weather: { clear: 8, overcast: 1, rain: 0.5, storm: 0.3, snow: 0, fog: 0.3 },
+  air: { tint: '#c8dce4', mix: 0.1, near: 320, far: 2200 },
+  life: ['gulls'],
+  traffic: { density: 0.3, mix: { hatch: 3, sedan: 1, suv: 1, wagon: 1, camper: 1.4, van: 0.8, bus: 0.4, moto: 1.4, scooter: 1, bicycle: 0.5 } },
+  people: { density: 0.3, dress: ['áo phông kẻ sọc xanh trắng', 'váy lanh trắng', 'mũ rơm', 'áo bơi và khăn tắm', 'ngư dân áo len xanh', 'bà cụ áo váy đen ngồi trước cửa'], activities: ['chèo kayak', 'phơi lưới', 'cào muối', 'bán dầu ô liu', 'ăn kem trên bến', 'chơi cờ ở quán', 'dắt lừa'] },
+  signs: { style: 'vienna', lang: 'hr', name: 'STON', alt: 'Pelješac · Dubrovnik', board: { bg: '#ffd21c', fg: '#111111' } },
+  authentic: {
+    jedrilice: 'Thuyền buồm neo giữa các đảo Adriatic',
+    kajaci: 'Đoàn kayak men bờ đá',
+    trajekt: 'Phà trắng nối đất liền và các đảo',
+    otok: 'Đảo nhỏ có nhà nguyện và hàng bách',
+    vidikovac: 'Điểm dừng ngắm biển trên đường Jadranska magistrala',
+    konoba: 'Quán konoba tường đá, giàn nho',
+    kapelica: 'Nhà nguyện đá nhỏ có vách chuông',
+    svjetionik: 'Ngọn hải đăng đá trên mỏm biển',
+    tezge: 'Quầy ven đường bán dầu ô liu, sung, oải hương và mật',
+    sol: 'Muối Ston làm thủ công từ thời Trung cổ',
+    zidine: 'Trường thành Ston leo qua sườn núi',
+    uljara: 'Xưởng ép dầu ô liu gia đình',
+    magarci: 'Lừa vùng đảo Dalmatia',
+    riva: 'Bến đi dạo (riva) hàng cọ và quán cà phê',
+    crkva: 'Nhà thờ đá với tháp chuông chóp nhọn',
+    grad: 'Phố cổ tường thành, mái ngói đỏ bên biển như Dubrovnik',
+    tvrdava: 'Pháo đài trên mỏm đá biển như Lovrijenac',
+    cempresi: 'Hàng bách ven đường Địa Trung Hải',
+    oleandri: 'Trúc đào nở dọc đường',
+    birds: 'Mòng biển Adriatic',
+  },
+  route: {
+    length: 5600, limit: 60,
+    zones: [{ from: 0, limit: 60 }, { from: 1350, limit: 45 }, { from: 2450, limit: 55 }, { from: 3050, limit: 30 }, { from: 4000, limit: 50 }],
+    blend: 110,
+    segments: [
+      { at: 0, id: 'magistrala', name: 'Đường ven biển Adriatic', terrain: sides(dmShore(10, 34), dmKarst), ground: DM_KARST,
+        plants: [...DM_SCRUB, { kind: 'pine', per100: 7, d: [9, 90], h: [6, 11] }, { kind: 'cypress', per100: 2, d: [9, 60], side: 'right', h: [7, 11] }, { kind: 'olive', per100: 3, d: [8, 50], side: 'right', h: [3, 4.6] }, { kind: 'dm_agave', per100: 2, d: [4.8, 9], scale: [0.7, 1.2] }] },
+      { at: 1300, id: 'solana', name: 'Ruộng muối Ston', terrain: sides(dmPanL, dmPanR), ground: DM_PAN,
+        plants: [{ kind: 'grass', per100: 26, d: [3.4, 7], h: [0.2, 0.5], tint: '#c8b880' }, { kind: 'pine', per100: 5, d: [40, 170], side: 'right', h: [7, 11] }, { kind: 'cypress', per100: 4, d: [20, 110], side: 'right', h: [7, 12] }, { kind: 'bush', per100: 16, d: [30, 160], side: 'right', h: [0.9, 2], tint: '#90a878' }] },
+      { at: 2350, id: 'maslinik', name: 'Ruộng bậc thang ô liu', terrain: sides(dmGroveL, dmGroveR), ground: DM_OLIVE,
+        plants: [...DM_SCRUB.slice(0, 3), { kind: 'olive', per100: 26, d: [7, 60], h: [3.4, 5.2] }, { kind: 'cypress', per100: 3, d: [14, 100], h: [8, 12] }, { kind: 'pine', per100: 3, d: [50, 140], h: [7, 11] }] },
+      { at: 3050, id: 'luka', name: 'Làng chài và bến thuyền', terrain: sides(dmQuay, dmBack), ground: DM_TOWN, pavement: 2, kerb: '#ece4d0',
+        plants: [{ kind: 'pine', per100: 5, d: [60, 180], side: 'right', h: [7, 11] }, { kind: 'cypress', per100: 4, d: [46, 150], side: 'right', h: [8, 12] }, { kind: 'olive', per100: 5, d: [50, 120], side: 'right', h: [3, 5] }] },
+      { at: 4050, id: 'grad', name: 'Nhìn xuống phố cổ', terrain: sides(dmShore(8, 36), dmKarst), ground: DM_KARST,
+        plants: [...DM_SCRUB, { kind: 'pine', per100: 4, d: [12, 90], side: 'right', h: [6, 11] }, { kind: 'cypress', per100: 3, d: [8, 60], side: 'right', h: [7, 11] }, { kind: 'dm_agave', per100: 3, d: [4.8, 10], scale: [0.7, 1.2] }] },
+    ],
+    events: [
+      { at: 90, span: 150, kind: 'jedrilice', name: 'Thuyền buồm giữa các đảo', lead: 900, trail: 300 },
+      { at: 260, span: 16, kind: 'vidikovac', name: 'Điểm ngắm biển', clear: [-9, -2] },
+      { at: 460, span: 14, kind: 'konoba', name: 'Konoba ven đường', params: { side: 1, v: 0 }, clear: [3, 13] },
+      { at: 640, span: 60, kind: 'otok', name: 'Đảo nhà nguyện', params: { d: 120 }, lead: 1000, trail: 300 },
+      { at: 850, kind: 'svjetionik', name: 'Hải đăng', clear: [-56, -30], lead: 900 },
+      { at: 1030, span: 40, kind: 'kajaci', name: 'Đoàn kayak' },
+      { at: 1200, span: 12, kind: 'tezge', name: 'Quầy dầu ô liu và oải hương', params: { side: 1 }, clear: [2, 8] },
+      { at: 1420, kind: 'sol', name: 'Muối Ston', clear: [2, 14] },
+      { at: 1650, span: 90, kind: 'zidine', name: 'Trường thành Ston', clear: [22, 40], lead: 1100, trail: 250 },
+      { at: 1900, kind: 'birds', name: 'Mòng biển trên ruộng muối', params: { species: 'gull', d: -30, count: 22, height: 9 } },
+      { at: 2100, span: 18, kind: 'crkva', name: 'Nhà thờ Ston', clear: [3, 22] },
+      { at: 2320, span: 14, kind: 'konoba', name: 'Tiệm bánh đầu làng', params: { side: 1, v: 1 }, clear: [3, 13] },
+      { at: 2500, span: 16, kind: 'uljara', name: 'Xưởng dầu ô liu', params: { side: 1 }, clear: [2, 18] },
+      { at: 2700, span: 14, kind: 'magarci', name: 'Lừa bên tường đá', clear: [3, 8] },
+      { at: 2880, span: 12, kind: 'kapelica', name: 'Nhà nguyện giữa ô liu', params: { side: -1 }, clear: [-14, -2] },
+      { at: 3060, span: 60, kind: 'cempresi', name: 'Lối vào làng', params: { side: 1 }, clear: [2, 6] },
+      { at: 3250, span: 56, kind: 'riva', name: 'Bến đi dạo', clear: [-13, -3] },
+      { at: 3500, span: 16, kind: 'crkva', name: 'Tháp chuông làng chài', clear: [3, 22] },
+      { at: 3700, span: 12, kind: 'tezge', name: 'Chợ bến', params: { side: -1 }, clear: [-8, -2] },
+      { at: 3850, span: 56, kind: 'riva', name: 'Quán cà phê bên thuyền', clear: [-13, -3] },
+      { at: 4050, span: 50, kind: 'oleandri', name: 'Trúc đào' },
+      { at: 4300, span: 380, kind: 'grad', name: 'Phố cổ tường thành', lead: 1300, trail: 500 },
+      { at: 4520, span: 16, kind: 'vidikovac', name: 'Ngắm mái ngói đỏ', clear: [-9, -2] },
+      { at: 4720, span: 40, kind: 'tvrdava', name: 'Pháo đài trên biển', lead: 900, trail: 300 },
+      { at: 4930, span: 12, kind: 'tezge', name: 'Quầy sung và mật', params: { side: 1 }, clear: [2, 8] },
+      { at: 5100, span: 100, kind: 'trajekt', name: 'Phà ra đảo', lead: 900, trail: 300 },
+      { at: 5270, span: 14, kind: 'konoba', name: 'Konoba hoàng hôn', params: { side: 1, v: 3 }, clear: [3, 13] },
+      { at: 5460, span: 60, kind: 'otok', name: 'Đảo cuối trời', params: { d: 110 }, lead: 900 },
+    ],
+  },
+  init: dmInit,
+};
+
+/* =====================================================================================
+   BARCELONA on a late spring evening: the Barceloneta beach, the old harbour, the Gothic
+   lanes, the brick triumphal arch, the Eixample's chamfered blocks with their modernista
+   fronts, the great basilica, and the mosaic gardens on the hill.
+   ===================================================================================== */
+const BC_H = (s) => 3.6 + 0.3 * Math.sin(s / 300) + 16 * smooth(4300, 4900, s);
+const bcBeach = (s, a, ry) => (a < 14 ? ry - 0.3 : lerp(ry - 0.3, -1.6, smooth(14, 58, a)) - smooth(58, 80, a) * 4);
+const bcCity = (s, a, ry) => ry - 0.3 + smooth(150, 420, a) * 4;
+const bcPark = (s, a, ry) => ry - 0.3 + smooth(16, 120, a) * 22 + 3 * fbm(s / 60, a / 50) * smooth(16, 40, a);
+const bcParkL = (s, a, ry) => ry - 0.3 - smooth(18, 160, a) * (ry - 3) + 2 * fbm(s / 60, a / 50) * smooth(18, 40, a);
+const BC_WALLS = ['#e8c8a0', '#d8a890', '#f0e0c0', '#c8b8a0', '#e0b070', '#d8d0c0', '#b8c0b0', '#eac4b4'];
+
+// an Eixample apartment house: shops below, iron balconies on every floor, a carved cornice
+function eixample(b, soup, rnd, v, sign) {
+  const W = 13.6, floors = [6, 5, 6, 5][v], fh = 3.1, wall = `plaster${BC_WALLS[v * 2]}`, stone = 'stone#e8dcc4', iron = 'metal#24282a';
+  const H = 4 + (floors - 1) * fh;
+  b.box(-W / 2, -2, -10, W / 2, H, 0, wall, { top: false });
+  b.box(-W / 2 - 0.02, -2, -0.2, W / 2 + 0.02, 4, 0.12, stone);
+  b.box(-W / 2 - 0.15, 3.85, -0.2, W / 2 + 0.15, 4.15, 0.45, stone);
+  // shop fronts and the carriage door
+  const ground = [['shop', 'door#4a3020', 'window'], ['window', 'door#2a4a3a', 'door#7a6a5a'], ['door#6a5040', 'door#3a2418', 'shop'], ['window', 'door#5a2a20', 'window']][v];
+  for (const [x, wd, m] of [[-4.5, 3.6, sign ? 'shop' : ground[0]], [0, 2.4, ground[1]], [4.5, 3.6, ground[2]]]) {
+    b.quad(V(x - wd / 2, 0.1, 0.14), V(x + wd / 2, 0.1, 0.14), V(x + wd / 2, 3.1, 0.14), V(x - wd / 2, 3.1, 0.14), m);
+    b.box(x - wd / 2 - 0.15, 3.1, 0.12, x + wd / 2 + 0.15, 3.3, 0.3, stone);
+  }
+  if (sign) b.sign(sign, -4.5, 3.55, 0.2, { width: 3.4, back: false });
+  else b.quad(V(2.7, 3.35, 0.5), V(6.3, 3.35, 0.5), V(6.3, 3.0, 1.5), V(2.7, 3.0, 1.5), `fabric${['#2f5a4a', '#8a2a2a', '#c8a040', '#2a4a7a'][v]}`, { double: true });
+  const bays = v === 1 ? 5 : 4;
+  for (let fl = 1; fl < floors; fl++) {
+    const y = 4 + (fl - 1) * fh;
+    for (let i = 0; i < bays; i++) {
+      const x = -W / 2 + ((i + 0.5) * W) / bays;
+      b.box(x - 0.82, y + 0.1, -0.02, x + 0.82, y + 2.66, 0.07, stone);
+      b.quad(V(x - 0.66, y + 0.18, 0.08), V(x + 0.66, y + 0.18, 0.08), V(x + 0.66, y + 2.5, 0.08), V(x - 0.66, y + 2.5, 0.08), 'window');
+      b.beam(V(x, y + 0.18, 0.1), V(x, y + 2.5, 0.1), 0.06, 'wood#e8e0d0');
+      if (rnd() < 0.3) for (const s of [-1, 1]) b.box(x + s * 0.5 - 0.17, y + 0.18, 0.09, x + s * 0.5 + 0.17, y + 2.5, 0.14, `wood${['#5a7a5a', '#8a6a4a', '#d8d0c0'][v % 3]}`);
+      const own = (fl + i + v) % 3 !== 0;
+      if (own && !(fl === 1 && v % 2 === 0)) {
+        const bw = 1.0;
+        b.box(x - bw, y, 0, x + bw, y + 0.14, 0.7, stone, { bottom: true });
+        b.railing(V(x - bw + 0.05, y + 0.14, 0.66), V(x + bw - 0.05, y + 0.14, 0.66), 0.95, iron, { gap: 0.2 });
+        for (const s of [-1, 1]) b.beam(V(x + s * (bw - 0.05), y + 1.07, 0.66), V(x + s * (bw - 0.05), y + 1.07, 0.05), 0.04, iron);
+        if (rnd() < 0.3) mass(soup, rnd, { x: x + (rnd() - 0.5) * 1.2, y: y + 0.55, z: 0.5, rx: 0.4, ry: 0.35, rz: 0.25, n: 7, size: 0.45, cell: LEAF.flower, colours: ['#e8383a', '#f4a0c0', '#ffffff'] });
+      }
+    }
+    // the long balcony of the principal floor
+    if (fl === 1 && v % 2 === 0) {
+      b.box(-W / 2 + 0.3, y, 0, W / 2 - 0.3, y + 0.2, 0.9, stone, { bottom: true });
+      b.railing(V(-W / 2 + 0.35, y + 0.2, 0.86), V(W / 2 - 0.35, y + 0.2, 0.86), 0.95, iron, { gap: 0.2 });
+      for (let x = -W / 2 + 0.8; x < W / 2; x += 2) b.box(x - 0.12, y - 0.55, 0, x + 0.12, y, 0.55, stone);
+    }
+  }
+  b.box(-W / 2 - 0.25, H, -10.2, W / 2 + 0.25, H + 0.45, 0.5, stone);
+  b.box(-W / 2, H + 0.45, -10, W / 2, H + 1.3, -0.2, wall, { top: false });
+  b.quad(V(-W / 2, H + 0.46, -0.2), V(W / 2, H + 0.46, -0.2), V(W / 2, H + 0.46, -10), V(-W / 2, H + 0.46, -10), 'concrete#b8a898');
+  // modernista crest over the middle
+  if (v === 0 || v === 2) {
+    b.box(-2.4, H + 1.3, -0.5, 2.4, H + 2.3, -0.1, wall);
+    b.dome(0, H + 2.3, -0.3, 1.6, v ? 'mosaic#4a8a9a' : wall, { seg: 14, steps: 4, h: 1.1 });
+    b.lathe(0, H + 3.3, -0.3, [[0.25, 0], [0.34, 0.4], [0.05, 1.2]], stone, { seg: 8 });
+  } else for (const x of [-5, 0, 5]) b.box(x - 0.6, H + 1.3, -0.45, x + 0.6, H + 1.85, -0.15, stone).pyramid(x, H + 1.85, -0.3, 1.2, 0.3, 0.6, stone);
+  for (const x of [-4, 3]) b.box(x, H + 0.46, -7, x + 2.4, H + 2.8, -4.5, wall);
+}
+function gothicHouse(b, soup, rnd, v) {
+  const W = [6.8, 7.6, 6.2][v], wall = ['rubble#cdb48c', 'stone#d8c29a', 'plaster#d8a878'][v];
+  house(b, rnd, { w: W, d: 8, floors: [5, 4, 5][v], fh: 3, wall, win: `shutters#${['4a6a4a', '6a4a34', '3a5a6a'][v]}`, frame: 'stone#eadcbc', trim: 'stone#c8b48c', roof: 'flat', bays: 2, door: v % 2, doorFill: 'door#4a3020', plinth: 'stone#b4a080' });
+  for (let fl = 1; fl < [5, 4, 5][v]; fl += 2) {
+    const y = fl * 3 + 0.2;
+    b.box(-W / 2 + 0.6, y, 4.0, W / 2 - 0.6, y + 0.12, 4.55, 'stone#cbb894');
+    b.railing(V(-W / 2 + 0.65, y + 0.12, 4.5), V(W / 2 - 0.65, y + 0.12, 4.5), 0.9, 'metal#24282a', { gap: 0.2 });
+    mass(soup, rnd, { x: (rnd() - 0.5) * (W - 2), y: y + 0.5, z: 4.4, rx: 0.4, ry: 0.35, rz: 0.22, n: 7, size: 0.45, cell: fl % 4 === 1 ? LEAF.flower : LEAF.herb, colours: fl % 4 === 1 ? ['#e8383a'] : ['#4a7a30'] });
+  }
+  // an iron lamp on a bracket
+  b.beam(V(W / 2 - 0.5, 4.4, 4), V(W / 2 - 0.5, 4.4, 4.9), 0.06, 'metal#1c2420').box(W / 2 - 0.66, 3.9, 4.74, W / 2 - 0.34, 4.35, 5.06, { l: 'window', c: '#ffe0a0', glow: 1.4 });
+}
+function bcFar(b, rnd, v) {
+  const W = [15, 18, 13][v], H = [19, 17, 22][v], wall = tintWall();
+  b.box(-W / 2, -2, -10, W / 2, H, 0, wall, { top: false });
+  b.quad(V(-W / 2, H, 0), V(W / 2, H, 0), V(W / 2, H, -10), V(-W / 2, H, -10), 'concrete#b09888');
+  for (let y = 4; y < H - 2; y += 3.1) { for (let x = -W / 2 + 1.6; x < W / 2 - 1; x += 2.7) b.quad(V(x - 0.6, y + 0.2, 0.02), V(x + 0.6, y + 0.2, 0.02), V(x + 0.6, y + 2.3, 0.02), V(x - 0.6, y + 2.3, 0.02), 'window'); b.box(-W / 2 + 0.3, y, 0, W / 2 - 0.3, y + 0.12, 0.5, 'stone#d8ccb4'); }
+  b.box(-W / 2 - 0.2, H, -0.3, W / 2 + 0.2, H + 0.6, 0.4, 'stone#e8dcc4');
+  if (rnd() < 0.5) b.box(-2, H, -7, 1.5, H + 2.6, -4, wall);
+}
+// the column by the harbour, a navigator pointing out to sea
+function column(b) {
+  const st = 'stone#d8ceb8', br = 'metal#4a5a48';
+  b.cyl(0, -1, 0, 9, 9, 2, st, { seg: 8 }).cyl(0, 1, 0, 6, 5.6, 2.4, st, { seg: 8 });
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; b.at(Math.sin(a) * 7.6, 1, Math.cos(a) * 7.6, a, () => { b.box(-0.8, 0, -0.8, 0.8, 0.8, 1.2, st).box(-0.45, 0.8, -0.5, 0.45, 1.8, 0.9, br).dome(0, 1.8, 0.7, 0.55, br, { seg: 8, steps: 3 }); }); }
+  b.box(-2.6, 3.4, -2.6, 2.6, 10, 2.6, st).box(-3, 10, -3, 3, 10.6, 3, st);
+  b.cyl(0, 10.6, 0, 1.6, 1.1, 34, br, { seg: 14 });
+  b.lathe(0, 44.6, 0, [[1.1, 0], [2.3, 1.6], [2.5, 2.1], [1.4, 2.4]], st, { seg: 12 });
+  b.dome(0, 47, 0, 1.3, br, { seg: 12, steps: 4 });
+  b.lathe(0, 48.2, 0, [[0.6, 0], [0.45, 2.2], [0.55, 3.4], [0.2, 3.9]], br, { seg: 9 });
+  b.dome(0, 52.3, 0, 0.36, br, { seg: 9, steps: 3, h: 0.55 });
+  b.beam(V(0.2, 51.4, 0), V(2.7, 51.7, 0), 0.3, br);
+}
+// the little neo-gothic covered bridge across a lane of the old quarter
+function bisbe(b, half) {
+  const w = 'stone#d8c8a4', t = 'stone#ece0c0', dk = 'paint#3a3024', x = half + 2.6;
+  for (const s of [-1, 1]) {
+    b.box(s * x - 1.8, -2, -3.6, s * x + 1.8, 13, 3.6, 'stone#cbb894');
+    for (const y of [3, 9.5]) for (const z of [-1.8, 1.8]) { b.box(s * (x - 1.85), y, z - 0.5, s * (x - 1.7), y + 2.0, z + 0.5, dk); }
+    for (let z = -3; z <= 3.1; z += 1.5) b.box(s * x - 0.45, 13, z - 0.45, s * x + 0.45, 14, z + 0.45, w);
+    for (const z of [-3.64, 3.64]) {
+      for (const y of [4.6, 8.4]) for (const dx of [-0.75, 0.75]) {
+        b.box(s * x + dx - 0.48, y - 0.15, z - 0.03, s * x + dx + 0.48, y + 1.95, z + 0.03, t);
+        b.box(s * x + dx - 0.34, y, z - 0.05, s * x + dx + 0.34, y + 1.7, z + 0.05, dk);
+      }
+      b.box(s * x - 0.9, 0, z - 0.04, s * x + 0.9, 2.8, z + 0.04, 'door#4a3020').box(s * x - 1.1, 2.8, z - 0.08, s * x + 1.1, 3.15, z + 0.08, t);
+    }
+  }
+  b.box(-x + 1.7, 6.3, -1.7, x - 1.7, 6.9, 1.7, t, { bottom: true });
+  b.box(-x + 1.7, 6.9, -1.5, x - 1.7, 10.4, 1.5, w);
+  b.box(-x + 1.7, 10.4, -1.75, x - 1.7, 10.8, 1.75, t);
+  for (let i = -3; i <= 3; i++) for (const z of [-1.52, 1.52]) {
+    const X = i * ((x - 2.2) / 3.4);
+    b.box(X - 0.34, 7.5, z - 0.03, X + 0.34, 9.2, z + 0.03, 'archwindow').tri(V(X - 0.34, 9.2, z * 1.025), V(X + 0.34, 9.2, z * 1.025), V(X, 9.85, z * 1.025), 'archwindow');
+    b.box(X + 0.42, 7.2, z * 1.0 - 0.07, X + 0.58, 10.0, z * 1.0 + 0.07, t);
+    b.pyramid(X, 10.8, z, 0.3, 0.3, 0.9, t);
+  }
+  // the low arch under it
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI, c = ((i + 1) / 16) * Math.PI, R = x - 1.8;
+    for (const z of [-1.7, 1.7]) b.quad(V(Math.cos(a) * R, 4.6 + Math.sin(a) * 1.7, z), V(Math.cos(c) * R, 4.6 + Math.sin(c) * 1.7, z), V(Math.cos(c) * R, 6.35, z), V(Math.cos(a) * R, 6.35, z), t, { double: true });
+    b.quad(V(Math.cos(a) * R, 4.6 + Math.sin(a) * 1.7, -1.7), V(Math.cos(a) * R, 4.6 + Math.sin(a) * 1.7, 1.7), V(Math.cos(c) * R, 4.6 + Math.sin(c) * 1.7, 1.7), V(Math.cos(c) * R, 4.6 + Math.sin(c) * 1.7, -1.7), w, { double: true });
+  }
+}
+function gothicCathedral(b) {
+  const w = 'stone#d4c4a0', t = 'stone#eadcb8', dk = 'paint#3a2e22';
+  b.box(-16, -3, -30, 16, 0.6, 6, 'stone#c4b498');
+  for (let i = 0; i < 4; i++) b.box(-11 + i * 0.3, 0, 3.4 - i * 0.6, 11 - i * 0.3, 0.3 + i * 0.3, 6 - i * 0.6, t);
+  b.box(-11, 0.6, -30, 11, 20, 0, w, { top: false });
+  b.gable(0, 20, -15, 22, 30, 3, 'tile#a87858', { over: 0, wall: w });
+  const spire = (x, z, base, h, r) => {
+    b.cyl(x, base, z, r, r, h * 0.45, w, { seg: 8 });
+    b.lathe(x, base + h * 0.45, z, [[r * 1.15, 0], [r * 0.55, h * 0.2], [0.04, h * 0.55]], t, { seg: 8, flat: true });
+    for (let k = 0; k < 4; k++) { const a = (k / 4) * TAU + 0.78; b.pyramid(x + Math.sin(a) * r * 1.1, base + h * 0.45, z + Math.cos(a) * r * 1.1, 0.4, 0.4, 1.8, t); }
+  };
+  spire(0, -1.5, 20, 34, 2.4);
+  for (const s of [-1, 1]) { spire(s * 9.4, -1.5, 20, 20, 1.7); b.box(s * 9.4 - 2, 0.6, -3, s * 9.4 + 2, 20, 0.3, w); }
+  for (const x of [-7, -4, 4, 7]) { b.box(x - 0.28, 0.6, 0, x + 0.28, 22, 0.8, t); b.pyramid(x, 22, 0.4, 0.6, 0.6, 2.6, t); }
+  for (let i = 0; i < 5; i++) {
+    const r = 3.4 - i * 0.45, z = 0.04 + i * 0.09;
+    for (const s of [-1, 1]) b.box(s * r - 0.17, 0.6, z, s * r + 0.17, 6, z + 0.2, t);
+    b.beam(V(-r, 6, z + 0.1), V(0, 6 + r * 1.35, z + 0.1), 0.34, t).beam(V(0, 6 + r * 1.35, z + 0.1), V(r, 6, z + 0.1), 0.34, t);
+  }
+  b.box(-1.5, 0.6, 0.02, 1.5, 5.4, 0.08, 'door#4a3020');
+  b.tri(V(-4.6, 6, 0.3), V(4.6, 6, 0.3), V(0, 13.6, 0.3), w);
+  const rose = new THREE.CircleGeometry(1.7, 22);
+  b.mesh(rose, 'stainedglass', new THREE.Matrix4().makeTranslation(0, 16, 0.35));
+  rose.dispose();
+  for (let k = 0; k < 20; k++) { const a = (k / 20) * TAU, c = ((k + 1) / 20) * TAU; b.beam(V(Math.cos(a) * 1.85, 16 + Math.sin(a) * 1.85, 0.4), V(Math.cos(c) * 1.85, 16 + Math.sin(c) * 1.85, 0.4), 0.28, t); }
+  for (const x of [-7.6, -5.4, 5.4, 7.6]) for (const y of [8, 14]) b.box(x - 0.55, y, 0.01, x + 0.55, y + 3.6, 0.07, dk).tri(V(x - 0.55, y + 3.6, 0.07), V(x + 0.55, y + 3.6, 0.07), V(x, y + 4.6, 0.07), dk);
+}
+// a flower kiosk of the Rambla
+function flowerStall(b, soup, rnd) {
+  b.box(-2.2, -0.1, -1.4, 2.2, 0.2, 0.2, 'metal#3a4a44');
+  b.box(-2.2, 0.2, -1.4, 2.2, 2.6, -1.25, 'metal#2f4a40');
+  for (const x of [-2.15, 2.15]) for (const z of [-1.3, 0.6]) b.beam(V(x, 0, z), V(x, 2.7, z), 0.07, 'metal#2a3a34');
+  b.box(-2.45, 2.7, -1.6, 2.45, 3.05, 1.1, 'metal#2f4a40', { bottom: true });
+  for (let tier = 0; tier < 3; tier++) {
+    const z = 0.6 - tier * 0.6, y = 0.25 + tier * 0.5;
+    b.box(-2, y - 0.1, z - 0.3, 2, y, z + 0.3, 'wood#8a6a48');
+    for (let x = -1.75; x <= 1.8; x += 0.5) {
+      b.cyl(x, y, z, 0.13, 0.17, 0.36, 'metal#a8b0b0', { seg: 9 });
+      mass(soup, rnd, { x, y: y + 0.55, z, rx: 0.27, ry: 0.24, rz: 0.27, n: 8, size: 0.3, cell: LEAF.flower, colours: [['#e8283a', '#f4c020', '#f07ab0', '#ffffff', '#9a6ae0', '#f4782a'][(rnd() * 6) | 0]] });
+    }
+  }
+}
+// the brick triumphal arch with its ceramic friezes
+function arcTriomf(b) {
+  const br = 'brick#c87a58', st = 'stone#e8dcc0', tile = 'mosaic#4a7a6a';
+  for (const s of [-1, 1]) {
+    b.box(s * 8 - 2.6, -2, -3, s * 8 + 2.6, 19, 3, br);
+    for (const x of [s * 5.6, s * 10.4]) for (const z of [-3, 3]) { b.cyl(x, 0, z, 0.72, 0.62, 19, br, { seg: 12 }); b.cyl(x, 19, z, 0.85, 0.85, 0.5, st, { seg: 12 }); }
+    for (const y of [2.6, 9.4]) b.box(s * 8 - 2.75, y, -3.15, s * 8 + 2.75, y + 0.45, 3.15, st);
+    for (const z of [-3.04, 3.04]) { b.box(s * 8 - 1.4, 4, z - 0.02, s * 8 + 1.4, 8, z + 0.02, st); b.box(s * 8 - 1.4, 11, z - 0.02, s * 8 + 1.4, 14, z + 0.02, tile); }
+    for (const x of [s * 5.6, s * 10.4]) for (const z of [-3, 3]) { b.box(x - 0.9, 24.4, z - 0.9, x + 0.9, 26.8, z + 0.9, br); b.dome(x, 26.8, z, 0.85, tile, { seg: 10, steps: 4, h: 1.3 }); b.lathe(x, 28, z, [[0.14, 0], [0.24, 0.4], [0.03, 1.1]], 'metal#c8a040', { seg: 8 }); }
+  }
+  archWall(b, { x0: -5.4, x1: 5.4, z0: -3, z1: 3, h: 15.6, spring: 10.2, top: 19, mat: br, under: 'brick#a86048', seg: 18 });
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI, c = ((i + 1) / 18) * Math.PI;
+    for (const z of [-3.08, 3.08]) b.beam(V(Math.cos(a) * 5.7, 10.2 + Math.sin(a) * 5.7, z), V(Math.cos(c) * 5.7, 10.2 + Math.sin(c) * 5.7, z), 0.55, i % 2 ? st : tile);
+  }
+  b.box(-10.9, 19, -3.5, 10.9, 19.7, 3.5, st);
+  b.box(-10.6, 19.7, -3.1, 10.6, 22.6, 3.1, br);
+  for (const z of [-3.14, 3.14]) for (let x = -9.6; x <= 9.6; x += 1.6) b.box(x - 0.6, 20.1, z - 0.02, x + 0.6, 22.2, z + 0.02, st);
+  b.box(-11, 22.6, -3.5, 11, 23.2, 3.5, st);
+  b.box(-10.6, 23.2, -3.1, 10.6, 24.4, 3.1, br);
+  for (let x = -9.8; x <= 9.8; x += 1.4) for (const z of [-3, 3]) b.pyramid(x, 24.4, z, 0.6, 0.6, 1.0, st);
+}
+// the house with the dragon's back: rippled tiled walls, bone-like balconies, a scaled roof
+function dragonHouse(b, rnd) {
+  const W = 13, H = 21;
+  b.box(-W / 2, -2, -10, W / 2, H, 0, 'mosaic#a8c8c0');
+  const dots = ['#7ab0c8', '#88b890', '#c8a0c0', '#e8d890', '#5a90b0'];
+  for (let i = 0; i < 260; i++) { const x = (rnd() - 0.5) * (W - 0.8), y = 4 + rnd() * (H - 4.5), r = 0.14 + rnd() * 0.2; b.box(x - r, y - r, 0.01, x + r, y + r, 0.03 + rnd() * 0.02, `mosaic${dots[(rnd() * 5) | 0]}`); }
+  for (const [x, wd] of [[-4, 3], [0, 3.4], [4, 3]]) {
+    // the flowing stone of the lower floors
+    b.quad(V(x - wd / 2, 0.1, 0.15), V(x + wd / 2, 0.1, 0.15), V(x + wd / 2, 3.2, 0.15), V(x - wd / 2, 3.2, 0.15), 'shop');
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI, c = ((k + 1) / 10) * Math.PI; b.beam(V(x + Math.cos(a) * wd / 2, 3.1 + Math.sin(a) * 0.8, 0.3), V(x + Math.cos(c) * wd / 2, 3.1 + Math.sin(c) * 0.8, 0.3), 0.55, 'stone#d8c8a8'); }
+  }
+  for (const x of [-2, 2]) b.cyl(x, 0, 0.45, 0.26, 0.2, 3.3, 'stone#d8c8a8', { seg: 9 });
+  b.box(-4.6, 4.4, 0, 4.6, 7.4, 0.5, 'stone#dccdae');
+  for (let x = -3.6; x <= 3.7; x += 1.8) { b.quad(V(x - 0.7, 4.8, 0.52), V(x + 0.7, 4.8, 0.52), V(x + 0.7, 6.8, 0.52), V(x - 0.7, 6.8, 0.52), 'stainedglass'); b.cyl(x + 0.9, 4.4, 0.6, 0.12, 0.12, 3.0, 'stone#e8dcc0', { seg: 7 }); }
+  for (let fl = 0; fl < 4; fl++) for (let i = 0; i < 4; i++) {
+    const x = -4.5 + i * 3, y = 8.4 + fl * 3.0;
+    b.quad(V(x - 0.65, y, 0.06), V(x + 0.65, y, 0.06), V(x + 0.65, y + 2.0, 0.06), V(x - 0.65, y + 2.0, 0.06), 'window');
+    // balconies like masks
+    b.box(x - 0.95, y - 0.2, 0, x + 0.95, y - 0.05, 0.7, 'metal#8a8478');
+    b.beam(V(x - 0.95, y + 0.55, 0.3), V(x, y + 0.3, 0.75), 0.14, 'metal#c8c0b0').beam(V(x, y + 0.3, 0.75), V(x + 0.95, y + 0.55, 0.3), 0.14, 'metal#c8c0b0');
+    for (const s of [-0.6, 0, 0.6]) b.beam(V(x + s, y - 0.05, s ? 0.55 : 0.7), V(x + s, y + (s ? 0.45 : 0.35), s ? 0.52 : 0.72), 0.06, 'metal#c8c0b0');
+  }
+  // the dragon-back roof
+  const n = 16;
+  for (let i = 0; i < n; i++) {
+    const x0 = -W / 2 + (i / n) * W, x1 = -W / 2 + ((i + 1) / n) * W;
+    const crest = (x) => H + 3.6 * Math.pow(Math.sin(((x + W / 2) / W) * Math.PI), 0.6) + 0.35 * Math.sin(x * 1.7);
+    const c = ['#3a8a8a', '#4a7ab0', '#8a5aa0', '#c86848', '#5aa070'][i % 5];
+    b.quad(V(x0, H, 0.5), V(x1, H, 0.5), V(x1, crest(x1), -2.5), V(x0, crest(x0), -2.5), `mosaic${c}`, { double: true });
+    b.quad(V(x0, crest(x0), -2.5), V(x1, crest(x1), -2.5), V(x1, H, -6), V(x0, H, -6), `mosaic${c}`, { double: true });
+    b.beam(V(x0, crest(x0) + 0.1, -2.5), V(x1, crest(x1) + 0.1, -2.5), 0.45, i % 2 ? 'mosaic#e8903a' : 'mosaic#c8483a');
+  }
+  b.cyl(-3.6, H, -1.2, 0.8, 0.7, 4.4, 'mosaic#e8e4d8', { seg: 10 }).dome(-3.6, H + 4.4, -1.2, 0.9, 'mosaic#e8e4d8', { seg: 10, steps: 4 });
+  b.box(-3.68, H + 5.2, -1.28, -3.52, H + 7, -1.12, 'metal#c8a040').box(-4.3, H + 6.2, -1.28, -2.9, H + 6.36, -1.12, 'metal#c8a040');
+}
+// the quarry-like house whose whole stone front ripples like the sea
+function waveHouse(b) {
+  const W = 26, st = 'stone#e0d4b8', iron = 'metal#2a2c2c';
+  const wave = (x, fl) => 0.75 * Math.sin(x * 0.55 + fl * 0.35) + 0.25 * Math.sin(x * 1.3);
+  const n = 40;
+  for (let fl = 0; fl < 6; fl++) {
+    const y = fl * 3.4;
+    for (let i = 0; i < n; i++) {
+      const x0 = -W / 2 + (i / n) * W, x1 = -W / 2 + ((i + 1) / n) * W, z0 = wave(x0, fl), z1 = wave(x1, fl);
+      b.quad(V(x0, y - (fl ? 0 : 2), z0), V(x1, y - (fl ? 0 : 2), z1), V(x1, y + 3.4, z1), V(x0, y + 3.4, z0), st);
+      b.quad(V(x0, y + 3.15, z0 + 0.55), V(x1, y + 3.15, z1 + 0.55), V(x1, y + 3.55, z1 + 0.55), V(x0, y + 3.55, z0 + 0.55), 'stone#ece2c8');
+      b.quad(V(x0, y + 3.55, z0 + 0.55), V(x1, y + 3.55, z1 + 0.55), V(x1, y + 3.55, z1), V(x0, y + 3.55, z0), 'stone#ece2c8');
+      b.quad(V(x0, y + 3.15, z0), V(x1, y + 3.15, z1), V(x1, y + 3.15, z1 + 0.55), V(x0, y + 3.15, z0 + 0.55), 'stone#c8bc9c');
+    }
+    for (let x = -W / 2 + 2; x < W / 2 - 1; x += 3.6) {
+      const z = wave(x, fl) + 0.14;
+      b.quad(V(x - 0.95, y + (fl ? 0.5 : 0.1), z + 0.1), V(x + 0.95, y + (fl ? 0.5 : 0.1), z + 0.1), V(x + 0.95, y + 2.7, z + 0.1), V(x - 0.95, y + 2.7, z + 0.1), fl ? 'window' : 'shop');
+      if (fl) {
+        // wrought iron knotted like seaweed
+        for (let k = -1.0; k <= 1.0; k += 0.25) b.beam(V(x + k, y + 0.45, z + 0.65), V(x + k + 0.18 * Math.sin(k * 7), y + 1.3 + 0.12 * Math.cos(k * 5), z + 0.62), 0.07, iron);
+        b.beam(V(x - 1.05, y + 1.3, z + 0.62), V(x + 1.05, y + 1.4, z + 0.62), 0.1, iron);
+      }
+    }
+  }
+  b.box(-W / 2, -2, -11, W / 2, 20.4, -1.3, st);
+  for (const x of [-W / 2, W / 2]) b.quad(V(x, -2, -1.4), V(x, -2, wave(x, 0)), V(x, 20.4, wave(x, 5)), V(x, 20.4, -1.4), st, { double: true });
+  // the warrior-like chimneys of the roof
+  for (let i = 0; i < 9; i++) {
+    const x = -11 + i * 2.75, z = -2 - (i % 3) * 2;
+    b.lathe(x, 20.4, z, [[0.55, 0], [0.42, 1.2], [0.7, 1.9], [0.5, 2.6], [0.06, 3.3]], i % 4 === 1 ? 'mosaic#e8e0d0' : st, { seg: 8 });
+    b.box(x - 0.2, 22.6, z + 0.4, x - 0.04, 22.95, z + 0.65, 'paint#2a2218').box(x + 0.04, 22.6, z + 0.4, x + 0.2, 22.95, z + 0.65, 'paint#2a2218');
+  }
+}
+// the basilica: tapering openwork spires, coloured finials, the tall central tower with its cross
+function basilica(b) {
+  const w = 'stone#d6bc90', old = 'stone#b89c74', pale = 'stone#eadcc0', dk = 'paint#3a2c1c';
+  const spire = (x, z, h, r, mat, tip) => {
+    const prof = [[r, 0], [r * 0.97, h * 0.3], [r * 0.84, h * 0.55], [r * 0.6, h * 0.76], [r * 0.34, h * 0.9], [r * 0.16, h]];
+    b.lathe(x, 0, z, prof, mat, { seg: 10, flat: true });
+    // the spiralling slots that let the bells be heard
+    for (let y = h * 0.34; y < h * 0.82; y += h * 0.045) {
+      const t = y / h, rr = t < 0.55 ? lerp(r * 0.97, r * 0.84, (t - 0.3) / 0.25) : lerp(r * 0.84, r * 0.5, (t - 0.55) / 0.27);
+      for (let k = 0; k < 4; k++) { const a = (k / 4) * TAU + y * 0.11; b.at(x, y, z, a, () => b.box(-rr * 0.3, 0, rr * 0.9, rr * 0.3, h * 0.018, rr * 1.04, dk)); }
+    }
+    b.lathe(x, h, z, [[r * 0.16, 0], [r * 0.34, h * 0.025], [r * 0.12, h * 0.05], [r * 0.3, h * 0.07], [r * 0.04, h * 0.095]], tip, { seg: 10 });
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; b.dome(x + Math.cos(a) * r * 0.36, h * 1.065, z + Math.sin(a) * r * 0.36, r * 0.11, 'mosaic#f4ecd8', { seg: 6, steps: 2 }); }
+  };
+  b.box(-30, -3, -46, 30, 0.5, 4, 'stone#b8a488');
+  // nave and transept
+  b.box(-11, 0, -46, 11, 34, -4, w, { top: false });
+  b.gable(0, 34, -25, 22, 42, 9, 'stone#c4ac84', { over: 0.2, wall: w });
+  for (const s of [-1, 1]) for (let z = -42; z <= -8; z += 6.8) {
+    b.box(s * 11.05 - 0.12, 8, z - 1.5, s * 11.05 + 0.12, 24, z + 1.5, 'stainedglass');
+    b.box(s * 12 - 1, 0, z + 2.6, s * 12 + 1, 36, z + 4, w).pyramid(s * 12, 36, z + 3.3, 2, 1.4, 6, pale);
+    b.dome(s * 12, 42, z + 3.3, 0.8, ['mosaic#c8382a', 'mosaic#e8b020', 'mosaic#4a9a4a'][Math.abs((z | 0)) % 3], { seg: 8, steps: 3 });
+  }
+  // the old eastern front: four brown towers dripping with carving
+  b.box(-14, 0, -4, 14, 28, 0, old);
+  for (const [x, h] of [[-10.5, 62], [-4, 70], [4, 70], [10.5, 62]]) spire(x, 0.5, h, 3, old, 'mosaic#c84a2a');
+  for (const [x, wd, hh] of [[-8, 4.6, 14], [0, 6.4, 19], [8, 4.6, 14]]) {
+    b.beam(V(x - wd / 2, 0, 3), V(x, hh, 2.2), 1.2, old).beam(V(x, hh, 2.2), V(x + wd / 2, 0, 3), 1.2, old);
+    b.box(x - wd * 0.2, 0, 0.02, x + wd * 0.2, hh * 0.4, 0.4, dk);
+    for (let i = 0; i < 40; i++) { const t = ((i * 0.618) % 1) - 0.5, y = ((i * 0.381) % 1) * hh * 0.7 + hh * 0.2, r = 0.25 + ((i * 0.77) % 1) * 0.5; b.dome(x + t * wd * (1 - y / hh), y, 1.2 + ((i * 0.53) % 1), r, i % 9 === 0 ? 'mosaic#5a8a4a' : old, { seg: 6, steps: 2, h: r * 1.6 }); }
+  }
+  spire(0, -1, 40, 2, 'mosaic#4a7a3a', 'mosaic#3a6a2a');
+  // the crossing: the evangelists, Mary with her star, and above all the tower of the cross
+  const Z = -25;
+  for (const [x, z] of [[-8, Z - 8], [8, Z - 8], [-8, Z + 8], [8, Z + 8]]) spire(x, z, 92, 3.4, pale, 'mosaic#e8d8a0');
+  spire(0, Z - 18, 96, 3.8, pale, 'mosaic#c8e0f0');
+  b.lathe(0, 96 + 9, Z - 18, [[0.05, 0], [1.6, 1.6], [0.05, 3.2]], { l: 'window', c: '#f4f8ff', glow: 1.6 }, { seg: 6, flat: true });
+  b.lathe(0, 30, Z, [[8, 0], [6.6, 22], [5, 48], [3.4, 72], [2.4, 84]], pale, { seg: 16, flat: true });
+  for (let y = 44; y < 110; y += 5) for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + y * 0.07, r = y < 78 ? lerp(7, 4.4, (y - 44) / 34) : lerp(4.4, 2.6, (y - 78) / 32); b.at(0, y, Z, a, () => b.box(-r * 0.2, 0, r * 0.9, r * 0.2, 2.6, r * 1.02, dk)); }
+  // the great white cross of four arms
+  const C = { l: 'mosaic', c: '#f8f8ff', glow: 0.35, rough: 0.15, metal: 0.3 };
+  b.box(-1.3, 114, Z - 1.3, 1.3, 132, Z + 1.3, C);
+  b.box(-6.2, 123, Z - 1.3, 6.2, 126.4, Z + 1.3, C, { bottom: true }).box(-1.3, 123, Z - 6.2, 1.3, 126.4, Z + 6.2, C, { bottom: true });
+  b.pyramid(0, 132, Z, 2.6, 2.6, 2.6, C);
+  // one crane, because the work is never quite over
+  b.beam(V(19, 0, -30), V(19, 74, -30), 0.9, 'metal#c8b040').beam(V(19, 73, -30), V(-2, 77, -42), 0.6, 'metal#c8b040').beam(V(19, 73, -30), V(25, 72, -26), 0.8, 'metal#c8b040').box(23.6, 70, -27.4, 26.4, 72, -24.6, 'concrete#8a8478');
+}
+// the gate lodges of the hill park: gingerbread stone with tiled roofs
+function lodge(b, v) {
+  const st = 'rubble#c8a070', w = 'mosaic#f4f0e4';
+  b.box(-4, -3, -3.5, 4, 5, 3.5, st);
+  for (const x of [-2, 2]) b.box(x - 0.8, 1.2, 3.5, x + 0.8, 3.4, 3.56, 'window').cyl(x, 3.4, 3.5, 0.8, 0.8, 0.06, 'window', { seg: 12 });
+  b.box(-0.8, 0, 3.5, 0.8, 2.6, 3.58, 'door#5a3420');
+  // the soft, iced roof
+  const roof = [[5.0, 0], [4.6, 0.7], [3.2, 2.0], [2.4, 3.0], [1.2, 3.7], [0.3, 4.0]];
+  b.lathe(0, 5, 0, roof, v ? 'mosaic#c87840' : w, { seg: 18 });
+  b.lathe(0, 4.8, 0, [[5.2, 0], [5.2, 0.4]], v ? w : 'mosaic#3a7ab0', { seg: 18 });
+  for (let i = 0; i < 30; i++) { const a = i * 2.39996, r = 1 + ((i * 0.618) % 1) * 3.4; b.dome(Math.cos(a) * r, 5 + 4 * (1 - r / 5) - 0.2, Math.sin(a) * r, 0.34, ['mosaic#3a7ab0', 'mosaic#c8483a', 'mosaic#e8b030', 'mosaic#4a9a6a'][i % 4], { seg: 7, steps: 2, h: 0.2 }); }
+  const tx = v ? -2.4 : 2.4;
+  b.cyl(tx, 7, -0.5, 1.0, 0.8, v ? 6 : 8, v ? w : 'mosaic#3a7ab0', { seg: 10 });
+  for (let k = 0; k < (v ? 3 : 4); k++) b.cyl(tx, 8 + k * 1.8, -0.5, 1.05, 1.02, 0.7, k % 2 ? 'mosaic#3a7ab0' : w, { seg: 10 });
+  b.dome(tx, v ? 13 : 15, -0.5, 1.15, v ? 'mosaic#c8483a' : w, { seg: 12, steps: 4, h: 1.7 });
+  b.box(tx - 0.08, v ? 14.5 : 16.5, -0.58, tx + 0.08, v ? 16 : 18, -0.42, 'mosaic#f4f0e4').box(tx - 0.55, v ? 15.3 : 17.3, -0.58, tx + 0.55, v ? 15.46 : 17.46, -0.42, 'mosaic#f4f0e4');
+}
+// the winding bench of broken tile
+function mosaicBench(b, rnd) {
+  const cols = ['#3a7ab0', '#c8483a', '#e8b030', '#4a9a6a', '#f4f0e4', '#e87a30'];
+  const Z = (x) => Math.sin(x * 0.62) * 1.5;
+  const n = 56;
+  for (let i = 0; i < n; i++) {
+    const x0 = -18 + (i / n) * 36, x1 = -18 + ((i + 1) / n) * 36, z0 = Z(x0), z1 = Z(x1), c = cols[Math.floor(i / 3 + rnd()) % 6];
+    b.quad(V(x0, 0.5, z0 + 0.55), V(x1, 0.5, z1 + 0.55), V(x1, 0.5, z1), V(x0, 0.5, z0), 'mosaic#f4f0e4');
+    b.quad(V(x0, -3, z0 + 0.55), V(x1, -3, z1 + 0.55), V(x1, 0.5, z1 + 0.55), V(x0, 0.5, z0 + 0.55), `mosaic${cols[(i * 7) % 6]}`, { double: true });
+    b.quad(V(x0, 0.5, z0), V(x1, 0.5, z1), V(x1, 1.25, z1 - 0.2), V(x0, 1.25, z0 - 0.2), `mosaic${c}`);
+    b.beam(V(x0, 1.3, z0 - 0.28), V(x1, 1.3, z1 - 0.28), 0.22, `mosaic${cols[(Math.floor(i / 2) * 5 + 2) % 6]}`);
+    b.quad(V(x0, 1.3, z0 - 0.35), V(x1, 1.3, z1 - 0.35), V(x1, -3, z1 - 0.35), V(x0, -3, z0 - 0.35), 'rubble#c8a070', { double: true });
+  }
+}
+function mosaicLizard(b) {
+  const cols = ['mosaic#3a7ab0', 'mosaic#e8b030', 'mosaic#4a9a6a', 'mosaic#e87a30'];
+  b.box(-1.6, -0.3, -1.2, 1.6, 0.9, 1.4, 'rubble#c8a070').box(-1.75, 0.9, -1.35, 1.75, 1.1, 1.55, 'mosaic#f4f0e4');
+  const ball = new THREE.SphereGeometry(1, 12, 8);
+  const blob = (x, y, z, rx, ry, rz, m) => b.mesh(ball, m, new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion(), V(rx, ry, rz)));
+  for (let i = 0; i < 14; i++) {
+    const t = i / 13, x = Math.sin(t * 4.5) * 0.35, z = -1.1 + t * 2.7, y = 1.35 + 0.45 * Math.sin(t * Math.PI) - (t > 0.85 ? (t - 0.85) * 2 : 0), r = 0.16 + 0.3 * Math.sin(Math.PI * Math.min(1, t * 1.05));
+    blob(x, y, z, r, r * 0.75, 0.22, cols[i % 4]);
+    if (i === 4 || i === 9) for (const s of [-1, 1]) b.beam(V(x, y - 0.1, z), V(x + s * 0.7, 1.12, z + 0.12), 0.18, cols[(i + 1) % 4]);
+    blob(x, y + r * 0.72, z, 0.08, 0.08, 0.08, 'mosaic#f4f0e4');
+  }
+  for (const s of [-1, 1]) blob(Math.sin(4.5) * 0.35 + s * 0.16, 1.28, 1.72, 0.07, 0.07, 0.07, 'paint#1a1410');
+  ball.dispose();
+}
+// the covered market under its roof of coloured hexagons
+function market(b, rnd) {
+  b.box(-17, -2, -9, 17, 5.2, 0, 'plaster#f0e8da', { top: false });
+  for (let x = -14; x <= 14; x += 5.6) { b.quad(V(x - 2, 0.1, 0.05), V(x + 2, 0.1, 0.05), V(x + 2, 3.2, 0.05), V(x - 2, 3.2, 0.05), 'shop'); for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI, c = ((k + 1) / 8) * Math.PI; b.beam(V(x + Math.cos(a) * 2, 3.2 + Math.sin(a) * 1.4, 0.15), V(x + Math.cos(c) * 2, 3.2 + Math.sin(c) * 1.4, 0.15), 0.24, 'wood#7a5030'); } }
+  const cols = ['#c8382a', '#e87a20', '#f4c020', '#5aa040', '#2a7a9a', '#8a4a8a', '#f4ecd8', '#d85a80'];
+  const Y = (x, z) => 6.4 + 1.5 * Math.sin(x * 0.45) + 0.7 * Math.sin(z * 0.7 + 1);
+  for (let x = -18; x < 18; x += 1.2) for (let z = -10; z < 2; z += 1.2) {
+    const c = cols[Math.floor(Math.abs(Math.sin(Math.floor(x / 3.6) * 12.9 + Math.floor((z + x * 0.3) / 3) * 78.2) * 437.5)) % 8];
+    b.quad(V(x, Y(x, z + 1.2), z + 1.2), V(x + 1.2, Y(x + 1.2, z + 1.2), z + 1.2), V(x + 1.2, Y(x + 1.2, z), z), V(x, Y(x, z), z), `mosaic${c}`, { double: true });
+  }
+  for (let x = -17; x <= 17; x += 4.25) b.beam(V(x, 0, 1.6), V(x, Y(x, 1.6), 1.6), 0.18, 'metal#c8c4bc');
+}
+
+function bcInit(assets, kit) {
+  const T = toolbox(assets, kit, 707, 'bc');
+  const P = T.parts;
+  const boardIt = board(kit, { bg: '#f4ecd8', fg: '#2a2a2a' });
+  const signs = {
+    forn: boardIt('FORN DE PA', { bg: '#5a3020', fg: '#f4e8c8', w: 2.4 }), farm: boardIt('FARMÀCIA', { bg: '#ffffff', fg: '#1a8a4a', w: 2.2 }),
+    llib: boardIt('LLIBRERIA', { bg: '#1c3a5a', fg: '#f4ecd8', w: 2.2 }), xur: boardIt('XURRERIA · XOCOLATA', { bg: '#8a2a1a', fg: '#ffe8a0', w: 2.8 }),
+    mer: boardIt('MERCAT DE SANTA CATERINA', { w: 3.6, size: 0.24 }), gelat: boardIt('ORXATERIA · GELATS', { bg: '#f8f4e8', fg: '#1a6a8a', w: 2.8 }),
+    xir: boardIt('XIRINGUITO', { bg: '#1c6a8a', fg: '#ffffff', w: 2.2 }),
+  };
+  [signs.forn, signs.farm, signs.llib, signs.xur].forEach((sg, v) => T.green(`shop${v}`, (b, s) => eixample(b, s, kit.rng(170 + v), v, sg)));
+  [0, 1, 2, 3].forEach((v) => T.green(`e${v}`, (b, s) => eixample(b, s, kit.rng(180 + v), v, null)));
+  for (let v = 0; v < 3; v++) T.make(`far${v}`, (b) => bcFar(b, kit.rng(190 + v), v));
+  for (let v = 0; v < 3; v++) T.green(`g${v}`, (b, s) => gothicHouse(b, s, kit.rng(175 + v), v));
+  T.make('column', column);
+  T.make('bisbe', (b) => bisbe(b, 3.2));
+  T.make('seu', gothicCathedral);
+  T.green('flors', (b, s) => flowerStall(b, s, kit.rng(191)));
+  T.make('arc', arcTriomf);
+  T.make('drac', (b) => dragonHouse(b, kit.rng(192)));
+  T.make('ona', waveHouse);
+  T.make('basilica', basilica);
+  T.make('lodge0', (b) => lodge(b, 0));
+  T.make('lodge1', (b) => lodge(b, 1));
+  T.make('banc', (b) => mosaicBench(b, kit.rng(193)));
+  T.make('lizard', mosaicLizard);
+  T.make('mercat', (b) => { market(b, kit.rng(194)); b.sign(signs.mer, 0, 4.7, 0.2, { width: 6 }); });
+  T.make('quiosc', (b) => {
+    b.cyl(0, -0.2, 0, 1.3, 1.3, 1.2, 'metal#2f4a40', { seg: 8 });
+    b.cyl(0, 1.0, 0, 1.22, 1.22, 1.4, 'shop', { seg: 8, cap: false });
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.39; b.beam(V(Math.sin(a) * 1.3, 1, Math.cos(a) * 1.3), V(Math.sin(a) * 1.3, 2.5, Math.cos(a) * 1.3), 0.08, 'metal#2f4a40'); }
+    b.cyl(0, 2.4, 0, 1.75, 1.75, 0.22, 'metal#2f4a40', { seg: 8 }).dome(0, 2.6, 0, 1.4, 'metal#3a5a4c', { seg: 8, steps: 4, h: 0.85 }).cyl(0, 3.4, 0, 0.1, 0.04, 0.5, 'metal#c8a040', { seg: 6 });
+  });
+  T.make('xiringuito', (b) => {
+    b.box(-3.4, -0.6, -2.6, 3.4, 0.12, 2.6, 'wood#b89468');
+    b.box(-2, 0.1, -2.4, 2, 2.6, -0.8, 'wood#e8e0cc');
+    b.box(-2.05, 1.1, -0.82, 2.05, 1.22, -0.45, 'wood#8a6038');
+    b.quad(V(-1.8, 1.25, -0.79), V(1.8, 1.25, -0.79), V(1.8, 2.2, -0.79), V(-1.8, 2.2, -0.79), 'shop');
+    for (const x of [-3.2, 3.2]) for (const z of [-2.4, 2.4]) b.beam(V(x, 0, z), V(x, 2.9, z), 0.1, 'wood#8a6a48');
+    b.box(-3.5, 2.9, -2.7, 3.5, 3.0, 2.7, 'thatch#c8a868', { bottom: true });
+    b.sign(signs.xir, 0, 2.65, -0.7, { width: 2.6 });
+    for (const x of [-2.2, 2.2]) bistro(b, x, 1.2, { chair: 'wood#2a7a9a', cloth: '#f4f0e4' });
+  });
+  T.make('orxata', (b) => { stall(b, kit.rng(195), { goods: ['#f4ecd8'], cloth: '#1a6a8a', sign: signs.gelat, size: 0.01 }); for (let i = 0; i < 9; i++) b.cyl(-1 + i * 0.25, 0.9, 0.25, 0.07, 0.09, 0.22, 'glass#f4ecd8', { seg: 9 }); });
+  T.make('net', (b) => {
+    for (const x of [-4.5, 4.5]) b.beam(V(x, -0.4, 0), V(x, 2.5, 0), 0.12, 'wood#d8d0c0');
+    for (let y = 1.55; y <= 2.4; y += 0.17) b.beam(V(-4.5, y, 0), V(4.5, y, 0), 0.015, 'metal#e8e8e8');
+    for (let x = -4.3; x < 4.5; x += 0.2) b.beam(V(x, 1.55, 0), V(x, 2.4, 0), 0.012, 'metal#e8e8e8');
+  });
+  T.make('towel', (b) => { b.box(-0.5, 0, -0.9, 0.5, 0.03, 0.9, 'fabric#e8504a').box(-0.5, 0.03, -0.3, 0.5, 0.04, 0.3, 'fabric#f4f0e4'); });
+  T.make('umb0', (b) => parasol(b, 0, 0, '#e8b030', { r: 1.3, h: 2.1, alt: '#f4f0e4' }));
+  T.make('umb1', (b) => parasol(b, 0, 0, '#2a8aa8', { r: 1.3, h: 2.2, alt: '#f4f0e4' }));
+  T.make('cafe', (b) => bistro(b, 0, 0, { cloth: '#f4f0e4', chair: 'metal#c8ccd0' }));
+  T.make('lamp', (b) => {
+    // the double iron street lamp of the promenades
+    const iron = 'metal#1c2420';
+    b.cyl(0, -0.3, 0, 0.26, 0.18, 1.1, iron, { seg: 8 }).cyl(0, 0.8, 0, 0.09, 0.07, 3.8, iron, { seg: 7 });
+    for (const s of [-1, 1]) { b.beam(V(0, 4.3, 0), V(s * 0.55, 4.55, 0), 0.06, iron).beam(V(s * 0.55, 4.55, 0), V(s * 0.7, 4.3, 0), 0.05, iron); b.cyl(s * 0.7, 3.95, 0, 0.11, 0.18, 0.32, { l: 'window', c: '#ffe8b0', glow: 1.6 }, { seg: 8 }).dome(s * 0.7, 4.27, 0, 0.2, iron, { seg: 8, steps: 3 }); }
+    b.dome(0, 4.6, 0, 0.16, iron, { seg: 8, steps: 3, h: 0.4 });
+  });
+  T.make('bench', (b) => bench(b, 0, 0, 'wood#6a4a30'));
+  T.make('yacht', (b) => sailboat(b, { len: 11 }));
+  T.make('barca', (b) => gozzo(b, { hull: '#f4f2ea', band: '#c83a2a', len: 6 }));
+
+  const BLOCK = 112;
+  const populate = (f) => {
+    const half = f.half;
+    along(f, (b, at) => {
+      const Q = (s, d, dy = 0) => at(s, d, f.roadY(s) + dy);
+      for (let s = f.s0; s < f.s0 + f.length; s += 2) {
+        const seg = f.segmentAt(s);
+        if (seg.id === 'barceloneta') {
+          // the low promenade wall above the sand
+          b.quad(Q(s, -12.6, -0.3), Q(s + 2, -12.6, -0.3), Q(s + 2, -12.6, 0.45), Q(s, -12.6, 0.45), 'stone#e0d4bc', { double: true });
+          b.quad(Q(s, -13.1, 0.45), Q(s, -12.6, 0.45), Q(s + 2, -12.6, 0.45), Q(s + 2, -13.1, 0.45), 'stone#ece2cc', { double: true });
+          b.quad(Q(s, -13.1, -1), Q(s + 2, -13.1, -1), Q(s + 2, -13.1, 0.45), Q(s, -13.1, 0.45), 'stone#e0d4bc', { double: true });
+        }
+        // the square paving tiles with their four-petal flower
+        if ((seg.id === 'eixample' || seg.id === 'arc') && s % 4 === 0) for (const side of [-1, 1]) {
+          const d = side * (half + 1.7);
+          for (let k = 0; k < 4; k++) {
+            const a = (k / 4) * TAU, c = a + TAU / 8, e = a - TAU / 8;
+            b.quad(Q(s, d, 0.125), Q(s + Math.cos(e) * 0.42, d + Math.sin(e) * 0.42, 0.125), Q(s + Math.cos(a) * 0.72, d + Math.sin(a) * 0.72, 0.125), Q(s + Math.cos(c) * 0.42, d + Math.sin(c) * 0.42, 0.125), 'paving#8a867e', { double: true });
+          }
+        }
+      }
+    });
+    // the beach: parasols and towels down to the water
+    grid(f, 5.5, 1, (s, i) => {
+      if (f.segmentAt(s).id !== 'barceloneta') return;
+      for (let k = 0; k < 4; k++) {
+        const d = -(half + 16 + k * 6.5 + hash(i * 3 + k) * 4);
+        if (hash(i * 7.7 + k * 2.1) < 0.34 && f.free(s, d, 1.5)) {
+          f.put(`bc_umb${Math.abs(i + k) % 2}`, s, d, { sink: 0.1, scale: 0.9 + hash(i + k) * 0.2 });
+          f.put('bc_towel', s + 1.4, d + 0.4, { rot: hash(i * k) * 3, sink: -0.02, y: f.groundY(s + 1.4, d + 0.4) + 0.02 });
+        }
+      }
+    });
+    // the chamfered blocks of the Eixample, and the older streets
+    grid(f, 14, 5, (s, i) => {
+      const id = f.segmentAt(s).id;
+      if (id !== 'eixample' && id !== 'arc' && id !== 'barceloneta' && id !== 'port') return;
+      const m = ((s % BLOCK) + BLOCK) % BLOCK, pave = f.segmentAt(s).pavement;
+      for (const side of [-1, 1]) {
+        if (side < 0 && (id === 'barceloneta' || id === 'port')) continue;
+        const d = side * (half + pave + 2.2);
+        const v = (hash(i * 5.3 + side) * 4) | 0;
+        if (id === 'eixample' && (m < 14 || m > BLOCK - 14)) {
+          // the cut corners that open each crossing
+          if (m < 14 && f.free(s + 4, d + side * 4, 6)) f.put(`bc_e${v}`, s + 4, d + side * 4.6, { face: 'road', rot: side * 0.7, y: f.roadY(s) - 0.15 });
+          else if (m > BLOCK - 14 && f.free(s - 4, d + side * 4, 6)) f.put(`bc_e${v}`, s - 4, d + side * 4.6, { face: 'road', rot: -side * 0.7, y: f.roadY(s) - 0.15 });
+          continue;
+        }
+        const tall = id === 'arc' ? 0.95 : 1;
+        if (f.free(s, d + side * 4, 6)) f.put(hash(i + side * 3) < 0.3 ? `bc_shop${v}` : `bc_e${v}`, s, d, { face: 'road', y: f.roadY(s) - 0.15, scale: [1.02, tall * (0.94 + hash(i * 2 + side) * 0.14), 1] });
+        for (let row = 1; row < 4; row++) {
+          const d2 = d + side * (row * 17 + 3);
+          if (hash(i * 9.1 + row * 4.7 + side) < 0.7 && f.free(s, d2, 7)) f.put(`bc_far${Math.abs(i + row) % 3}`, s + row * 3, d2, { face: 'road', y: f.roadY(s) - 0.2, color: BC_WALLS[(hash(i * 2 + row * 5.7 + side) * 8) | 0], scale: [1, 0.85 + hash(i + row) * 0.3, 1] });
+        }
+      }
+    });
+    // the lanes of the old quarter, houses wall to wall
+    grid(f, 7, 2, (s, i) => {
+      const seg = f.segmentAt(s);
+      if (seg.id !== 'gotic') return;
+      for (const side of [-1, 1]) {
+        const d = side * (half + seg.pavement + 4.4), v = (hash(i * 5.3 + side) * 3) | 0;
+        if (f.free(s, d, 3.4)) f.put(`bc_g${v}`, s, d, { face: 'road', y: f.roadY(s) - 0.15, scale: [7.1 / [6.8, 7.6, 6.2][v], 0.9 + hash(i * 2 + side) * 0.2, 1] });
+        if (i % 2 === 0 && f.free(s, d + side * 14, 5)) f.put(`bc_far${Math.abs(i) % 3}`, s, d + side * 16, { face: 'road', y: f.roadY(s) - 0.2, color: BC_WALLS[(hash(i + side) * 8) | 0] });
+      }
+    });
+    grid(f, 21, 9, (s) => {
+      const seg = f.segmentAt(s);
+      if (seg.id === 'gotic') return;
+      for (const side of [-1, 1]) if (f.free(s, side * (half + 0.9), 0.5)) f.put('bc_lamp', s, side * (half + 0.8), { y: f.roadY(s) - 0.1, rot: f.heading(s) });
+    });
+  };
+
+  const put = (f, name, ds, d, o = {}) => f.put(name, f.at + ds, d, o);
+  const plant = (f, kind, ds, d, h, o = {}) => { const lib = f.route.lib.forest; if (lib) plantTree(f, kind, f.roadX(f.at + ds) + d, (o.y ?? f.groundY(f.at + ds, d)) - 0.2, -(f.at + ds - f.zero), h, { rot: ds % 7, width: o.w || 1, pick: Math.abs(ds * 0.37 + d) % 1 }); };
+  const floating = (f, list) => {
+    const meshes = list.map(([name, ds, d, rot]) => f.add(new THREE.Mesh(P[name].geometry, P[name].material), f.at + ds, d, { y: 0.02, rot }));
+    return { update: ({ t }) => meshes.forEach((m, i) => { m.position.y = 0.02 + 0.08 * Math.sin(t * 1.1 + i * 1.7); }) };
+  };
+  const events = {
+    platja(f) { put(f, 'bc_net', 10, -(f.half + 24), { rot: Math.PI / 2 + 0.3 + f.heading(f.at), y: f.groundY(f.at + 10, -(f.half + 24)) }); put(f, 'bc_net', 34, -(f.half + 30), { rot: Math.PI / 2 - 0.2, y: f.groundY(f.at + 34, -(f.half + 30)) }); },
+    velers(f) { return floating(f, Array.from({ length: 8 }, (_, i) => [i % 3 ? 'bc_yacht' : 'bc_barca', i * 20 + f.rnd() * 14, -(f.half + 80 + f.rnd() * 160), f.rnd() * 6])); },
+    xiringuito(f) { const d = -(f.half + 15); put(f, 'bc_xiringuito', 6, d, { face: 'road', y: f.roadY(f.at + 6) - 0.5 }); for (const ds of [-2, 15]) plant(f, 'palm', ds, -(f.half + 10), 7); },
+    palmeres(f) { for (let i = 0; i < 9; i++) for (const side of [-1, 1]) plant(f, 'palm', i * 8, side * (f.half + 4.4), 8 + (i % 3), { y: f.roadY(f.at + i * 8) }); },
+    colom(f) {
+      put(f, 'bc_column', 30, f.half + 22, { y: f.roadY(f.at + 30) - 0.3 });
+      return floating(f, Array.from({ length: 14 }, (_, i) => [i % 4 === 3 ? 'bc_barca' : 'bc_yacht', -10 + i * 8, -(f.half + 62 + (i % 2) * 10), Math.PI / 2]));
+    },
+    pont(f) { f.put('bc_bisbe', f.at, 0, { y: f.roadY(f.at) - 0.05, rot: f.heading(f.at) }); },
+    seu(f) {
+      const d = f.half + 14;
+      put(f, 'bc_seu', 14, d, { face: 'road', y: f.roadY(f.at + 14) - 0.2 });
+    },
+    placa(f) {
+      const y = f.roadY(f.at + 8) - 0.15;
+      for (let i = 0; i < 5; i++) { put(f, 'bc_cafe', 2 + i * 3.6, -(f.half + 4), { y, rot: i }); if (i % 2 === 0) put(f, 'bc_umb0', 3.6 + i * 3.6, -(f.half + 4.6), { y }); }
+      for (const ds of [-2, 22]) plant(f, 'palm', ds, -(f.half + 6), 8, { y });
+    },
+    flors(f, p) { const side = p.side || 1; for (let i = 0; i < 3; i++) put(f, 'bc_flors', 2 + i * 5.4, side * (f.half + 3.4), { face: 'road', y: f.roadY(f.at + 2 + i * 5.4) - 0.1 }); },
+    quiosc(f, p) { const side = p.side || 1; put(f, 'bc_quiosc', 4, side * (f.half + 3.2), { y: f.roadY(f.at + 4) - 0.1 }); put(f, 'bc_bench', 10, side * (f.half + 3), { face: 'road', y: f.roadY(f.at + 10) - 0.1 }); },
+    mercat(f) { put(f, 'bc_mercat', 20, -(f.half + 9), { face: 'road', y: f.roadY(f.at + 20) - 0.2 }); },
+    arc(f) {
+      f.put('bc_arc', f.at, 0, { y: f.roadY(f.at) - 0.05, rot: f.heading(f.at) });
+      for (let i = 1; i < 8; i++) for (const side of [-1, 1]) plant(f, 'palm', i * 11, side * (f.half + 5), 9, { y: f.roadY(f.at + i * 11) });
+    },
+    drac(f) { put(f, 'bc_drac', 10, -(f.half + 6), { face: 'road', y: f.roadY(f.at + 10) - 0.15 }); put(f, 'bc_shop2', 25, -(f.half + 6), { face: 'road', y: f.roadY(f.at + 25) - 0.15 }); put(f, 'bc_e3', -6, -(f.half + 6), { face: 'road', y: f.roadY(f.at - 6) - 0.15, scale: [1.1, 0.95, 1] }); },
+    pedrera(f) { put(f, 'bc_ona', 16, f.half + 7.5, { face: 'road', y: f.roadY(f.at + 16) - 0.15 }); },
+    basilica(f) {
+      // across a small park with its pond, so the whole height can be seen
+      const d = -(f.half + 62), s = f.at + 290;
+      // the gardens in front of it: lawns between gravel walks
+      const x0 = f.roadX(f.at);
+      f.build((b) => {
+        const Q = (q, o) => V(f.roadX(f.at + q) - o - x0, f.roadY(f.at + q) - 0.24, -q);
+        for (let q = 0; q < 350; q += 5) if (q % 45 > 6) for (const [a, c] of [[f.half + 6.5, f.half + 18], [f.half + 21, f.half + 44]]) b.quad(Q(q, c), Q(q, a), Q(q + 5, a), Q(q + 5, c), 'leaf#66863a', { double: true });
+      }, f.at, 0, { y: 0 });
+      put(f, 'bc_basilica', 290, d, { y: f.roadY(s) - 0.3, rot: Math.PI / 2 - 0.55 });
+      f.build((b) => b.quad(V(-22, 0, 10), V(22, 0, 10), V(22, 0, -10), V(-22, 0, -10), 'glass#4a7a78'), s - 20, -(f.half + 22), { y: f.roadY(s) - 0.22, face: 'road' });
+      for (let i = 0; i < 30; i++) plant(f, i % 5 === 3 ? 'palm' : 'broad', 10 + i * 11, -(f.half + 8 + (i % 3) * 2 + (i % 4 === 2 ? 22 : 0)), 4.5 + (i % 3), { y: f.roadY(f.at + 10 + i * 11) });
+    },
+    guell(f) {
+      const y = f.roadY(f.at + 8) - 0.3;
+      put(f, 'bc_lodge0', 4, f.half + 9, { face: 'road', y });
+      put(f, 'bc_lodge1', 24, f.half + 9, { face: 'road', y: f.roadY(f.at + 24) - 0.3 });
+      for (const ds of [-8, 14, 36]) plant(f, 'palm', ds, f.half + 7, 8);
+    },
+    lizard(f) {
+      put(f, 'bc_lizard', 4, f.half + 3.8, { y: f.roadY(f.at + 4) - 0.1, rot: -Math.PI / 2 - 0.5 });
+      for (let i = 0; i < 8; i++) plant(f, i % 2 ? 'palm' : 'pine', -6 + i * 5, f.half + 9 + (i % 3) * 3, 7 + (i % 3));
+    },
+    banc(f) {
+      const s = f.at + 18, y = f.roadY(s) - 0.15;
+      put(f, 'bc_banc', 18, -(f.half + 5), { face: 'road', y });
+      for (const ds of [-4, 40]) plant(f, 'pine', ds, -(f.half + 8), 9, { y });
+    },
+  };
+
+  return {
+    parts: P, populate, events,
+    backdrop(b) {
+      // the Collserola ridge with its hilltop church, and Montjuic over the harbour
+      b.range({ r0: 1500, r1: 2200, na: 900, nr: 14, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.3) * b.inland(th) * (60 + 90 * Math.max(0, b.fbm(x / 520, z / 520) + 0.25) + 110 * Math.exp(-((b.angle(th, -62 * b.DEG) / 0.14) ** 2))) },
+        { rock: '#9a9078', veg: '#46603c', vegLine: 260, vegAmt: 0.9, haze: 0.55, bump: 0.3 }, -24);
+      b.range({ r0: 850, r1: 1150, na: 720, nr: 12, height: (x, z, th, t) => b.crest(t, x, z) * Math.exp(-((b.angle(th, -128 * b.DEG) / 0.3) ** 2)) * (70 + 18 * b.fbm(x / 200, z / 200)) },
+        { rock: '#a89878', veg: '#46603a', vegLine: 80, vegAmt: 0.85, haze: 0.4, bump: 0.5 }, -14);
+    },
+  };
+}
+
+const BC_PAVE = { pave: ['paving', [1.1, 1.06, 0.98]], verge: ['paving', [1.02, 0.96, 0.86]], land: ['paving', [0.9, 0.84, 0.74]] };
+const BC_SAND = { pave: ['paving', [1.2, 1.1, 0.94]], verge: ['paving', [1.15, 1.04, 0.86]], land: ['sand', [1.1, 0.98, 0.74]], shore: ['sand', [0.9, 0.8, 0.62]] };
+const BC_HILL = { verge: ['soil', [1.2, 1.0, 0.72]], land: ['meadow', [1.0, 1.05, 0.6]], pave: ['paving', [1.15, 1.0, 0.8]] };
+
+const BARCELONA = {
+  id: 'es-barcelona', country: 'Tây Ban Nha', name: 'Barcelona', flag: '🇪🇸', continent: 'europe', leftHand: false,
+  blurb: 'Bãi biển Barceloneta, phố Gô-tích, nhà Modernisme và vườn gạch men trên đồi',
+  kind: ['city', 'coast', 'old-town'], season: 'spring',
+  road: { lanes: 2, laneWidth: 3.1, shoulder: 0.1, surface: 'asphalt', bend: 0.45, height: BC_H, markings: { centre: 'dashed-white', edge: 'white' } },
+  water: { level: 0, color: '#1a6c8c', mix: 0.66, waves: 0.55 },
+  times: { sunset: 5, day: 4, night: 3, dawn: 1 },
+  weather: { clear: 8, overcast: 1, rain: 0.5, storm: 0.2, snow: 0, fog: 0.2 },
+  air: { tint: '#e0d4c8', mix: 0.12, near: 260, far: 1900 },
+  life: ['gulls'],
+  traffic: { density: 0.5, mix: { taxi: 2.2, hatch: 3, sedan: 1, suv: 1, van: 1, bus: 0.7, scooter: 3, moto: 1.4, bicycle: 1.2 } },
+  people: { density: 0.6, dress: ['áo phông và quần short', 'váy mùa hè', 'áo sọc xanh đỏ', 'giày espadrille', 'mũ lưỡi trai du khách'], activities: ['chơi bóng chuyền bãi biển', 'đạp xe', 'trượt ván', 'mua hoa', 'uống cà phê ngoài hiên', 'nhảy sardana', 'chụp ảnh nhà thờ'] },
+  signs: { style: 'vienna', lang: 'ca', name: 'L’EIXAMPLE', alt: 'Barcelona', board: { bg: '#ffffff', fg: '#111111' } },
+  authentic: {
+    platja: 'Bãi biển Barceloneta với lưới bóng chuyền',
+    velers: 'Thuyền buồm ngoài khơi',
+    xiringuito: 'Quán xiringuito trên cát',
+    palmeres: 'Hàng cọ đại lộ ven biển',
+    colom: 'Cột tượng đài nhà hàng hải ở cảng cũ Port Vell',
+    pont: 'Cầu nối kiểu tân Gô-tích trong khu phố Gòtic',
+    seu: 'Mặt tiền và tháp chóp nhà thờ chính toà Gô-tích',
+    placa: 'Quảng trường nhỏ có quán cà phê',
+    flors: 'Sạp hoa kiểu đại lộ La Rambla',
+    quiosc: 'Ki-ốt báo sắt xanh',
+    mercat: 'Chợ mái ngói lục giác nhiều màu Santa Caterina',
+    arc: 'Khải hoàn môn gạch đỏ kiểu Mudéjar',
+    drac: 'Ngôi nhà mái vảy rồng kiểu Gaudí trên Passeig de Gràcia',
+    pedrera: 'Mặt đá lượn sóng và ống khói chiến binh',
+    basilica: 'Vương cung thánh đường Sagrada Família với tháp Thánh giá',
+    guell: 'Hai nhà cổng mái gạch men ở công viên trên đồi',
+    lizard: 'Thằn lằn khảm gạch vỡ (trencadís)',
+    banc: 'Ghế đá lượn sóng khảm gạch trên đài ngắm thành phố',
+    birds: 'Bồ câu trên quảng trường',
+    orxata: 'Quầy orxata và kem',
+  },
+  route: {
+    length: 5600, limit: 50,
+    zones: [{ from: 0, limit: 50 }, { from: 1500, limit: 30 }, { from: 2350, limit: 50 }, { from: 4350, limit: 35 }],
+    blend: 70,
+    segments: [
+      { at: 0, id: 'barceloneta', name: 'Bãi biển Barceloneta', terrain: sides(bcBeach, bcCity), ground: BC_SAND, pavement: 3, kerb: '#e4dccc',
+        plants: [{ kind: 'palm', every: 11, jitter: 1, d: [8, 8.4], side: 'left', h: [7, 10] }] },
+      { at: 850, id: 'port', name: 'Cảng cũ Port Vell', terrain: sides(dmQuay, bcCity), ground: BC_PAVE, pavement: 3, kerb: '#e4dccc',
+        plants: [{ kind: 'palm', every: 13, jitter: 1, d: [9, 9.4], side: 'left', h: [7, 10] }, { kind: 'broad', every: 16, jitter: 2, d: [6, 6.5], side: 'right', h: [7, 9] }] },
+      { at: 1500, id: 'gotic', name: 'Khu phố Gòtic', terrain: sides(bcCity), ground: BC_PAVE, pavement: 1.6, kerb: '#d8ccb4',
+        plants: [] },
+      { at: 2350, id: 'arc', name: 'Passeig Lluís Companys', terrain: sides(bcCity), ground: BC_PAVE, pavement: 3.4, kerb: '#e4dccc',
+        plants: [{ kind: 'broad', every: 14, jitter: 1, d: [8, 8.4], h: [8, 11] }] },
+      { at: 2950, id: 'eixample', name: 'L’Eixample', terrain: sides(bcCity), ground: BC_PAVE, pavement: 3.4, kerb: '#d8d4cc',
+        plants: [{ kind: 'broad', every: 9, jitter: 0.5, d: [4.6, 4.9], h: [8, 11] }] },
+      { at: 4400, id: 'guell', name: 'Công viên trên đồi', terrain: sides(bcParkL, bcPark), ground: BC_HILL, pavement: 2, kerb: '#d8ccb4',
+        plants: [{ kind: 'pine', per100: 12, d: [12, 90], h: [7, 11] }, { kind: 'palm', per100: 5, d: [9, 40], h: [6, 10] }, { kind: 'cypress', per100: 4, d: [12, 70], h: [7, 11] }, { kind: 'bush', per100: 20, d: [6, 50], h: [0.8, 1.8] }, { kind: 'yellow', per100: 10, d: [5.6, 12], h: [0.2, 0.4] }, { kind: 'broad', per100: 6, d: [50, 160], side: 'left', h: [6, 10] }] },
+    ],
+    events: [
+      { at: 90, span: 50, kind: 'platja', name: 'Bãi biển', clear: [-36, -14] },
+      { at: 260, span: 150, kind: 'velers', name: 'Thuyền buồm ngoài khơi', lead: 900, trail: 300 },
+      { at: 420, span: 14, kind: 'xiringuito', name: 'Xiringuito', clear: [-24, -9] },
+      { at: 640, span: 70, kind: 'palmeres', name: 'Đại lộ cọ' },
+      { at: 900, span: 60, kind: 'colom', name: 'Đài Colom và bến thuyền', clear: [12, 34], lead: 900, trail: 250 },
+      { at: 1120, kind: 'birds', name: 'Mòng biển bến cảng', params: { species: 'gull', d: -30, count: 22, height: 12 } },
+      { at: 1300, span: 12, kind: 'quiosc', name: 'Ki-ốt', params: { side: 1 }, clear: [2, 6] },
+      { at: 1500, span: 18, kind: 'flors', name: 'Sạp hoa La Rambla', params: { side: -1 }, clear: [-7, -2] },
+      { at: 1700, kind: 'pont', name: 'Cầu Bisbe', clear: [-10, 10], lead: 700 },
+      { at: 1920, span: 30, kind: 'seu', name: 'Nhà thờ chính toà', clear: [3, 40], lead: 700 },
+      { at: 2100, span: 22, kind: 'placa', name: 'Quảng trường Sant Jaume', clear: [-10, -2] },
+      { at: 2280, span: 40, kind: 'mercat', name: 'Chợ Santa Caterina', clear: [-22, -3] },
+      { at: 2500, kind: 'arc', name: 'Arc de Triomf', clear: [-14, 14], lead: 1000 },
+      { at: 2750, span: 18, kind: 'flors', name: 'Hoa đầu hè', params: { side: 1 }, clear: [2, 7] },
+      { at: 3000, span: 30, kind: 'drac', name: 'Casa Batlló', clear: [-20, -3], lead: 800 },
+      { at: 3210, span: 32, kind: 'pedrera', name: 'La Pedrera', clear: [3, 22], lead: 800 },
+      { at: 3400, span: 350, kind: 'basilica', name: 'Sagrada Família', clear: [-140, -6], lead: 1400, trail: 400 },
+      { at: 3690, kind: 'birds', name: 'Bồ câu trước thánh đường', params: { species: 'pigeon', d: -16, count: 26, height: 7 } },
+      { at: 3930, span: 18, kind: 'flors', name: 'Sạp hoa', params: { side: 1 }, clear: [2, 7] },
+      { at: 4130, span: 22, kind: 'placa', name: 'Hiên cà phê', clear: [-10, -2] },
+      { at: 4320, span: 12, kind: 'quiosc', name: 'Chân đồi', params: { side: 1 }, clear: [2, 6] },
+      { at: 4520, span: 30, kind: 'guell', name: 'Công viên Güell', clear: [3, 18], lead: 700 },
+      { at: 4740, span: 10, kind: 'lizard', name: 'Thằn lằn khảm gạch', clear: [2, 8] },
+      { at: 4940, span: 38, kind: 'banc', name: 'Ghế khảm ngắm thành phố', clear: [-10, -2] },
+      { at: 5150, span: 30, kind: 'guell', name: 'Nhà cổng phía trên', clear: [3, 18] },
+      { at: 5320, span: 38, kind: 'banc', name: 'Đài ngắm hoàng hôn', clear: [-10, -2] },
+      { at: 5480, span: 10, kind: 'lizard', name: 'Đài phun gạch men', clear: [2, 8] },
+    ],
+  },
+  init: bcInit,
+};
+
+export const PLACES = [AMALFI, TOSCANA, SANTORINI, PROVENCE, LISBOA, DALMACIJA, BARCELONA];

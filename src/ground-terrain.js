@@ -97,7 +97,7 @@ export class Terrain {
   row(r) {
     let row = this.rows.get(r);
     if (row) return row;
-    if (this.rows.size > 2600) this.reset();
+    if (this.rows.size > 1400) this.reset(); // some 3 km of road
     const off = this.offsets, n = off.length, s = r * this.step;
     const mid = this.baseRow(r), back = this.baseRow(r - 2), ahead = this.baseRow(r + 2);
     row = {

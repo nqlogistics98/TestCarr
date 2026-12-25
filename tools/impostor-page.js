@@ -1031,6 +1031,208 @@ function tussock(s) {
   return [[out, null, { depth: 0.3, floor: 0.66 }]];
 }
 
+/* ---------- field crops and heath (planted in rows and drifts by the packs) ---------- */
+// a flower or ear head built of small beads
+const bead = (r, sx, sy, at, color) => { const g = new THREE.SphereGeometry(r, 6, 4).scale(sx, sy, sx); g.translate(at.x, at.y, at.z); return flat(g, color); };
+function sunflowerPlant(s, turned) {
+  seed = s;
+  const wood = [], leaves = [], out = [];
+  const green = () => tint(range(0.22, 0.26), range(0.36, 0.48), range(0.24, 0.34));
+  const top = V(range(-0.04, 0.04), 0.56, 0);
+  const stem = twig([V(0, -1, 0), V(range(-0.08, 0.08), -0.45, 0), V(range(-0.07, 0.07), 0.1, -0.02), top], 0.028, 0.017, green(), 6);
+  wood.push(stem.g);
+  // big rough leaves spiralling up the stem, drooping at the tips
+  for (let i = 0; i < 13; i++) {
+    const t = 0.08 + i * 0.066, at = stem.curve.getPointAt(t), side = i % 2 ? 1 : -1;
+    const leaf = pick(SETS.heart), len = range(0.27, 0.42) * (1 - Math.max(0, t - 0.6));
+    const dir = V(side * range(0.6, 1), range(-0.25, 0.45), range(-0.3, 0.5)).normalize();
+    leaves.push(aim(blade(leaf.box, { len, along: leaf.along, color: jitter('#c2d690', 0.16), curl: range(0.15, 0.4) }), at.clone().addScaledVector(dir, 0.05), dir, range(-0.8, 0.8)));
+  }
+  const head = (centre, size, facing) => {
+    const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), facing.clone().normalize());
+    for (let ring = 0; ring < 2; ring++) {
+      for (let i = 0; i < 21; i++) {
+        const g = petal(size * range(0.82, 1.08), size * 0.3, tint(0.095, 0.9, 0.4), tint(range(0.122, 0.142), 0.95, range(0.48, 0.58)));
+        g.translate(0, size * 0.55, 0);
+        g.rotateX(range(-0.25, 0.25));
+        g.rotateZ((i / 21) * Math.PI * 2 + ring * 0.15 + range(-0.08, 0.08));
+        g.translate(0, 0, -ring * 0.012);
+        g.applyQuaternion(q);
+        g.translate(centre.x, centre.y, centre.z);
+        out.push(g);
+      }
+    }
+    const disc = new THREE.SphereGeometry(size * 0.62, 14, 8).scale(1, 1, 0.34);
+    disc.applyQuaternion(q);
+    disc.translate(centre.x, centre.y, centre.z);
+    out.push(flat(disc, tint(0.075, 0.6, 0.13)));
+    for (let i = 0; i < 130; i++) {
+      const a = i * 2.39996, d = Math.sqrt(i / 130) * size * 0.58;
+      const at = V(Math.cos(a) * d, Math.sin(a) * d, size * 0.2 * (1 - (d / size) ** 2) + 0.012).applyQuaternion(q).add(centre);
+      out.push(bead(size * 0.035, 1, 1, at, tint(range(0.07, 0.11), 0.6, i > 90 ? range(0.2, 0.34) : range(0.07, 0.16))));
+    }
+  };
+  head(top.clone().add(V(0, 0.08, 0.06)), 0.23, turned ? V(0.75, -0.12, 0.65) : V(0.08, -0.05, 1));
+  if (turned) head(V(-0.27, 0.22, 0.03), 0.12, V(-0.3, 0.2, 0.9));
+  return [[wood, null], [leaves, 'heart'], [out, null, { depth: 0.3, floor: 0.74, flat: true }]];
+}
+function wheatTuft(s) {
+  seed = s;
+  const out = [];
+  for (let i = 0; i < 90; i++) {
+    const x = range(-0.34, 0.34), top = range(0.25, 0.82), z = range(-0.2, 0.2), lean = range(-0.07, 0.07);
+    const straw = tint(range(0.1, 0.13), range(0.5, 0.66), range(0.42, 0.62));
+    const c = twig([V(x * 0.7, -1, z), V(x * 0.9, (top - 1) / 2, z), V(x + lean, top, z)], 0.006, 0.0035, straw.clone().multiplyScalar(0.9), 3);
+    out.push(flat(c.g, straw));
+    const tip = V(x + lean * 1.2, top + 0.14, z);
+    for (let k = 0; k < 9; k++) {
+      const t = k / 9, side = k % 2 ? 1 : -1;
+      out.push(bead(0.012 * (1 - t * 0.4), 0.9, 2.1, V(x + lean + (tip.x - x - lean) * t + side * 0.01, top + t * 0.15, z), straw.clone().multiplyScalar(range(0.92, 1.18))));
+      const awn = leaflet(range(0.07, 0.12), 0.0022, straw.clone().multiplyScalar(1.15), 0);
+      awn.rotateZ(-side * range(0.12, 0.36));
+      awn.translate(x + lean + (tip.x - x - lean) * t, top + t * 0.15, z);
+      out.push(awn);
+    }
+  }
+  for (let i = 0; i < 70; i++) {
+    const g = leaflet(range(0.3, 0.9), range(0.008, 0.014), tint(range(0.11, 0.18), range(0.36, 0.56), range(0.3, 0.52)), range(-0.5, 0.5));
+    g.rotateZ(range(-0.5, 0.5));
+    g.translate(range(-0.3, 0.3), -1, range(-0.2, 0.2));
+    out.push(g);
+  }
+  return [[out, null, { depth: 0.3, floor: 0.56 }]];
+}
+// Five tulips: leaves and stems on one card, the cups (white, dyed by the game) on another.
+function tulipClump(s, part) {
+  seed = s;
+  const green = [], cups = [];
+  const plants = Array.from({ length: 6 }, (_, i) => ({ x: -0.34 + i * 0.136 + range(-0.04, 0.04), h: range(1.15, 1.7), z: range(-0.14, 0.14), lean: range(-0.07, 0.07), spin: range(0, 6.3) }));
+  for (const q of plants) {
+    const top = V(q.x + q.lean, -1 + q.h, q.z);
+    const c = twig([V(q.x, -1, q.z), V(q.x + q.lean * 0.3, -1 + q.h * 0.55, q.z), top], 0.013, 0.01, tint(0.24, 0.45, 0.34), 5);
+    green.push(flat(c.g, tint(0.24, 0.45, 0.36)));
+    for (let k = 0; k < 3; k++) {
+      const g = leaflet(range(0.6, 1.05), range(0.035, 0.06), tint(range(0.25, 0.3), range(0.28, 0.4), range(0.3, 0.42)), range(-0.22, 0.22));
+      g.rotateZ(range(-0.42, 0.42));
+      g.rotateY(range(-0.7, 0.7));
+      g.translate(q.x + range(-0.03, 0.03), -1, q.z + range(-0.05, 0.05));
+      green.push(g);
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = q.spin + (k / 6) * Math.PI * 2, shade = k % 2 ? 0.86 : 0.7;
+      const g = petal(0.23, 0.13, tint(0, 0, shade * 0.66), tint(0, 0, shade));
+      // petals stand up round the axis of the flower, curving in at the tips
+      const p = g.attributes.position;
+      let low = Infinity, high = -Infinity;
+      for (let i = 0; i < p.count; i++) { low = Math.min(low, p.getY(i)); high = Math.max(high, p.getY(i)); }
+      for (let i = 0; i < p.count; i++) {
+        const t = (p.getY(i) - low) / (high - low), r = 0.058 * Math.sin(Math.PI * (0.16 + t * 0.66));
+        const side = p.getX(i) * Math.sin(Math.PI * (0.1 + t * 0.8));
+        p.setXYZ(i, top.x + Math.cos(a) * r - Math.sin(a) * side, top.y - 0.02 + t * 0.22, top.z + Math.sin(a) * r + Math.cos(a) * side);
+      }
+      g.computeVertexNormals();
+      cups.push(g);
+    }
+  }
+  return part === 'head' ? [[cups, null, { depth: 0.3, floor: 0.66, flat: true }]] : [[green, null, { depth: 0.3, floor: 0.6 }]];
+}
+// A tulip bed seen from above: cups packed close, a little green between.
+function tulipTop(s) {
+  seed = s;
+  const out = [];
+  for (let iy = 0; iy < 15; iy++) {
+    for (let ix = 0; ix < 15; ix++) {
+      if (rnd() < 0.08) continue;
+      const x = -0.93 + ix * 0.133 + range(-0.05, 0.05), y = -0.93 + iy * 0.133 + range(-0.05, 0.05), a = range(0, 6.3), sz = range(0.055, 0.085), l = range(0.62, 0.9);
+      for (let k = 0; k < 6; k++) {
+        const g = petal(sz, sz * 0.75, tint(0, 0, l * 0.6), tint(0, 0, l * (k % 2 ? 1 : 0.84)));
+        g.rotateZ(a + (k / 6) * Math.PI * 2);
+        g.translate(x, y, rnd() * 0.05);
+        out.push(g);
+      }
+      out.push(bead(sz * 0.2, 1, 1, V(x, y, 0.07), tint(0, 0, l * 0.55)));
+    }
+  }
+  return [[out, null, { depth: 0.3, floor: 0.8, flat: true }]];
+}
+// A mound of lavender: grey-green needles below, a dome of thin stems each ending in a spike.
+function lavenderBush(s) {
+  seed = s;
+  const out = [];
+  for (let i = 0; i < 520; i++) {
+    const x = range(-0.55, 0.55);
+    const g = leaflet(range(0.3, 0.95) * (1 - Math.abs(x) * 0.5), range(0.008, 0.014), tint(range(0.24, 0.32), range(0.12, 0.22), range(0.3, 0.5)), range(-0.3, 0.3));
+    g.rotateZ(-x * 1.1 + range(-0.35, 0.35));
+    g.rotateY(range(-0.8, 0.8));
+    g.translate(x, -1, range(-0.25, 0.25));
+    out.push(g);
+  }
+  for (let i = 0; i < 190; i++) {
+    const a = range(-1.25, 1.25), reach = range(1.15, 1.72) * (1 - Math.abs(a) * 0.1), z = range(-0.28, 0.28);
+    const tip = V(Math.sin(a) * reach * 0.66 + range(-0.05, 0.05), -1 + Math.cos(a) * reach, z);
+    const base = V(Math.sin(a) * 0.14, -1, z * 0.3);
+    const stalk = tint(range(0.22, 0.3), 0.18, range(0.38, 0.52));
+    out.push(flat(twig([base, base.clone().lerp(tip, 0.55).add(V(0, 0.1, 0)), tip], 0.0045, 0.0035, stalk, 3).g, stalk));
+    const dir = tip.clone().sub(base).normalize(), hue = range(0.715, 0.765), l = range(0.34, 0.56);
+    for (let k = 0; k < 13; k++) {
+      const t = k / 13, at = tip.clone().addScaledVector(dir, -0.2 + t * 0.24).add(V(range(-0.012, 0.012), 0, range(-0.012, 0.012)));
+      out.push(bead(0.019 * (1 - t * 0.5), 1, 1.35, at, tint(hue + range(-0.015, 0.015), range(0.3, 0.46), l + range(-0.07, 0.09))));
+    }
+  }
+  return [[out, null, { depth: 0.35, floor: 0.6 }]];
+}
+// Heather: a low, woody dome of tiny leaves, the shoots ending in little bells.
+function heatherMound(s) {
+  seed = s;
+  const out = [];
+  for (let i = 0; i < 300; i++) {
+    const a = range(-1.45, 1.45), reach = range(0.55, 1) * (1 - Math.abs(a) * 0.12), z = range(-0.3, 0.3);
+    const tip = V(Math.sin(a) * reach * 0.95 + range(-0.04, 0.04), -1 + Math.cos(a) * reach * 0.95, z);
+    const base = V(Math.sin(a) * 0.2 + range(-0.1, 0.1), -1, z * 0.4);
+    const curve = new THREE.CatmullRomCurve3([base, base.clone().lerp(tip, 0.5).add(V(range(-0.04, 0.04), 0.06, 0)), tip]);
+    const woody = tint(range(0.05, 0.1), 0.3, range(0.16, 0.3));
+    out.push(flat(twig([curve.getPointAt(0), curve.getPointAt(0.5), curve.getPointAt(1)], 0.005, 0.003, woody, 3).g, woody));
+    const flowering = rnd() < 0.62, hue = range(0.82, 0.9);
+    for (let k = 0; k < 16; k++) {
+      const at = curve.getPointAt(0.3 + (k / 16) * 0.7).add(V(range(-0.025, 0.025), range(-0.02, 0.02), range(-0.02, 0.02)));
+      const bloom = flowering && k > 8;
+      out.push(bead(bloom ? 0.017 : 0.014, 1, 1.25, at, bloom ? tint(hue, range(0.26, 0.44), range(0.4, 0.62)) : tint(range(0.16, 0.26), range(0.24, 0.4), range(0.18, 0.34))));
+    }
+  }
+  return [[out, null, { depth: 0.35, floor: 0.6 }]];
+}
+// Jacaranda: loose heads of lilac-blue bells with a little fern-like green among them.
+function jacarandaSpray(s) {
+  const { wood, shoots } = branchlets(s, { count: 9, spread: 0.95, r: 0.02 });
+  const green = [], bells = [];
+  for (let i = 0; i < 34; i++) {
+    const curve = shoots[i % shoots.length], at = curve.getPointAt(range(0.2, 0.9)), turn = range(-3.1, 3.1), reach = range(0.16, 0.3);
+    const colour = tint(range(0.2, 0.25), range(0.26, 0.4), range(0.28, 0.42));
+    for (let k = 0; k < 16; k++) {
+      const g = leaflet(range(0.035, 0.055), 0.009, colour, 0);
+      g.rotateZ((k % 2 ? 1 : -1) * 1.1);
+      g.translate(0, (k / 16) * reach, 0);
+      g.rotateZ(turn);
+      g.translate(at.x, at.y, at.z + range(-0.02, 0.02));
+      green.push(g);
+    }
+  }
+  for (let i = 0; i < 60; i++) {
+    const curve = shoots[i % shoots.length];
+    const c = curve.getPointAt(range(0.3, 1)).add(V(range(-0.13, 0.13), range(-0.12, 0.12), range(-0.08, 0.2)));
+    const hue = range(0.705, 0.755), l = range(0.46, 0.7);
+    for (let k = 0; k < 20; k++) {
+      const at = c.clone().add(V(range(-0.085, 0.085), range(-0.09, 0.07), range(-0.05, 0.05)));
+      const g = new THREE.ConeGeometry(range(0.016, 0.024), range(0.04, 0.058), 6, 1, true);
+      g.rotateZ(range(-1.1, 1.1));
+      g.rotateX(range(-1.1, 1.1));
+      g.translate(at.x, at.y, at.z);
+      bells.push(flat(g, tint(hue + range(-0.012, 0.012), range(0.34, 0.52), l + range(-0.08, 0.1))));
+    }
+  }
+  return [[wood, null], [green, null, { depth: 0.3 }], [bells, null, { depth: 0.3, floor: 0.68, flat: true }]];
+}
+
 /* ---------- photographing ---------- */
 const CELLS = {
   fir_a: () => firBough(11),
@@ -1074,6 +1276,15 @@ const CELLS = {
   banana: () => bananaLeaf(2),
   rice: () => ricePlant(12, false),
   tussock: () => tussock(14),
+  sunflower: () => sunflowerPlant(31, false),
+  sunflower_b: () => sunflowerPlant(57, true),
+  wheat: () => wheatTuft(8),
+  tulip_head: () => tulipClump(12, 'head'),
+  tulip_leaf: () => tulipClump(12, 'leaf'),
+  tulip_top: () => tulipTop(5),
+  lavender: () => lavenderBush(23),
+  heather: () => heatherMound(17),
+  jacaranda: () => jacarandaSpray(61),
 };
 
 // cell: [name, width, height] in atlas pixels

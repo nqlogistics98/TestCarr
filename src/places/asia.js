@@ -1054,7 +1054,7 @@ function greatwallInit(assets, kit) {
   P.forest('pine', { species: 'redpine', h: 8 });
   P.forest('persimmon', { species: 'persimmon', h: 5.2 });
   P.forest('willow', { species: 'willow', h: 7.5 });
-  P.tuft('grass', { clump: 'tussock', h: 0.72, w: 0.42, tint: '#dcc89c' });
+  P.tuft('grass', { clump: 'tussock', h: 0.7, w: 0.42, tint: '#c2a878' });
   P.forest('bush', { species: 'autumnbush', h: 1.25, w: 1.1 });
   P.add('rock', (b) => {
     const r = kit.rng(16), geo = new THREE.IcosahedronGeometry(1, 1), p = geo.attributes.position;

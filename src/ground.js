@@ -420,6 +420,20 @@ const FRAG_MAIN = /* glsl */`
     alb *= .7 + .6 * (nB.r * .55 + nC.g * .45);
     alb *= mix(vec3(1.), vec3(1.24, 1.04, .7), smoothstep(.5, .74, nC.r * .6 + nA.g * .4) * plants * .7);
     alb *= mix(vec3(1.), vec3(.78, .88, .8), smoothstep(.55, .76, nB.g * .7 + nF * .3) * plants * .75);
+    // from a distance a slope shows ribs, ledges and hollows far larger than its own grain: the joints of
+    // the fractured rock scan, read large over the face of the hill
+    float relief = slant * smoothstep(25., 90., dist);
+    if (relief > .01) {
+      vec3 m = textureGrad(uGN, vec3(vec2(P.y, vWY * 1.7) / 60. + nB.g * .2, 8.), vec2(Px.y, Yx * 1.7) / 60., vec2(Py.y, Yy * 1.7) / 60.).rgb;
+      dn += vec3(0., m.y * 2. - 1., -(m.x * 2. - 1.)) * relief * 1.5;
+      alb *= 1. + (m.z - .5) * relief * .45;
+    }
+    // dry hills are freckled with thorn scrub, thickest in the gullies
+    float parched = vWarm * slant * smoothstep(30., 70., dist) * (1. - steep);
+    if (parched > .01) {
+      float bush = smoothstep(.7, .82, texture2D(uGNoise, P / 135. + .83).b * .75 + nF * .25);
+      alb *= mix(vec3(1.), vec3(.42, .5, .36), bush * min(1., parched * 1.6));
+    }
     // tussocks and hollows, still read where the single plants are too far off to draw
     float tuft = texture2D(uGNoise, P / 90. + .19).b - .5;
     alb *= 1. + tuft * plants * .55 * smoothstep(14., 45., dist);

@@ -129,8 +129,14 @@ function paintAtlas(tex, S, layers) {
       fill(g, '#6b462c', 0, 0, w, h);
     },
     concrete: (w, h) => {
-      g.drawImage(tex.concrete.image, 0, 0, w, h);
-      fill(g, 'rgba(205,203,198,.4)', 0, 0, w, h);
+      // the scan's big dark stains, repeated every three metres, read as blotches pasted on the walls:
+      // keep only a breath of them under cast panels with their tie holes
+      fill(g, '#c9c7c0', 0, 0, w, h);
+      g.globalAlpha = 0.2; g.drawImage(tex.concrete.image, 0, 0, w, h); g.globalAlpha = 1;
+      speckle(g, w, h, 900, 'rgba(255,255,255,.1)', 'rgba(70,66,60,.08)', 17);
+      for (const y of [0, h / 2]) fill(g, 'rgba(60,58,54,.22)', 0, y, w, 1.5);
+      fill(g, 'rgba(60,58,54,.18)', 0, 0, 1.5, h);
+      for (const x of [w * 0.25, w * 0.75]) for (const y of [h * 0.25, h * 0.75]) fill(g, 'rgba(45,42,38,.35)', x - 2, y - 2, 4, 4);
       relief('concrete', w, h);
     },
     brick: (w, h) => { g.drawImage(tex.brick.image, 0, 0, w, h); fill(g, 'rgba(210,180,160,.15)', 0, 0, w, h); relief('brick', w, h); },
@@ -598,7 +604,8 @@ const KIT_SURFACE = `
     float streak = smoothstep(0.55, 0.9, kNoise(vec2((vLocal.x + vLocal.z) * 3.7, vLocal.y * 0.3))) * wallMask;
     float patchy = kNoise(vLocal.xz * 0.13 + vec2(vLocal.y * 0.09, kSeed * 0.31));
     diffuseColor.rgb *= (1.0 - 0.36 * grime) * (1.0 - 0.14 * streak) * (0.9 + 0.2 * patchy);
-    diffuseColor.rgb *= 0.58 + 0.42 * vAO;
+    diffuseColor.rgb *= 0.72 + 0.28 * vAO;
+    kAo = 0.34 + 0.66 * vAO;
     roughnessFactor = mix(roughnessFactor, 1.0, grime * 0.6);
   }
 `;
@@ -825,7 +832,9 @@ function bakeAO(parts, cell = 0.3, reach = 2.4) {
   for (const g of parts) for (let i = 0; i < g.p.length; i++) { lo[i % 3] = Math.min(lo[i % 3], g.p[i]); hi[i % 3] = Math.max(hi[i % 3], g.p[i]); }
   lo[1] = Math.max(lo[1], -1);
   const size = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / cell) + 3);
-  const grid = new Uint8Array(size[0] * size[1] * size[2]);
+  // one grid of the masonry and one with the clutter as well: air conditioners and pipes shade each
+  // other, but baked into a wall's sparse corners they would leave metre-wide dark stains
+  const solidGrid = new Uint8Array(size[0] * size[1] * size[2]), grid = new Uint8Array(solidGrid.length);
   const index = (x, y, z) => {
     const i = Math.floor((x - lo[0]) / cell) + 1, j = Math.floor((y - lo[1]) / cell) + 1, k = Math.floor((z - lo[2]) / cell) + 1;
     return i < 0 || j < 0 || k < 0 || i >= size[0] || j >= size[1] || k >= size[2] ? -1 : i + size[0] * (j + size[1] * k);
@@ -840,7 +849,7 @@ function bakeAO(parts, cell = 0.3, reach = 2.4) {
           let s = i / nu, r = j / nv;
           if (s + r > 1) { s = 1 - s; r = 1 - r; }
           const at = index(g.p[a] + u[0] * s + v[0] * r, g.p[a + 1] + u[1] * s + v[1] * r, g.p[a + 2] + u[2] * s + v[2] * r);
-          if (at >= 0) grid[at] = 1;
+          if (at >= 0) { grid[at] = 1; if (g === parts[0]) solidGrid[at] = 1; }
         }
       }
     }
@@ -851,6 +860,7 @@ function bakeAO(parts, cell = 0.3, reach = 2.4) {
     return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)];
   });
   return parts.map((g) => {
+    const shading = g === parts[0] ? solidGrid : grid;
     const ao = new Uint8Array(g.p.length / 3), memo = new Map();
     for (let i = 0; i < ao.length; i++) {
       const p = [g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2]], n = [g.n[i * 3], g.n[i * 3 + 1], g.n[i * 3 + 2]];
@@ -866,7 +876,7 @@ function bakeAO(parts, cell = 0.3, reach = 2.4) {
           const d = [0, 1, 2].map((k) => tx[k] * x + ty[k] * y + n[k] * z);
           for (let step = 0.42; step < reach; step += cell) {
             const at = index(p[0] + d[0] * step + n[0] * 0.12, p[1] + d[1] * step + n[1] * 0.12, p[2] + d[2] * step + n[2] * 0.12);
-            if (at >= 0 && grid[at]) { shut += 1 - (step / reach) * 0.7; break; }
+            if (at >= 0 && shading[at]) { shut += 1 - (step / reach) * 0.7; break; }
           }
         }
         value = Math.round(255 * Math.max(0.25, 1 - (shut / rays.length) * 1.05));
@@ -974,8 +984,8 @@ function shutters(B, f, x, y, w, h, win, name) {
   for (const [a, b] of [[xa - sw, xa - 0.02], [xb + 0.02, xb + sw]]) B.rect(f, a, ya, b, yb, name, {}, 0.07);
 }
 
-function medHouse(T, v) {
-  const B = new Build(T), w = [9, 7.6, 11, 6.2][v], d = 7, floors = [2, 3, 2, 3][v], fh = 3.05, H = floors * fh;
+function medHouse(T, v, e = 0) {
+  const B = new Build(T), w = [9, 7.6, 11, 6.2][v], d = 7, floors = [2, 3, 2, 3][v] + e, fh = 3.05, H = floors * fh;
   const shut = ['shutGreen', 'shutBlue', 'shutBrown', 'shutGreen'][v];
   B.box(-w / 2 - 0.2, -6, -d / 2 - 0.2, w / 2 + 0.2, 0.05, d / 2 + 0.2, 'rubble', col('#c4b8a2'));
   const f = B.face(V(-w / 2, 0, d / 2), V(1, 0, 0)), bays = Math.round(w / 2.5), bw = w / bays;
@@ -1043,8 +1053,8 @@ function awning(B, x0, x1, y, z, out, color) {
   B.screen(V(x0, y - 0.24, z + out), V(x1, y - 0.24, z + out), 0.25, 'awning', o, 1.6);
 }
 
-function haussmann(T, v) {
-  const B = new Build(T), w = 15.9, d = 12, gh = 4.5, fh = 3.1, floors = 5, H = gh + floors * fh, z = d / 2;
+function haussmann(T, v, e = 0) {
+  const B = new Build(T), w = 15.9, d = 12, gh = 4.5, fh = 3.1, floors = 5 + e, H = gh + floors * fh, z = d / 2;
   const f = B.face(V(-w / 2, 0, z), V(1, 0, 0)), bw = w / 4;
   const awn = [['#a33b34', '#2f5d48'], ['#27406a', '#8c2f3b'], ['#35654f', '#b07a2a']][v];
   const shops = [['shopA', 'shopB', 'doorArch', 'shopA'], ['shopB', 'doorArch', 'shopA', 'shopB'], ['shopA', 'shopA', 'shopB', 'doorArch']][v];
@@ -1071,7 +1081,7 @@ function haussmann(T, v) {
   for (let j = 0; j < floors; j++) {
     const y = gh + j * fh;
     for (let i = 0; i < n; i++) B.bay(f, i * ww, y, ww, fh, 'winHaus', WALL, 0.24);
-    if (j === 1 || j === 4) { // the two long iron balconies
+    if (j === 1 || j === floors - 1) { // the two long iron balconies
       B.box(-w / 2, y - 0.16, z, w / 2, y + 0.02, z + 0.62, 'white', trim, { bottom: true, back: false });
       B.screen(V(-w / 2, y + 0.02, z + 0.6), V(w / 2, y + 0.02, z + 0.6), 0.98, 'railIron');
     } else {
@@ -1107,7 +1117,7 @@ function haussmann(T, v) {
     const y = gh + j * fh;
     for (let i = 0; i < n; i++) {
       D.slab(f, i * ww + u0 * ww - 0.11, y + v1 * fh + 0.02, i * ww + u1 * ww + 0.11, y + v1 * fh + 0.17, 0, 0.13, 'white', sill);
-      if (j === 2 && (i + v) % 3 === 1) D.screen(f.at(i * ww + u0 * ww, y + 0.1, 0.16), f.at(i * ww + u1 * ww, y + 0.1, 0.16), 0.34, 'flowers', {}, 1);
+      if (j === 2 && (i + v + e) % 3 === 1) D.screen(f.at(i * ww + u0 * ww, y + 0.1, 0.16), f.at(i * ww + u1 * ww, y + 0.1, 0.16), 0.34, 'flowers', {}, 1);
     }
   }
   for (let x = 0.2; x < w - 0.2; x += 0.6) D.slab(f, x, H - 0.17, x + 0.24, H, 0, 0.42, 'white', sill);
@@ -1291,17 +1301,17 @@ function fence(T) {
   return prefab(B);
 }
 
-function jpHouse(T, v) {
-  const B = new Build(T), w = [8.4, 7.2, 9.4][v], d = 8, fh = 2.85, H = 2 * fh, z = d / 2;
+function jpHouse(T, v, e = 0) {
+  const B = new Build(T), w = [8.4, 7.2, 9.4][v], d = 8, fh = 2.85, floors = 2 + e, H = floors * fh, z = d / 2;
   B.box(-w / 2 - 0.1, -5, -z - 0.1, w / 2 + 0.1, 0.05, z + 0.1, 'concrete', col('#b8b5ae'));
   const f = B.face(V(-w / 2, 0, z), V(1, 0, 0)), bw = w / 2;
   B.bay(f, v === 1 ? bw : 0, 0, bw, fh, 'winJp', WALL, 0.14);
   const dx = v === 1 ? 0 : bw;
   B.wall(f, dx, 0, dx + bw, fh, 'siding', WALL);
   B.rect(f, dx + bw * 0.3, 0, dx + bw * 0.62, 2.2, 'door', {}, 0.04);
-  for (let i = 0; i < 2; i++) B.bay(f, i * bw, fh, bw, fh, 'winJp', WALL, 0.14);
+  for (let j = 1; j < floors; j++) for (let i = 0; i < 2; i++) B.bay(f, i * bw, j * fh, bw, fh, 'winJp', WALL, 0.14);
   for (const s of [B.face(V(w / 2, 0, z), V(0, 0, -1)), B.face(V(-w / 2, 0, -z), V(0, 0, 1))]) {
-    for (let j = 0; j < 2; j++) {
+    for (let j = 0; j < floors; j++) {
       B.wall(s, 0, j * fh, 2.5, (j + 1) * fh, 'siding', WALL);
       B.bay(s, 2.5, j * fh, 3, fh, 'winJp', WALL, 0.12);
       B.wall(s, 5.5, j * fh, d, (j + 1) * fh, 'siding', WALL);
@@ -1313,7 +1323,11 @@ function jpHouse(T, v) {
   // tiled eave over the ground floor, then the balcony
   B.quad(V(-w / 2 - 0.4, fh - 0.25, z + 0.95), V(w / 2 + 0.4, fh - 0.25, z + 0.95), V(w / 2 + 0.4, fh + 0.2, z), V(-w / 2 - 0.4, fh + 0.2, z), 'kawara');
   B.quad(V(-w / 2 - 0.4, fh + 0.15, z), V(w / 2 + 0.4, fh + 0.15, z), V(w / 2 + 0.4, fh - 0.33, z + 0.95), V(-w / 2 - 0.4, fh - 0.33, z + 0.95), 'white', col('#4a443c'));
-  B.screen(V(-w / 2, fh + 0.22, z + 0.5), V(w / 2, fh + 0.22, z + 0.5), 0.85, 'railIron');
+  if (floors > 1) B.screen(V(-w / 2, fh + 0.22, z + 0.5), V(w / 2, fh + 0.22, z + 0.5), 0.85, 'railIron');
+  if (floors > 2) { // the third floor's own little balcony
+    B.box(-w / 2, 2 * fh - 0.12, z, w * 0.1, 2 * fh, z + 0.7, 'concrete', col('#cfccc4'), { bottom: true });
+    B.screen(V(-w / 2, 2 * fh, z + 0.68), V(w * 0.1, 2 * fh, z + 0.68), 0.9, 'railIron');
+  }
   B.roof('x', 0, H, 0, w, d, 1.75, 0.75, 'kawara', v === 2 ? col('#a8c0d8') : {}, 'siding', WALL);
   B.box(-w / 2 - 0.75, H + 1.66, -0.2, w / 2 + 0.75, H + 1.95, 0.2, 'kawara', col('#8d949c'), { cw: 1.5 });
   // block wall with a gap for the gate
@@ -1332,6 +1346,29 @@ function jpHouse(T, v) {
   tvAntenna(D, w * 0.22, H + 1.8, 0, 1.4);
   return prefab(B);
 }
+
+// a lean-to added against the side of a house: a store, a kitchen, a workshop
+function annex(T, v) {
+  const [wall, roof, tint, w, d] = [['siding', 'kawara', {}, 2.6, 4.2], ['corrugated', 'tin', col('#8d9499'), 3, 4], ['plaster', 'terracotta', {}, 2.8, 4.4]][v];
+  const B = new Build(T), x = w / 2, z = d / 2, low = 2.45, high = 3.15;
+  B.box(-x, -5, -z, x, low, z, wall, WALL, { top: false });
+  for (const [f, len] of [[B.face(V(x, 0, z), V(0, 0, -1)), d], [B.face(V(-x, 0, -z), V(0, 0, 1)), d]]) {
+    B.rect(f, len * 0.35, 1, len * 0.35 + 1, 2, v === 0 ? 'winJp' : 'winCorr', { tint: 1, cell: B.nextCell() }, 0.02);
+  }
+  B.rect(B.face(V(-x, 0, z), V(1, 0, 0)), w * 0.5 - 0.5, 0, w * 0.5 + 0.5, 2.15, 'door', {}, 0.03);
+  B.tri(V(x, low, z), V(x, low, -z), V(x, high, -z), wall, WALL);
+  B.tri(V(-x, low, -z), V(-x, low, z), V(-x, high, -z), wall, WALL);
+  B.quad(V(x, low, -z), V(-x, low, -z), V(-x, high, -z), V(x, high, -z), wall, WALL);
+  const a = V(-x - 0.2, low - 0.08, z + 0.35), b = V(x + 0.2, low - 0.08, z + 0.35), c = V(x + 0.2, high + 0.06, -z - 0.1), e = V(-x - 0.2, high + 0.06, -z - 0.1);
+  B.sheet(a, b, c, e, roof, tint);
+  B.quad(b.clone().setY(b.y - 0.1), a.clone().setY(a.y - 0.1), e.clone().setY(e.y - 0.1), c.clone().setY(c.y - 0.1), 'timber', col('#5a4634'));
+  B.quad(a.clone().setY(a.y - 0.1), b.clone().setY(b.y - 0.1), b, a, 'white', col('#4d5054'));
+  downpipe(B.detail, x - 0.1, z + 0.06, low);
+  return prefab(B);
+}
+// one alternative build for some house types, and the lean-to each region builds
+const OTHER_HEIGHT = { st_med0: 1, st_med1: -1, st_med2: 1, st_med3: -1, st_haus0: -1, st_haus1: 1, st_jp0: -1, st_jp2: 1, st_isle1: -1, st_isle3: 1, st_isle5: 1 };
+const LEAN_TO = [[/^st_jp/, 'st_annex0', 0.45], [/^st_isle/, 'st_annex1', 0.4], [/^st_med/, 'st_annex2', 0.4]];
 
 function utilityPole(T) {
   const B = new Build(T), grey = col('#a8a49b'), steel = col('#55585e');
@@ -1534,11 +1571,11 @@ function vending(T, hex) {
   return prefab(B);
 }
 
-function isHouse(T, variant) {
+function isHouse(T, variant, e = 0) {
   // 4 and 5 are houses 1 and 3 with a shop sign
   const v = variant < 4 ? variant : variant === 4 ? 1 : 3;
-  const [w, floors, axis, roofColor] = [[7.6, 2, 'x', '#c0483a'], [9.4, 2, 'x', '#6d7378'], [6.8, 2, 'z', '#4b7a5a'], [8.2, 1, 'z', '#8a3b34']][v];
-  const B = new Build(T), d = 7, fh = 2.8, H = floors * fh, z = d / 2, white = col('#f3f2ee');
+  const [w, base, axis, roofColor] = [[7.6, 2, 'x', '#c0483a'], [9.4, 2, 'x', '#6d7378'], [6.8, 2, 'z', '#4b7a5a'], [8.2, 1, 'z', '#8a3b34']][v];
+  const floors = base + e, B = new Build(T), d = 7, fh = 2.8, H = floors * fh, z = d / 2, white = col('#f3f2ee');
   B.box(-w / 2 - 0.08, -5, -z - 0.08, w / 2 + 0.08, 0.35, z + 0.08, 'concrete', col('#6e6b66'));
   const windowed = (f, x, y, bw) => {
     B.bay(f, x, y, bw, fh, 'winCorr', WALL, 0.1);
@@ -2448,7 +2485,7 @@ export function initStructures(assets) {
   // buildings are modelled on first use and merged into each chunk
   const defs = {};
   const define = (name, fn, { footprint = true } = {}) => { defs[`st_${name}`] = { fn, footprint }; };
-  const many = (name, n, fn) => { for (let i = 0; i < n; i++) define(`${name}${i}`, () => fn(T, i)); };
+  const many = (name, n, fn) => { for (let i = 0; i < n; i++) define(`${name}${i}`, (e) => fn(T, i, e)); };
   many('med', 4, medHouse);
   many('haus', 3, haussmann);
   many('deco', 3, artDeco);
@@ -2457,6 +2494,7 @@ export function initStructures(assets) {
   many('tokyo', 8, tokyoBuilding);
   many('isle', 6, isHouse);
   many('turf', 2, turfHouse);
+  many('annex', 3, annex);
   define('church', () => church(T)); define('barn', () => barn(T)); define('pagoda', () => pagoda(T));
   define('fence', () => fence(T), { footprint: false }); define('pole', () => utilityPole(T));
   define('torii', () => roadTorii(T), { footprint: false }); define('seatorii', () => seaTorii(T), { footprint: false });
@@ -2466,13 +2504,14 @@ export function initStructures(assets) {
   define('tank', () => waterTank(T), { footprint: false }); define('antenna', () => antenna(T), { footprint: false });
 
   const cache = new Map();
-  const made = (name) => {
-    let p = cache.get(name);
+  const made = (name, storeys = 0) => {
+    const key = storeys ? `${name}|${storeys}` : name;
+    let p = cache.get(key);
     if (!p) {
       const { fn, footprint } = defs[name];
-      p = fn();
+      p = fn(storeys);
       if (!footprint) p.foot = null;
-      cache.set(name, p);
+      cache.set(key, p);
     }
     return p;
   };
@@ -2869,6 +2908,7 @@ export function initStructures(assets) {
       const bodies = [], details = [], shadow = { pos: [], col: [], idx: [] };
 
       // buildings are collected here and merged; everything else is instanced by the world
+      const last = new Map(); // the house before this one, on each side and row
       const put = (name, s, d, opts = {}) => {
         const shaft = name.startsWith('st_tower'), lobby = name === 'st_lobby', ledge = name === 'st_ledge';
         if (!shaft && !lobby && !ledge && !defs[name]) return ctx.put(name, s, d, opts);
@@ -2882,13 +2922,32 @@ export function initStructures(assets) {
         const m = stand.matrix.clone(), seed = Math.floor(noise1(s * 1.37 + d * 0.71) * 997);
         const pre = shaft ? prefab(towerShaft(T, Number(name.slice(8)), ...scale), false)
           : lobby ? prefab(towerLobby(T, ...scale), false)
-            : ledge ? prefab(ledgeBox(T, ...scale), false) : made(name);
+            : ledge ? prefab(ledgeBox(T, ...scale), false) : null;
+        // no two neighbours alike: the other height when the last one here was this very build
+        let storeys = 0;
+        if (!pre && OTHER_HEIGHT[name]) {
+          const row = `${Math.sign(d)}|${Math.round(Math.abs(d) / 14)}`, before = last.get(row);
+          const alt = noise1(s * 2.11 + d * 1.37) < 0.45 ? OTHER_HEIGHT[name] : 0;
+          storeys = before === `${name}|${alt}` ? OTHER_HEIGHT[name] - alt : alt;
+          last.set(row, `${name}|${storeys}`);
+        }
+        const built = pre || made(name, storeys);
         // weathering is measured from the foot of a building, not of each stacked part
         const ground = shaft || ledge ? floor : stand.position.y;
-        bodies.push({ g: pre.base, ao: pre.base.ao, m, color, seed, ground });
-        if (pre.detail.idx.length) details.push({ g: pre.detail, ao: pre.detail.ao, m, color, seed, ground });
-        if (pre.foot && !shaft && !ledge && Math.abs(d) < 120 && floor > -0.5 && stand.position.y - floor < 1.6) {
-          contactShadow(shadow, { foot: pre.foot, m }, ctx);
+        const place = (what, at) => {
+          bodies.push({ g: what.base, ao: what.base.ao, m: at, color, seed, ground });
+          if (what.detail.idx.length) details.push({ g: what.detail, ao: what.detail.ao, m: at, color, seed, ground });
+          if (what.foot && !shaft && !ledge && Math.abs(d) < 120 && floor > -0.5 && stand.position.y - floor < 1.6) {
+            contactShadow(shadow, { foot: what.foot, m: at }, ctx);
+          }
+        };
+        place(built, m);
+        const lean = LEAN_TO.find(([re]) => re.test(name));
+        if (lean && built.foot && Math.abs(d) < 75 && noise1(s * 5.3 + d * 0.9) < lean[2]) {
+          const other = made(lean[1]), side = noise1(s * 3.7 + d) < 0.5 ? -1 : 1;
+          const [x0, x1, z0, z1] = built.foot, [a0, a1] = other.foot || [-1.4, 1.4];
+          const x = side < 0 ? x0 - a1 + 0.1 : x1 - a0 - 0.1;
+          place(other, m.clone().multiply(new THREE.Matrix4().makeTranslation(x, 0, z0 + 2.2 + noise1(s + d * 7) * Math.max(0, z1 - z0 - 5.5))));
         }
         return undefined;
       };

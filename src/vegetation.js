@@ -70,7 +70,7 @@ const TRANSLUCENCY = `#include <lights_fragment_end>
     }
   #endif`;
 
-// Cherry blossom (the atlas box x < .25, .5 < y < .75, see tools/impostors.mjs). Petals are thin,
+// Cherry blossom (the atlas box x < 1024, 1024 <= y < 1536, see tools/impostors.mjs). Petals are thin,
 // so light comes through into the shaded side of the crown; and blue sky or moonlight on pink must
 // never read as purple: in shade and at night blossom looks pale pink to pearl grey.
 const BLOSSOM_PARS = /* glsl */ `
@@ -149,7 +149,7 @@ export function plantMaterial(opts, { leaves = false, fade = false, cherry = fal
         .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${BLOSSOM_PARS}`)
         // a card seen edge on would draw a hard line across the crown: let it melt away
         .replace('#include <alphatest_fragment>', `
-          float blossom = step(vMapUv.x, .25) * step(.5, vMapUv.y) * step(vMapUv.y, .75);
+          float blossom = step(vMapUv.x, .25) * step(${(1024 / atlas.height).toFixed(5)}, vMapUv.y) * step(vMapUv.y, ${(1536 / atlas.height).toFixed(5)});
           {
             vec3 flatN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
             diffuseColor.a *= smoothstep(.02, mix(.13, .3, blossom), abs(dot(flatN, normalize(vViewPosition))));
@@ -1181,8 +1181,8 @@ const LEAFY = {
   // columnar poplars, green or turned
   poplar: [[['birch'], [1.05, 1.1, 0.85]], [['birch'], [0.9, 1.02, 0.8]], [['ginkgo'], [1.02, 1, 0.9]], [['ginkgo', 'ginkgo_b'], [1.1, 0.9, 0.7]]].map(([cell, tint], i) => (
     { fork: 0.08 + (i % 2) * 0.03, spread: 0.15, crown: 0.53, high: 0.46, limbs: 9, cell, cards: 430, size: 0.12, tint, trunkR: 0.02, twisty: 0.008, core: 0.6, bark: [1.7, 1.6, 1.4] })),
-  // jacaranda in November and May: a violet cloud with a little ferny green
-  jacaranda: [0, 1].map((i) => ({ fork: 0.25 + i * 0.04, spread: 0.6 - i * 0.05, crown: 0.67, high: 0.28, limbs: 7, cell: ['bract'], cards: 260, size: 0.15, tint: [0.42 + i * 0.1, 1.9, 2.4], trunkR: 0.033, twisty: 0.06, core: 0.55, squash: 0.6, pick: (at, rnd) => (rnd() < 0.12 ? 'airy' : 'bract') })),
+  // jacaranda in November and May: loose lilac-blue heads of bells on an open, spreading crown
+  jacaranda: [0, 1].map((i) => ({ fork: 0.25 + i * 0.04, spread: 0.6 - i * 0.05, crown: 0.67, high: 0.28, limbs: 7, cell: ['jacaranda'], cards: 250, size: 0.19, tint: i ? [1.12, 1.05, 1.1] : [1, 1, 1.06], trunkR: 0.033, twisty: 0.06, core: 0.62, squash: 0.6 })),
   mangrove: [
     { fork: 0.22, spread: 0.55, crown: 0.6, high: 0.32, limbs: 6, cell: ['broad_b', 'broad_a'], cards: 260, size: 0.17, tint: [0.86, 1.02, 0.74], trunkR: 0.03, extra: stiltRoots },
     { fork: 0.18, spread: 0.6, crown: 0.54, high: 0.34, limbs: 7, cell: ['broad_b', 'bush'], cards: 280, size: 0.17, tint: [0.92, 1.1, 0.8], trunkR: 0.03, extra: stiltRoots },
@@ -1437,12 +1437,140 @@ const ADOPT = {
   lx_jaca: { species: 'jacaranda' },
   // dry desert tufts
   jp_dry: { clump: 'tussock', tint: '#c4b498' }, cp_dry: { clump: 'tussock', tint: '#c8bc9c' }, wr_tuft: { clump: 'tussock', tint: '#d0b890' }, du_tuft: { clump: 'tussock', tint: '#d4c094' },
+  ts_rose: { species: 'azalea', group: 'red' }, cp_vine: { species: 'autumnbush' },
+  // flower and rice tufts that were loose triangles
+  ag_mustard: { clump: 'yellow', w: 0.62 }, ag_marigold: { clump: 'yellow', tint: '#ffaa48', w: 0.55 }, np_marigold: { clump: 'yellow', tint: '#ffaa48', w: 0.62 },
+  kl_rice: { clump: 'rice', tint: '#f2ffd4', w: 0.62 }, np_rice: { clump: 'rice', tint: '#ffe890', w: 0.62 },
   // Hội An (example.js): water coconut, betel palms, bananas, bamboo and the paddies
   vn1_nypa0: { species: 'nypa', tint: '#b4c29c' }, vn1_nypa1: { species: 'nypa', tint: '#b4c29c' }, vn1_nypa2: { species: 'nypa', tint: '#b4c29c' },
   vn1_nypamid0: { species: 'nypa', tint: '#b4c29c' }, vn1_nypamid1: { species: 'nypa', tint: '#b4c29c' }, vn1_nypafar: { species: 'nypa', tint: '#a8b890', lod: 1.8 },
   vn1_areca: { species: 'areca' }, vn1_banana: { species: 'banana' }, vn1_bamboo0: { species: 'bamboo' }, vn1_bamboo1: { species: 'bamboo' },
   vn1_rice: { clump: 'grass_a', h: 0.46, w: 0.85, tint: '#e6ffaa' },
 };
+
+/* ---------- field crops, flower beds and heath ---------- */
+// Packs that draw their fields with flat triangles or painted sheets are recognised by part name; the
+// forest builds each part again from photographed-looking plant cards, over the same ground.
+const CROPS = {
+  ts_sun: { crop: 'sun' }, pv_sun: { crop: 'sun', seed: 3 },
+  pv_lav: { crop: 'lav' }, pv_lav2: { crop: 'lav', seed: 5 }, pv_lavfar: { crop: 'lavblock' },
+  ts_wheat: { crop: 'wheat' }, pv_wheat: { crop: 'wheat', seed: 2 }, ts_wheatbig: { crop: 'wheat', size: 7, seed: 4 },
+  ts_vine: { crop: 'vine', keep: true },
+  eut_bed: { crop: 'bed' }, eut_bedfar: { crop: 'bedfar' },
+  eut_bloom0: { crop: 'bloom', colour: '#d8141f' }, eut_bloom1: { crop: 'bloom', colour: '#ffc800', seed: 2 }, eut_bloom2: { crop: 'bloom', colour: '#ee5f96', seed: 3 },
+  enh_heather: { crop: 'heather' },
+};
+
+// One part's worth of plants. `far` is the lighter patch that takes over further off.
+function cropGeometry({ crop, size, seed = 1, colour }, far) {
+  const b = new Builder(), dye = [], rnd = random(seed * 31 + crop.length);
+  const own = colour && new THREE.Color(colour);
+  // a card standing (or, for `flat`, lying) at x, z; returns nothing, fills the builder
+  const add = (cell, x, z, h, w, yaw, { y = -0.05, dyed = 0, tint = [1, 1, 1], flat = false, lean = 0.08, give = 1 } = {}) => {
+    const first = b.p.length / 3, phase = rnd();
+    if (flat) card(b, cell, V(x, y, z + h / 2), V(0, 0, -1), h, w, { face: UP, tint, rows: 1 });
+    else card(b, cell, V(x, y, z), V(rnd.range(-lean, lean), 1, rnd.range(-lean, lean)), h, w, { face: dirFrom(yaw, 0), tint, rows: 1 });
+    for (let i = first; i < b.p.length / 3; i++) {
+      const t = flat ? 0 : clamp01((b.p[i * 3 + 1] - y) / h);
+      // shaded down among the stems, light on top; lit as ground cover, not as a wall
+      const k = flat ? 1 : lerp(0.66, 1.08, t);
+      for (let c = 0; c < 3; c++) b.c[i * 3 + c] *= k;
+      b.n.splice(i * 3, 3, 0, 1, 0);
+      b.s.splice(i * 4, 4, t * t * h * 0.9 * give, 0, t * h * 0.5 * give, phase);
+      dye[i] = dyed;
+    }
+  };
+  const grid = (cols, rows, wide, deep, jitter, plant) => {
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        plant(((i + 0.5) / cols - 0.5) * wide + rnd.range(-jitter, jitter), ((j + 0.5) / rows - 0.5) * deep + rnd.range(-jitter, jitter), i, j);
+      }
+    }
+  };
+  const face = Math.PI / 2; // local +z
+  if (crop === 'sun') {
+    grid(far ? 2 : 3, far ? 3 : 4, 2.4, 2.4, 0.22, (x, z) => {
+      const h = rnd.range(1.3, 1.75), cell = rnd() < 0.3 ? 'sunflower_b' : 'sunflower', yaw = face + rnd.range(-0.45, 0.45);
+      add(cell, x, z, h, h * (far ? 0.66 : 0.5), yaw, { give: 0.5, tint: shade(rnd, [1, 1, 1], 0.08) });
+      if (!far) add(cell, x + rnd.range(-0.2, 0.2), z + rnd.range(-0.2, 0.2), h * 0.88, h * 0.44, yaw + Math.PI / 2, { give: 0.5, tint: shade(rnd, [0.92, 0.96, 0.9], 0.08) });
+    });
+  } else if (crop === 'lav') {
+    const n = far ? 7 : 12;
+    for (let i = 0; i < n; i++) {
+      const x = -3 + ((i + 0.5) * 6) / n + rnd.range(-0.1, 0.1), h = rnd.range(0.62, 0.8), tint = shade(rnd, [1, 1, 1], 0.14);
+      add('lavender', x, rnd.range(-0.1, 0.1), h, h * (far ? 1.7 : 1.45), face + rnd.range(-0.5, 0.5), { tint });
+      if (!far) add('lavender', x, rnd.range(-0.1, 0.1), h * 0.92, h * 1.3, rnd.range(-0.5, 0.5), { tint });
+    }
+  } else if (crop === 'lavblock') {
+    for (let r = -5.25; r <= 5.3; r += 1.75) {
+      for (let i = 0; i < 7; i++) {
+        const x = -5.22 + i * 1.74 + rnd.range(-0.15, 0.15), tint = shade(rnd, [1, 1, 1], 0.14);
+        add('lavender', x, r, 0.72, 1.9, face, { tint });
+        if (i % 2 === 0) add('lavender', x, r, 0.66, 1.1, 0, { tint });
+      }
+    }
+  } else if (crop === 'wheat') {
+    const wide = size || 3.2, n = size ? 7 : 4;
+    grid(n, n, wide, wide, wide / n / 2.5, (x, z) => {
+      const h = rnd.range(0.62, 0.82) * (size ? 1.1 : 1), yaw = rnd.range(0, 3.14), tint = shade(rnd, [1, 1, 0.96], 0.1);
+      add('wheat', x, z, h, h * 0.9, yaw, { tint });
+      if (!far) add('wheat', x, z, h * 0.92, h * 0.85, yaw + 1.57, { tint });
+    });
+  } else if (crop === 'vine') {
+    // a trained hedge of lobed leaves along the wires, running along x, open below
+    const n = far ? 6 : 17;
+    for (let i = 0; i < n; i++) {
+      const x = -1.9 + ((i + 0.5) / n) * 3.8 + rnd.range(-0.12, 0.12), s = rnd.range(0.62, 0.85) * (far ? 1.45 : 1);
+      add('plane', x, rnd.range(-0.14, 0.14), s, s, face + rnd.range(-0.9, 0.9), { y: rnd.range(0.38, 0.72), tint: shade(rnd, [0.82, 1, 0.55], 0.16), lean: 0.3, give: 0.3 });
+    }
+  } else if (crop === 'bed' || crop === 'bedfar' || crop === 'bloom') {
+    const bed = crop !== 'bloom', light = far || crop === 'bedfar';
+    // the cups take the planting's colour (or their own); leaves and stems stay green
+    const head = own ? [own.r * 1.5, own.g * 1.5, own.b * 1.5] : [1.35, 1.35, 1.35], dyed = own ? 0 : 1;
+    const clump = (x, z, cards) => {
+      const h = rnd.range(0.44, 0.52), yaw = rnd.range(0, 3.14);
+      for (let k = 0; k < cards; k++) {
+        add('tulip_leaf', x, z, h, h * 0.75, yaw + k * 1.57, { lean: 0.03 });
+        add('tulip_head', x, z, h, h * 0.75, yaw + k * 1.57, { tint: shade(rnd, head, 0.08), dyed, lean: 0.03 });
+      }
+    };
+    if (!bed) grid(3, 3, 1.5, 1.5, 0.14, (x, z) => clump(x, z, 1));
+    else {
+      // the mass of bloom: heads packed close, seen from above between the standing flowers
+      grid(2, light ? 3 : 6, 2.1, 7.9, 0, (x, z) => add('tulip_top', x, z, light ? 2.66 : 1.34, 1.1, 0, { y: light ? 0.35 : 0.33, flat: true, dyed, tint: shade(rnd, head, 0.05) }));
+      if (light) grid(2, 5, 2.0, 7.8, 0.12, (x, z, i) => { add('tulip_leaf', x + (i ? 0.1 : -0.1), z, 0.46, 0.9, rnd.range(-0.3, 0.3)); add('tulip_head', x + (i ? 0.1 : -0.1), z, 0.46, 0.9, rnd.range(-0.3, 0.3), { dyed, tint: head }); });
+      else grid(4, 15, 2.1, 7.8, 0.14, (x, z) => clump(x, z, 1));
+    }
+  } else if (crop === 'heather') {
+    for (let i = 0; i < (far ? 3 : 5); i++) {
+      const a = i * 2.4, r = i ? rnd.range(0.2, 0.5) : 0, h = rnd.range(0.26, 0.4);
+      add('heather', Math.cos(a) * r, Math.sin(a) * r, h, h * 2, rnd.range(0, 3.14), { tint: shade(rnd, [0.95, 0.95, 0.95], 0.16) });
+    }
+  }
+  const g = b.build();
+  g.setAttribute('aDye', new THREE.Float32BufferAttribute(Array.from({ length: b.p.length / 3 }, (_, i) => dye[i] || 0), 1));
+  return g;
+}
+
+// Keeps a part's posts and wires (every group but the last, which is its painted foliage) and puts
+// the new cards in the foliage's place.
+function withPosts(part, cards) {
+  const solid = part.groups.slice(0, -1).reduce((n, g) => n + g.count, 0);
+  const g = new THREE.BufferGeometry(), own = cards.index ? cards.toNonIndexed() : cards;
+  const extra = own.attributes.position.count;
+  for (const name of new Set([...Object.keys(part.attributes), ...Object.keys(own.attributes)])) {
+    const a = part.attributes[name], c = own.attributes[name], size = (a || c).itemSize;
+    const out = new Float32Array((solid + extra) * size);
+    if (a) out.set(a.array.subarray(0, solid * size), 0);
+    if (c) out.set(c.array, solid * size);
+    g.setAttribute(name, new THREE.BufferAttribute(out, size));
+  }
+  g.addGroup(0, solid, 0);
+  g.addGroup(solid, extra, 1);
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  return g;
+}
 
 // Rock painted green where plants would cling to it (a 'veg' attribute, 0..1) gets real ones.
 function clinging(geometry) {
@@ -1566,9 +1694,23 @@ export class Forest {
     this.leaf = plantMaterial(cutout, { leaves: true, fade: true });
     // grass, rice and reeds that packs plant: drawn by their own instanced meshes
     this.tuft = plantMaterial({ ...cutout, envMapIntensity: 0.5 }, { leaves: true });
+    // field crops: the same, with the flower cups of a bed taking the planting's colour
+    this.crop = plantMaterial({ ...cutout, envMapIntensity: 0.5 }, { leaves: true });
+    const lit = this.crop.onBeforeCompile;
+    this.crop.onBeforeCompile = (sh) => {
+      lit(sh);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aDye;')
+        .replace('#include <color_vertex>', `#include <color_vertex>
+          #ifdef USE_INSTANCING_COLOR
+            vColor.rgb = color.rgb * mix(vec3(1.), instanceColor.rgb, aDye);
+          #endif`);
+    };
+    this.crop.customProgramCacheKey = () => 'veg2-crop';
+    this.sown = new Map();
     this.woodDepth = Object.fromEntries(Object.keys(wood).map((k) => [k, depthMaterial()]));
     this.leafDepth = depthMaterial();
-    this.materials = [...Object.values(wood), this.leaf, this.tuft];
+    this.materials = [...Object.values(wood), this.leaf, this.tuft, this.crop];
 
     this.variants = [];
     this.species = {};
@@ -1839,9 +1981,10 @@ export class Forest {
       root.userData.plants = [];
       for (const mesh of root.children.filter((m) => m.isMesh)) {
         const geometry = mesh.userData.near || mesh.geometry;
-        const spec = geometry.userData.grows || (mesh.isInstancedMesh && ADOPT[mesh.name]);
+        const spec = geometry.userData.grows || (mesh.isInstancedMesh && (ADOPT[mesh.name] || CROPS[mesh.name]));
         const sprouts = geometry.userData.sprouts || (geometry.attributes.veg && (geometry.userData.sprouts = clinging(geometry)));
-        if (spec && mesh.isInstancedMesh) this.adopt(root, mesh, spec);
+        if (spec?.crop) this.sow(mesh, spec);
+        else if (spec && mesh.isInstancedMesh) this.adopt(root, mesh, spec);
         else if (sprouts) {
           const m = new THREE.Matrix4();
           if (mesh.isInstancedMesh) for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); this.sprout(root, sprouts, m); }
@@ -1926,6 +2069,28 @@ export class Forest {
       root.userData.plants.push(t);
     }
     root.remove(mesh);
+  }
+
+  // One field part's instances keep their places and get the crop cards for a mesh.
+  sow(mesh, spec) {
+    const posts = spec.keep && Array.isArray(mesh.material);
+    let made = this.sown.get(mesh.name);
+    if (!made) {
+      const build = (far, original) => {
+        const cards = cropGeometry(spec, far);
+        if (!posts) { cards.computeBoundingSphere(); cards.computeBoundingBox(); return cards; }
+        return withPosts(original, cards);
+      };
+      made = [build(false, mesh.userData.near || mesh.geometry), build(true, mesh.userData.lod || mesh.geometry)];
+      this.sown.set(mesh.name, made);
+    }
+    // the world swaps the two by distance, for parts that came with a lighter model
+    if (mesh.userData.lod) [mesh.userData.near, mesh.userData.lod] = made;
+    mesh.geometry = made[0];
+    mesh.material = posts ? [mesh.material[0], this.crop] : this.crop;
+    mesh.castShadow = false;
+    mesh.customDepthMaterial = undefined;
+    mesh.computeBoundingSphere();
   }
 
   tuftGeometry(cell, h, w) {

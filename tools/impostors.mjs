@@ -80,7 +80,7 @@ await boulder.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio:
 await writeFile(join(out, 'boulder_low.glb'), await io.writeBinary(boulder));
 
 /* ---------- card atlas ---------- */
-const WIDE = 4096, HIGH = 2048;
+const WIDE = 4096, HIGH = 2560;
 // name: [x, y, width, height]
 const CELLS = {
   fir_a: [0, 0, 512, 512], fir_b: [512, 0, 512, 512], fir_tip: [1024, 0, 512, 512], pine: [1536, 0, 512, 512],
@@ -97,6 +97,10 @@ const CELLS = {
   acacia: [2048, 1024, 512, 512], lemon: [2560, 1024, 512, 512], frangi: [3072, 1024, 512, 512], bract: [3584, 1024, 512, 512],
   birch: [2048, 1536, 512, 512], pipal: [2560, 1536, 512, 512], willow: [3072, 1536, 256, 512], banana: [3328, 1536, 256, 512],
   rice: [3584, 1536, 256, 512], tussock: [3840, 1536, 256, 512],
+  // bottom row: field crops, heather and jacaranda
+  sunflower: [0, 2048, 256, 512], sunflower_b: [256, 2048, 256, 512], wheat: [512, 2048, 256, 512], tulip_head: [768, 2048, 256, 512],
+  tulip_leaf: [1024, 2048, 256, 512], tulip_top: [1280, 2048, 512, 512], lavender: [1792, 2048, 512, 512], heather: [2304, 2048, 512, 512],
+  jacaranda: [2816, 2048, 512, 512],
 };
 
 const js = (await build({ entryPoints: [join(root, 'tools/impostor-page.js')], bundle: true, write: false, format: 'iife' })).outputFiles[0].text;

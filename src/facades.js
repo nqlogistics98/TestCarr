@@ -6,6 +6,8 @@
 import { scanLibrary, SCANS, SLICES, toLinear } from './facades-textures.js';
 import { VERTEX_PARS, VERTEX_MAIN, FRAGMENT_PARS, FRAGMENT_MAIN, AO_MAIN } from './facades-shader.js';
 import { dressBuilder } from './facades-geometry.js';
+import { recordShapes } from './facades-street.js';
+export { dressStreet } from './facades-street.js';
 
 // kit layer: [scan, kind, relief]   kinds: 1 wall, 2 roof, 3 painted, 4 window, 5 shop, 6 shutters,
 // 7 lattice, 8 arched window, 9 door, 10 curtain wall
@@ -32,6 +34,7 @@ function paintedTones(library, names) {
 
 export function upgradeKit(Builder, material, names, layers, library) {
   dressBuilder(Builder);
+  recordShapes(Builder, names, layers);
   Builder.prototype.layerNames = names;
   const scans = scanLibrary();
   const map = Array.from({ length: 32 }, () => [0, 1, 0, 0]);

@@ -15,3 +15,7 @@
 - Buildings after the facades upgrade: surfaces and windows are better, but shapes are still plain boxes in identical rows. Needs a shape pass (rooflines, heights, setbacks, eaves, cornices, balconies, downpipes, roof clutter, shop goods, per house variation) without cloned neighbours.
 - London double-decker in traffic is a blocky toy with blank white windows (vehicles.js).
 - sg-marina: page error 'THREE.Object3D.add: object not an instance of THREE.Object3D' (present without facades too).
+- Lisse tulips: flower heads read as flat triangles in ruled rows (europe-north pack geometry).
+- Naerøyfjord verge: identical round dark boulders in an evenly spaced row.
+- Lisboa: the calçada wave pattern reads as thick black zigzags lying on the pavement; the 25 de Abril bridge shows as two bare stone columns (it is a red steel suspension bridge).
+- Places of the second screenshot batch (pt-lisboa .. ae-dubai) log "computeBoundingSphere(): Computed radius is NaN" three times: find the pack geometry with NaN positions.

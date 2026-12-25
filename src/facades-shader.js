@@ -2,9 +2,9 @@
 // weathering, occlusion, and real openings (rooms behind the glass, shutters, doors, shop interiors).
 
 export const VERTEX_PARS = `
-attribute vec2 fex; // baked occlusion, sway in metres
+attribute vec3 fex; // baked occlusion, sway in metres, repaint strength (houses only)
 uniform float uFacTime;
-varying vec3 fLocal, fLocalN; varying float fSeed, fOcc, fCell;
+varying vec3 fLocal, fLocalN; varying float fSeed, fOcc, fCell, fPaint;
 `;
 
 export const VERTEX_MAIN = `
@@ -17,7 +17,7 @@ export const VERTEX_MAIN = `
     fSeed = 1.0 + floor(fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 4.1414))) * 43758.5453) * 97.0);
     fm = modelMatrix * instanceMatrix;
   #endif
-  fLocal = position * fsc; fLocalN = normal; fOcc = fex.x;
+  fLocal = position * fsc; fLocalN = normal; fOcc = fex.x; fPaint = fex.z;
   fCell = floor(fract(surf.x) * 1000.0 + 0.5);
   if (fex.y > 0.0) { // washing and awnings stir in the wind
     vec3 wp = (fm * vec4(position, 1.0)).xyz;
@@ -34,7 +34,7 @@ uniform vec4 uFacMap[32];   // per kit layer: scan slice, uv scale, relief, kind
 uniform vec3 uFacTone[32];  // per kit layer: the colour the pack authors expect (linear)
 uniform vec3 uFacMean[14];  // per scan: its average colour (linear)
 uniform float uFacReady;
-varying vec3 fLocal, fLocalN; varying float fSeed, fOcc, fCell;
+varying vec3 fLocal, fLocalN; varying float fSeed, fOcc, fCell, fPaint;
 
 float fHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float fNoise(vec2 p) {
@@ -230,6 +230,13 @@ if (uFacReady > 0.5) {
       float moss = foot * smoothstep(0.55, 0.8, n1) + facOcc * smoothstep(0.6, 0.85, n2) * 0.5;
       c = mix(c, c * vec3(0.55, 0.72, 0.4), moss * 0.55 * worn);
       if (seed > 0.0) c *= (0.9 + 0.2 * fHash(bid)) * mix(vec3(1.04, 1.0, 0.94), vec3(0.95, 1.0, 1.05), fHash(bid + 7.0));
+      if (seed > 0.0 && fPaint > 0.0) { // each owner chose their own wash
+        float pot = floor(fHash(bid + 11.0) * 8.0);
+        vec3 wash = pot < 1.0 ? vec3(1.0) : pot < 2.0 ? vec3(1.1, 0.94, 0.82) : pot < 3.0 ? vec3(0.84, 1.0, 1.1)
+          : pot < 4.0 ? vec3(0.8, 0.8, 0.79) : pot < 5.0 ? vec3(1.14, 1.09, 0.9) : pot < 6.0 ? vec3(0.9, 1.08, 0.91)
+          : pot < 7.0 ? vec3(1.12, 0.86, 0.84) : vec3(1.16, 1.15, 1.12);
+        c *= mix(vec3(1.0), wash, fPaint);
+      }
     } else if (kind == 2) { // roofs: odd tiles, moss, soot running down the slope
       c *= 0.78 + 0.45 * n1 + 0.16 * (n3 - 0.5);
       float moss = smoothstep(0.56, 0.78, fNoise(fLocal.xz * 0.8 + seed) * 0.7 + n3 * 0.3);
