@@ -52,12 +52,26 @@ Source parts in `wip/places/africa-oceania/` (`00-common.js` helpers, one file p
 - Desert oak (Allocasuarina), mulga and ghost gum (Uluru).
 - Breadfruit, pandanus and frangipani tree (Bora Bora).
 
-## Weak points
+## Audit round 2 (screenshots against reference photos)
 
-- Buildings are box-and-facade kit work: Camps Bay villas, Sydney CBD towers and the Cairo apartment blocks look plain up close.
-- Sphinx, Opera House and collie statue are generic low-detail renderings.
-- Distant Kata Tjuta domes and Cape Town peaks are smooth compared with the real rock.
-- The Uluru road renders near-black, darker than real outback chipseal; the Paddington street is dim in its own shade.
+`src/places/africa-oceania.js` is the source of truth: the parts in `wip/places/africa-oceania/` are
+behind it (split it again before using `assemble.sh`).
+
+| place | checked | fixed | still weak |
+|-------|---------|-------|------------|
+| tz-serengeti | plains, herds, woodland, river, kopjes, camp | river dressed with reeds, fever trees, sandbars; wildebeest coat lightened (read as black shapes) | animals are smooth and low-detail close up |
+| eg-cairo | al-Muizz, Citadel, corniche, delta, Sphinx, pyramids | Bab al-Futuh gate, sugar cane, new Sphinx, pyramids placed ahead of the drive | apartment and street blocks repeat |
+| ma-marrakech | Jemaa el-Fnaa, ramparts, Ourika, Tichka, Ait Benhaddou | fuller square with sellers and parasols, ragged roofline, hill under the village | rock slopes smooth at distance |
+| za-capetown | Bo-Kaap, Camps Bay, Chapman's Peak, Muizenberg, Cape Point | cut sandstone face and half tunnel, fishing harbour, reshaped peaks; turquoise sea and surf line at Camps Bay and Muizenberg | Camps Bay villas are large plain blocks; distant Table Mountain is smooth |
+| au-sydney | Paddington, The Rocks, bridge, quay, gardens, Bondi | far shores, towers, gardens, Norfolk pines; The Rocks now mixes sandstone, red brick gables and painted pubs; Bondi has low flats under terracotta roofs and a turquoise sea with surf | quay sandstone fronts repeat; far-shore towers are plain; Paddington dim in its own shade |
+| nz-southisland | Canterbury, Tekapo, Lindis, Wakatipu, Milford | lake-town houses; Wakatipu far shore lowered, cut into spurs, planted with pines (was one grey wall); gentler, greener Milford slope | Fiordland rock still grey and smooth where steep; Milford road very shaded |
+| au-uluru | station, dunes, Kata Tjuta, claypan, sunset | broader Kata Tjuta heads; Uluru straddled the carriageway, now lies beside the road on the sunlit side with deeper flutes and a softer glow | on narrow screens the HUD covers part of Uluru; near-black road |
+| pf-borabora | Vaitape, lagoon, bungalows, coconut grove, valley, Matira | hibiscus borders, Otemanu reshaped with ridges and crest | vegetation is low-polygon close up |
+
+`node src/places/check.mjs src/places/africa-oceania.js` passes for all eight; no console errors in the
+screenshot runs.
+
+## Not done
+
+- Frame rate, triangle and draw-call cost were not measured (software WebGL, clear weather, mostly day).
 - The engine has no ostrich species (zebra used); penguins and baboons are pack parts.
-- People and local signs are not yet in (other builders).
-- Frame rate, triangle and draw-call cost were not measured; screenshots are software WebGL at clear weather, one or two times of day per spot, not every event.

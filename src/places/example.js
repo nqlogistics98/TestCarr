@@ -167,6 +167,14 @@ function oldHouse(b, kit, v, sign, rnd, flag) {
   b.quad(V(x0, 0.12, -d / 2), V(x0, 0.12, zf), V(x0, H + 0.12, zf), V(x0, H + 0.12, -d / 2), side);
   b.quad(V(x1, 0.12, -d / 2), V(x0, 0.12, -d / 2), V(x0, H + 0.12, -d / 2), V(x1, H + 0.12, -d / 2), side);
   for (const s of [-1, 1]) b.box(s * (w / 2) - 0.16, 0.12, zf - 0.1, s * (w / 2) + 0.16, 0.95, zf + 0.1, v === 1 || v === 4 ? 'stone#8d8272' : 'plaster#a8813c');
+  // small shuttered windows in the end walls, seen wherever the neighbour is lower or missing
+  for (const s of [-1, 1]) b.at(0, 0, 0, s * Math.PI / 2, () => {
+    for (const x of [-1.6, 1.6]) {
+      const y = uf ? gf + 0.8 : 1.4;
+      b.quad(V(x - 0.45, y, w / 2 + 0.02), V(x + 0.45, y, w / 2 + 0.02), V(x + 0.45, y + 1.15, w / 2 + 0.02), V(x - 0.45, y + 1.15, w / 2 + 0.02), 'shutters#6a7a62');
+      b.box(x - 0.56, y + 1.15, w / 2, x + 0.56, y + 1.25, w / 2 + 0.14, dark, { bottom: true });
+    }
+  });
   if (v === 2) {
     // moulded cornice, balustraded parapet and a small pediment hide a low roof
     b.gable(0, H + 0.12, -0.7, w - 0.3, d - 1.6, 1.1, roof, { over: 0.25, wall: side });
@@ -522,6 +530,14 @@ function init(assets, kit) {
     b.box(-3.6, -1.5, -3.5, 3.6, 5.4, 3.5, `plaster${YELLOW[v]}`, { top: false });
     b.gable(0, 5.4, 0, 7.2, 7, 2, 'darktile#8d877c', { over: 0.5, wall: `plaster${YELLOW[v]}` });
     for (const x of [-2, 0, 2]) b.quad(V(x - 0.5, 3.2, 3.52), V(x + 0.5, 3.2, 3.52), V(x + 0.5, 4.7, 3.52), V(x - 0.5, 4.7, 3.52), 'shutters#5e7d62');
+    // the other sides show wherever a lane or the canal opens up: no blank walls
+    for (const [turn, half] of [[Math.PI / 2, 3.62], [-Math.PI / 2, 3.62], [Math.PI, 3.52]]) b.at(0, 0, 0, turn, () => {
+      for (const [x, y0, y1] of [[-1.7, 3.3, 4.6], [1.7, 3.3, 4.6], [1.7, 0.6, 1.9]]) {
+        b.quad(V(x - 0.55, y0, half), V(x + 0.55, y0, half), V(x + 0.55, y1, half), V(x - 0.55, y1, half), v ? 'shutters#8a5a38' : 'shutters#5e7d62');
+        b.box(x - 0.68, y1, half - 0.02, x + 0.68, y1 + 0.12, half + 0.16, 'darktile#8d877c', { bottom: true });
+      }
+      b.box(-3.55, -1.5, half - 0.05, 3.55, 0.7, half + 0.02, 'plaster#a8813c');
+    });
   });
   make('village0', (b) => villageHouse(b, 0));
   make('village1', (b) => villageHouse(b, 1));
@@ -630,14 +646,15 @@ function init(assets, kit) {
     },
     chuacau(f) {
       // over the canal, long side to the road
-      f.put('vn1_chuacau', CANAL, f.half + 9.5, { y: f.roadY(CANAL) + 0.1, rot: f.heading(CANAL) });
+      f.put('vn1_chuacau', CANAL, f.half + 9, { y: f.roadY(CANAL) + 0.1, rot: f.heading(CANAL), scale: 1.2 });
       const water = f.own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
       const pond = f.add(new THREE.Mesh(water, kit.water('#4d5c3a')), CANAL, f.half + 30, { y: f.level + 0.04 });
       pond.scale.set(54, 1, 13);
       for (const ds of [-9, 9]) f.put('vn1_bouga', CANAL + ds, f.half + 7, { face: 'road', y: f.roadY(CANAL) + 1.5 });
       const base = (s) => f.roadY(s) - 0.05;
-      f.put('vn1_stall0', CANAL - 22, f.half + 5.5, { face: 'road', y: base(CANAL - 22) + 0.1 });
-      f.put('vn1_stall2', CANAL - 18, f.half + 6, { face: 'road', y: base(CANAL - 18) + 0.1 });
+      // (the stalls stand beyond the bridge, so it is in plain view on the way in)
+      f.put('vn1_stall0', CANAL + 22, f.half + 5.5, { face: 'road', y: base(CANAL + 22) + 0.1 });
+      f.put('vn1_stall2', CANAL + 18, f.half + 6, { face: 'road', y: base(CANAL + 18) + 0.1 });
       for (const [ds, d] of [[-27, 9], [-13, 16], [14, 8], [21, 17]]) f.put('vn1_areca', CANAL + ds, f.half + d, { y: base(CANAL + ds), rot: f.rnd() * 6 });
       for (const [ds, d, v] of [[-17, 23, 0], [-17, 32, 1], [-18, 42, 0], [17, 24, 1], [17, 34, 0], [18, 45, 1]]) {
         f.put(`vn1_house${v}a`, CANAL + ds, f.half + d, { y: base(CANAL + ds), rot: f.heading(CANAL) + (ds < 0 ? 0 : Math.PI) });

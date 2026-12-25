@@ -108,7 +108,7 @@ export function profileFor(def) {
   for (const [k, list] of Object.entries(POSES)) if (acts[k]) motions.push(...list.filter((m) => !motions.includes(m)));
   if (look.staff && !motions.includes('staffwalk')) motions.push('staff', 'staffwalk');
 
-  const tourists = has(/du khách|khách du lịch|ba lô/) ? 0.22 : 0.07;
+  const tourists = look.tourists ?? (has(/du khách|khách du lịch|ba lô/) ? 0.22 : 0.07);
   const ids = [...new Set([...cast.locals, ...cast.vendors, ...cast.children, ...cast.tourists, ...(acts.monks ? ['mbm7'] : [])])];
   // on each stretch, what its own list says (or the destination's); some habits only in named places
   const segActs = (seg) => {
@@ -169,7 +169,13 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
       if (y < this.route.level + 0.18 || Math.abs(y - road) > (this.town ? 0.6 : 2.2)) return false;
       return a < this.half + this.pave + 0.4 || Math.abs(this.ground.y(s, d + 0.5) - this.ground.y(s, d - 0.5)) < 0.3;
     }
-    room(points) { return super.room(points) && points.every(([s, d]) => this.walkable(s, d)); }
+    // a spot keeps its whole footprint off the road, and no one stands about on the edge of it
+    room(points) { return super.room(points) && points.every(([s, d, r]) => this.walkable(s, d) && Math.abs(d) >= this.half + 0.1 + r * 0.8); }
+    person(s, d, yaw, clip, o) {
+      const edge = this.half + 0.45; // the kerb stands up to 0.4 m in from the road's edge
+      if (Math.abs(d) < edge && /^(idle|talk2?|listen|look|wait|phone)$/.test(clip)) d = (Math.sign(d) || 1) * edge;
+      return super.person(s, d, yaw, clip, o);
+    }
 
     /* ----- who ----- */
     avatar(tags = ['casual']) {
@@ -265,7 +271,7 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
       else if (o.backpack || (tourist && this.rnd() < 0.6)) this.prop(a, 'backpack', { tint: this.pick(CLOTH), reach: 100 });
       else if (!child && o.bags !== false && !outfit) {
         const r = this.rnd() / Math.max(0.01, p.bags);
-        if (r < 0.18) this.prop(a, 'satchel', { tint: this.pick(CLOTH), reach: 70 });
+        if (r < 0.18) this.prop(a, 'satchel', { tint: this.pick(CLOTH), reach: 70, fit: [1, a.avatar.height / 1.78, 1, 0] });
         else if (r < 0.3 && this.town && (clip === 'walk' || clip === 'stroll')) this.prop(a, 'shopping', { tint: this.pick(BRIGHT), reach: 80 });
       }
     }

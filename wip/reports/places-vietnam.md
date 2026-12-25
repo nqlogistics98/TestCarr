@@ -17,3 +17,13 @@ pavement trees, lighter motorbike swarm, Hai Van cliffs, Hoi An limits and rice 
   (3 types) with a few two-storey ones. Cliff outcrops lighter and greener (flat black slab gone at s=1750, recheck).
 - vn-dalat (s=300-3750): waterfall, greenhouses, lake, Thuy Ta, station read correctly; no change.
 - vn-danang / vn-saigon street views and Cau Rong checked: no fault needing change.
+- vn-hoian Chua Cau: stalls stood in front of it (moved beyond), bridge 1.2x; second-row and old-house end walls
+  now have shuttered windows instead of blank plaster.
+- Rechecked after edits: Sa Pa forest, Hoi An street and bridge, Hai Van cliff and villages, Saigon riders.
+
+## Still weak (not fixed)
+- Chua Cau is small and its canal is hidden from the road by the trench lip.
+- Da Lat night market and Saigon/Da Nang streets repeat similar tube-house shop fronts.
+- Trong Mai islets are mostly hidden behind the HUD panel from the road; not confirmed close up.
+- Rider clothing and bike meshes come from src/vehicles.js; true per-instance clothing would need a change there.
+- The vn-hoian-chuacau reference sheet holds unrelated photos (Japan), so the bridge was not compared to it.

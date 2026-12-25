@@ -158,6 +158,9 @@ const HEAD = /* glsl */`
     float high = smoothstep(.03, .32, uSunDir.y);
     float blue = (1. - haze*haze) * (1. - smoothstep(.1, .6, uMurk)) * mix(.55, 1., high);
     vec3 air = airColour(dir) * tint * mix(vec3(1.), vec3(.74, .88, 1.1), blue * (.75 + .25*smoothstep(0., .2, dir.y)));
+    // with a low sun the haze over land is gold towards the sun and turns mauve away from it, never khaki
+    float away = 1. - pow(max(dot(normalize(dir.xz + vec2(1e-5)), normalize(uSunDir.xz + vec2(1e-5))), 0.), 6.);
+    air *= mix(vec3(1.), vec3(.93, .85, 1.12), (1. - high) * (1. - uNight) * (.35 + .65*away) * (1. - smoothstep(.1, .5, uMurk)));
     vec3 through = pow(vec3(max(1. - haze, .001)), vec3(.86, 1., 1.24));
     return c * through + air * (1. - through);
   }
@@ -204,7 +207,7 @@ const MOUNTAIN_FS = /* glsl */`
   ${HEAD}
   uniform sampler2D uNoise;
   uniform vec3 uRock, uRock2, uVeg, uSnow, uIce, uTint;
-  uniform float uVegLine, uVegAmt, uSnowLine, uSnowAmt, uStreak, uStrata, uHaze, uBump, uRadial, uMist, uCirc, uFringe;
+  uniform float uVegLine, uVegAmt, uSnowLine, uSnowAmt, uStreak, uStrata, uHaze, uBump, uRadial, uMist, uCirc, uFringe, uTrees;
   uniform vec2 uAxis;
   varying vec3 vP, vN, vD, vView;
   varying vec2 vA;
@@ -223,7 +226,7 @@ const MOUNTAIN_FS = /* glsl */`
 
     vec4 broad = texture2D(uNoise, vec2(vA.x*tiles(760.), (y + rad*.6)/760.));
     // gullies and ribs running downhill: crested noise drawn out upright and bent by the broad patches
-    float warp = ((broad.a - .5)*46. + (broad.r - .5)*30.) * (1. - .7*uStrata);
+    float warp = ((broad.a - .5)*30. + (broad.r - .5)*20.) * (1. - .7*uStrata);
     vec2 big = vec2(vA.x*tiles(400.) + warp/400., (y + rad*.12)/1250.);
     vec2 small = vec2(vA.x*tiles(150.) + warp*.6/150. + y*.0009, (y + rad*.3)/390.);
     const float E = .006;
@@ -259,17 +262,20 @@ const MOUNTAIN_FS = /* glsl */`
     float veg = uVegAmt * smoothstep(uVegLine + 40., uVegLine - 50., y + (broad.r - .5)*110. + (broad.a - .5)*90. + (g - .5)*60.)
       * smoothstep(mix(.3, .04, cling), mix(.56, .34, cling), flatness)
       * (1. - .92*cling*steep*smoothstep(.55, .68, stain + (f - .5)*.3));
-    vec2 cuv = vec2(vA.x*tiles(520.), (y + rad*.45)/520.);
-    vec2 toSun = vec2(dot(uSunDir, across), max(uSunDir.y, .3)) * .0042;
-    float crown = texture2D(uNoise, cuv).b, shade = texture2D(uNoise, cuv + toSun).b;
     vec4 grove = texture2D(uNoise, vec2(vA.x*tiles(260.), (y + rad*.45)/260.));
-    vec3 wood = uVeg * (.6 + .8*grove.r);
+    vec4 stand = texture2D(uNoise, vec2(vA.x*tiles(110.) + .19, (y + rad*.45)/170.));
+    // crowns stand taller than wide and are pushed about, or a far wood turns into honeycomb
+    vec2 cuv = vec2(vA.x*tiles(430.), (y + rad*.45)/780.) + (stand.ar - .5)*vec2(.009, .006);
+    vec2 toSun = vec2(dot(uSunDir, across), max(uSunDir.y, .3)) * vec2(.0046, .0027);
+    float crown = texture2D(uNoise, cuv).b, shade = texture2D(uNoise, cuv + toSun).b;
+    vec3 wood = uVeg * (.62 + .76*grove.r);
     wood = mix(wood, wood*vec3(1.5, 1.28, .82), smoothstep(.55, .72, grove.a));
-    wood *= max(.36, .7 + .52*crown + .66*(crown - shade));
+    wood *= .76 + .48*stand.r;
+    wood *= mix(.9 + .2*stand.g, max(.42, .76 + .4*crown + .66*(crown - shade)), uTrees);
     float meadow = smoothstep(.6, .7, broad.a) * smoothstep(.5, .8, nrm.y);
     wood = mix(wood, uVeg*vec3(1.75, 1.55, .95)*(.8 + .4*grove.r), meadow);
     col = mix(col, wood, veg);
-    nrm = normalize(mix(nrm, base + across*((shade - crown)*.55 - slope*.45), veg*.7));
+    nrm = normalize(mix(nrm, base + across*((shade - crown)*.45*uTrees - slope*.45), veg*.7));
 
     // snow settles on ledges and lies long in the gullies
     float line = mix(uSnowLine, 14., uCover*.92);
@@ -301,11 +307,14 @@ const MOUNTAIN_FS = /* glsl */`
     col *= 1. - uWet*.25;
 
     float sunSlope = uSunDir.y / max(length(uSunDir.xz), .001);
-    float lit = smoothstep(vD.x - .05, vD.x + .05, sunSlope);
-    float diff = max(dot(nrm, uSunDir), 0.) * lit * (1. - uWet*.7);
+    // cast shadows break up along ribs and gullies, and still take some light off the far walls
+    float lit = smoothstep(vD.x - .05, vD.x + .05, sunSlope + (g - .5)*.22 + (f - .5)*.14);
+    float diff = max(dot(nrm, uSunDir), 0.) * (.22 + .78*lit) * (1. - uWet*.7);
     float open = clamp(vD.y * (.7 + .6*g), 0., 1.1);
     vec3 c = col * (uSunCol*(diff + .04*lit*(1. - nrm.y)) + uAmb*(.55 + .45*nrm.y)*open);
 
+    // snow still shows faintly under the moon
+    c += clamp(snow, 0., 1.) * vec3(.016, .028, .052) * uNight * (.45 + .55*max(dot(nrm, uSunDir), 0.)) * (.5 + f);
     float haze = hazeAt(uHaze, uMist, y, broad.a);
     float cloud = cloudAt(y, broad.r);
     haze = 1. - (1. - haze)*(1. - .94*cloud);
@@ -319,11 +328,9 @@ const MOUNTAIN_FS = /* glsl */`
     float teeth = texture2D(uNoise, vec2(vA.x*tiles(330.), .318)).b;
     float clump = texture2D(uNoise, vec2(vA.x*tiles(420.), .707)).r;
     float jag = texture2D(uNoise, vec2(vA.x*tiles(190.), .113)).g;
-    float top = mix(3.5*jag*(1. - uStrata*.6)*(1. - snow*.7), 9.5*teeth + 7.*max(0., clump - .4), smoothstep(.12, .5, veg));
+    float top = mix(3.5*jag*(1. - uStrata*.6)*(1. - snow*.7), 9.5*teeth + 7.*max(0., clump - .4), smoothstep(.12, .5, veg)*uTrees);
     top *= uFringe * smoothstep(8., 34., y);
-    float px = max(fwidth(vA.y), .7);
-    gl_FragColor.a *= smoothstep(-px, 0., vA.y - top);
-    if (gl_FragColor.a < .02) discard;
+    if (vA.y < top - .5*min(fwidth(vA.y), 2.) || gl_FragColor.a < .02) discard;
     ${END}
   }
 `;
@@ -475,14 +482,15 @@ const sunGap = (th, depth) => 1 - depth * Math.exp(-((angle(th, SUN_AZ) / 0.24) 
 const FAR_VS = /* glsl */`
   attribute vec3 tint, glow;
   varying vec3 vW, vN, vTint, vGlow, vLocal, vFace;
-  varying float vSeed;
+  varying float vSeed, vTall;
   void main(){
     mat4 m = modelMatrix;
-    vSeed = 0.; vTint = tint; vGlow = glow; vLocal = position; vFace = normal;
+    vSeed = 0.; vTall = 0.; vTint = tint; vGlow = glow; vLocal = position; vFace = normal;
     #ifdef USE_INSTANCING
       m = modelMatrix * instanceMatrix;
       vSeed = floor(instanceMatrix[3].x*.13 + instanceMatrix[3].z*.71);
-      vLocal = position * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      vTall = length(instanceMatrix[1].xyz);
+      vLocal = position * vec3(length(instanceMatrix[0].xyz), vTall, length(instanceMatrix[2].xyz));
     #endif
     #ifdef USE_INSTANCING_COLOR
       vTint *= instanceColor;
@@ -496,7 +504,7 @@ const FAR_FS = /* glsl */`
   ${HEAD}
   uniform float uHaze, uWindows;
   varying vec3 vW, vN, vTint, vGlow, vLocal, vFace;
-  varying float vSeed;
+  varying float vSeed, vTall;
   void main(){
     vec3 n = normalize(vN);
     if (!gl_FrontFacing) n = -n;
@@ -506,23 +514,31 @@ const FAR_FS = /* glsl */`
     vec3 light = vGlow;
     if (uWindows > .5) {
       if (abs(n.y) < .5) {
-        // glass curtain walls on some, windows in masonry on the rest
-        float glass = step(.6, h21(vec2(vSeed*.0137, 3.7)));
-        float u = abs(vFace.x) > abs(vFace.z) ? vLocal.z : vLocal.x;
-        vec2 cell = mix(vec2(4.6, 3.7), vec2(2.9, 3.7), glass);
+        // punched windows in masonry, glass curtain walls, ribbon windows or upright fins; only towers are all glass
+        float kind = h21(vec2(vSeed*.0137, 3.7)), big = step(42., vTall);
+        float glass = big*step(.28, kind)*step(kind, .56), fins = big*step(.82, kind);
+        float ribbon = mix(step(.8, kind), step(.56, kind)*step(kind, .82), big), punched = 1. - glass - fins - ribbon;
+        float u = dot(vLocal.xz, vec2(-vFace.z, vFace.x));
+        vec2 cell = vec2(punched*4.6 + glass*2.9 + fins*3.2 + ribbon*6., 3.7);
         vec2 g = vec2(u, vLocal.y) / cell;
         vec2 f = fract(g), id = floor(g);
         vec2 fw = fwidth(g);
         // windows finer than a pixel or two become their average, or the city would sparkle
-        float blur = smoothstep(.28, .75, max(fw.x, fw.y));
-        float pane = mix(step(.22, f.x)*step(f.x, .8)*step(.32, f.y)*step(f.y, .8), step(.07, f.x)*step(f.x, .93)*step(.2, f.y), glass);
-        float mean = mix(.28, .7, glass);
+        float blur = smoothstep(.28, .75, max(fw.x*mix(1., .2, ribbon), fw.y));
+        float pane = punched*step(.22, f.x)*step(f.x, .8)*step(.32, f.y)*step(f.y, .8) + glass*step(.07, f.x)*step(f.x, .93)*step(.2, f.y)
+          + ribbon*step(.42, f.y)*step(f.y, .86) + fins*step(.34, f.x)*step(f.x, .88);
+        float mean = punched*.28 + glass*.7 + ribbon*.44 + fins*.54;
         pane = mix(pane, mean, blur);
         vec3 r = reflect(normalize(view), n);
-        vec3 mirrored = airColour(r) * mix(vec3(.62, .74, .9), vec3(.5, .68, 1.02), smoothstep(0., .5, r.y)) * (.55 + .45*smoothstep(-.1, .25, r.y));
-        c = mix(c, mix(c*.42, mirrored, .5 + .3*glass), pane);
-        // floors read as faint bands even far off
+        float hue = h21(vec2(vSeed*.029, 1.3));
+        vec3 coat = hue < .42 ? vec3(.62, .8, 1.) : hue < .62 ? vec3(.55, .86, .8) : hue < .78 ? vec3(1., .76, .52) : vec3(.6, .63, .68);
+        vec3 mirrored = airColour(r) * coat * (.62 + .22*smoothstep(0., .5, r.y)) * (.6 + .4*smoothstep(-.1, .25, r.y));
+        c *= mix(vec3(.9), coat*.6, glass);
+        c = mix(c, mix(c*.34, mirrored, .45 + .3*glass + .2*diff), pane);
+        // floors read as faint bands even far off, plant floors and runs of blinds as stronger ones
         c *= 1. - .12*(1. - smoothstep(.3, .9, fw.y))*step(f.y, .14);
+        c *= 1. - .24*big*step(.9, fract(vLocal.y/47. + kind*7.))*(1. - smoothstep(.6, 1.2, fw.y));
+        c *= .9 + .2*h21(vec2(floor(id.y/5.), vSeed*.31));
         float on = step(.72, h21(id + vSeed*.37));
         // far off, whole floors and whole towers differ: many are nearly dark
         float busy = .15 + 1.7*pow(h21(vec2(vSeed*.071, 9.1)), 2.);
@@ -546,17 +562,30 @@ const FAR_FS = /* glsl */`
   }
 `;
 
-// Far buildings in a unit box (footprint -.5..+.5, height 0..1): a slab with its roof plant, a stepped
-// tower, a tower with a mast, and a low house with a pitched roof.
+// Far buildings in a unit box (footprint -.5..+.5, height 0..1): slabs with their roof plant, stepped,
+// masted, crowned, round and slant-topped towers, low blocks with roof clutter, houses with pitched roofs
+// and clumps of trees.
 function buildingKinds() {
   const white = C('#ffffff'), roof = C('#8a6458'), dark = C('#8d9096');
   const part = (w, h, d, x, y, z, tint = white) => block(w, h, d, x, y + h / 2, z, tint);
+  const drum = (top, foot, h, y, sides, tint = white, turn = 0) => {
+    const g = new THREE.CylinderGeometry(top, foot, h, sides, 1).rotateY(turn).translate(0, y + h / 2, 0).toNonIndexed();
+    if (sides < 8) g.computeVertexNormals(); // flat faces
+    return dress(g, tint);
+  };
   const prism = () => {
     const g = new THREE.CylinderGeometry(0.6, 0.6, 1.04, 3, 1).rotateZ(Math.PI / 2);
     // a triangle lying on its side: flat underside at the eaves, the ridge running along x
     g.rotateX(-Math.PI / 2).translate(0, 0.3, 0).scale(1, 0.26 / 0.9, 1).translate(0, 0.76, 0);
     return dress(g, roof);
   };
+  const slant = () => {
+    const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.5) p.setY(i, p.getX(i) > 0 ? 1 : 0.87);
+    g.computeVertexNormals();
+    return dress(g, white);
+  };
+  const leaf = (x, y, z, w, h) => dress(new THREE.IcosahedronGeometry(1, 0).scale(w, h, w).translate(x, y, z), white);
   return {
     slab: mergeGeometries([part(1, 0.965, 1, 0, 0, 0), part(1.04, 0.012, 1.04, 0, 0.962, 0, dark),
       part(0.42, 0.035, 0.3, -0.14, 0.965, 0.08, dark), part(0.14, 0.022, 0.16, 0.26, 0.965, -0.2, dark)]),
@@ -564,7 +593,15 @@ function buildingKinds() {
       part(0.22, 0.03, 0.22, 0, 0.97, 0, dark)]),
     mast: mergeGeometries([part(1, 0.78, 1, 0, 0, 0), part(0.7, 0.09, 0.7, 0, 0.78, 0), part(0.36, 0.06, 0.36, 0, 0.87, 0, dark),
       part(0.07, 0.14, 0.07, 0, 0.93, 0, dark)]),
+    crown: mergeGeometries([part(1, 0.87, 1, 0, 0, 0), part(1.03, 0.012, 1.03, 0, 0.865, 0, dark),
+      drum(0.3, 0.68, 0.09, 0.87, 4, dark, Math.PI / 4), drum(0.012, 0.03, 0.09, 0.95, 4, dark)]),
+    round: mergeGeometries([drum(0.48, 0.5, 0.955, 0, 12), drum(0.5, 0.5, 0.016, 0.952, 12, dark), drum(0.24, 0.24, 0.036, 0.964, 8, dark)]),
+    slant: slant(),
+    low: mergeGeometries([part(1, 0.9, 1, 0, 0, 0), part(1.03, 0.05, 1.03, 0, 0.9, 0, dark), part(0.22, 0.2, 0.26, -0.28, 0.9, 0.22, dark),
+      part(0.3, 0.12, 0.18, 0.2, 0.9, -0.24, dark)]),
     house: mergeGeometries([part(1, 0.76, 1, 0, 0, 0), prism()]),
+    trees: mergeGeometries([leaf(-0.3, 0.4, 0.1, 0.27, 0.42), leaf(0.04, 0.54, -0.1, 0.3, 0.48), leaf(0.34, 0.34, 0.12, 0.25, 0.4),
+      leaf(-0.02, 0.28, 0.22, 0.3, 0.32)]),
   };
 }
 
@@ -864,7 +901,7 @@ export class Backdrop {
   range(layer, shape, look, order) {
     const o = {
       rock: '#555a60', rock2: '#77746e', veg: '#2e4024', snow: '#e9eef7', ice: '#6f9fc0', vegLine: 0, vegAmt: 0,
-      snowLine: 1e4, snowAmt: 0, streak: 0, strata: 0, haze: 0.35, bump: 0.9, axis: null, mist: 0.55, tint: [1, 1, 1], ...look,
+      snowLine: 1e4, snowAmt: 0, streak: 0, strata: 0, haze: 0.35, bump: 0.9, axis: null, mist: 0.55, tint: [1, 1, 1], trees: 1, ...look,
     };
     const num = (v) => ({ value: v });
     const radius = shape.r0 === 0 ? shape.r1 * 0.45 : (shape.r0 + shape.r1) / 2;
@@ -875,7 +912,7 @@ export class Backdrop {
         uVegLine: num(o.vegLine), uVegAmt: num(o.vegAmt), uSnowLine: num(o.snowLine), uSnowAmt: num(o.snowAmt),
         uStreak: num(o.streak), uStrata: num(o.strata), uHaze: num(o.haze), uBump: num(o.bump),
         uRadial: num(o.axis ? 1 : 0), uMist: num(o.mist), uTint: num(V(...o.tint)), uAxis: num(new THREE.Vector2(...(o.axis || [0, 0]))),
-        uNoise: num(noiseTexture()), uCirc: num(TAU * radius), uFringe: num(o.axis ? 0 : 1),
+        uNoise: num(noiseTexture()), uCirc: num(TAU * radius), uFringe: num(o.axis ? 0 : 1), uTrees: num(o.trees),
       },
     });
     // how broken the ground is: wild rock most, woods less, flat-topped desert rock and volcanoes hardly
@@ -890,26 +927,48 @@ export class Backdrop {
     });
   }
 
-  skyline(layer, { seed, count, height, width, colours, haze, spread = 1.45, near = 1180, depth = 620, spires = 0, roofs = 'flat' }) {
-    const r = random(seed), pick = random(seed + 1000);
+  skyline(layer, { seed, count, height, width, colours, haze, spread = 1.45, near = 1180, depth = 620, spires = 0, roofs }) {
+    const r = random(seed), pick = random(seed + 1000), under = random(seed + 2000);
     const kinds = buildingKinds(), lists = {};
     const up = V(0, 1, 0), low = height[1] <= 60;
+    // only villages and old towns have pitched roofs unless the place says otherwise
+    const steep = (roofs ?? (height[1] <= 13 ? 'pitched' : 'flat')) === 'pitched';
+    const place = (kind, th, d, w, h, deep, colour, turn) => {
+      const matrix = new THREE.Matrix4().compose(V(Math.cos(th) * d, -4, Math.sin(th) * d),
+        new THREE.Quaternion().setFromAxisAngle(up, turn), V(w, h, deep));
+      (lists[kind] ||= []).push({ matrix, colour });
+    };
     for (let i = 0; i < count; i++) {
       const th = -Math.PI / 2 + (r() + r() - 1) * spread, d = near + r() * depth;
       const tall = r() < spires, w = tall ? 9 : width[0] + r() * (width[1] - width[0]);
-      const h = height[0] + r() ** 2.6 * (height[1] - height[0]) * Math.exp(-(((th + Math.PI / 2) / 0.9) ** 2)) + (tall ? 30 : 0);
-      const matrix = new THREE.Matrix4().compose(V(Math.cos(th) * d, -4, Math.sin(th) * d),
-        new THREE.Quaternion().setFromAxisAngle(up, r() * 0.7), V(w, h, w * (0.7 + r() * 0.6)));
-      const colour = C(colours[(r() * colours.length) | 0]).multiplyScalar(0.86 + 0.24 * pick());
+      const h = height[0] + r() ** 2.6 * (height[1] - height[0]) * Math.exp(-((angle(th, -Math.PI / 2) / 0.9) ** 2)) + (tall ? 30 : 0);
+      const turn = r() * 0.7, deep = w * (0.7 + r() * 0.6);
+      const colour = C(colours[(r() * colours.length) | 0]).multiplyScalar(0.76 + 0.3 * pick());
       const roll = pick();
-      // flat roofs unless the town is one of pitched roofs; a tall city is slabs, steps and masts
-      const pitched = roofs === 'pitched' && (low || h < 45) && roll < 0.72;
-      const kind = tall ? 'mast' : pitched ? 'house' : low || h < 45 ? 'slab' : roll < 0.45 ? 'slab' : roll < 0.83 ? 'stepped' : 'mast';
-      (lists[kind] ||= []).push({ matrix, colour });
+      // flat roofs unless the town is one of pitched roofs; a tall city mixes its tower tops
+      const kind = tall ? 'mast' : steep && (low || h < 45) && roll < 0.72 ? 'house' : low || h < 45 ? (roll < 0.7 ? 'low' : 'slab')
+        : roll < 0.3 ? 'slab' : roll < 0.48 ? 'stepped' : roll < 0.6 ? 'mast' : roll < 0.71 ? 'crown' : roll < 0.8 ? 'round' : roll < 0.88 ? 'slant' : 'slab';
+      place(kind, th, d, w, h, deep, colour, turn);
     }
-    const material = this.far(layer, haze, { windows: true });
+    // no city is towers alone: a carpet of low blocks, and trees among them, in front and between
+    if (height[1] >= 40) {
+      const warm = colours.reduce((sum, hex) => { const c = C(hex); return sum + c.r - c.b; }, 0) / colours.length > 0.12;
+      for (let i = 0, n = Math.min(560, Math.round(count * 1.5)); i < n; i++) {
+        const th = -Math.PI / 2 + (under() + under() - 1) * Math.min(spread * 1.15, Math.PI), d = near - 70 + under() * depth * 0.85;
+        const turn = under() * 0.8, shadeOf = under();
+        if (under() < (warm ? 0.08 : 0.24)) {
+          const w = 18 + under() * 26;
+          place('trees', th, d, w, 8 + under() * 9, w * 0.7, C(warm ? '#56603c' : '#3f5634').multiplyScalar(0.75 + 0.5 * shadeOf), turn);
+        } else {
+          const w = 11 + under() * 20, h = 6 + under() ** 1.7 * Math.min(26, height[1] * 0.25);
+          const colour = C(colours[(under() * colours.length) | 0]).multiplyScalar(0.52 + 0.42 * shadeOf);
+          place(steep && under() < 0.6 ? 'house' : 'low', th, d, w, h, w * (0.6 + under() * 0.7), colour, turn);
+        }
+      }
+    }
+    const material = this.far(layer, haze, { windows: true }), plain = lists.trees && this.far(layer, haze);
     for (const [kind, list] of Object.entries(lists)) {
-      const mesh = new THREE.InstancedMesh(kinds[kind], material, list.length);
+      const mesh = new THREE.InstancedMesh(kinds[kind], kind === 'trees' ? plain : material, list.length);
       list.forEach((b, i) => { mesh.setMatrixAt(i, b.matrix); mesh.setColorAt(i, b.colour); });
       mesh.renderOrder = -6;
       mesh.frustumCulled = false;
@@ -1202,7 +1261,7 @@ export class Backdrop {
       },
     }, {
       rock: '#232427', rock2: '#3b3532', veg: '#59651d', vegLine: 85, vegAmt: 0.85, snowLine: 205, snowAmt: 1, streak: 1,
-      strata: 0.3, haze: 0.27, bump: 0.95,
+      trees: 0, strata: 0.3, haze: 0.27, bump: 0.95,
     }, -20);
     this.range(layer, {
       r0: 2150, r1: 2800, na: 720, nr: 24,

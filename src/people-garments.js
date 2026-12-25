@@ -215,6 +215,22 @@ export function garments(wear, avatar, lods, palette, rows) {
     });
   };
 
+  // the hanging ends of a shawl: two narrow strips lying on the chest and belly
+  const ends = (m, { code = TINT, print }) => {
+    for (const side of [-1, 1]) {
+      const top = bp[SPINE2][1] + 0.06, bottom = hipY + (side < 0 ? -0.08 : 0.04);
+      let prev = null;
+      for (let i = 0; i <= 5; i++) {
+        const f = i / 5, y = top + (bottom - top) * f, x = side * (0.085 - 0.07 * f);
+        const z = slice(y > hipY ? torso : legged, y, y > hipY ? x : null).z1 + 0.022 + (side > 0 ? 0.006 : 0);
+        const skin = y < hipY ? legSkin(x, y, hipY) : nearest([x, y, z]);
+        const pair = [-0.5, 0.5].map((s) => m.vertex([x + s * 0.075, y, z - Math.abs(s) * 0.01], [s, 0, 1], skin, code, s + 0.5, f, print));
+        if (prev) m.index.push(prev[0], pair[0], prev[1], prev[1], pair[0], pair[1]);
+        prev = pair;
+      }
+    }
+  };
+
   const upper = (q) => q.code !== 0 && q.code !== 3 && q.p[1] > hipY - 0.04 && q.p[1] < neckY + 0.015
     && [PELVIS, SPINE, SPINE1, SPINE2, NECK, LCLAV, RCLAV, LUP, LFORE, RUP, RFORE].includes(q.dom);
   const lower = (q) => q.code !== 0 && q.code !== 3 && q.p[1] <= hipY && q.p[1] > ankleY + 0.03 && [PELVIS, SPINE, LTHIGH, LCALF, RTHIGH, RCALF].includes(q.dom);
@@ -264,20 +280,20 @@ export function garments(wear, avatar, lods, palette, rows) {
     aloha: (m, l) => shell(m, l, upper, PRINT, 0.009, PRINTS.flowers),
     pyjama: (m, l) => { shell(m, l, upper, PRINT, 0.009, PRINTS.check); shell(m, l, lower, PRINT, 0.008, PRINTS.check); },
     // Polynesian pareu tied above the breast, and the shorter wrap men tie at the waist
-    pareo: (m, l) => { shell(m, l, (q) => upper(q) && q.p[1] < chest && ![LUP, LFORE, RUP, RFORE].includes(q.dom), PRINT, 0.012, PRINTS.flowers); skirt(m, l, { from: waist, to: kneeY - 0.09, pad: 0.024, flare: 0.03, print: PRINTS.flowers }); },
-    lavalava: (m, l) => skirt(m, l, { from: waist - 0.03, to: kneeY - 0.2, pad: 0.022, print: PRINTS.flowers }),
+    pareo: (m, l) => { shell(m, l, (q) => upper(q) && q.p[1] < chest && ![LUP, LFORE, RUP, RFORE].includes(q.dom), PRINT, 0.012, PRINTS.flowers); skirt(m, l, { from: waist, to: ankleY + 0.13, pad: 0.026, flare: 0.04, print: PRINTS.flowers }); },
+    lavalava: (m, l) => skirt(m, l, { from: waist - 0.03, to: ankleY + 0.2, pad: 0.022, print: PRINTS.flowers }),
     // a sleeveless summer dress to mid-calf, plain or printed
     dress: (m, l) => { shell(m, l, (q) => upper(q) && ![LFORE, RFORE].includes(q.dom), TINT, 0.01); skirt(m, l, { from: waist, to: ankleY + 0.17, pad: 0.022, flare: 0.07, code: TINT }); },
     frock: (m, l) => { shell(m, l, (q) => upper(q) && ![LFORE, RFORE].includes(q.dom), PRINT, 0.01, PRINTS.flowers); skirt(m, l, { from: waist, to: ankleY + 0.17, pad: 0.022, flare: 0.07, print: PRINTS.flowers }); },
     // the Maasai shuka: checked cloths wrapped round the waist and thrown over the shoulder
-    shuka: (m, l) => { skirt(m, l, { from: waist, to: kneeY - 0.26, pad: 0.03, flare: 0.04, print: PRINTS.check }); shell(m, l, trunk, PRINT, 0.02, PRINTS.check); cape(m, l, { to: hipY - 0.02, print: PRINTS.check, open: 0.95, wide: 0.92 }); if (l < 2) drape(m, { width: 0.27, tail: 0.2, print: PRINTS.check, code: TINT }); },
+    shuka: (m, l) => { skirt(m, l, { from: waist, to: kneeY - 0.26, pad: 0.03, flare: 0.04, print: PRINTS.check }); shell(m, l, trunk, PRINT, 0.02, PRINTS.check); shell(m, l, upper, PRINT, 0.011, PRINTS.check); cape(m, l, { to: hipY - 0.02, print: PRINTS.check, open: 0.95, wide: 0.92 }); if (l < 2) drape(m, { width: 0.27, tail: 0.2, print: PRINTS.check, code: TINT }); },
     // Andean: the wide gathered pollera with its bands, the woven lliclla on the shoulders
     pollera: (m, l) => skirt(m, l, { from: waist, to: kneeY - 0.14, pad: 0.04, flare: 0.15, pleats: 0.07, bands: [[kneeY - 0.02, kneeY - 0.06, TINT], [kneeY - 0.09, kneeY - 0.11, TINT]] }),
     lliclla: (m, l) => cape(m, l, { to: bp[SPINE1][1] + 0.02, print: PRINTS.weave, open: 0.3, wide: 0.92, point: 0.07 }),
     ruana: (m, l) => cape(m, l, { to: hipY + 0.07, print: PRINTS.weave, wide: 0.94, point: 0.2 }),
     shawl: (m, l) => cape(m, l, { to: bp[SPINE1][1] - 0.04, open: 0.42, wide: 0.9, point: 0.2 }),
-    // the Mexican rebozo: a long cloth from the hip over one shoulder and down the back
-    rebozo: (m, l) => drape(m, { code: TINT, width: 0.3, tail: 0.22 }),
+    // the Mexican rebozo: a striped cloth round the shoulders, its two ends crossed and hanging in front
+    rebozo: (m, l) => { cape(m, l, { to: bp[SPINE1][1] - 0.03, print: PRINTS.stripes, open: 0.34, wide: 0.86, point: 0.14 }); if (l < 2) ends(m, { print: PRINTS.stripes }); },
     apron: (m, l) => {
       const down = [6, 4, 2][l];
       let last = null, reach = 0;

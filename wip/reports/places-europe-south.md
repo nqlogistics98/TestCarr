@@ -1,59 +1,36 @@
-
 # places/europe-south - progress note
 
-Pack: `src/places/europe-south.js`. It is assembled from the parts in the session scratchpad (`place-europe-south/parts/*.js`, `assemble.sh`, `view.cjs`); edit the pack file directly if the scratchpad is gone.
+Pack: `src/places/europe-south.js` (edit it directly).
 
 ## Status
-All seven are in the pack; `check.mjs` passes for each and each was opened on the current source with no console errors.
-| id | name | rendered |
+All seven audited against `.cache/refs/<id>/sheet.jpg` and screenshots; `check.mjs` passes; no console errors or part warnings at the spots loaded. Shots: scratchpad `r2/europe-south/{before,after}`.
+
+| id | checked | fixed |
 |---|---|---|
-| it-amalfi | Amalfi · Positano | day, sunset, night |
-| it-toscana | Toscana · Val d’Orcia | day, sunset |
-| gr-santorini | Santorini | day, sunset, night, drone |
-| fr-provence | Provence · Valensole | day, sunset, night |
-| pt-lisboa | Lisboa · Sông Tejo | day, sunset, night, drone |
-| hr-dalmacija | Bờ biển Dalmatia | day, sunset, drone |
-| es-barcelona | Barcelona | day, sunset |
+| all houses | | mirrored house builds had white sign boards and solid pink/white squares for leaves (see facades-variants below); the pack now supplies its own `~v` twins |
+| it-amalfi | town, Furore, lemons, Positano | `am_gozzo-1` (negative grid index); duomo flanks and angle to the driver; broken, lower Positano front with stairs |
+| it-toscana | fields, avenue, gate, Pienza | town gate rebuilt (gatehouse, wall, houses); stronger hill folds; grove and hill town in view |
+| gr-santorini | Pyrgos, Fira, Imerovigli, Oia | village houses vary in place, turn and size; dusty vines on pale ash, grey walls |
+| fr-provence | lavender, abbey, Luberon, village | abbey turns its apses and tower to the road; greener wooded valleys; no wild scatter in lavender |
+| pt-lisboa | Belém, square, Alfama | pavement waves were zebra-sized: now a narrow band on the river square only |
+| hr-dalmacija | salt pans, coast, village, old town | Ston pans with different brine, few heaps; green maquis; lower uneven guard stones |
+| es-barcelona | beach, Gòtic, Eixample, park | dark canyon streets widened; framed shop windows instead of shelf texture; gardens round the basilica |
 
-`plantTree()` (in the pack) draws the trees of set pieces from the forest's mid-distance models, because the engine only hands verge-rule plants to the forest. It reads `variant.lods` / `variant.buckets` of `src/vegetation.js`; an engine call for event trees would be the cleaner way.
-
-## Measured (software WebGL, 640x360, stats include the host cars)
-Spot checks: 330-600 draw calls, 0.6-1.5 M triangles. Over budget: it-amalfi lemon terraces (s 2300) about 1.85 M triangles before the last trim of the lemon trees (pergolas 340k, lemon trees 250k, hero car 245k).
-
-## People (for whoever adds them; see people.md)
-Each place object also carries `people.dress` and `people.activities`.
-- it-amalfi: linen shirts, long flowered dresses, straw hats, white sailor shirts; selling lemons, painting ceramics, sunbathing, coffee on the terrace, fishing boats pulled up.
-- it-toscana: linen, flowered dresses, straw hats, winemaker aprons, old wool cycling kit; gravel cycling, wine tasting, selling pecorino, pruning vines, sitting in the square, painting.
-- gr-santorini: white and cobalt dresses, linen, wide straw hats, old men in black caps; photographing domes, watching the sunset (kastro bastion), kafeneio, leading donkeys, drying tomatoes, pruning basket vines.
-- fr-provence: striped marine shirts, Provencal print dresses, straw hats, linen aprons, old men in berets; cutting lavender, bunching flowers, petanque, selling honey, cycling, baguette from the bakery.
-- pt-lisboa: white shirts, flowered dresses, black fado shawl, fisher check shirts; grilling sardines, eating custard tarts, coffee at the counter, waiting for the tram, June dancing, hanging washing, Portuguese guitar, looking out from the miradouro.
-- hr-dalmacija: blue-striped tees, white linen dresses, straw hats, swimwear, old women in black on doorsteps; kayaking, mending nets, raking salt, selling olive oil, ice cream on the quay, leading donkeys.
-- es-barcelona: tees and shorts, summer dresses, espadrilles, tourist caps; beach volleyball, cycling, skateboarding, buying flowers, terrace coffee, sardana circle dance.
-
-## Signs and language (see signs.md)
-Vienna style everywhere; shop boards are already drawn in the pack.
-- Italian (amalfi: AMALFI / POSITANO; toscana: PIENZA, brown tourist boards).
-- Greek with Latin below (santorini: blue boards, OIA).
-- French (provence: VALENSOLE).
-- Portuguese (lisboa: ALFAMA).
-- Croatian (dalmacija: yellow direction boards, STON / Dubrovnik).
-- Catalan (barcelona: L'EIXAMPLE).
-
-## Plants wanted in src/vegetation.js
-- lemon tree (amalfi: pergolas built from leaf cards in the pack)
-- jacaranda (lisboa: built in the pack)
-- plane tree with mottled trunk (provence avenue, barcelona Eixample: `broad` used)
-- fig, holm oak, oleander, prickly pear (built as card masses or close species)
-- lavender, sunflower, vine (card rows in the pack; a real species would be cheaper and better)
+## Outside this pack (not changed)
+- `src/facades-variants.js` `variant()` keeps only two draw groups and treats any part without `userData.signStart` as all wall: other packs' multi-material house parts will show white boards and solid leaf squares.
+- `src/vegetation.js` redraws `pv_lav*`: from the drone camera the rows read as thin dotted lines; real rows are wide, closed domes.
+- `src/scans.js` scanned `dryrock` sticks out in the air from steep cliffs (it-amalfi s 1700, right side).
+- Places get no street bounce light (`biomeAt` is zero on routes, so the city term in `main.js` hemi light never applies): shaded streets are very dark.
 
 ## Still weak
-- People are not placed (added by others).
-- Reference photographs never arrived, so nothing was compared against photos.
-- Draw calls and triangle counts were not examined numerically.
-- amalfi: cathedral stair side reads as a plain block from the chase camera; crags a little faceted.
-- toscana: hills gentle and flat-looking; the town gate is blocky.
-- dalmacija: karst rocks still somewhat faceted; the walled old town is small and far to the left.
-- barcelona: ground-floor shop fronts repeat; the basilica stands on a bare, open plot; park lodges are simple; the old-quarter street is dark in daytime.
-- provence: the perched village is only seen from far away.
-- it-venezia (lagoon causeway) was not built.
-- santorini: cliff strata read mostly from drone or boat distance, little from the chase camera.
+- Santorini: Oia and Fira still read as lines along a flat road; the caldera cliff is hardly seen from the chase camera.
+- Amalfi: Amalfi/Positano hillsides do not stack as densely as the photos; crags faceted.
+- Toscana: relief is still gentle from the chase camera; no clay badlands.
+- Barcelona: ground floors repeat; basilica base is hidden by trees from the road.
+- it-venezia was not built.
+
+## Wanted in src/vegetation.js
+lemon, jacaranda, mottled plane tree, fig, holm oak, oleander, prickly pear.
+
+## People
+Each place object carries `people.dress` and `people.activities` (see people.md).

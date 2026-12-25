@@ -157,7 +157,7 @@ class Occupancy {
     }
     for (const mesh of chunk.group.children) {
       if (!mesh.isInstancedMesh) {
-        if (way.y && mesh.isMesh) this.solid(mesh, s0, (ps, pd) => this.mark(ps, pd, 0.1));
+        if (mesh.isMesh) this.solid(mesh, s0, (ps, pd) => this.mark(ps, pd, 0.1)); // house fronts, steps and walls
         continue;
       }
       const material = [].concat(mesh.material)[0];
@@ -201,7 +201,7 @@ class Occupancy {
     const at_ = (s, d) => {
       const key = (Math.round(s * 2) + 100000) * 1000 + Math.round(d * 2) + 500;
       let y = heights.get(key);
-      if (y === undefined) heights.set(key, y = way.y(s, d));
+      if (y === undefined) heights.set(key, y = way.y ? way.y(s, d) : Math.abs(d) <= 7.2 ? way.h(s) : walkY(s, d)); // the classic scenes' own paving
       return y;
     };
     // nothing to do for a mesh that stays beside the strip people use
@@ -544,6 +544,8 @@ export class People {
     const bend = path ? path[Math.min(path.length - 1, Math.max(0, Math.round(a.s - chunk.k * CHUNK)))] : 0;
     a.bend += (bend - a.bend) * (1 - Math.exp(-dt * 3));
     a.d = a.base + a.bend;
+    // no one on foot walks the kerb or the road itself, however the path or a partner pushes them
+    if (a.gait !== 'ride' && this.route && Math.abs(a.d) < this.route.half + 0.45) a.d = (Math.sign(a.base) || 1) * (this.route.half + 0.45);
     const ground = (chunk || a.home).ground;
     a.y = a.gait === 'ride' ? way.h(a.s) : ground.y(a.s, a.d);
     a.yaw = along(a.s, a.dir);
@@ -718,7 +720,7 @@ class Stretch {
     if (o.backpack) this.prop(a, 'backpack', { tint: this.pick(o.backpack === true ? BAGS : o.backpack), reach: 110 });
     else if (!child && o.bags !== false) {
       const r = this.rnd();
-      if (r < 0.2) this.prop(a, 'satchel', { tint: this.pick(BAGS), reach: 70 });
+      if (r < 0.2) this.prop(a, 'satchel', { tint: this.pick(BAGS), reach: 70, fit: [1, a.avatar.height / 1.78, 1, 0] });
       else if (r < 0.33 && (clip === 'walk' || clip === 'stroll')) this.prop(a, 'shopping', { tint: this.pick(CANVAS), reach: 80 });
       else if (r < 0.42) this.prop(a, 'backpack', { tint: this.pick(BAGS), reach: 90 });
     }

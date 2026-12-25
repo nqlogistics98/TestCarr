@@ -847,9 +847,9 @@ function props(part) {
   add('satchel', [
     part(soft(0.085, 0.19, 0.27, 0.038, -0.21, 0.06, -0.015, { taper: 0.14 }), '#ffffff', { slot: SLOT.HIP, code: TINT, tex: 'cloth' }),
     part(soft(0.092, 0.075, 0.275, 0.03, -0.212, 0.125, -0.015, { n: 4 }), '#d0d0d0', { slot: SLOT.HIP, code: TINT, tex: 'cloth' }),
-    part(rod([-0.205, 0.15, 0.03], [-0.17, 0.5, 0.055], 0.008), '#2c2420', { slot: SLOT.HIP }),
-    part(rod([-0.17, 0.5, 0.055], [-0.115, 0.535, -0.08], 0.008), '#2c2420', { slot: SLOT.HIP }),
-    part(rod([-0.115, 0.535, -0.08], [-0.2, 0.15, -0.09], 0.008), '#2c2420', { slot: SLOT.HIP }),
+    part(rod([-0.205, 0.15, 0.03], [-0.165, 0.45, 0.055], 0.008), '#2c2420', { slot: SLOT.HIP }),
+    part(rod([-0.165, 0.45, 0.055], [-0.11, 0.478, -0.07], 0.008), '#2c2420', { slot: SLOT.HIP }),
+    part(rod([-0.11, 0.478, -0.07], [-0.2, 0.15, -0.09], 0.008), '#2c2420', { slot: SLOT.HIP }),
   ]);
   add('backpack', [
     part(soft(0.3, 0.41, 0.16, 0.07, 0, -0.08, -0.178, { taper: 0.22, crumple: 0.006, n: 8 }), '#ffffff', { slot: SLOT.BACK, code: TINT, tex: 'cloth' }),

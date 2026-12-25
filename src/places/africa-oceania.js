@@ -313,7 +313,13 @@ const boardMaker = (kit) => (text, { w = 2.6, h = 0.55, bg = '#7a1c14', fg = '#f
 
 // a sheet of colour laid just over still water on the left of the road: `shore(s)` is where the water
 // begins, `bands` are [metres out, colour, opacity] from the shore into the deep
-function waterSheet(f, material, shore, bands, lift = 0.2) {
+// 0 at the ends of a stretch, 1 from 160 m inside it: a colour laid on the sea never stops on a ruled line
+const inSegment = (f, id) => (s) => {
+  let k = 0;
+  while (k < 8 && f.segmentAt(s - (k + 1) * 20).id === id && f.segmentAt(s + (k + 1) * 20).id === id) k++;
+  return k / 8;
+};
+function waterSheet(f, material, shore, bands, lift = 0.2, fade = () => 1) {
   const rows = 20, n = bands.length, pos = [], col = [], idx = [], c = new THREE.Color();
   for (let i = 0; i <= rows; i++) {
     const s = f.s0 + (i / rows) * 80, edge = shore(s);
@@ -321,7 +327,7 @@ function waterSheet(f, material, shore, bands, lift = 0.2) {
       const d = -(edge + off + (j ? 2.4 * fbm(s / 23 + j, j * 3.1) : 0));
       c.set(hex);
       pos.push(f.roadX(s) + d, f.level + lift + j * 0.002, -(s - f.zero));
-      col.push(c.r, c.g, c.b, a);
+      col.push(c.r, c.g, c.b, a * fade(s));
     });
   }
   for (let i = 0; i < rows; i++) for (let j = 0; j < n - 1; j++) {
@@ -524,12 +530,12 @@ function serengetiAnimals(P, mats) {
   const H = [1, 0, 0, 0];
   // blue wildebeest: humped shoulders, sloping back, long dark face, beard and curved horns
   const gnu = (cell) => {
-    const body = '#6a625a', dark = '#2b2521', leg = '#8a7a66';
+    const body = '#9c8e7e', dark = '#453b32', leg = '#b09c80';
     const prims = [
       { a: [0, 1.0, -0.5], b: [0, 1.07, 0.25], r: [0.27, 0.36], sx: 0.72, k: 0.14, c: body },
       { a: [0, 0.98, -0.66], r: [0.24], sx: 0.85, k: 0.1, c: body },
       { a: [0, 1.27, 0.24], r: [0.23], sx: 0.55, k: 0.16, c: body },
-      { a: [0, 1.2, 0.4], b: [0, 1.14, 0.84], r: [0.22, 0.13], sx: 0.55, k: 0.1, c: ['#5a524c', dark], rig: [[0, 0, 0, 0], [0.7, 0, 0, 0]] },
+      { a: [0, 1.2, 0.4], b: [0, 1.14, 0.84], r: [0.22, 0.13], sx: 0.55, k: 0.1, c: ['#857869', dark], rig: [[0, 0, 0, 0], [0.7, 0, 0, 0]] },
       { a: [0, 1.17, 0.92], b: [0, 0.8, 1.17], r: [0.13, 0.085], sx: 0.72, k: 0.05, c: dark, rig: [H, H] },
       { a: [0, 0.76, 1.2], r: [0.09], sx: 0.95, k: 0.03, c: '#17120f', rig: [H, H] },
       { a: [0, 1.04, 0.52], b: [0, 0.74, 0.92], r: [0.075, 0.035], sx: 0.45, k: 0.06, c: '#1d1815', rig: [[0.3, 0, 0, 0], H] },
@@ -537,7 +543,7 @@ function serengetiAnimals(P, mats) {
       { a: [0, 1.12, -0.76], b: [0, 0.68, -0.9], r: [0.045, 0.03], k: 0.03, c: dark, rig: [[0, 0, 0, 0], [0, 0, 0, 0.5]] },
       { a: [0, 0.7, -0.89], b: [0, 0.38, -0.86], r: [0.06, 0.03], k: 0.03, c: '#15110f', rig: [[0, 0, 0, 0.7], [0, 0, 0, 1]] },
     ];
-    legPrims(prims, { x: 0.13, c: '#4e453e', low: leg, front: [[0.92, 0.32, 0.12], [0.52, 0.35, 0.045], [0.04, 0.37, 0.04]], hind: [[0.98, -0.55, 0.14], [0.54, -0.68, 0.05], [0.04, -0.57, 0.04]] });
+    legPrims(prims, { x: 0.13, c: '#75685a', low: leg, front: [[0.92, 0.32, 0.12], [0.52, 0.35, 0.045], [0.04, 0.37, 0.04]], hind: [[0.98, -0.55, 0.14], [0.54, -0.68, 0.05], [0.04, -0.57, 0.04]] });
     const extras = [];
     for (const s of [-1, 1]) {
       extras.push(horn([[s * 0.06, 1.3, 0.92], [s * 0.3, 1.27, 0.9], [s * 0.38, 1.36, 0.92], [s * 0.3, 1.5, 0.94]], 0.045, 0.008, '#4a4038'));
@@ -3188,6 +3194,7 @@ async function capetownInit(assets, kit) {
   P.tuft('yellow', { clump: 'yellow', h: 0.4, tint: '#ffe860' });
   P.tuft('daisy', { clump: 'daisy', h: 0.34, tint: '#ffffff' });
 
+  const sea = kit.own(sheetMaterial());
   const populate = (f) => {
     const id = f.segmentAt(f.s0 + 40).id;
     if (id === 'bokaap') {
@@ -3201,6 +3208,9 @@ async function capetownInit(assets, kit) {
         for (let q = f.s0 + 6; q < f.s0 + 80; q += 11) if (f.free(q, side * 19, 3)) f.put(`ct_kaap${f.rnd() * 8 | 0}`, q, side * rr(f.rnd, 16, 22), { face: 'road', y: f.roadY(q) + 2.2 });
       }
     } else if (id === 'campsbay') {
+      // clear turquoise over the white sand, deep blue beyond, a line of surf
+      waterSheet(f, sea, (q) => 9.5 + 1.5 * fbm(q / 80) + 22.8,
+        [[-1.2, '#ffffff', 0.0], [0.6, '#ffffff', 0.85], [3, '#a4e6da', 0.66], [14, '#2fbcc0', 0.86], [48, '#1596b4', 0.82], [120, '#10709a', 0.6], [240, '#10608a', 0.0]], 0.2, inSegment(f, id));
       // villas step up the slope on the mountain side
       for (let s = f.s0 + 8; s < f.s0 + 80; s += 17) for (let row = 0; row < 3; row++) {
         const d = f.half + 12 + row * 17 + f.rnd() * 6, ss = s + row * 6;
@@ -3226,6 +3236,9 @@ async function capetownInit(assets, kit) {
       for (let i = 0; i < 9; i++) { const s = f.s0 + f.rnd() * 80, d = (f.rnd() < 0.65 ? 1 : -1) * (f.half + 2.2 + f.rnd() * f.rnd() * 26); if (f.free(s, d, 1)) f.put(`ct_protea${i % 2}`, s, d, { rot: f.rnd() * 6, scale: rr(f.rnd, 0.8, 1.4) }); }
       for (let i = 0; i < 4; i++) { const s = f.s0 + f.rnd() * 80, d = (f.rnd() < 0.5 ? -1 : 1) * rr(f.rnd, 12, 50); if (f.free(s, d, 3)) f.put(`ct_gran${i % 2}`, s, d, { y: f.groundY(s, d) - 0.3, scale: rr(f.rnd, 0.5, 2), rot: f.rnd() * 6 }); }
     } else if (id === 'muizenberg') {
+      // the warm shallow green-blue of False Bay, long lines of surf
+      waterSheet(f, sea, (q) => 9.5 + 1.5 * fbm(q / 80) + 25.6,
+        [[-1.2, '#ffffff', 0.0], [0.6, '#ffffff', 0.85], [3, '#b4ddd2', 0.62], [9, '#ffffff', 0.55], [12, '#4fb4b4', 0.8], [50, '#2c8ea6', 0.72], [130, '#1e6c8e', 0.5], [240, '#1e6488', 0.0]], 0.2, inSegment(f, id));
       for (let i = 0; i < 6; i++) { const s = f.s0 + f.rnd() * 80, d = f.half + 12 + f.rnd() * 30; if (f.free(s, d, 7)) f.put(`ct_villa${f.rnd() * 5 | 0}`, s, d, { face: 'road', y: f.groundY(s, d) - 0.3, rot: rr(f.rnd, -0.3, 0.3), scale: [0.8, rr(f.rnd, 0.6, 0.8), 0.8], color: ['#ffffff', '#f2e4d0', '#e4e8ec', '#e8d4c0'][f.rnd() * 4 | 0] }); }
     } else if (id === 'houtbay') {
       // the sheds stand at all angles, with palms, pines and stacked gear between them
@@ -3504,27 +3517,62 @@ function terrace(b, v, rnd) {
   b.box(-w / 2, 0.82, 2.09, -1.75, 0.87, 2.15, iron); b.box(-0.65, 0.82, 2.09, w / 2, 0.87, 2.15, iron);
   if (rnd() < 0.7) ball(b, rr(rnd, 0.2, 1.8), 0.35, 1.0, 0.42, pick(rnd, ['leaf#3a7032', 'leaf#5a8a36', 'leaf#2c5a30']), { seg: 8, steps: 5 });
 }
-// sandstone warehouses and old pubs of The Rocks
+// sandstone warehouses, red brick wool stores and painted old pubs of The Rocks
+const ROCKS_W = [11, 9, 13, 10, 8], ROCKS_F = [3, 2, 4, 3, 2];
+const ROCKS_WALL = ['stone#d8b47c', 'stone#c89c68', 'stone#e0c28c', 'brick#a8553c', 'plaster#ece2cc'];
+const ROCKS_ROOF = ['metal#6a747a', 'metal#8a4a3a', 'metal#6a747a', 'metal#5a646c', 'metal#8a4a3a'];
 function rocksHouse(b, v, rnd) {
-  const w = [11, 9, 13][v], floors = [3, 2, 4][v], fh = 3.4, H = floors * fh, d = 9;
-  const stone = tinted(['stone#d8b47c', 'stone#c89c68', 'stone#e0c28c'][v]);
-  b.facade({ x0: -w / 2, x1: w / 2, y0: 0, z: 0, floors, fh, bays: [4, 3, 5][v], wall: stone, win: v === 1 ? 'window' : 'archwindow', ww: 0.46, wh: 0.64, frame: 'wood#f0ead8', door: 1, doorFill: v === 1 ? 'shop' : 'door#2a4438', cornice: true });
+  const w = ROCKS_W[v], floors = ROCKS_F[v], fh = 3.4, H = floors * fh, d = 9;
+  const stone = tinted(ROCKS_WALL[v]);
+  b.facade({ x0: -w / 2, x1: w / 2, y0: 0, z: 0, floors, fh, bays: [4, 3, 5][v], wall: stone, win: v === 1 || v === 4 ? 'window' : 'archwindow', ww: 0.46, wh: 0.64, frame: 'wood#f0ead8', door: 1, doorFill: v === 1 || v === 4 ? 'shop' : 'door#2a4438', cornice: true });
   // the gable walls carry windows too: they show over every lower neighbour and down every lane
   for (const s of [-1, 1]) b.at(s * w / 2, 0, -d / 2, s * Math.PI / 2, () => b.facade({ x0: -d / 2, x1: d / 2, y0: 0, z: 0, floors, fh, bays: 3, wall: stone, win: 'window', ww: 0.34, wh: 0.52, frame: 'wood#f0ead8', cornice: true }));
   b.quad(V(w / 2, -0.4, -d), V(-w / 2, -0.4, -d), V(-w / 2, H, -d), V(w / 2, H, -d), stone);
   b.box(-w / 2 - 0.05, -0.4, -d - 0.05, w / 2 + 0.05, 0.25, 0.06, 'stone#8a7458');
-  b.gable(0, H, -d / 2, w, d, 2.6, v === 1 ? 'metal#8a4a3a' : 'metal#6a747a', { wall: stone, over: 0.2 });
+  // the warehouses turn their gables to the street, a saw-tooth skyline
+  if (v === 3) {
+    b.at(0, 0, -d / 2, Math.PI / 2, () => b.gable(0, H, 0, d, w, 3.4, ROCKS_ROOF[v], { wall: stone, over: 0.25 }));
+    b.quad(V(-0.5, H + 0.5, 0.06), V(0.5, H + 0.5, 0.06), V(0.5, H + 1.7, 0.06), V(-0.5, H + 1.7, 0.06), 'window');
+  } else b.gable(0, H, -d / 2, w, d, 2.6, ROCKS_ROOF[v], { wall: stone, over: 0.2 });
   for (const x of [-w / 2 + 0.7, w / 2 - 1.3]) {
     b.box(x, H + 0.4, -d / 2 - 0.8, x + 0.6, H + 3.6, -d / 2 - 0.2, 'brick#a86048');
     for (const dx of [0.16, 0.44]) b.cyl(x + dx, H + 3.6, -d / 2 - 0.5, 0.09, 0.07, 0.34, 'paint#b8603a', { seg: 6 });
   }
-  if (v === 1) {
+  if (v === 1 || v === 4) {
     // the pub's wide awning on posts, and its lamps
     b.quad(V(-w / 2 - 0.2, 3.0, 2.4), V(w / 2 + 0.2, 3.0, 2.4), V(w / 2 + 0.2, 3.7, 0.02), V(-w / 2 - 0.2, 3.7, 0.02), 'metal#3a5a48', { double: true });
     b.box(-w / 2 - 0.2, 2.72, 2.34, w / 2 + 0.2, 3.02, 2.46, 'paint#1c3a2c');
     for (let x = -w / 2; x <= w / 2; x += w / 3) { b.cyl(x, 0, 2.3, 0.06, 0.06, 2.8, 'wood#2a3a30', { seg: 6 }); ball(b, x, 2.5, 2.3, 0.13, { l: 'paint', c: '#ffd890', glow: 2.2 }, { seg: 8, steps: 5 }); }
   }
   if (v === 2) { b.box(-0.9, H - 0.2, 0.02, 0.9, H + 1.6, 0.1, stone); b.beam(V(0, H + 1.2, 0), V(0, H + 1.2, 1.5), 0.2, 'wood#4a3422'); }
+}
+// Bondi's low inter-war blocks of flats: cream render, pale brick or white, balconies to the sea
+const FLAT_W = [13, 11, 15, 10];
+function bondiFlat(b, v, rnd) {
+  const w = FLAT_W[v], floors = [3, 3, 2, 3][v], fh = 3.0, H = floors * fh, d = 9;
+  const wall = tinted(['plaster#f4ead4', 'brick#c8906a', 'plaster#f8f6f0', 'brick#a86450'][v]), white = 'paint#f4f0e6';
+  b.facade({ x0: -w / 2, x1: w / 2, y0: 0, z: 0, floors, fh, bays: [4, 3, 5, 3][v], wall, win: 'window', ww: 0.62, wh: 0.56, frame: 'wood#f8f6f0', door: 0, doorFill: 'door#3a5a6a', reveal: 0.14 });
+  flank(b, w, d, H, wall, floors, fh);
+  for (const s of [-1, 1]) b.at(0, 0, 0, 0, () => b.quad(V(s * w / 2, -0.5, 0), V(s * w / 2, -0.5, -d), V(s * w / 2, 0, -d), V(s * w / 2, 0, 0), wall, { double: true }));
+  b.quad(V(w / 2, -0.5, -d), V(-w / 2, -0.5, -d), V(-w / 2, H, -d), V(w / 2, H, -d), wall);
+  b.box(-w / 2, -0.5, -0.02, w / 2, 0.3, 0.02, 'brick#9a6450');
+  // balconies on the upper floors, solid white fronts with a shadow under each
+  for (let j = 1; j < floors; j++) {
+    const spans = v === 2 ? [[-w / 2, w / 2]] : [[-w / 2 + 0.4, -w / 2 + 4.0], [w / 2 - 4.0, w / 2 - 0.4]];
+    for (const [x0, x1] of spans) {
+      b.box(x0, j * fh - 0.14, 0, x1, j * fh, 1.1, white, { bottom: true });
+      b.box(x0, j * fh, 1.0, x1, j * fh + 0.55, 1.1, v === 0 ? wall : white);
+      b.beam(V(x0, j * fh + 0.95, 1.05), V(x1, j * fh + 0.95, 1.05), 0.05, 'metal#d8dcdc');
+    }
+  }
+  if (v === 2) { // a flat deco roof with a stepped middle
+    b.box(-w / 2 - 0.1, H, -d, w / 2 + 0.1, H + 0.55, 0.1, wall);
+    b.box(-1.6, H + 0.55, -0.3, 1.6, H + 1.25, 0.12, white);
+  } else {
+    b.hip(0, H, -d / 2, w, d, 2.1, ['tile#b4603c', 'tile#a4502e', 'tile#b4603c', 'tile#8c4a34'][v], { over: 0.45 });
+    b.box(w / 2 - 2.0, H + 0.6, -d / 2 - 0.3, w / 2 - 1.4, H + 2.7, -d / 2 + 0.3, 'brick#a85a40');
+  }
+  if (rnd() < 0.8) for (let x = -w / 2 + 0.6; x < w / 2 - 0.4; x += 1.1) if (Math.abs(x + w / 4) > 1.4 && rnd() < 0.7) ball(b, x, 0.35, 1.3, rr(rnd, 0.35, 0.55), pick(rnd, ['leaf#3a7032', 'leaf#5a8a36', 'leaf#6a8a4a']), { seg: 7, steps: 4 });
 }
 // the Harbour Bridge arch, built along the road; (x, y, z) are relative to the deck at the middle of the span
 function harbourArch(b, f, half, edge) {
@@ -3841,14 +3889,15 @@ async function sydneyInit(assets, kit) {
   const P = partsFor(kit, 'sy'), parts = P.parts;
   const mats = { stand: coat('systand') };
   for (let v = 0; v < 6; v++) { P.add(`terr${v}`, (b) => terrace(b, v, kit.rng(301 + v))); await kit.breathe(); }
-  for (let v = 0; v < 3; v++) {
+  for (let v = 0; v < 4; v++) { P.add(`flat${v}`, (b) => bondiFlat(b, v, kit.rng(331 + v))); await kit.breathe(); }
+  for (let v = 0; v < 5; v++) {
     P.add(`rock${v}`, (b) => rocksHouse(b, v, kit.rng(311 + v)));
     P.add(`rockfar${v}`, (b) => {
-      const w = [11, 9, 13][v], H = [3, 2, 4][v] * 3.4, stone = ['stone#d8b47c', 'stone#c89c68', 'stone#e0c28c'][v];
+      const w = ROCKS_W[v], H = ROCKS_F[v] * 3.4, stone = ROCKS_WALL[v];
       b.box(-w / 2, -0.4, -9, w / 2, H, 0, stone);
       for (let y = 1; y < H - 2; y += 3.4) for (let x = -w / 2 + 1; x < w / 2 - 1.6; x += 2.6) b.quad(V(x, y, 0.03), V(x + 1.1, y, 0.03), V(x + 1.1, y + 1.9, 0.03), V(x, y + 1.9, 0.03), 'window');
-      flank(b, w + 0.01, 9, H - 0.1, stone, [3, 2, 4][v], 3.4);
-      b.gable(0, H, -4.5, w, 9, 2.6, v === 1 ? 'metal#8a4a3a' : 'metal#6a747a', { wall: stone, over: 0.2 });
+      flank(b, w + 0.01, 9, H - 0.1, stone, ROCKS_F[v], 3.4);
+      b.gable(0, H, -4.5, w, 9, 2.6, ROCKS_ROOF[v], { wall: stone, over: 0.2 });
     });
   }
   await kit.breathe();
@@ -3912,8 +3961,11 @@ async function sydneyInit(assets, kit) {
       f.put('sy_yacht', s, d, { y: f.level, rot: rr(f.rnd, 0.9, 2.2) });
     }
   };
+  const sea = kit.own(sheetMaterial());
   const populate = (f) => {
     const id = f.segmentAt(f.s0 + 40).id;
+    if (id === 'bondi') waterSheet(f, sea, (q) => 9 + 1.5 * fbm(q / 80) + 34.5,
+      [[-1.2, '#ffffff', 0.0], [0.6, '#ffffff', 0.85], [3, '#a8ead8', 0.66], [13, '#3cc6c2', 0.86], [46, '#1ea6bc', 0.82], [120, '#15809e', 0.55], [240, '#14688a', 0.0]], 0.2, inSegment(f, id));
     if (id === 'bridge') { for (const side of [-1, 1]) farSide(f, side, (s, k) => 290 + 90 * fbm(s / 260, k * 2)); if (f.k % 2) moorings(f, 150, 250); }
     else if (id === 'quay' || id === 'gardens') { farSide(f, -1, () => 340); moorings(f, 18, id === 'quay' ? 60 : 90); }
     if (id === 'paddington') {
@@ -3931,7 +3983,7 @@ async function sydneyInit(assets, kit) {
         for (const [off, dy] of [[5.4, 0.02], [20, -0.3], [36, -0.5]]) {
           let q = f.s0 + 0.6 + (off > 6 ? f.rnd() * 3 : 0);
           while (q < f.s0 + 80) {
-            const i = f.rnd() * 3 | 0, w = [11, 9, 13][i], d = side * (f.half + off + (off > 6 ? f.rnd() * 3 : 0));
+            const i = f.rnd() * 5 | 0, w = ROCKS_W[i], d = side * (f.half + off + (off > 6 ? f.rnd() * 3 : 0));
             if (side > 0 && off > 30) break; // the sandstone rise takes over on the right
             if (f.free(q + w / 2, d, 1)) f.put(`sy_rock${off > 6 ? 'far' : ''}${i}`, q + w / 2, d, { face: 'road', y: f.roadY(q + w / 2) + dy, color: ['#ffffff', '#f2e6d4', '#e6d8c8'][f.rnd() * 3 | 0] });
             q += w + (off > 6 ? 2.2 : 0.4);
@@ -3958,7 +4010,7 @@ async function sydneyInit(assets, kit) {
     } else if (id === 'bondi') {
       for (let s = f.s0 + 7; s < f.s0 + 80; s += 12) for (let row = 0; row < 3; row++) {
         const d = f.half + 17 + row * 17 + f.rnd() * 5, ss = s + row * 5;
-        if (f.rnd() < 0.88 - row * 0.12 && f.free(ss, d, 5)) f.put(f.rnd() < 0.5 ? `sy_terr${f.rnd() * 6 | 0}` : `sy_rock${f.rnd() * 2 | 0}`, ss, d, { face: 'road', y: f.groundY(ss, d) - 0.2, color: ['#ffffff', '#f4ece0', '#e8f0f4'][f.rnd() * 3 | 0] });
+        if (f.rnd() < 0.88 - row * 0.12 && f.free(ss, d, 6)) f.put(row === 2 && f.rnd() < 0.4 ? `sy_terr${f.rnd() * 6 | 0}` : `sy_flat${f.rnd() * 4 | 0}`, ss, d, { face: 'road', y: f.groundY(ss, d) - 0.2, color: ['#ffffff', '#f4ece0', '#e8f0f4'][f.rnd() * 3 | 0] });
       }
       every(f, 30, 15, (s) => f.put('sy_lamp', s, -(f.half + 3.6), { y: f.roadY(s) }));
     }
@@ -4458,8 +4510,13 @@ const nzPlain = sides(flat({ drop: 0.25, rough: 0.35 }));
 const nzLake = sides(lake({ from: 24, shore: 14, width: 520, depth: 8, far: 20 }), hills({ amp: 9, from: 20, reach: 130, scale: 140, rise: 6 }));
 const nzPukaki = sides(lake({ from: 13, shore: 9, width: 620, depth: 9, far: 20 }), hills({ amp: 13, from: 18, reach: 110, scale: 110, rise: 8 }));
 const nzPass = sides(mountains({ height: 85, from: 14, reach: 190, scale: 130, foot: 3 }));
-const nzQueen = sides(lake({ from: 14, shore: 8, width: 300, depth: 9, far: 190, farScale: 90 }), mountains({ height: 150, from: 46, reach: 260, scale: 120, foot: 4 }));
-const nzFiord = sides(mountains({ height: 210, from: 26, reach: 170, scale: 90, foot: 2 }), mountains({ height: 230, from: 13, reach: 140, scale: 85, foot: 5 }));
+// the far shore of Wakatipu is cut into spurs and gullies, never one wall of rock
+const nzSpurs = (under) => (s, a, ry, level, side) => {
+  const h = under(s, a, ry, level, side), up = smooth(level + 2, level + 45, h) * smooth(200, 340, a);
+  return h + up * (70 * ridged(s / 130 + a / 520, a / 260) - 40 + 12 * fbm(s / 37, a / 41));
+};
+const nzQueen = sides(nzSpurs(lake({ from: 14, shore: 8, width: 300, depth: 9, far: 96, farScale: 90 })), mountains({ height: 150, from: 46, reach: 260, scale: 120, foot: 4 }));
+const nzFiord = sides(mountains({ height: 185, from: 34, reach: 270, scale: 90, foot: 2 }), mountains({ height: 230, from: 13, reach: 140, scale: 85, foot: 5 }));
 const NZ_GOLD = { verge: ['meadow', [1.5, 1.3, 0.66]], land: ['meadow', [1.72, 1.4, 0.68]], shore: ['soil', [1.12, 1.05, 0.95]], rock: { above: 55, tint: [1.0, 0.95, 0.9] } };
 
 const NEWZEALAND = {
@@ -4511,10 +4568,10 @@ const NEWZEALAND = {
       { at: 3650, id: 'lindis', name: 'Đèo Lindis cỏ vàng', terrain: nzPass, ground: { ...NZ_GOLD, land: ['meadow', [1.85, 1.42, 0.66]] }, plants: [
         { kind: 'nz_tussock', per100: 300, d: [5, 46], bias: 1.2 }, { kind: 'nz_tussock2', per100: 140, d: [20, 90] }, { kind: 'nz_matagouri', per100: 2, d: [8, 40] },
       ] },
-      { at: 4650, id: 'wakatipu', name: 'Queenstown bên hồ Wakatipu', terrain: nzQueen, ground: { verge: ['meadow', [1.05, 1.16, 0.66]], land: ['meadow', [1.12, 1.12, 0.68]], shore: ['soil', [1.1, 1.05, 0.96]], rock: { above: 40, tint: [0.96, 0.92, 0.9] } }, plants: [
-        { kind: 'nz_willow', per100: 3, d: [8, 13], side: 'left' }, { kind: 'nz_pine', per100: 9, d: [24, 180], side: 'right' }, { kind: 'nz_poplar', per100: 1.6, d: [10, 60], side: 'right' }, { kind: 'nz_tussock', per100: 60, d: [5, 14] }, { kind: 'nz_lupin2', per100: 4, d: [4.5, 9] },
+      { at: 4650, id: 'wakatipu', name: 'Queenstown bên hồ Wakatipu', terrain: nzQueen, ground: { verge: ['meadow', [1.05, 1.16, 0.66]], land: ['meadow', [1.12, 1.12, 0.68]], shore: ['soil', [1.1, 1.05, 0.96]], rock: { above: 92, tint: [0.9, 0.84, 0.76] } }, plants: [
+        { kind: 'nz_willow', per100: 3, d: [8, 13], side: 'left' }, { kind: 'nz_pine', per100: 40, d: [334, 440], side: 'left' }, { kind: 'nz_pine', per100: 9, d: [24, 180], side: 'right' }, { kind: 'nz_poplar', per100: 1.6, d: [10, 60], side: 'right' }, { kind: 'nz_tussock', per100: 60, d: [5, 14] }, { kind: 'nz_lupin2', per100: 4, d: [4.5, 9] },
       ] },
-      { at: 5650, id: 'milford', name: 'Đường vào vịnh Milford', terrain: nzFiord, ground: { verge: ['meadow', [0.85, 1.05, 0.62]], land: ['meadow', [0.66, 0.92, 0.55]], rock: { above: 70, tint: [0.72, 0.76, 0.76] } }, plants: [
+      { at: 5650, id: 'milford', name: 'Đường vào vịnh Milford', terrain: nzFiord, ground: { verge: ['meadow', [0.85, 1.05, 0.62]], land: ['meadow', [0.5, 0.74, 0.42]], forest: 1, rock: { above: 135, tint: [0.66, 0.7, 0.7] } }, plants: [
         { kind: 'nz_beech', per100: 36, d: [7, 70] }, { kind: 'nz_beech2', per100: 26, d: [12, 130] }, { kind: 'nz_fern', per100: 14, d: [6, 22] }, { kind: 'nz_matagouri', per100: 12, d: [4.5, 9] }, { kind: 'nz_tussock2', per100: 70, d: [4, 10] },
       ] },
     ],
@@ -4656,7 +4713,7 @@ function monolith(L, H, D, seed) {
     const w = bed(x, z, y);
     const rib = crease(w / 15, seed * 3.1), chute = crease(w / 52, seed * 5.7, 0.3);
     const hollow = Math.max(0, noise(w / 11, y / 7 + seed) - 0.68) * (1 - smooth(0.06, 0.18, v));
-    const depth = 13 * rib * rib + 30 * chute ** 3 + 34 * hollow + 3 * Math.max(0, fbm(w / 6, y / 13)) - 2 * Math.exp(-(((v - 0.2 - 0.03 * fbm(w / 40)) / 0.025) ** 2));
+    const depth = 19 * rib * rib + 44 * chute ** 3 + 34 * hollow + 3 * Math.max(0, fbm(w / 6, y / 13)) - 2 * Math.exp(-(((v - 0.2 - 0.03 * fbm(w / 40)) / 0.025) ** 2));
     const len = Math.hypot(x / (L * L), z / (D * D)) || 1, side = smooth(0.015, 0.09, v) * (1 - smooth(0.72, 0.9, v));
     x -= (x / (L * L) / len) * depth * side;
     z -= (z / (D * D) / len) * depth * side;
@@ -4668,7 +4725,7 @@ function monolith(L, H, D, seed) {
     // black streaks where water runs off the top, rust and paler flakes between
     const streak = smooth(0.56, 0.78, noise(w / 8, seed + 11)) * smooth(0.12, 0.45, v) * (1 - smooth(0.66, 0.8, v));
     const hollow = smooth(0.62, 0.74, noise(w / 11, p.y / 7 + seed)) * (1 - smooth(0.06, 0.18, v));
-    col.multiplyScalar((1.04 - 0.36 * rib * rib - 0.3 * chute ** 3 - 0.4 * streak - 0.45 * hollow) * (0.9 + 0.24 * noise(p.x * 0.031, p.y * 0.07 + p.z * 0.02)));
+    col.multiplyScalar((1.1 - 0.62 * rib * rib - 0.5 * chute ** 3 - 0.4 * streak - 0.45 * hollow) * (0.9 + 0.24 * noise(p.x * 0.031, p.y * 0.07 + p.z * 0.02)));
   } });
   return g;
 }
@@ -4679,7 +4736,7 @@ function dome(rx, h, rz, seed) {
   const gap = (a) => clefts.reduce((m, q) => { const t = Math.atan2(Math.sin(a - q.a), Math.cos(a - q.a)); return m + q.d * Math.exp(-((t / 0.085) ** 2)); }, 0);
   return surface(128, 34, (u, v) => {
     const a = u * TAU, c = Math.cos(a), s = Math.sin(a), e = v * Math.PI / 2;
-    const steep = 0.26 + 0.24 * noise(c * 1.3 + seed, s * 1.3);
+    const steep = 0.38 + 0.26 * noise(c * 1.3 + seed, s * 1.3);
     let R = Math.cos(e) ** steep * (1 + 0.12 * (1 - v) ** 5) * (1 + 0.24 * fbm(c * 1.4 + seed, s * 1.4) + 0.035 * fbm(c * 7 + seed, s * 7 + v * 5));
     R *= 1 - 0.03 * crease(c * 2.6 + seed, s * 2.6, 0.5) * (1 - v * 0.6) - gap(a) * smooth(0.12, 0.5, v) * (1 - smooth(0.74, 0.9, v)) - 0.035 * Math.max(0, noise(u * 70 + seed, v * 19) - 0.6) - 0.005 * Math.sin(v * 40 + 3 * noise(c * 2, s * 2));
     const crown = 1 + 0.16 * fbm(c * R * 2.2 + seed, s * R * 2.2);
@@ -4718,7 +4775,7 @@ async function uluruInit(assets, kit) {
   const conglom = rockMat({ key: 'olga', bed: 0.14, bedScale: 0.18, grain: 0.45, streak: 0.24, streakScale: [0.3, 0.02, 0.3], lichen: 0.08, scale: 0.55 });
   P.mesh('uluru', monolith(760, 122, 420, 4), red, { castShadow: false });
   await kit.breathe();
-  for (let i = 0; i < 3; i++) P.mesh(`olga${i}`, dome([105, 84, 70][i], [150, 126, 96][i], [95, 82, 72][i], 11 + i * 7), conglom);
+  for (let i = 0; i < 3; i++) P.mesh(`olga${i}`, dome([152, 124, 98][i], [138, 118, 90][i], [126, 104, 86][i], 11 + i * 7), conglom);
   await kit.breathe();
   const redrock = rockMat({ key: 'ulstone', bed: 0.3, grain: 0.7, streak: 0.1, scale: 2.4 });
   for (let i = 0; i < 2; i++) P.mesh(`stone${i}`, boulder(181 + i, 1, 0.7, 1, { colour: ['#a8502c', '#b86034'][i], facets: 0.55, rough: 0.18 }), redrock);
@@ -4786,7 +4843,7 @@ async function uluruInit(assets, kit) {
       const list = [[0, -300, 0, 1], [122, -318, 1, 1.05], [-118, -305, 2, 1.1], [205, -300, 2, 0.95], [-70, -410, 0, 1.2], [90, -450, 1, 1.3], [285, -350, 0, 0.62], [-210, -370, 1, 0.8]];
       for (const [ds, d, i, k] of list) {
         f.put(`ul_olga${i}`, f.at + 260 + ds, d, { y, scale: k, rot: f.rnd() * 6 });
-        const R = [105, 84, 70][i] * k;
+        const R = [152, 124, 98][i] * k;
         for (let n = 0; n < 16; n++) {
           const a = f.rnd() * TAU, ss = f.at + 260 + ds + Math.cos(a) * R * rr(f.rnd, 0.98, 1.2), dd = d + Math.sin(a) * R * 0.8 * rr(f.rnd, 0.98, 1.2);
           if (dd > -90) continue;
@@ -4799,7 +4856,7 @@ async function uluruInit(assets, kit) {
       // two great heads close on either hand, the road running through the gap between them
       for (const [ds, d, i, k] of [[190, -135, 0, 0.68], [250, 128, 1, 0.72], [360, -190, 1, 0.8], [430, 160, 2, 0.8], [560, -125, 2, 0.6]]) {
         f.put(`ul_olga${i}`, f.at + ds, d, { y: f.roadY(f.at) - 3, scale: k, rot: f.rnd() * 6 });
-        const R = [105, 84, 70][i] * k;
+        const R = [152, 124, 98][i] * k;
         for (let n = 0; n < 12; n++) {
           const a = f.rnd() * TAU, ss = f.at + ds + Math.cos(a) * R * rr(f.rnd, 0.95, 1.15), dd = d + Math.sin(a) * R * rr(f.rnd, 0.95, 1.15);
           if (Math.abs(dd) < 9) continue;
@@ -4811,12 +4868,14 @@ async function uluruInit(assets, kit) {
     uluru: (f) => {
       // seen whole, across the plain, from a respectful distance
       // near enough that the desert haze does not swallow it, broadside on so that its whole back shows
-      f.put('ul_uluru', f.at + 920, -340, { y: f.roadY(f.at) - 1.5, rot: 0.22 });
-      for (let i = 0; i < 80; i++) f.put(i % 4 ? 'ul_mulga' : 'ul_oak', f.at + rr(f.rnd, 150, 800), -rr(f.rnd, 70, 180), { rot: f.rnd() * 6, scale: rr(f.rnd, 0.8, 1.3) });
+      // on the right of the road, where the low sun falls on its face; its long axis runs beside the road
+      // (760 m of rock turned across it would straddle the carriageway)
+      f.put('ul_uluru', f.at + 1200, 350, { y: f.roadY(f.at) - 1.5, rot: Math.PI / 2 + 0.2 });
+      for (let i = 0; i < 80; i++) f.put(i % 4 ? 'ul_mulga' : 'ul_oak', f.at + rr(f.rnd, 150, 800), rr(f.rnd, 30, 80), { rot: f.rnd() * 6, scale: rr(f.rnd, 0.8, 1.3) });
     },
     viewing: (f) => {
       // the sunset viewing ground: campers parked in a row facing the rock
-      for (let i = 0; i < 5; i++) f.put('ul_camper', f.at + i * 7, f.half + 7 + (i % 2), { rot: -Math.PI / 2 + rr(f.rnd, -0.1, 0.1) });
+      for (let i = 0; i < 5; i++) f.put('ul_camper', f.at + i * 7, f.half + 7 + (i % 2), { rot: Math.PI / 2 + rr(f.rnd, -0.1, 0.1) });
     },
   };
   P.add('camper', (b) => {
@@ -4838,8 +4897,8 @@ async function uluruInit(assets, kit) {
       clock.value = t;
       // at sunset (and only then) the red rock seems to light from within, as the real one does
       const k = clamp01(1 - Math.abs(night - 0.3) / 0.18);
-      red.emissive.setRGB(0.2 * k, 0.042 * k, 0.008 * k);
-      conglom.emissive.setRGB(0.13 * k, 0.03 * k, 0.008 * k);
+      red.emissive.setRGB(0.09 * k, 0.018 * k, 0.003 * k);
+      conglom.emissive.setRGB(0.08 * k, 0.018 * k, 0.004 * k);
     },
     backdrop(b) {
       // the MacDonnell ranges, long blue-purple walls low on the horizon, far behind

@@ -1830,8 +1830,9 @@ function tsInit(assets, kit) {
       }
     },
     borgoview(f, p) {
-      const side = p.side || -1, d = side * (p.d || 190), s = f.at + 40;
-      put(f, 'ts_town', 40, d, { y: f.roadY(f.at) - 4, rot: side * 0.4 });
+      // far enough ahead that the hill town stays in view as one climbs towards it
+      const side = p.side || -1, d = side * (p.d || 135);
+      put(f, 'ts_town', 170, d, { y: Math.max(f.roadY(f.at) - 4, f.groundY(f.at + 170, d) - 7), rot: side * 0.4 });
     },
     porta(f) {
       f.put('ts_gate', f.at, 0, { y: f.roadY(f.at) - 0.05, rot: f.heading(f.at) });
@@ -1991,7 +1992,7 @@ const TOSCANA = {
       { at: 3320, span: 30, kind: 'abbazia', name: 'Tu viện Sant’Antimo', clear: [-66, -12], lead: 1000, trail: 250 },
       { at: 3540, span: 70, kind: 'sunfield', name: 'Đồng hướng dương', clear: [-32, -3] },
       { at: 3760, span: 24, kind: 'pecorino', name: 'Quầy nông sản', clear: [3, 30] },
-      { at: 3900, span: 60, kind: 'borgoview', name: 'Pienza trên đồi', params: { side: -1, d: 180 }, lead: 1200, trail: 500, clear: [-245, -115] },
+      { at: 3900, span: 60, kind: 'borgoview', name: 'Pienza trên đồi', params: { side: -1, d: 135 }, lead: 1200, trail: 500, clear: [-205, -70] },
       { at: 4120, span: 110, kind: 'bales', name: 'Mùa gặt', params: { side: 1 }, clear: [3, 12] },
       { at: 4320, span: 20, kind: 'chapel', name: 'Nhà nguyện bên đường', clear: [4, 30], lead: 900 },
       { at: 4520, span: 40, kind: 'stemma', name: 'Sắp đến thị trấn' },
@@ -2606,18 +2607,14 @@ const pvTown = (s, a, ry) => ry - 0.35 + smooth(24, 120, a) * 4 * fbm(s / 90, a 
 
 function lavenderRow(soup, rnd, { lite = false } = {}) {
   const tint = ['#ffffff', '#f0e4ff', '#dcd0ff', '#fff0ff'];
-  const n = lite ? 5 : 8;
+  const n = lite ? 5 : 9;
   for (let i = 0; i < n; i++) {
-    const x = -3 + (i + 0.5) * (6 / n) + (rnd() - 0.5) * 0.14, h = 0.66 + rnd() * 0.22, c = col(tint[(rnd() * 4) | 0]);
-    if (lite) cross(soup, LEAF.lavender, x, 0, 1.4, h, c, { n: 2, yaw: 0.6 + rnd() * 0.4 });
+    const x = -3 + (i + 0.5) * (6 / n) + (rnd() - 0.5) * 0.12, h = 0.58 + rnd() * 0.16, c = col(tint[(rnd() * 4) | 0]);
+    if (lite) cross(soup, LEAF.lavender, x, 0, 1.5, h, c, { n: 2, yaw: 0.6 + rnd() * 0.4 });
     else {
-      // a round dome of flower spikes: upright heart, then sprays leaning out all the way round
-      cross(soup, LEAF.lavender, x, (rnd() - 0.5) * 0.08, 0.9, h * 1.08, c, { n: 3, yaw: rnd() * 3 });
-      const turn = rnd() * 1.2;
-      for (let k = 0; k < 5; k++) {
-        const a = turn + (k / 5) * TAU;
-        card(soup, LEAF.lavender, V(x + Math.sin(a) * 0.3, h * 0.36, Math.cos(a) * 0.3), 0.72, h * 0.86, c, V(x, -0.15, 0), a, -0.72, (rnd() - 0.5) * 0.3);
-      }
+      cross(soup, LEAF.lavender, x, (rnd() - 0.5) * 0.1, 1.05, h, c, { n: 2, yaw: rnd() * 3 });
+      // the rounded shoulders of the clump
+      for (const s of [-1, 1]) card(soup, LEAF.lavender, V(x, h * 0.34, s * 0.24), 0.7, h * 0.8, c, V(x, -0.2, 0), s > 0 ? 0 : Math.PI, -0.65, (rnd() - 0.5) * 0.4);
     }
   }
 }
@@ -3945,7 +3942,7 @@ function lighthouse(b) {
 // shallow salt pans in their stone dykes with heaps of white salt and a wooden rake
 function saltPan(b, rnd, v) {
   b.box(-6, -0.5, -4.5, 6, -0.12, 4.5, 'soil#8a7a6a');
-  b.quad(V(-5.7, -0.08, 4.2), V(5.7, -0.08, 4.2), V(5.7, -0.08, -4.2), V(-5.7, -0.08, -4.2), `glass#${['#c09a90', '#93a6a4', '#b4ac9c'][v]}`);
+  b.quad(V(-5.7, -0.08, 4.2), V(5.7, -0.08, 4.2), V(5.7, -0.08, -4.2), V(-5.7, -0.08, -4.2), ['glass#c09a90', 'glass#93a6a4', 'glass#b4ac9c'][v]);
   for (const [x0, z0, x1, z1] of [[-6.2, -4.8, 6.2, -4.3], [-6.2, 4.3, 6.2, 4.8], [-6.2, -4.3, -5.7, 4.3], [5.7, -4.3, 6.2, 4.3]]) b.box(x0, -0.5, z0, x1, 0.14, z1, 'rubble#b8aa90');
   // a plank sluice and, on one pan in three, salt raked into low uneven heaps along a dyke
   b.box(-0.5, -0.1, 4.3, 0.5, 0.2, 4.8, 'wood#7a5c3c');
@@ -4934,6 +4931,12 @@ function bcInit(assets, kit) {
         for (let q = 0; q < 350; q += 5) if (q % 45 > 6) for (const [a, c] of [[f.half + 6.5, f.half + 18], [f.half + 21, f.half + 44]]) b.quad(Q(q, c), Q(q, a), Q(q + 5, a), Q(q + 5, c), 'leaf#66863a', { double: true });
       }, f.at, 0, { y: 0 });
       put(f, 'bc_basilica', 290, d, { y: f.roadY(s) - 0.3, rot: Math.PI / 2 - 0.55 });
+      // the church stands among gardens: plane trees along the walks and round its flanks
+      for (let q = 12; q < 345; q += 11) {
+        plant(f, 'broad', q, -(f.half + 19.5 + (q % 3)), 6 + (q % 4) * 0.7);
+        if (Math.abs(q - 290) > 45) plant(f, 'broad', q + 5, -(f.half + 46 + (q % 5)), 8 + (q % 3));
+        if (q % 2) plant(f, 'broad', q + 2, -(f.half + 100 + (q % 13)), 9);
+      }
       f.build((b) => b.quad(V(-22, 0, 10), V(22, 0, 10), V(22, 0, -10), V(-22, 0, -10), 'glass#4a7a78'), s - 20, -(f.half + 22), { y: f.roadY(s) - 0.22, face: 'road' });
       for (let i = 0; i < 30; i++) plant(f, i % 5 === 3 ? 'palm' : 'broad', 10 + i * 11, -(f.half + 8 + (i % 3) * 2 + (i % 4 === 2 ? 22 : 0)), 4.5 + (i % 3), { y: f.roadY(f.at + 10 + i * 11) });
     },

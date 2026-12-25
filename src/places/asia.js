@@ -822,7 +822,9 @@ function gwTerrain(s, d, ry) {
   let h = ry - 0.45 + smooth(9, 34, a) * 2.6 * fbm(s / 55, d / 55);
   h += smooth(65, 300, a) * (34 + 74 * ridged(s / 310 + side * 3.1, a / 240));
   const wd = gwWallD(s), H = gwRidge(s), width = 17 + H * 0.78, u = (d - wd) / width;
-  h = Math.max(h, ry - 0.5 + H * Math.exp(-u * u) * (1 + 0.07 * fbm(s / 24, d / 24)) + 1.4 * fbm(s / 13, d / 13) * smooth(11, 26, a));
+  // high ridges come to a sharp crest with hollow flanks, so that the Wall on top shows from the road below
+  const sharp = smooth(24, 50, Math.abs(wd)), rise = sharp ? Math.exp(-lerp(1, 1.15, sharp) * Math.pow(Math.abs(u), lerp(2, 1.3, sharp))) : Math.exp(-u * u);
+  h = Math.max(h, ry - 0.5 + H * rise * (1 + 0.07 * fbm(s / 24, d / 24)) + 1.4 * fbm(s / 13, d / 13) * smooth(11, 26, a));
   // the pass: steep shoulders pinch the road at the gate
   h += 11 * smooth(14, 64, a) * Math.exp(-(((s - 5200) / 90) ** 2));
   const lake = d < 0 ? gwLakeness(s) : 0;
@@ -1230,7 +1232,7 @@ function greatwallInit(assets, kit) {
     const g = (f.groundY(s - 7, gwWallD(s - 7)) + 2 * f.groundY(s, d) + f.groundY(s + 7, gwWallD(s + 7))) / 4;
     return { s, d, g, out: d >= 0 ? 1 : -1 };
   };
-  const WALL_H = 6.2;
+  const WALL_H = 7.4;
   const towerAt = (s) => s % 140 === 60 && Math.abs(gwWallD(s)) > 14 && Math.abs(s - 5200) > 60;
 
   const populate = (f) => {
@@ -1261,7 +1263,8 @@ function greatwallInit(assets, kit) {
         f.reserve(s - 9, s + 9, d - 9, d + 9);
       }
     }
-    for (let s = f.s0; s < f.s0 + f.length; s += 12) f.reserve(s, s + 12, gwWallD(s + 6) - 7, gwWallD(s + 6) + 7);
+    // (the forest is cut back under the high stretches: tall crowns there would hide the Wall from the road)
+    for (let s = f.s0; s < f.s0 + f.length; s += 12) { const d = gwWallD(s + 6); f.reserve(s, s + 12, d - (d > 30 ? 34 : 7), d + (d < -30 ? 34 : 7)); }
     // the village: courtyard houses strung along the lane, corn racks in the yards
     every(f, 19, 9, (s) => {
       if (s > 1220 || s < 30) return;
@@ -2575,14 +2578,16 @@ function shWukang(b) {
   for (let i = 1; i < top.length - 1; i++) b.tri(V(top[0][0], 26.8, top[0][1]), V(top[i][0], 26.8, top[i][1]), V(top[i + 1][0], 26.8, top[i + 1][1]), 'concrete#8a847a');
   for (const x of [-16, -6, 5]) b.box(x, 26.8, -2.5, x + 4, 29.2, 2.5, 'plaster#d8ccb0');
 }
+const BUND_FLOOD = '#ffa832';
 // a stone and brick office block of the Bund with giant order, cornice and floodlit front
 function shClassic(b, rnd, v, flag) {
   const w = [30, 24, 36, 27][v], d = 16, floors = [5, 7, 4, 6][v], fh = 3.9;
   const tone = ['#d9c9a4', '#cbb892', '#e2d7bc', '#b9ab90'][v];
-  const wall = { l: 'stone', c: tone, glow: 0.26 }, bright = { l: 'stone', c: '#efe4c6', glow: 0.55 };
+  // after dark the whole frontage is washed with warm floodlight
+  const wall = { l: 'stone', c: tone, glow: 0.46, glowColor: BUND_FLOOD }, bright = { l: 'stone', c: '#efe4c6', glow: 0.82, glowColor: BUND_FLOOD };
   const H = 5.2 + floors * fh;
   b.box(-w / 2 - 0.5, -1.5, -d / 2, w / 2 + 0.5, 0.2, d / 2 + 0.5, 'stone#8f887a');
-  b.facade({ x0: -w / 2, x1: w / 2, y0: 0.2, z: d / 2, floors: 1, fh: 5, bays: Math.round(w / 3.6), wall: { l: 'stone', c: tone, glow: 0.42 }, win: 'archwindow', ww: 0.7, wh: 0.84, frame: 'stone#9a907a', door: Math.floor(w / 7.2), doorFill: 'door#4a3a28', cornice: false });
+  b.facade({ x0: -w / 2, x1: w / 2, y0: 0.2, z: d / 2, floors: 1, fh: 5, bays: Math.round(w / 3.6), wall: { l: 'stone', c: tone, glow: 0.56, glowColor: BUND_FLOOD }, win: 'archwindow', ww: 0.7, wh: 0.84, frame: 'stone#9a907a', door: Math.floor(w / 7.2), doorFill: 'door#4a3a28', cornice: false });
   b.facade({ x0: -w / 2, x1: w / 2, y0: 5.2, z: d / 2, floors, fh, bays: Math.round(w / 3), wall, win: v % 2 ? 'window' : 'archwindow', ww: 0.5, wh: 0.66, frame: 'stone#a89c84', cornice: false });
   sidesAndBack(b, w, d, H, wall, { y0: 0 });
   for (const s of [-1, 1]) b.at((s * w) / 2, 0, 0, (s * Math.PI) / 2, () => b.facade({ x0: -d / 2, x1: d / 2, y0: 5.2, z: 0.03, floors, fh, bays: 5, wall, win: 'window', ww: 0.45, wh: 0.6, frame: 'stone#a89c84', cornice: false }));
@@ -2629,7 +2634,7 @@ function shClassic(b, rnd, v, flag) {
   }
 }
 function shCustoms(b, clock) {
-  const wall = { l: 'stone', c: '#d8cba6', glow: 0.34 }, bright = { l: 'stone', c: '#efe4c6', glow: 0.6 };
+  const wall = { l: 'stone', c: '#d8cba6', glow: 0.52, glowColor: BUND_FLOOD }, bright = { l: 'stone', c: '#efe4c6', glow: 0.85, glowColor: BUND_FLOOD };
   b.box(-17, -1.5, -9, 17, 0.2, 9.5, 'stone#8f887a');
   b.facade({ x0: -16, x1: 16, y0: 0.2, z: 8, floors: 1, fh: 6, bays: 7, wall, win: 'archwindow', ww: 0.66, wh: 0.84, frame: 'stone#9a907a', door: 3, doorFill: 'door#4a3a28', cornice: false });
   b.facade({ x0: -16, x1: 16, y0: 6.2, z: 8, floors: 6, fh: 3.8, bays: 9, wall, win: 'window', ww: 0.5, wh: 0.66, frame: 'stone#a89c84' });
@@ -4084,27 +4089,28 @@ function seoulInit(assets, kit) {
     },
     banpo(f) {
       for (let k = 0; k < 10; k++) f.put('se_span', f.at, 30 + k * 40, { y: 0.1, rot: f.heading(f.at) });
-      // the fountain: arcs of water thrown from both sides of the deck, lit in rainbow after dark
-      const n = 56, geo = [], colour = [];
-      const c = new THREE.Color();
+      // the fountain: a close curtain of thin jets from both sides of the deck, breaking up as they fall,
+      // lit in rainbow after dark
+      const n = 260, geo = [], colour = [];
+      const c = new THREE.Color(), rnd = kit.rng(431);
       for (let i = 0; i < n; i++) {
         for (const side of [-1, 1]) {
-          const x = 8 + i * 6.6, throwZ = 15 + 3 * Math.sin(i * 0.5), from = 8.6;
+          const x = 8 + i * 1.4 + (rnd() - 0.5) * 0.6, throwZ = 15 + 3 * Math.sin(i * 0.17) + (rnd() - 0.5) * 2.5, rise = 1.4 + rnd() * 0.6;
           c.setHSL((i / n) * 0.92, 0.85, 0.66);
-          const pts = [];
-          for (let j = 0; j <= 9; j++) { const u = j / 9; pts.push(V(x, from - u * u * 8.6 + Math.sin(u * Math.PI) * 1.6, side * (5 + throwZ * u))); }
-          for (let j = 0; j < 9; j++) {
-            const w0 = 0.12 + j * 0.09, w1 = 0.12 + (j + 1) * 0.09;
-            const quad = [pts[j].clone().add(V(-w0, 0, 0)), pts[j].clone().add(V(w0, 0, 0)), pts[j + 1].clone().add(V(w1, 0, 0)), pts[j].clone().add(V(-w0, 0, 0)), pts[j + 1].clone().add(V(w1, 0, 0)), pts[j + 1].clone().add(V(-w1, 0, 0))];
-            for (const p of quad) { geo.push(p.x, p.y, p.z); colour.push(c.r, c.g, c.b); }
+          const at = (u) => V(x + (rnd() - 0.5) * u * u * 0.9, 8.6 - u * u * 8.6 + Math.sin(u * Math.PI) * rise, side * (5 + throwZ * u));
+          let p = at(0);
+          for (let j = 0; j < 10; j++) {
+            const q = at((j + 1) / 10), w0 = 0.05 + j * 0.022, w1 = 0.05 + (j + 1) * 0.022, k0 = 1 - j * 0.075, k1 = 1 - (j + 1) * 0.075;
+            for (const [v, w, k] of [[p, -w0, k0], [p, w0, k0], [q, w1, k1], [p, -w0, k0], [q, w1, k1], [q, -w1, k1]]) { geo.push(v.x + w * 0.8, v.y + w * 0.6, v.z); colour.push(c.r * k, c.g * k, c.b * k); }
+            p = q;
           }
         }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(geo, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
-      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
-      const spray = new THREE.Color('#e4f0f4'), lit = new THREE.Color('#ffffff');
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+      const spray = new THREE.Color('#c8dce4'), lit = new THREE.Color('#ffffff');
       f.own(g); f.own(mat);
       const jets = new THREE.Mesh(g, mat);
       f.add(jets, f.at, 30, { y: 0.1 });
@@ -4115,7 +4121,7 @@ function seoulInit(assets, kit) {
           // plain white spray by day, coloured by the lamps at night
           if (mat.vertexColors !== nt > 0.25) { mat.vertexColors = nt > 0.25; mat.needsUpdate = true; }
           mat.color.copy(mat.vertexColors ? lit : spray);
-          mat.opacity = mat.vertexColors ? 0.62 : 0.4;
+          mat.opacity = mat.vertexColors ? 0.85 : 0.4;
         },
       };
     },
@@ -4543,7 +4549,7 @@ function kbSala(b, rnd, { cloth = true } = {}) {
   for (const x of [-0.95, 1.05]) b.box(x - 0.3, 0.62, -1.15, x + 0.3, 0.76, -0.75, 'fabric#f4f0e4').box(x - 0.25, 0.62, 0.45, x + 0.25, 0.68, 0.85, 'fabric#e8dcc0');
 }
 
-const KRABI_ROCK = ['#b4a084', '#cbb894', '#dcd4c0'];
+const KRABI_ROCK = ['#a8bccc', '#c8dae6', '#e2eef6'];
 const KRABI_PRINTS = (h) => ({
   massage: [[-6, 20, -(h + 13), -(h + 2)]], rubberyard: [[-7, 7, h + 2, h + 14]], watgate: [[-22, 22, -(h + 38), -(h + 2)]],
   pineapplefield: [[-2, 56, -16, -8], [-2, 56, 8, 16]], boardwalk: [[-4, 52, -18, -12]], stiltvillage: [[-40, 56, -100, -44]],
@@ -4840,7 +4846,6 @@ function krabiInit(assets, kit) {
       const face = f.build((b) => {
         const r = kit.rng(574);
         kbFace(b, r);
-        for (let i = 0; i < 16; i++) sprout(b, -11 + r() * 22, 17 + r() * 10, -0.6, 0.9 + r() * 1.0, 'bush', { w: 1.2 });
         for (const [x, h, c] of [[-4, 9, '#e8582c'], [0.6, 15, '#2a9ad8'], [5, 6, '#f4c41e']]) {
           for (let y = 2; y <= h; y += 1.8) ball(b, x + 0.15, y, 0.62, 0.05, 'metal#d8dce0', { seg: 5, steps: 3 });
           b.beam(V(x + 0.15, h, 0.64), V(x + 0.9, 0.9, 1.9), 0.035, `paint${c}`).beam(V(x + 0.15, h, 0.62), V(x + 0.3, 0.3, 1.2), 0.035, `paint${c}`);
@@ -4850,7 +4855,7 @@ function krabiInit(assets, kit) {
         b.sign(names.climb, -10.2, 1.7, 1.2, { width: 2.2 });
         b.beam(V(-10.2, 0, 1.15), V(-10.2, 1.7, 1.15), 0.09, 'wood#6a4a30');
       }, f.at, d, { face: 'road', y: f.roadY(f.at) - 0.1 });
-      paintFace(face.geometry, ['#a8906c', '#cbb08a', '#e4dcc4', '#98948a']);
+      paintFace(face.geometry, ['#a6bccc', '#e0d0b4', '#e2f0fa', '#a8bccc']);
     },
     hillshrine(f) {
       // a temple crowning a limestone peak, reached by its long stair
@@ -5096,8 +5101,9 @@ const BK_MARIGOLD = ['fabric#f89a14', 'fabric#f8c81e', 'fabric#e87a0c'];
 
 // Chinatown shophouse: narrow floors, shutters, and signs that lean out over the road
 function bkShop(b, rnd, v, shop, blade) {
-  const w = [8, 10, 7][v], d = 8, floors = [3, 2, 4][v], h = 3.6 + floors * 3.0;
-  const wall = ['plaster#e4d4b0', 'plaster#c8d8c8', 'plaster#e0c0a8'][v];
+  // without a shop sign this is the old quarter: the two-storey cream terraces of Rattanakosin under tile
+  const old = !shop, w = [8, 10, 7][v], d = 8, floors = old ? [1, 1, 2][v] : [3, 2, 4][v], h = 3.6 + floors * 3.0;
+  const wall = (old ? ['plaster#efd99a', 'plaster#eee2bc', 'plaster#e6c98c'] : ['plaster#e4d4b0', 'plaster#c8d8c8', 'plaster#e0c0a8'])[v];
   b.box(-w / 2, -1.5, -d / 2, w / 2, 0.15, d / 2 + 0.1, 'stone#8d867a');
   shopfront(b, -w / 2, w / 2, 0.15, d / 2, 3.45, { bays: 3, wall, frame: 'wood#3a2418' });
   b.facade({ x0: -w / 2, x1: w / 2, y0: 3.6, z: d / 2, floors, fh: 3, bays: Math.round(w / 2.3), wall, win: v === 2 ? 'window' : 'shutters#3a7a68', ww: 0.66, wh: 0.66, frame: 'wood#e8e0cc' });
@@ -5107,7 +5113,11 @@ function bkShop(b, rnd, v, shop, blade) {
     b.quad(V(x, y, z + s * 0.55), V(x, y, z - s * 0.55), V(x, y + 1.5, z - s * 0.55), V(x, y + 1.5, z + s * 0.55), v === 2 ? 'window' : 'shutters#3a7a68');
     b.box(x - 0.04, y - 0.12, z - 0.65, x + 0.04 + s * 0.06, y, z + 0.65, 'wood#e8e0cc');
   }
-  flatRoof(b, w, d, h, wall);
+  if (old) {
+    b.gable(0, h, 0, w, d, 2.1, 'tile#b0563a', { over: 0.5, wall });
+    for (const y of [3.6, h - 0.12]) b.box(-w / 2, y - 0.14, d / 2, w / 2, y + 0.12, d / 2 + 0.22, 'plaster#f6f0e0', { bottom: true });
+    for (let x = -w / 2; x <= w / 2; x += w / Math.round(w / 2.3)) b.box(x - 0.12, 3.6, d / 2, x + 0.12, h, d / 2 + 0.12, 'plaster#f6f0e0');
+  } else flatRoof(b, w, d, h, wall);
   b.quad(V(-w / 2, 3.15, d / 2 + 1.5), V(w / 2, 3.15, d / 2 + 1.5), V(w / 2, 3.6, d / 2), V(-w / 2, 3.6, d / 2), `fabric${pick(rnd, ['#a8241a', '#1c5a48', '#c8861a'])}`, { double: true });
   if (shop) b.sign(shop, 0, 3.95, d / 2 + 0.16, { width: Math.min(w - 0.6, 5.4), back: false });
   if (blade) for (const [x, y, k] of [[-w / 2 + 0.3, 6.2, 1.5], [w / 2 - 0.3, 7.8, 1.15]]) {
@@ -5433,7 +5443,7 @@ function bangkokInit(assets, kit) {
           if (!f.free(s, d, 4.4)) continue;
           const v = (hash(s * 1.7 + side * 3) * 3) | 0, w = [8, 10, 7][v];
           const part = id === 'oldtown' ? `bk_old${v}` : hash(s * 2.1 + side) < 0.5 ? `bk_shop${v}` : `bk_shopb${v}`;
-          f.put(part, s, d, { face: 'road', y: y - 0.08, scale: [9.05 / w, id === 'oldtown' ? 0.8 : 0.96 + hash(s + side) * 0.14, 1] });
+          f.put(part, s, d, { face: 'road', y: y - 0.08, scale: [9.05 / w, 0.96 + hash(s + side) * 0.14, 1] });
           f.reserve(s - 4.5, s + 4.5, d - 4, d + 4);
         }
         if (id === 'yaowarat' && s % 44 === 22) f.put(`bk_tower${(hash(s) * 3) | 0}`, s, (hash(s * 7) < 0.5 ? -1 : 1) * (48 + hash(s * 3) * 30), { face: 'road', y: y - 0.2, scale: 0.6 });
@@ -5446,7 +5456,7 @@ function bangkokInit(assets, kit) {
         // (a gap in the far bank where the great temple stands)
         if (s % 80 === 40 && s > 3760 && s < 4800 && Math.abs(s - 4400) > 70) f.put('bk_farbank', s, -228, { face: 'road', y: -1.5 });
         // the old shop terraces of Rattanakosin face the river, broken by side lanes
-        if (s % 9 === 4 && hash(Math.floor(s / 45) * 3.1) > 0.2) { const d = pave + 5; if (f.free(s, d, 3)) { const v = (hash(s * 1.7) * 3) | 0; f.put(`bk_old${v}`, s, d, { face: 'road', y: y - 0.08, scale: [9.05 / [8, 10, 7][v], 0.82, 1] }); } }
+        if (s % 9 === 4 && hash(Math.floor(s / 45) * 3.1) > 0.2) { const d = pave + 5; if (f.free(s, d, 3)) { const v = (hash(s * 1.7) * 3) | 0; f.put(`bk_old${v}`, s, d, { face: 'road', y: y - 0.08, scale: [9.05 / [8, 10, 7][v], 1, 1] }); } }
         if (s % 34 === 17) { const d = f.half + 24 + hash(s) * 8; if (f.free(s, d, 8)) f.put(`bk_old${(hash(s) * 3) | 0}`, s, d, { face: 'road', y: y - 0.1 }); }
       }
       if (id === 'sukhumvit') {
@@ -5491,7 +5501,7 @@ function bangkokInit(assets, kit) {
       for (let i = 0; i < 6; i++) f.put(i % 2 ? 'bk_tuktuk2' : 'bk_tuktuk', f.at + i * 3.6, -(f.half + 1.1), { y: f.roadY(f.at) - 0.05, rot: f.heading(f.at) + Math.PI + 0.2 });
     },
     oldshophouses(f) {
-      for (let k = 0; k < 6; k++) { const s = f.at + k * 9, d = -(f.half + 7); f.put(`bk_old${k % 3}`, s, d, { face: 'road', y: f.roadY(s) - 0.08, scale: [1.05, 0.72, 1] }); f.reserve(s - 4.5, s + 4.5, d - 4, d + 4); }
+      for (let k = 0; k < 6; k++) { const s = f.at + k * 9, d = -(f.half + 7); f.put(`bk_old${k % 3}`, s, d, { face: 'road', y: f.roadY(s) - 0.08, scale: [1.05, 1, 1] }); f.reserve(s - 4.5, s + 4.5, d - 4, d + 4); }
       for (let k = 0; k < 14; k++) f.put('bk_pot', f.at + k * 3.4, -(f.half + 2.4), { y: f.roadY(f.at + k * 3.4) - 0.1, rot: k });
     },
     giantswing(f) {
@@ -5826,6 +5836,15 @@ function blUmbrella(b, x, z, { h = 3.0, r = 0.85, cloth = '#f4c41e', y = 0 } = {
   b.cyl(x, y, z, 0.035, 0.03, h, 'wood#6a4a30', { seg: 6 });
   b.lathe(x, y + h - 0.35, z, [[r, 0], [r * 0.82, 0.18], [r * 0.45, 0.32], [0.04, 0.42]], `fabric${cloth}`, { seg: 16, flat: true });
   b.lathe(x, y + h - 0.56, z, [[r * 1.02, 0], [r * 1.0, 0.21]], { l: 'fabric', c: '#f4f0e0' }, { seg: 16 });
+  // gilt braid round the edge, ribs showing through the cloth, and the scalloped fringe
+  b.lathe(x, y + h - 0.38, z, [[r * 1.04, 0], [r * 1.02, 0.07]], 'metal#d8a82c', { seg: 16 });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU, c = ((i + 0.5) / 16) * TAU, e = ((i + 1) / 16) * TAU, R = r * 1.02, Y = y + h - 0.55;
+    const p = (t, dy) => V(x + Math.sin(t) * R, Y + dy, z + Math.cos(t) * R);
+    b.tri(p(a, 0), p(c, -0.14), p(e, 0), i % 2 ? `fabric${cloth}` : 'metal#d8a82c');
+    b.tri(p(e, 0), p(c, -0.14), p(a, 0), i % 2 ? `fabric${cloth}` : 'metal#d8a82c');
+    b.beam(V(x, y + h + 0.075, z), V(x + Math.sin(a) * r * 0.84, y + h - 0.16, z + Math.cos(a) * r * 0.84), 0.018, 'metal#c89a2a');
+  }
   b.cyl(x, y + h + 0.05, z, 0.04, 0.005, 0.3, 'metal#e8b838', { seg: 6 });
 }
 // canang sari: a small palm-leaf tray of flower petals and a stick of incense
@@ -6466,7 +6485,14 @@ function sgWindows(b, x0, x1, y0, y1, z0, z1, mat, { floor = 3.4, bay = 3, lit =
 // an office tower of the financial district
 function sgTower(b, v) {
   const [w, d, h] = [[26, 22, 130], [22, 22, 165], [32, 20, 96]][v];
-  b.box(-w / 2 - 2, -2, -d / 2 - 2, w / 2 + 2, 9, d / 2 + 2, 'stone#c8c2b6');
+  b.box(-w / 2 - 2, -2, -d / 2 - 2, w / 2 + 2, 9, d / 2 + 2, 'concrete#cbc6bb');
+  // glazed lobbies and offices along the flanks too: the podium is seen from the side as you drive past
+  for (const s of [-1, 1]) for (let z = -d / 2; z < d / 2 - 1; z += 3.2) {
+    const X = s * (w / 2 + 2.05), a = s > 0 ? z + 2.9 : z + 0.3, c = s > 0 ? z + 0.3 : z + 2.9;
+    b.quad(V(X, 0.6, a), V(X, 0.6, c), V(X, 4.4, c), V(X, 4.4, a), { l: 'glass', c: '#c8a878', glow: 0.26 });
+    b.quad(V(X, 5.3, a), V(X, 5.3, c), V(X, 8, c), V(X, 8, a), { l: 'window', c: '#8a9cb0' }, { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] });
+    b.box(X - 0.06, 0.6, z + 1.55, X + 0.06, 4.4, z + 1.65, 'metal#5a6068');
+  }
   for (let x = -w / 2; x < w / 2 - 1; x += 3.2) {
     b.quad(V(x + 0.3, 0.6, d / 2 + 2.05), V(x + 2.9, 0.6, d / 2 + 2.05), V(x + 2.9, 4.4, d / 2 + 2.05), V(x + 0.3, 4.4, d / 2 + 2.05), { l: 'glass', c: '#c8a878', glow: 0.26 });
     b.box(x + 1.55, 0.6, d / 2 + 2.04, x + 1.65, 4.4, d / 2 + 2.12, 'metal#5a6068');
@@ -6940,7 +6966,6 @@ function singaporeInit(assets, kit) {
     kopi: board(['KOPITIAM · 咖啡店', 'Kopi · Teh · Kaya Toast'], { w: 5.6, h: 1.0, bg: '#1c4a3a', fg: '#f4ecd0', lit: 0.5 }),
     durian: board(['DURIAN 榴莲'], { w: 2.8, h: 0.6, bg: '#e8c81c', fg: '#1c3a14', lit: 0.5 }),
     satay: board(['SATAY 沙爹'], { w: 2.6, h: 0.6, bg: '#8a1c14', fg: '#ffe8a8', lit: 0.8 }),
-    quay: board(['BOAT QUAY', '驳船码头'], { w: 2.8, h: 0.8, bg: '#00643c', fg: '#ffffff', lit: 0.3 }),
     pasat: board(['LAU PA SAT', '老巴刹'], { w: 3.4, h: 0.9, bg: '#2a5a48', fg: '#f4ecd0', lit: 0.5 }),
     bay: board(['MARINA BAY', '滨海湾'], { w: 3.0, h: 0.8, bg: '#00643c', fg: '#ffffff', lit: 0.3 }),
     gardens: board(['GARDENS BY THE BAY', '滨海湾花园'], { w: 3.8, h: 0.8, bg: '#3a2a4a', fg: '#f4ecf8', lit: 0.5 }),
@@ -7115,7 +7140,6 @@ function singaporeInit(assets, kit) {
       for (let i = 0; i < 6; i++) for (const side of [-1, 1]) f.put('sg_raintree', f.at + i * 14, side * (f.half + 2.0), { y: f.roadY(f.at + i * 14) - 0.2, rot: i + side, scale: 1.05 });
     },
     boatquay(f) {
-      post(f, f.at, -(f.half + 2), names.quay, 2.6);
       // the riverside tables of the quay restaurants under their umbrellas
       for (let k = 0; k < 6; k++) f.put('sg_alfresco', f.at + 8 + k * 6.4, -(f.half + 4.4), { face: 'road', y: f.roadY(f.at + 8 + k * 6.4) - 0.06, color: ['#c8342a', '#f4f0e4', '#2a6a8a'][k % 3] });
       for (let i = 0; i < 3; i++) f.put('sg_moored', f.at + 14 + i * 26, -17, { y: f.level - 0.35, rot: Math.PI / 2 });

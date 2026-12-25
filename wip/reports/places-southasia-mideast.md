@@ -1,20 +1,32 @@
 # Pack southasia-mideast
 
-Finished pack: `src/places/southasia-mideast.js` (8 places). Working source: `wip/places/southasia-mideast/*.js` (the pack file is `cat *.js` in name order).
+Pack file: `src/places/southasia-mideast.js` (8 places). Edit this file directly; `wip/places/southasia-mideast/*.js` is the old source and is behind it.
 
 ## Places
 | id | place | what makes it that place |
 |---|---|---|
-| in-agra | Agra | ashoka-like cypress avenues, Mughal red gate, bazaar, Taj Mahal across the Yamuna |
-| in-jaipur | Jaipur | Aravalli forts, Amber road elephants, Man Sagar water palace, pink bazaar, Hawa Mahal, Albert Hall |
+| in-agra | Agra | ashoka avenues, Mughal red gate, bazaar, Taj Mahal across the Yamuna |
+| in-jaipur | Jaipur | Aravalli forts, Amber elephants, Man Sagar water palace, pink bazaar, Hawa Mahal, Albert Hall |
 | in-kerala | Kerala backwaters | kettuvallam rice boats, snake-boat race, Chinese fishing nets, paddy and ducks, temple and church |
 | np-pokhara | Pokhara and Annapurna | Phewa lake, Machapuchare and the Annapurna wall, terraces, bamboo swing, suspension bridge, Gurung village |
-| tr-cappadocia | Cappadocia | balloons at dawn, capped fairy chimneys, cave hotels, Avanos pottery on the red river, Uchisar |
+| tr-cappadocia | Cappadocia | balloons, capped fairy chimneys, cave hotels, Avanos pottery on the red river, Uchisar |
 | tr-istanbul | Istanbul | wooden yali and ferries, Ortakoy, Rumeli fortress, Balat, Galata, tulips, Hagia Sophia, Sultan Ahmed |
 | jo-wadirum | Wadi Rum | Hejaz steam train, red jebels, Seven Pillars, Um Fruth rock bridge, Bedouin tents and camels |
 | ae-dubai | Dubai | Creek dhows and abras, Al Fahidi wind towers, spice and gold souk, towers and fountains, dunes and oryx |
 
-All eight pass `check.mjs` and have been rendered in the game.
+## Audit, second round (screenshots against `.cache/refs`)
+| place | checked | fixed | still weak |
+|---|---|---|---|
+| Cappadocia | street, Pasabag, Uchisar road | valley walls and Uchisar were dark brown (now pale tuff); chimneys buried in the walls left their caps floating; caps were near black | far chimneys repeat |
+| Pokhara | lakeside, terraces, gorge, pass | a flat grey "dam" seen 700 m before the gorge (far wall now ramps in, with forest patches); shop wares looked like coloured eggs and paper strips (rucksacks, rolls, draped shawls) | lakeside block repeats |
+| Agra | avenue, bazaar, Yamuna and Taj | hung cloth was flat strips (now folded, with border); ashoka columns read as clipped cypresses (now ragged drooping foliage) | bazaar repeats |
+| Jaipur | fort road, lake, bazaar, Albert Hall | same cloth fix in the pink bazaar | bazaar frontage is uniform (true to the city, but plain in shade) |
+| Dubai | Creek, Al Fahidi, towers, night | fountain jets read as white poles (now slim columns breaking into drops) | Al Fahidi houses repeat |
+| Kerala | canal, race lake, village | - | wide road and plain open lake |
+| Istanbul | yali shore, Balat, park, Sultanahmet | shopfronts read like shelves (now joinery and each trade's own wares); side windows on Balat gable ends; a real coffee chain's name removed from a board (TÜRK KAHVESİ) | shop windows are dark by day |
+| Wadi Rum | station, pillars, rock bridge | - | massifs read as rounded columns |
+
+`check.mjs` passes for all eight; no console errors in any shot.
 
 ## People and activities (for whoever adds people)
 - Agra: kurta-pyjama, sari, salwar kameez, turban; marble inlay, petha sellers, cycle rickshaws, tonga drivers, washing at the Yamuna.
@@ -32,13 +44,8 @@ All eight pass `check.mjs` and have been rendered in the game.
 - Wadi Rum, Dubai: Arabic with English (`ar`), right-hand traffic; brown tourist boards in Jordan, blue boards in the UAE, camel-crossing warnings on desert roads.
 
 ## Wanted plant species (closest ones used now)
-False ashoka (cypress used), pipal, banyan, neem, mango, khejri, areca palm, paddy, Nepali alder, grape vine, Judas tree (pink sakura used), Istanbul stone pine, a true date palm and ghaf and umbrella acacia in the forest library (modelled in the pack now).
+Pipal, banyan, neem, mango, areca palm, paddy, Nepali alder, grape vine, Judas tree (pink sakura used), Istanbul stone pine.
 
-## Weak points
-- No reference photograph sheets arrived, so nothing has been compared against photos.
+## Other weak points
 - Frame triangle counts exceed the 1.5M budget in many views (about 0.4 to 2.4M per frame, host car included).
-- Repetition shows in long built-up stretches: Dubai Al Fahidi, Istanbul Balat, Goreme street, Jaipur bazaar.
-- Some geometry is plain at close range: Wadi Rum massifs read as rounded columns, desert acacias look sparse, Gurung houses are boxy.
-- Not re-shot after their last fix: Jaipur hills and kite lines, Nepal house sides, walls and far hills, the lowered waterline of Istanbul ferries, denser desert acacias.
-- Istanbul far shore has no mosque or bridge silhouettes (they rendered black and were removed); Balat and Beyoglu shopfronts read like shelves.
-- Night views were only checked in Dubai.
+- Night views were only checked in Dubai and (by the previous round) Istanbul.
