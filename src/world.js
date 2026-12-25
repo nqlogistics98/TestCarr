@@ -16,7 +16,7 @@ const FLOWERS = ['lupine', 'poppy', 'daisy', 'yellow'];
 const SWARDS = ['grass_a', 'grass_b'];
 const NEAR_ONLY = ['grass0', 'grass1', 'grass2', 'grass3', 'grass4', 'fern0', 'fern1', 'fern2', 'fern3', ...SWARDS, ...FLOWERS];
 
-let M, G, structures, surface, forest;
+let lighting, M, G, structures, surface, forest;
 const white = new THREE.Color('#ffffff');
 const rgb = (r, g, b) => new THREE.Color(r, g, b);
 
@@ -410,6 +410,9 @@ function buildChunk(k) {
     region: id, weights: [coast, city, hills], k, s0, length: CHUNK, rnd, put, add, roadX, roadY: (s) => roadY(s) + lift(s), groundY: surfaceY,
   });
 
+  // the light of the built-in buildings, reflector tabs on the posts, paper lanterns under the blossom
+  owned.push(...lighting.chunk(group, { lists, parts: G, region: id, weights: [coast, city, hills], s0, roadX, roadY }));
+
   for (const [name, items] of Object.entries(lists)) {
     const [geo, material] = G[name];
     const mesh = new THREE.InstancedMesh(geo, material, items.length);
@@ -442,8 +445,11 @@ function buildChunk(k) {
 }
 
 export class World {
-  constructor(scene, assets) {
+  constructor(scene, assets, lightField) {
+    lighting = lightField;
     build(assets, scene);
+    lighting.patch(M.road, { reflect: true, paint: true });
+    lighting.patch(M.ground, { reflect: true });
     this.scene = scene;
     this.chunks = new Map();
     this.details = true;

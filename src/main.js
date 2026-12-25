@@ -22,6 +22,7 @@ import { wind } from './vegetation.js';
 import { Traffic } from './traffic.js';
 import { createHost } from './places/host.js';
 import { createJourney } from './journey.js';
+import { Lighting } from './lighting.js';
 import { perf, quality, onQuality, warmUp, createEnvRefresher, MODES } from './perf.js';
 import { walkY, crossingsBetween } from './roadsurface.js';
 
@@ -66,7 +67,11 @@ Object.assign(sunLight.shadow.camera, { left: -55, right: 55, top: 55, bottom: -
 sunLight.shadow.bias = -0.0004;
 sunLight.shadow.normalBias = 0.04;
 
-const world = new World(scene, assets);
+// street lamps, lit windows, lanterns, traffic headlights, wet reflections, glare and city glow
+const lighting = new Lighting(scene);
+lighting.patchWater(ocean.mesh.material);
+water?.group.traverse((o) => { if (o.material) lighting.patchWater(o.material); });
+const world = new World(scene, assets, lighting);
 const backdrop = new Backdrop(scene, assets);
 const hero = makeCar('#8e0f18', { lights: true });
 scene.add(hero.group);
@@ -172,6 +177,7 @@ let s = 20, origin = 0, t = 0, last = performance.now(), uiAge = 99;
 perf.attach({ renderer, composer, bloom, sun: sunLight });
 onQuality((q) => {
   traffic.density = q.traffic;
+  lighting.setQuality(q.level >= 3 ? 2 : q.level >= 1 ? 1 : 0);
   if (people) { people.share = q.people; people.reach = q.lodDistance; }
 });
 function resize() {
@@ -323,7 +329,7 @@ const journey = createJourney({
     host.update({ s, origin, dt: 0, t, camera, night: sky.night, wet: weather.state.wet, weather: weather.state });
     return world.full(s);
   },
-  warm: () => warmUp(renderer, scene, camera),
+  warm: () => { lighting.prepare(); return warmUp(renderer, scene, camera); },
   vehicle: () => ride.entry,
   openChooser: () => chooser?.open('places'),
   discard: host.discard,
@@ -565,6 +571,24 @@ function frame(now) {
     dt, t, camera, speed: state.v, state: wx, flash: weather.flash, night: sky.night, region: region().id, roadY: roadY(s),
     weights: biomeAt(s), cars: onRoad, flashDir: uniforms.uFlashDir.value, // the bolt lands where the sky lights up
   });
+
+  // every lamp of this frame (the player's own beam is the SpotLight of car.js)
+  {
+    const leftHand = region().leftHand, hw = ride.half.hw, lampY = Math.min(0.75, ride.height * 0.5), end = ride.half.front;
+    lighting.vehicle(ride.group, {
+      leftHand, beam: false, brake: braking ? 1 : 0, spread: hw > 0.6,
+      headAt: [hw * 0.58, lampY, 0.1 - end], tailAt: [hw * 0.6, lampY + 0.1, ride.half.rear - 0.1],
+    });
+    lighting.traffic(traffic, camera);
+    lighting.update({
+      dt, t, camera, night: sky.night, weather: wx, region: region().id, weights: biomeAt(s), weightsAhead: biomeAt(s + 500),
+      origin, roadY: roadY(s), roadSlope: (roadY(s + 40) - roadY(s - 10)) / 50, flash: weather.flash,
+    });
+    scene.fog.color.add(lighting.fogAdd);
+    sunLight.intensity *= lighting.moon;
+    renderer.toneMappingExposure *= lighting.exposure;
+    Object.assign(bloom, lighting.bloom);
+  }
 
   if (skyMoving) env.request();
   scene.environment = env.update(dt, weather.flash > 0.05);

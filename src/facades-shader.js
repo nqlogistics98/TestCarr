@@ -92,11 +92,20 @@ FacRoom facRoom(vec2 p, vec3 d, vec2 size, vec2 id, float kind, float px) {
       float bay = floor(along / 1.3 + h4), bx = fract(along / 1.3 + h4) - 0.5;
       float frame = step(abs(bx), 0.24 + 0.1 * fHash(vec2(bay, 1.0))) * step(abs(high - 1.85), 0.34);
       col = mix(col, vec3(0.3, 0.17, 0.07), step(abs(bx), 0.28 + 0.1 * fHash(vec2(bay, 1.0))) * step(abs(high - 1.85), 0.39));
-      col = mix(col, fHash(vec2(bay, 2.0)) < 0.45 ? vec3(0.035, 0.05, 0.045) + 0.45 * step(0.82, fNoise(vec2(along * 22.0, high * 9.0))) * step(0.55, fract(high * 7.0)) * step(px, 0.025)
+      col = mix(col, fHash(vec2(bay, 2.0)) < 0.45 ? vec3(0.05, 0.075, 0.065) + 0.2 * step(0.45, fNoise(vec2(along * 13.0, floor(high * 9.0)))) * step(abs(fract(high * 9.0) - 0.5), 0.13) * step(abs(bx), 0.17) * step(px, 0.02)
         : (0.22 + 0.2 * cos(6.2832 * (fHash(vec2(bay, 3.0)) + vec3(0.0, 0.33, 0.67)))) * (0.7 + 0.6 * fNoise(vec2(along, high) * 7.0)), frame);
       float bottle = step(2.45, high) * step(high, 2.66 + 0.09 * fHash(vec2(floor(along / 0.12), 5.0))) * step(0.3, fract(along / 0.12));
       col = mix(col, vec3(0.05, 0.12, 0.07) + 0.3 * fHash(vec2(floor(along / 0.12), 9.0)), bottle * step(px, 0.07));
       col = mix(col, vec3(0.2, 0.12, 0.06), step(abs(high - 2.42), 0.03));
+      if (t == tv.z) { // the counter stands against the back wall, with cups and a coffee urn on it
+        float ax = q.x - (lo.x + (hi.x - lo.x) * (0.2 + 0.6 * h3));
+        float body = step(abs(ax), 0.85) * step(high, 1.08);
+        col = mix(col, vec3(0.15, 0.075, 0.03) * (0.7 + 0.6 * step(0.12, fract(ax * 3.4))), body);
+        col = mix(col, vec3(0.42, 0.33, 0.22), step(abs(ax), 0.92) * step(abs(high - 1.11), 0.035));
+        float urn = step(abs(ax - 0.45), 0.13 - 0.05 * step(1.42, high)) * step(1.14, high) * step(high, 1.52);
+        float cups = step(1.14, high) * step(high, 1.22) * step(abs(ax + 0.3), 0.36) * step(0.4, fract(ax * 9.0));
+        col = mix(mix(col, vec3(0.5, 0.52, 0.55), urn), vec3(0.62, 0.6, 0.55), cups);
+      }
     } else if (trade < 2.5) { // clothes: two rails of hanging garments
       col = mix(wallC, vec3(0.72, 0.68, 0.6), 0.5);
       for (float rl = 1.45; rl < 2.6; rl += 1.0) {
@@ -143,13 +152,15 @@ FacRoom facRoom(vec2 p, vec3 d, vec2 size, vec2 id, float kind, float px) {
       col = mix(vec3(0.12, 0.07, 0.04), 0.32 + 0.24 * cos(6.2832 * (fHash(vec2(floor(m.x / 0.13), floor(my / 0.2))) + vec3(0.0, 0.33, 0.67))), step(0.12, fract(my / 0.2)) * step(0.1, fract(m.x / 0.13)) * step(0.3, my));
     } else if (!shop && kind2 > 0.62 && abs(fx) < 0.42 && my > 0.0 && my < 0.72) col = vec3(0.14, 0.08, 0.04);
   }
+  // far off, the small things in a room would only sparkle: let them settle into one tone
+  col = mix(col, wallC * (shop ? 0.4 : 0.55), smoothstep(0.045, 0.14, px));
   // lamp on the ceiling: the room is brightest near it, never one flat colour
   vec3 lp = vec3((lo.x + hi.x) * 0.5 + (h1 - 0.5), hi.y - 0.12, -D * 0.45);
   float dist = length(q - lp);
   vec3 lampC = h4 < (office ? 0.24 : 0.5) ? vec3(1.0, 0.66, 0.34) : h4 < 0.9 ? (office ? vec3(0.95, 0.93, 0.82) : vec3(0.82, 0.93, 0.9)) : (office ? vec3(0.6, 0.72, 0.95) : vec3(0.28, 0.42, 0.85));
   float fitting = 0.0;
   if (t == tv.y && d.y > 0.0) fitting = shop || h4 >= 0.5 ? fBand(q.x - lp.x, -0.6, 0.6) * fBand(q.z - lp.z, -0.06, 0.06) : smoothstep(0.24, 0.1, length((q - lp).xz));
-  vec3 lamp = lampC * ((shop ? 2.1 : 1.35) / (1.0 + dist * dist * (shop ? 0.18 : 0.4)) * (0.6 + 0.7 * h2) + fitting * 5.0 / max(col.g, 0.2));
+  vec3 lamp = lampC * ((shop ? 2.3 : 1.35) / (1.0 + dist * dist * (shop ? 0.42 : 0.4)) * (0.6 + 0.7 * h2) + fitting * 5.0 / max(col.g, 0.2));
   // corners of the box gather shade
   vec3 edge = min(q - lo, hi - q);
   if (t == tv.x) edge.x = 9.0; else if (t == tv.y) edge.y = 9.0; else edge.z = 9.0;
@@ -372,11 +383,14 @@ if (uFacReady > 0.5) {
       float rail = max(1.0 - fBand(p.y, 0.09, size.y - 0.09), fBand(p.y - size.y * 0.45, -0.045, 0.045));
       float solid = max(stile, rail);
       float f = fract(p.y / 0.085), far = clamp(fwidth(p.y / 0.085) * 1.6 - 0.3, 0.0, 1.0);
-      vec3 paintC = uFacTone[lid] * base * (0.45 + 0.55 * grain);
+      vec3 paintC = uFacTone[lid] * base * (0.6 + 0.65 * grain);
       float chip = smoothstep(0.68, 0.78, fNoise(p * vec2(11.0, 4.0) + h1 * 9.0) * 0.7 + fNoise(p * 40.0) * 0.3);
       paintC = mix(paintC, vec3(0.16, 0.11, 0.07) * grain, chip * 0.8);
       paintC *= 0.86 + 0.28 * fNoise(p * 2.0 + h1 * 5.0);
       c = paintC * mix(mix((0.45 + 0.95 * f) * (0.35 + 0.65 * smoothstep(0.02, 0.22, f)), 0.78, far), 1.0, solid);
+      // a lamp behind closed louvres shows as warm lines between the slats
+      if (lit) em = vec3(1.0, 0.58, 0.24) * night * (0.25 + 0.75 * h3) * (1.0 - solid)
+        * mix(1.0 - smoothstep(0.1, 0.26, f), 0.17, far) * (0.35 + 0.65 * smoothstep(1.0, 0.2, p.y / size.y + 0.3 * h1 - 0.3)) * 0.75;
       tilt.y = mix((f - 0.55) * 1.3, 0.0, max(solid, far));
       tilt.x = stile * sign(cx) * (step(leaf, 0.035) * -0.5 + step(lw - ajar - 0.035, leaf) * 0.5);
       // hinges
@@ -411,7 +425,7 @@ if (uFacReady > 0.5) {
       vec2 away = (p - size * vec2(0.3 + 0.4 * h1, 0.55 + 0.3 * h3)) / size.y;
       float pool = 0.12 + 0.7 / (1.0 + 5.0 * dot(away, away));
       float shape = 1.0 - 0.65 * smoothstep(0.55, 0.35, fNoise(p * vec2(2.6, 1.4) + h1 * 20.0)) * smoothstep(size.y * 0.75, size.y * 0.2, p.y);
-      em = vec3(1.0, 0.6, 0.27) * pool * shape * (0.8 + 0.3 * fNoise(p * 9.0)) * (lit ? night * 0.34 : 0.0) * (1.0 - wood);
+      em = vec3(1.0, 0.6, 0.27) * pool * shape * (0.8 + 0.3 * fNoise(p * 9.0)) * (lit ? night * 0.85 : 0.0) * (1.0 - wood);
 #ifdef USE_FOG
       em += fogColor * (0.02 + 0.08 * smoothstep(0.0, size.y, p.y + p.x * 0.4)) * (1.0 - night) * (1.0 - wood);
 #endif

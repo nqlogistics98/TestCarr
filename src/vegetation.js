@@ -522,13 +522,17 @@ function sakura(seed, lod, style) {
   const BARK = [0.43, 0.43, 0.45], YOUNG = [0.34, 0.29, 0.3];
   const crown = { centre: V(0, fork + (top - fork) * 0.42, 0), radii: V(reach, (top - fork) * 0.62, reach), core: 0.52, under: 0.8, blush: 0.09 };
   const cy = crown.centre.y;
+  // Cherries by a road are limbed up: beyond the trunk nothing hangs low, so that even a big tree
+  // arches over the traffic (and the camera) instead of trailing its boughs through it.
+  const clearance = (p) => lerp(fork + 0.04, 0.47, clamp01((Math.hypot(p.x, p.z) - 0.15) / 0.4));
+  const lifted = (p, spare = 0) => { p.y = Math.max(p.y, clearance(p) + spare); return p; };
   // keeps a branch tip under the flattened dome of the crown
   // every cluster a little paler or pinker than its neighbours
   const blush = () => { const v = rnd.range(0, 1); return shade(rnd, [0.99, 0.945 - v * v * 0.11, 0.968 - v * v * 0.075], 0.085); };
   const inside = (p) => {
     const d = Math.hypot(p.x / (reach * 1.04), (p.y - cy) / (top - cy), p.z / (reach * 1.04));
     if (d > 1) { p.x /= d; p.z /= d; p.y = cy + (p.y - cy) / d; }
-    return p;
+    return lifted(p);
   };
 
   const head = V(j(lean), fork, j(lean));
@@ -537,10 +541,11 @@ function sakura(seed, lod, style) {
     lod ? 8 : 14, lod ? 4 : 14, { tint: BARK, lumps: 0.19, roots: 0.5, swayAt, phase: bone() });
 
   // one string of blossom lying along a twig
-  const string = (at, along, len) => {
+  const string = (on, along, len) => {
+    const at = lifted(on.clone(), 0.05);
     const out = at.clone().sub(crown.centre).normalize();
     const dir = along.clone().multiplyScalar(0.8)
-      .add(V(rnd.range(-0.7, 0.7), rnd.range(-0.45, 0.7), rnd.range(-0.7, 0.7))).normalize();
+      .add(V(rnd.range(-0.7, 0.7), rnd.range(-0.3, 0.7), rnd.range(-0.7, 0.7))).normalize();
     const face = out.add(V(rnd.range(-0.9, 0.9), rnd.range(-0.2, 1.1), rnd.range(-0.9, 0.9)));
     const cell = `cherry_${'abc'[Math.floor(rnd() * 3)]}`;
     const base = at.clone().addScaledVector(dir, -len * 0.3);
@@ -550,7 +555,8 @@ function sakura(seed, lod, style) {
     if (!lod && rnd() < 0.5) card(leaves, cell, base, dir, len * 0.92, len * 0.55, { ...opts, roll: opts.roll + Math.PI / 2 });
   };
   // a round tuft facing outwards
-  const tuft = (at, len) => {
+  const tuft = (on, len) => {
+    const at = lifted(on.clone(), 0.045);
     const out = at.clone().sub(crown.centre).normalize();
     const face = out.clone().add(V(rnd.range(-0.7, 0.7), rnd.range(-0.3, 0.8), rnd.range(-0.7, 0.7)));
     const dir = V(rnd.range(-1, 1), rnd.range(0.1, 1), rnd.range(-1, 1)).normalize();
@@ -568,7 +574,7 @@ function sakura(seed, lod, style) {
     const tip = inside(from.clone().add(V(Math.cos(yaw) * len, len * rise, Math.sin(yaw) * len)));
     const path = curve3(from, from.clone().lerp(tip, 0.5).add(V(j(len * 0.18), len * 0.16, j(len * 0.18))), tip);
     if (!lod) {
-      limb(wood, path, (t) => r * (1 - t) + 0.0016, 4, 3, { tint: YOUNG, swayAt, repeat: 2.5 });
+      limb(wood, path, (t) => r * (1 - t) + 0.0016, 3, 3, { tint: YOUNG, swayAt, repeat: 2.5 });
       dress(path, 3, 0.14);
       tuft(tip, rnd.range(0.095, 0.13));
       tuft(path.getPointAt(rnd.range(0.3, 0.75)), rnd.range(0.08, 0.11));
@@ -582,7 +588,7 @@ function sakura(seed, lod, style) {
     inside(tip);
     const path = curve3(from, from.clone().lerp(tip, 0.34).add(V(j(0.03), len * 0.14, j(0.03))),
       from.clone().lerp(tip, 0.68).add(V(j(0.03), len * 0.15, j(0.03))), tip);
-    limb(wood, path, (t) => r * (1 - t * 0.75) + 0.0018, lod ? 3 : 5, lod ? 3 : 6, { tint: BARK, swayAt, repeat: 1.8, lumps: 0.1, crook: 0.9, phase: bone() });
+    limb(wood, path, (t) => r * (1 - t * 0.75) + 0.0018, lod ? 3 : 4, lod ? 2 : 5, { tint: BARK, swayAt, repeat: 1.8, lumps: 0.1, crook: 0.9, phase: bone() });
     for (let k = 0; k < 3; k++) {
       const t = 0.3 + k * 0.24 + j(0.08);
       twig(path.getPointAt(clamp01(t)), yaw + (k % 2 ? 1 : -1) * bone.range(0.5, 1.5), len * bone.range(0.3, 0.55), bone.range(-0.35, 0.7), r * 0.4);

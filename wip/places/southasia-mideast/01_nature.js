@@ -125,9 +125,14 @@ function banana(b, r) {
     const rise = 0.4 + r() * 1.3, len = 1.7 + r() * 0.7;
     const rib = (t) => dir.clone().multiplyScalar(len * t).setY(1.9 + rise * Math.sin(t * 2.1) - t * t * 0.4);
     const half = (t) => 0.34 * Math.sin(Math.PI * clamp01(0.08 + t * 0.9));
-    for (let i = 0; i < 5; i++) {
-      const t0 = i / 5, t1 = (i + 1) / 5, m = r() < 0.75 ? 'leaf#5f8a2c' : 'leaf#87a53a';
-      for (const s of [-1, 1]) b.quad(rib(t0), rib(t1), rib(t1).addScaledVector(side, s * half(t1)).add(V(0, -0.1, 0)), rib(t0).addScaledVector(side, s * half(t0)).add(V(0, -0.1, 0)), m, { double: true });
+    // the blade is torn into ribbons by the wind, on a pale midrib
+    for (let i = 0; i < 11; i++) {
+      const t0 = i / 11, t1 = (i + 0.9) / 11, m = r() < 0.75 ? 'leaf#4f7a26' : 'leaf#6c8c2e';
+      b.beam(rib(t0), rib((i + 1) / 11), 0.035 * (1 - t0 * 0.6), 'leaf#9aaa50');
+      for (const s of [-1, 1]) {
+        const droop = -0.08 - r() * 0.22, out = (t) => rib(t).addScaledVector(side, s * half(t) * (0.9 + r() * 0.15)).addScaledVector(dir, 0.14).add(V(0, droop, 0));
+        b.quad(rib(t0), rib(t1), out(t1), out(t0), m, { double: true });
+      }
     }
   }
 }

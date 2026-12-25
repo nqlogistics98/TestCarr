@@ -3,6 +3,7 @@
 // roughness/metal, night lights). Each 80 m chunk merges its buildings into one mesh, with
 // baked ambient occlusion, weathering and rooms behind the glass done in that one material.
 import * as THREE from 'three';
+import { initSigns } from './signs.js';
 import { surfaceImages } from './props-assets.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -33,18 +34,6 @@ function speckle(g, w, h, count, light, dark, seed, size = 2) {
   }
 }
 
-const H_SIGNS = [
-  ['MOONLIGHT DINER', '#1a0d20', '#ff5fa8'], ['PALM MOTEL', '#06222a', '#3fe6d8'], ['STARLITE HOTEL', '#141033', '#ffd35c'],
-  ['SILVER RECORDS', '#0b1430', '#6fb7ff'], ['NIGHT OWL CAFÉ', '#24100a', '#ff9a3d'], ['HARBOR GRILL', '#07251a', '#7dffb0'],
-  ['CAFÉ LUNE', '#17362c', '#e9c877'], ['BOULANGERIE', '#4a1518', '#f3e2bd'], ['LIBRAIRIE', '#14213f', '#efe6cf'],
-  ['BISTROT DU COIN', '#111111', '#d9b25a'], ['ネオン堂', '#0a0a14', '#4ff0ff'], ['24時間 マート', '#f4f1ea', '#e2571d'],
-  ['KAFFIHÚS', '#22343c', '#f1ece0'], ['BÓKABÚÐ', '#5a1f1f', '#f1ece0'], ['FLEURS', '#2e4a2a', '#f6dede'], ['らーめん 麺屋', '#8f1d16', '#fff3da'],
-];
-const V_SIGNS = [
-  ['カラオケ光', '#c81e5b', '#ffffff'], ['喫茶つき', '#14405a', '#ffe08a'], ['ラーメン龍', '#a61b12', '#fff2d0'],
-  ['書店あおば', '#eef2ea', '#17593a'], ['居酒屋夜桜', '#161018', '#ff86b8'], ['ホテル星空', '#2a1f6b', '#8ee7ff'],
-  ['寿司波音', '#f3ead6', '#1d3f7a'], ['HOTEL', '#10202c', '#ff6f9f'],
-];
 
 // Paints (or repaints, once the scans have decoded) the four atlas layers.
 function paintAtlas(tex, S, layers) {
@@ -252,17 +241,6 @@ function paintAtlas(tex, S, layers) {
     fill(g, '#2a1a10', 16, 40, w - 32, h - 40);
     fill(e, grad(e, 0, 40, 0, h, '#8a5c2c', '#241206'), 16, 40, w - 32, h - 40);
     for (let cx = 16; cx < w - 16; cx += 14) { fill(g, '#54361f', cx, 40, 5, h - 40); fill(e, '#000', cx, 40, 5, h - 40); bevel(cx, 40, 5, h - 40, 2); }
-    for (let i = 0; i < 4; i++) { // noren curtain
-      const nx = 36 + i * 47;
-      fill(g, '#203a6b', nx, 44, 43, 86); fill(e, '#1c3360', nx, 44, 43, 86);
-      bevel(nx, 44, 43, 86, 7);
-    }
-    g.font = `bold 40px ${JP}`; g.fillStyle = '#f2ead8'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    [...'酒と肴処'].forEach((ch, i) => g.fillText(ch, 57 + i * 47, 84));
-    for (const lx of [14, w - 40]) {
-      g.fillStyle = e.fillStyle = '#e0452a';
-      for (const c of [g, e]) { c.beginPath(); c.ellipse(lx + 13, 130, 15, 24, 0, 0, 7); c.fill(); }
-    }
   });
   tile('lobby', ...G1(4), (w, h) => {
     fill(g, '#cfc6b4', 0, 0, w, h); mask(255, 220, 0, 0, 0, w, h);
@@ -413,38 +391,6 @@ function paintAtlas(tex, S, layers) {
   tile('plaque', ...S5(3), (w, h) => {
     fill(g, '#14100d', 0, 0, w, h); mask(0, 120, 40, 0, 0, w, h);
     g.strokeStyle = '#d8ac48'; g.lineWidth = 16; g.strokeRect(12, 12, w - 24, h - 24);
-    g.font = `bold 88px ${JP}`; g.fillStyle = '#e8c268'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('花', w / 2, 80); g.fillText('守', w / 2, 180);
-  });
-
-  /* ---- signs ---- */
-  const sign = (bg, fg) => (w, h) => {
-    fill(g, bg, 0, 0, w, h); mask(0, 110, 0, 0, 0, w, h);
-    const light = parseInt(bg.slice(1, 3), 16) > 180;
-    fill(e, light ? '#8d897e' : 'rgba(40,30,40,.6)', 0, 0, w, h);
-    for (const c of [g, e]) { c.strokeStyle = fg; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; }
-    bevel(0, 0, w, h, 6);
-  };
-  H_SIGNS.forEach(([text, bg, fg], i) => {
-    const px = i < 8 ? 1024 + (i % 2) * 512 : ((i - 8) % 4) * 512;
-    const py = i < 8 ? 1536 + Math.floor(i / 2) * 128 - 256 : 1792 + Math.floor((i - 8) / 4) * 128;
-    tile(`sign${i}`, px, py, 512, 128, (w, h) => {
-      sign(bg, fg)(w, h);
-      for (const c of [g, e]) { c.font = `bold 66px Georgia, ${JP}`; c.fillText(text, w / 2, h / 2 + 4, w - 44); }
-    });
-  });
-  V_SIGNS.forEach(([text, bg, fg], i) => {
-    tile(`vsign${i}`, i * 96, 1536, 96, 256, (w, h) => {
-      sign(bg, fg)(w, h);
-      const chars = [...text], step = (h - 28) / chars.length, size = Math.min(70, step * 0.94);
-      chars.forEach((ch, j) => {
-        for (const c of [g, e]) {
-          c.save(); c.translate(w / 2, 14 + step * (j + 0.5));
-          if (ch === 'ー') c.rotate(Math.PI / 2);
-          c.font = `bold ${size}px ${JP}`; c.fillText(ch, 0, 0); c.restore();
-        }
-      });
-    });
   });
 
   /* ---- tower facades (11 x 13 m per tile) and the street level under them ---- */
@@ -456,25 +402,6 @@ function paintAtlas(tex, S, layers) {
       emboss(w, h, t, 1.4);
     });
   }
-
-  /* ---- bills pasted on advertising columns ---- */
-  [['#1f4e79', '#f2d9a6', 'JAZZ', 'au fil de l’eau'], ['#8a2f3c', '#f6e7d2', 'OPÉRA', 'saison d’été'], ['#e9dfc6', '#2c5b46', 'MARCHÉ', 'le dimanche']]
-    .forEach(([bg, fg, big, small], i) => {
-      tile(`bill${i}`, 1280 + i * 256, 2560, 256, 512, (w, h) => {
-        fill(g, bg, 0, 0, w, h); mask(0, 200, 0, 0, 0, w, h); fill(e, 'rgba(120,110,95,.5)', 0, 0, w, h);
-        g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.font = 'bold 58px Georgia, serif'; g.fillText(big, w / 2, 90, w - 24);
-        g.font = 'italic 30px Georgia, serif'; g.fillText(small, w / 2, 146, w - 24);
-        const r = rng(i + 91);
-        for (let k = 0; k < 9; k++) {
-          g.fillStyle = `hsla(${r() * 360},45%,${35 + r() * 35}%,.85)`;
-          g.beginPath(); g.arc(40 + r() * (w - 80), 230 + r() * 180, 14 + r() * 46, 0, 7); g.fill();
-        }
-        g.fillStyle = fg; g.fillRect(28, h - 76, w - 56, 3);
-        g.font = '22px Georgia, serif'; g.fillText('entrée libre', w / 2, h - 46);
-        speckle(g, w, h, 500, 'rgba(255,255,255,.12)', 'rgba(0,0,0,.14)', i + 95);
-      });
-    });
 
   /* ---- clutter ---- */
   tile('grille', 512, 2560, TILE, TILE, (w, h, t) => {
@@ -1116,17 +1043,11 @@ function awning(B, x0, x1, y, z, out, color) {
   B.screen(V(x0, y - 0.24, z + out), V(x1, y - 0.24, z + out), 0.25, 'awning', o, 1.6);
 }
 
-function signBox(B, x0, y0, x1, y1, z, name) {
-  B.box(x0, y0, z - 0.14, x1, y1, z - 0.01, 'white', col('#22201f'), { bottom: true, back: false, cw: 9 });
-  B.quad(V(x0, y0, z), V(x1, y0, z), V(x1, y1, z), V(x0, y1, z), name, { cell: -2 });
-}
-
 function haussmann(T, v) {
   const B = new Build(T), w = 15.9, d = 12, gh = 4.5, fh = 3.1, floors = 5, H = gh + floors * fh, z = d / 2;
   const f = B.face(V(-w / 2, 0, z), V(1, 0, 0)), bw = w / 4;
   const awn = [['#a33b34', '#2f5d48'], ['#27406a', '#8c2f3b'], ['#35654f', '#b07a2a']][v];
   const shops = [['shopA', 'shopB', 'doorArch', 'shopA'], ['shopB', 'doorArch', 'shopA', 'shopB'], ['shopA', 'shopA', 'shopB', 'doorArch']][v];
-  const names = [['sign6', 'sign7'], ['sign8', 'sign9'], ['sign14', 'sign6']][v];
   let s = 0;
   shops.forEach((kind, i) => {
     const a = i * bw, b = a + bw;
@@ -1139,7 +1060,6 @@ function haussmann(T, v) {
       B.quad(f.at(a + 0.28, 0), f.at(a + 0.28, 0, -0.22), f.at(a + 0.28, 3.35, -0.22), f.at(a + 0.28, 3.35), 'white', col('#6a655c'));
       B.quad(f.at(a + 0.28, 3.35, -0.22), f.at(b, 3.35, -0.22), f.at(b, 3.35), f.at(a + 0.28, 3.35), 'white', col('#4a463f'));
       B.wall(f, a + 0.28, 3.35, b, gh - 0.3, 'ashlar', WALL);
-      if (s < 2) signBox(B, -w / 2 + a + 0.45, 3.4, -w / 2 + b - 0.2, 4.15, z + 0.16, names[s]);
       awning(B, -w / 2 + a + 0.4, -w / 2 + b - 0.15, 2.65, z + 0.02, 1.15, C(awn[s % 2]));
       s++;
     }
@@ -1264,8 +1184,6 @@ function artDeco(T, v) {
   B.box(-1, fh, d / 2 - 0.2, 1, H + 2.4, d / 2 + 0.7, 'plaster', WALL, { bottom: true });
   B.box(-0.65, H + 2.4, d / 2, 0.65, H + 3.4, d / 2 + 0.55, 'white', col('#f4efe6'));
   B.box(-0.3, H + 3.4, d / 2 + 0.1, 0.3, H + 4.4, d / 2 + 0.45, 'light', { color: neon, cell: -1 });
-  const top = H + 2.2, hgt = Math.min(5.2, top - fh - 0.4);
-  B.rect(B.face(V(-0.65, 0, d / 2 + 0.7), V(1, 0, 0)), 0, top - hgt, 1.3, top, 'vsign7', { cell: -2 }, 0.03);
   for (const x of [-1.02, 1.02]) B.box(x - 0.04, fh, d / 2 + 0.55, x + 0.04, H + 2.4, d / 2 + 0.72, 'light', { color: neon, cell: -1 });
   awning(B, -2.6, 2.6, 2.7, d / 2 + 0.02, 1.5, neon.clone().lerp(WHITE, 0.45));
   roofClutter(B.detail, -w / 2 + 1, w / 2 - 1, -d / 2 + 0.4, d / 2 - 1.6, H + 0.3, rng(v + 3), 3);
@@ -1548,8 +1466,6 @@ function tokyoBuilding(T, v) {
   B.rect(f, 0, 0, 0.2, gh, 'concrete', WALL); B.rect(f, w - 0.2, 0, w, gh, 'concrete', WALL);
   for (let i = 0; i < n; i++) B.rect(f, 0.2 + i * sw, 0, 0.2 + (i + 1) * sw, 2.9, i && shop === 'konbini' ? 'konbini' : shop, { cell: -3 - ((i + v) % 6) }, -0.1);
   B.wall(f, 0.2, 2.9, w - 0.2, gh, 'concrete', WALL);
-  const half = Math.min(w / 2 - 0.2, 1.7);
-  signBox(B, -half, 2.92, half, 3.66, z + 0.3, shop === 'konbini' ? 'sign11' : shop === 'izakaya' ? 'sign15' : 'sign10');
   if (shop !== 'konbini') awning(B, -w / 2 + 0.3, w / 2 - 0.3, 2.3, z, 0.8, C(pick(['#8c2f2a', '#23456b', '#2e5f48'], r())));
   const bays = Math.max(2, Math.round(w / 2.3)), bw = w / bays;
   for (let j = 0; j < floors; j++) {
@@ -1584,18 +1500,6 @@ function tokyoBuilding(T, v) {
   }
   B.box(-w / 4, H, -3, w / 8, H + 1.2, -1, 'white', col('#b9bcbd'));
   B.cyl(w / 4, H, -2, 0.9, 0.9, 1.8, 10, 'white', col('#9aa2a6'));
-  // blade signs hang out over the pavement, facing the traffic
-  const blade = (x, y0, name) => {
-    const t = 0.09, out = 1.25, high = out * 2.9;
-    B.box(x - t + 0.005, y0, z + 0.12, x + t - 0.005, y0 + high, z + 0.12 + out, 'white', col('#2a2a2e'), { bottom: true });
-    B.rect(B.face(V(x + t, 0, z + 0.12 + out), V(0, 0, -1)), 0.02, y0 + 0.04, out - 0.02, y0 + high - 0.04, name, { cell: -2 });
-    B.rect(B.face(V(x - t, 0, z + 0.12), V(0, 0, 1)), 0.02, y0 + 0.04, out - 0.02, y0 + high - 0.04, name, { cell: -2 });
-    B.box(x - 0.03, y0 + high * 0.8, z, x + 0.03, y0 + high * 0.8 + 0.08, z + 0.14, 'white', col('#444448'));
-  };
-  blade(-w / 2 + 0.3, gh + 0.4, `vsign${sign}`);
-  if (floors > 6) blade(w / 2 - 0.3, gh + 2.2, `vsign${(sign + 3) % 7}`);
-  if (floors > 8) blade(-w / 2 + 0.3, gh + 4.8, `vsign${(sign + 5) % 7}`);
-  if (v === 3 || v === 0 || v === 6) signBox(B, -w * 0.4, H + 1.3, w * 0.4, H + 1.3 + w * 0.2, z - 0.4, `sign${v === 0 ? 10 : v === 3 ? 15 : 3}`);
   const D = B.detail, rr = rng(v * 13 + 5);
   // air conditioners, pipes and vents crowd every Japanese facade
   for (let j = 0; j < floors; j++) {
@@ -1620,7 +1524,6 @@ function tokyoBuilding(T, v) {
   for (const zz of [z - 0.1, -z + 0.1]) D.screen(V(-w / 2, H + 0.9, zz), V(w / 2, H + 0.9, zz), 0.7, 'railIron');
   // shutter box over the shopfront and a lantern or two
   D.slab(f, 0.2, 2.86, w - 0.2, 3.02, 0, 0.2, 'white', col('#6b7076'));
-  if (shop === 'izakaya') for (const x of [0.55, w - 0.55]) D.cyl(x - w / 2, 2.05, z + 0.34, 0.19, 0.19, 0.45, 10, 'glow', col('#d8341f'));
   return prefab(B);
 }
 
@@ -1667,8 +1570,6 @@ function isHouse(T, variant) {
   B.roof(axis, 0, H + 0.3, 0, w, d, span * 0.33, 0.35, 'tin', col(roofColor), 'corrugated', WALL);
   if (v === 2) B.rect(f, w / 2 - 0.5, H + 0.35, w / 2 + 0.5, H + 1.4, 'winCorr', { tint: 1, cell: B.nextCell() }, 0.04);
   B.box(w * 0.18, H + 0.8, -0.9, w * 0.18 + 0.55, H + span * 0.33 + 0.9, -0.35, 'white', col('#cfcdc6'));
-  if (variant === 4) signBox(B, -w * 0.32, fh + 0.12, w * 0.32, fh + 0.85, z + 0.18, 'sign12');
-  if (variant === 5) signBox(B, -w * 0.3, 2.95, w * 0.3, 3.6, z + 0.18, 'sign13');
   const D = B.detail;
   for (const x of [-w / 2 + 0.16, w / 2 - 0.16]) downpipe(D, x, z + 0.12, H + 0.2, '#d8d8d4');
   if (v % 2) dish(D, w * 0.34, H + 0.9, 0.6);
@@ -1747,21 +1648,12 @@ function antenna(T) {
   return prefab(B);
 }
 
-// a double-sided sign board of 6 x 1.5 m, centred on its lower edge
-function board(T, i) {
-  const B = new Build(T);
-  B.box(-3.1, -0.08, -0.1, 3.1, 1.58, 0.1, 'white', col('#1c1a1c'), { bottom: true, back: false, cw: 9 });
-  signBox(B, -3, 0, 3, 1.5, 0.12, `sign${i}`);
-  B.quad(V(3, 0, -0.12), V(-3, 0, -0.12), V(-3, 1.5, -0.12), V(3, 1.5, -0.12), `sign${i}`, { cell: -2 });
-  return prefab(B);
-}
-
 function column(T) {
   const B = new Build(T), green = col('#1f3d30');
   B.cyl(0, 0, 0, 0.75, 0.75, 0.35, 12, 'white', green);
   for (let i = 0; i < 6; i++) {
     const at = (j, y) => V(Math.cos((j / 6) * Math.PI * 2) * 0.66, y, -Math.sin((j / 6) * Math.PI * 2) * 0.66);
-    B.quad(at(i, 0.35), at(i + 1, 0.35), at(i + 1, 2.9), at(i, 2.9), `bill${i % 3}`, { cell: -2 });
+    B.quad(at(i, 0.35), at(i + 1, 0.35), at(i + 1, 2.9), at(i, 2.9), 'white', green);
   }
   B.cyl(0, 2.9, 0, 0.85, 0.8, 0.25, 12, 'white', green);
   B.cyl(0, 3.15, 0, 0.8, 0.1, 0.65, 12, 'slate', col('#6f9a7a'));
@@ -1822,10 +1714,6 @@ function towerArt(style, tex) {
         rect(g, 'rgba(0,0,0,.35)', x + 6, 168, 116, 10);
       }
       rect(g, '#1d1f22', x + 10, 46, 108, 46); rect(eg, '#141210', x + 10, 46, 108, 46);
-      for (const [ctx, ink] of [[g, '#e8d9b0'], [eg, '#ffe9b8']]) {
-        ctx.fillStyle = ink; ctx.font = 'bold 20px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(['MERIDIAN', 'ORCHID BAR', 'NORTHWAY', 'JUNIPER'][i], x + 64, 70, 98);
-      }
       rect(g, '#8f8575', x, 0, 10, 512); rect(rg, 'rgb(0,200,0)', x, 0, 10, 512);
     }
     rect(g, '#6f665a', 0, 480, 512, 32);
@@ -2547,6 +2435,7 @@ function contactShadow(out, it, ctx) {
 
 /* ================================= assembly ================================= */
 export function initStructures(assets) {
+  const signs = initSigns();
   const atlas = makeAtlas(assets.tex), T = atlas.T;
   const { material: kit, uniforms } = kitMaterial(atlas), rock = rockMaterial();
   const scrub = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
@@ -2575,7 +2464,6 @@ export function initStructures(assets) {
   define('vend0', () => vending(T, '#c93a32')); define('vend1', () => vending(T, '#e9ecee')); define('vend2', () => vending(T, '#2b5fa8'));
   define('ischurch', () => icelandChurch(T)); define('lighthouse', () => lighthouse(T), { footprint: false });
   define('tank', () => waterTank(T), { footprint: false }); define('antenna', () => antenna(T), { footprint: false });
-  for (let i = 0; i < 6; i++) define(`board${i}`, () => board(T, i), { footprint: false });
 
   const cache = new Map();
   const made = (name) => {
@@ -2711,9 +2599,6 @@ export function initStructures(assets) {
             const w = 13 + rnd() * 6, depth = 11 + rnd() * 6, height = 16 + rnd() * rnd() * 68;
             const d = side * (15.5 + depth / 2), y = ctx.roadY(s) - 0.6, rot = facing(ctx, s, side);
             tower(ctx, s, d, rot, w, depth, height, y);
-            const r = rnd(), sign = Math.floor(rnd() * 6);
-            if (r < 0.25) put(`st_board${sign}`, s, side * 15.0, { y: y + 5.4, rot, scale: uni(1) });
-            else if (r < 0.42) put(`st_board${sign}`, s - w * 0.4, side * 13.2, { y: y + 5.5 + rnd() * 2, rot: heading(ctx, s), scale: uni(0.6) });
           }
           if (rnd() < city * 0.7) {
             const d = side * (45 + rnd() * 100);
@@ -2974,6 +2859,7 @@ export function initStructures(assets) {
   return {
     parts,
     setNight(night) {
+      signs.setNight(night);
       kit.emissiveIntensity = 0.03 + night * 1.5;
       uniforms.uNight.value = night;
       water.shared.uNight.value = night;
@@ -3008,7 +2894,9 @@ export function initStructures(assets) {
       };
 
       const gathered = { ...ctx, put, wireList: [] };
-      regions[ctx.region]?.(gathered, coast, city, hills);
+      const dressed = signs.begin(gathered);
+      regions[ctx.region]?.(dressed, coast, city, hills);
+      dressed.end();
 
       const geometries = [];
       // chunk-local coordinates: the chunk group itself sits at the chunk's start

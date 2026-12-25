@@ -874,6 +874,7 @@ export class StreetProps {
       const d = side * (city ? 7.75 : 8.55);
       const f = frame(roadX(s) + d, pavementY(s, d) - 0.03, -(s - s0), this.facing(s, side));
       const light = lamp(lamps, f, id, this.assets.models);
+      (group.userData.lights ||= []).push({ lamp: id, height: light.y, position: V(0, light.y - 0.15, light.z).applyMatrix4(f) });
       const ld = d - side * light.z, r = light.y > 6 ? 7.5 : 5;
       const y = (ss, dd) => (Math.abs(dd) <= 7.3 ? roadY(ss) + 0.02 : pavementY(ss, dd) + 0.02);
       const xs = [ld - r, ld, ld + r];
@@ -904,7 +905,6 @@ export class StreetProps {
     };
     toMesh(pave, this.paving[id]);
     toMesh(paint, this.roadPaint);
-    toMesh(pools, this.pool, 3);
     for (const [mesher, material] of [[b, this.mat], [lamps, this.lampMat]]) {
       const m = mesher.mesh(material);
       if (m) group.add(m);

@@ -1,1 +1,1 @@
-export const PLACES = [AGRA, JAIPUR];
+export const PLACES = [AGRA, JAIPUR, KERALA, NEPAL];

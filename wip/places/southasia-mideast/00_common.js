@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import * as terrain from './terrain.js';
 import { LAYERS } from './kit.js';
 
-const { sides, flat, hills, mountains, lake, river, dunes, noise, fbm, ridged, smooth, lerp, clamp01, hash, rng } = terrain;
+const { sides, flat, hills, mountains, lake, river, valley, terraces, dunes, coast, cliff, noise, fbm, ridged, smooth, lerp, clamp01, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, HALF_PI = Math.PI / 2;
 const NAMES = Object.keys(LAYERS);
