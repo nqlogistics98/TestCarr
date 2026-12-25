@@ -1,0 +1,104 @@
+{
+ "dayClear": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096,
+  "sunAz": 0.6316,
+  "sunEl": 0.7491
+ },
+ "dayScattered": {
+  "bottom": -6.094,
+  "width": 6144,
+  "height": 1640,
+  "sunAz": 0.5983,
+  "sunEl": 0.8354
+ },
+ "dayBroken": {
+  "bottom": -6.094,
+  "width": 6144,
+  "height": 1640,
+  "sunAz": 0.6331,
+  "sunEl": 0.8907
+ },
+ "overcast": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096
+ },
+ "storm": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096
+ },
+ "sunsetClear": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096,
+  "sunAz": 0.6289,
+  "sunEl": 0.1074
+ },
+ "sunsetScattered": {
+  "bottom": -6.094,
+  "width": 6144,
+  "height": 1640,
+  "sunAz": 0.7031,
+  "sunEl": 0.0858
+ },
+ "sunsetBroken": {
+  "bottom": -6.094,
+  "width": 6144,
+  "height": 1640,
+  "sunAz": 0.6605,
+  "sunEl": 0.0392
+ },
+ "lowOvercast": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096
+ },
+ "dawnClear": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096,
+  "sunAz": 0.6289,
+  "sunEl": 0.0364
+ },
+ "dawnScattered": {
+  "bottom": -6.094,
+  "width": 6144,
+  "height": 1640,
+  "sunAz": 0.8744,
+  "sunEl": 0.1012
+ },
+ "dawnBroken": {
+  "bottom": -6.094,
+  "width": 6144,
+  "height": 1640,
+  "sunAz": 0.6817,
+  "sunEl": 0.1665
+ },
+ "duskClear": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096,
+  "sunAz": 0.6963,
+  "sunEl": 0.1691
+ },
+ "duskScattered": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096,
+  "sunAz": 0.5983,
+  "sunEl": 0.353
+ },
+ "duskBroken": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096
+ },
+ "nightClear": {
+  "bottom": -6.328,
+  "width": 4096,
+  "height": 1096
+ }
+}

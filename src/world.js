@@ -5,41 +5,23 @@ import { canvas, toTexture, roadTexture } from './textures.js';
 import { place, region } from './regions.js';
 import { initStructures } from './structures.js';
 import { weatherize } from './weather.js';
+import { Forest, plantMaterial, swayByHeight, clumpGeometry } from './vegetation.js';
 
 export const CHUNK = 80;
 const AHEAD = 13, BEHIND = 2, DETAIL_AHEAD = 4;
-const NEAR_ONLY = ['grass0', 'grass1', 'grass2', 'grass3', 'grass4', 'fern0', 'fern1', 'fern2', 'fern3'];
+const FLOWERS = ['lupine', 'poppy', 'daisy', 'yellow'];
+const SWARDS = ['grass_a', 'grass_b'];
+const NEAR_ONLY = ['grass0', 'grass1', 'grass2', 'grass3', 'grass4', 'fern0', 'fern1', 'fern2', 'fern3', ...SWARDS, ...FLOWERS];
 
-let M, G, structures, roads, asphalt;
+let M, G, structures, roads, asphalt, forest;
 const white = new THREE.Color('#ffffff');
 const rgb = (r, g, b) => new THREE.Color(r, g, b);
 
 /* ---------- materials ---------- */
-// Foliage is lit as a rounded volume, so back faces must not flip their normals.
-function foliage(opts) {
-  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, envMapIntensity: 0.7, ...opts });
-  m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
-      '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
-  };
-  return m;
-}
-const cutout = (map, color = '#ffffff') => foliage({ map, color, alphaTest: 0.28, alphaToCoverage: true, envMapIntensity: 0.45 });
-
-// Turns the green leaves of a scanned tree into cherry blossom.
-function blossom(map) {
-  const m = cutout(map);
-  const flat = m.onBeforeCompile;
-  m.onBeforeCompile = (sh) => {
-    flat(sh);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      float leaf = smoothstep(-.004, .012, diffuseColor.g - diffuseColor.r);
-      float lum = dot(diffuseColor.rgb, vec3(.3,.6,.1));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .4, .5) * (lum * 5. + .24), leaf);`);
-  };
-  m.customProgramCacheKey = () => 'blossom';
-  return m;
-}
+// scanned ground plants: cut-out, lit as a volume and moving in the wind
+const groundPlant = (map, color = '#ffffff') => plantMaterial({
+  map, color, side: THREE.DoubleSide, alphaTest: 0.28, alphaToCoverage: true, envMapIntensity: 0.45,
+}, { leaves: true });
 
 // sand / forest floor / paving / meadow are blended by weight; whatever is left is bare rock
 function groundMaterial(T) {
@@ -80,100 +62,6 @@ function puff(geo, cx, cy, cz) {
   return geo;
 }
 
-const H = 9, lean = (t) => 1.7 * t * t;
-function palmTrunk() {
-  const g = new THREE.CylinderGeometry(0.16, 0.3, H, 12, 18).translate(0, H / 2, 0);
-  const p = g.attributes.position, uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) / H;
-    const flare = 1 + 0.7 * Math.max(0, 1 - t * 9);
-    p.setX(i, p.getX(i) * flare + lean(t));
-    p.setZ(i, p.getZ(i) * flare);
-    uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 6);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-// Every frond is an arching rib carrying dozens of separate leaflets.
-function palmCrown() {
-  const pos = [], col = [], c = new THREE.Color();
-  const push = (v) => { pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); };
-  const top = new THREE.Vector3(lean(1), H, 0);
-  for (let f = 0; f < 15; f++) {
-    const yaw = (f / 15) * Math.PI * 2 + hash(f) * 0.5;
-    const rise = 0.1 + hash(f * 3.7) * 2.4, len = 3.8 + hash(f * 1.9) * 1.4;
-    const dir = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)), side = new THREE.Vector3(-dir.z, 0, dir.x);
-    const rib = (t) => new THREE.Vector3().copy(top).addScaledVector(dir, len * t * (1 - 0.1 * t))
-      .setY(H + Math.sin(t * 1.6) * rise - t * t * 2.4);
-    const dead = f === 14;
-    for (let i = 0; i < 8; i++) {
-      c.set(dead ? '#6b5330' : '#6c7034');
-      const a = rib(i / 8), b = rib((i + 1) / 8), w = 0.05 * (1 - i / 9);
-      for (const v of [a.clone().addScaledVector(side, w), a.clone().addScaledVector(side, -w), b]) push(v);
-    }
-    for (let i = 0; i < 34; i++) {
-      const t = 0.08 + (i / 34) * 0.9;
-      const at = rib(t), next = rib(Math.min(1, t + 0.035));
-      const length = 1.25 * Math.sin(Math.PI * (0.12 + t * 0.8)) * (0.8 + hash(f * 50 + i) * 0.35);
-      for (const s of [-1, 1]) {
-        c.setHSL(dead ? 0.09 : 0.23 + hash(f + i * 0.13) * 0.06, dead ? 0.45 : 0.52, 0.12 + hash(f * 7 + i + s) * 0.09);
-        const tip = at.clone().addScaledVector(side, s * length * 0.8).addScaledVector(dir, length * 0.45);
-        tip.y -= length * (0.35 + hash(i + f + s) * 0.3);
-        const mid = at.clone().lerp(tip, 0.5);
-        mid.y += length * 0.14;
-        const half = next.clone().sub(at).setLength(0.055);
-        push(at); push(next); push(mid.clone().add(half));
-        push(at); push(mid.clone().add(half)); push(mid.clone().sub(half));
-        push(mid.clone().sub(half)); push(mid.clone().add(half)); push(tip);
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  return puff(g, top.x, top.y - 1, top.z);
-}
-
-// Two crossed photographs of a scanned tree, 1 unit tall.
-function impostor(aspect) {
-  const a = new THREE.PlaneGeometry(aspect, 1).translate(0, 0.49, 0);
-  const b = a.clone().rotateY(Math.PI / 2);
-  puff(a, 0, 0.35, 0); puff(b, 0, 0.35, 0);
-  return mergeGeometries([a, b], true);
-}
-
-// A cypress is a tall spindle of small upward sprigs around a dark core.
-const SPINDLE = [[0, 0.02], [0.04, 0.07], [0.12, 0.13], [0.16, 0.34], [0.14, 0.58], [0.09, 0.78], [0.04, 0.92], [0, 1]];
-function cypressGeo() {
-  const radiusAt = (y) => {
-    const i = SPINDLE.findIndex(([, h]) => h >= y);
-    const [r0, y0] = SPINDLE[Math.max(0, i - 1)], [r1, y1] = SPINDLE[Math.max(0, i)];
-    return r0 + (r1 - r0) * ((y - y0) / (y1 - y0 || 1));
-  };
-  const parts = [new THREE.CylinderGeometry(0.012, 0.022, 0.2, 6).translate(0, 0.09, 0)];
-  for (let i = 0; i < 230; i++) {
-    const y = 0.09 + (i / 230) * 0.86, a = i * 2.39996, r = radiusAt(y) * (0.45 + hash(i) * 0.55);
-    const size = 0.07 + 0.06 * (1 - y);
-    const g = new THREE.PlaneGeometry(size, size * 1.7).rotateX(-0.28).rotateY(Math.PI / 2 - a + (hash(i + 5) - 0.5));
-    parts.push(g.translate(Math.cos(a) * r, y + 0.02, Math.sin(a) * r));
-  }
-  return puff(mergeGeometries(parts), 0, 0.45, 0);
-}
-function sprigTexture() {
-  const [c, g] = canvas(128, 192);
-  g.lineCap = 'round';
-  for (let i = 0; i < 420; i++) {
-    const t = hash(i + 0.2), spread = 52 * Math.sin(Math.PI * (0.12 + t * 0.8));
-    const x = 64 + (hash(i + 0.4) - 0.5) * 2 * spread, y = 182 - t * 165;
-    g.strokeStyle = `hsl(${88 + hash(i + 1) * 30}, ${24 + hash(i + 2) * 18}%, ${14 + hash(i + 3) * 20}%)`;
-    g.lineWidth = 3 + hash(i + 4) * 3;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (x - 64) * 0.12, y - 9 - hash(i + 6) * 9); g.stroke();
-  }
-  return toTexture(c, { repeat: false });
-}
-
 function scanned(part, crease) {
   let g = part.geometry.clone();
   g.deleteAttribute('normal');
@@ -182,7 +70,7 @@ function scanned(part, crease) {
   return g;
 }
 
-function build(A) {
+function build(A, scene) {
   const T = A.tex;
   asphalt = T.asphalt.image;
   roads = {};
@@ -195,8 +83,6 @@ function build(A) {
   M = {
     road: new THREE.MeshStandardMaterial({ normalMap: T.asphaltNor, roughnessMap: T.asphaltRough, roughness: 1 }),
     ground: groundMaterial(T),
-    bark: new THREE.MeshStandardMaterial({ map: T.bark, normalMap: T.barkNor, roughness: 1 }),
-    fronds: foliage({ vertexColors: true }),
     rock: new THREE.MeshStandardMaterial({ map: A.models.boulder[0].map, roughness: 0.95 }),
     barrier: new THREE.MeshStandardMaterial({ map: A.models.barrier[0].map, roughness: 0.9 }),
     metal: new THREE.MeshStandardMaterial({ color: '#6d727c', roughness: 0.4, metalness: 0.85 }),
@@ -208,10 +94,11 @@ function build(A) {
   };
 
   structures = initStructures(A);
+  forest = new Forest(scene, A.foliage);
+  forest.materials.forEach((m) => weatherize(m));
   G = {
-    palm: [palmTrunk(), M.bark],
-    fronds: [palmCrown(), M.fronds],
     rock: [scanned(A.models.boulder[0]), M.rock],
+    rockLow: [scanned(A.models.boulderLow[0]), M.rock],
     barrier: [scanned(A.models.barrier[0], Math.PI / 5), M.barrier],
     pole: [mergeGeometries([
       new THREE.CylinderGeometry(0.09, 0.15, 8, 10).translate(0, 4, 0),
@@ -223,13 +110,13 @@ function build(A) {
     marker: [new THREE.BoxGeometry(0.12, 1.1, 0.12).translate(0, 0.55, 0), M.marker],
     ...structures.parts,
   };
-  for (const [name, maps] of Object.entries(A.trees)) {
-    G[name] = [impostor(A.treeAspects[name]), maps.map((m) => cutout(m, name === 'broad' ? '#e2e8cc' : '#dcecc4'))];
-  }
-  G.cypress = [cypressGeo(), cutout(sprigTexture())];
-  G.sakura = [impostor(A.treeAspects.broad), A.trees.broad.map(blossom)];
-  A.models.grass.forEach((p, i) => { G[`grass${i}`] = [puff(scanned(p), 0, -0.1, 0), cutout(p.map, '#d9d4a8')]; });
-  A.models.fern.forEach((p, i) => { G[`fern${i}`] = [puff(scanned(p), 0, -0.3, 0), cutout(p.map)]; });
+  A.models.grass.forEach((p, i) => { G[`grass${i}`] = [swayByHeight(puff(scanned(p), 0, -0.1, 0)), groundPlant(p.map, '#d9d4a8')]; });
+  A.models.fern.forEach((p, i) => { G[`fern${i}`] = [swayByHeight(puff(scanned(p), 0, -0.3, 0), 2), groundPlant(p.map)]; });
+  const petals = plantMaterial({
+    map: forest.cards, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: true, envMapIntensity: 0.5,
+  }, { leaves: true });
+  for (const name of FLOWERS) G[name] = [clumpGeometry(name), petals];
+  for (const name of SWARDS) G[name] = [clumpGeometry(name, 1.05), petals];
 }
 
 /* ---------- chunk generation ---------- */
@@ -320,7 +207,7 @@ function surfaceY(s, d) {
 function buildChunk(k) {
   const s0 = k * CHUNK;
   const group = new THREE.Group();
-  const owned = [], detail = [];
+  const owned = [], detail = [], rocks = [];
   const addMesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; group.add(m); owned.push(geo); return m; };
 
   addMesh(ribbon(s0, [-ROAD_HALF, ROAD_HALF], (s) => roadY(s),
@@ -330,23 +217,47 @@ function buildChunk(k) {
 
   let seed = k * 1009 + 7;
   const rnd = () => hash(seed++);
-  const lists = {};
-  const put = (name, s, d, { y, rot = 0, scale = [1, 1, 1], color, sink = 0 } = {}) => {
+  const lists = {}, plants = [];
+  const put = (name, s, d, { y, rot = 0, tilt = 0, scale = [1, 1, 1], color, sink = 0 } = {}) => {
     dummy.position.set(roadX(s) + d, (y ?? surfaceY(s, d)) - sink, -(s - s0));
-    dummy.rotation.set(0, rot, 0);
+    dummy.rotation.set(tilt, rot, 0);
     dummy.scale.set(...scale);
     dummy.updateMatrix();
     (lists[name] ||= []).push({ m: dummy.matrix.clone(), color });
-    if (name === 'palm') (lists.fronds ||= []).push({ m: dummy.matrix.clone() });
   };
   const uni = (v) => [v, v, v];
   const inChunk = () => s0 + rnd() * CHUNK;
   const turn = () => rnd() * 6.3;
   const side = () => (rnd() < 0.5 ? -1 : 1);
-  const tree = (name, s, d, h, color, width = 1) => put(name, s, d, {
-    rot: turn(), scale: [h * width, h, h * width], sink: 0.15, color,
-  });
-  const palm = (s, d, sink = 0.2) => put('palm', s, d, { rot: turn(), scale: uni(0.8 + rnd() * 0.6), sink });
+  const tree = (name, s, d, h, color, width = 1) => plants.push(forest.plant(
+    name, roadX(s) + d, surfaceY(s, d) - 0.1, -(s - s0), h, { rot: turn(), width, color, pick: rnd() },
+  ));
+  const palm = (s, d) => tree('palm', s, d, 7.5 + rnd() * 5);
+  // low shrubs scattered on both sides (negative `from` keeps them on the sea side)
+  const shrubs = (count, from, to, size, color, sides = side) => {
+    for (let i = 0; i < count; i++) tree('bush', inChunk(), sides() * (from + rnd() * (to - from)), size * (0.6 + rnd() * 0.9), color, 1.15);
+  };
+  // wild flowers grow in drifts
+  const bloom = new THREE.Color(0.78, 0.76, 0.82);
+  const meadow = (name, drifts, each, from = 9, to = 30, size = 1) => {
+    for (let i = 0; i < drifts; i++) {
+      const s = inChunk(), d = side() * (from + Math.pow(rnd(), 1.5) * (to - from));
+      for (let j = 0; j < each; j++) {
+        const h = (0.45 + rnd() * 0.45) * size;
+        const sj = s + (rnd() - 0.5) * 7, dj = d + (rnd() - 0.5) * 4;
+        put(name, sj, Math.sign(d) * (8.4 + Math.abs(Math.abs(dj) - 8.4)), { rot: turn(), scale: [h * 1.15, h, h * 1.15], sink: 0.06, color: bloom });
+      }
+    }
+  };
+  // a carpet of grass clumps, thickest beside the road; the sea side of a coast stays bare
+  const sward = (count, color, to = 28, size = 1) => {
+    for (let i = 0; i < count; i++) {
+      const s = inChunk(), sd = coast > 0.5 ? 1 : side();
+      const d = sd * (8.4 + Math.pow(rnd(), 1.8) * (to - 8.4));
+      const h = (0.18 + rnd() * rnd() * 0.42) * size;
+      put(SWARDS[i & 1], s, d, { rot: turn(), scale: [h * 1.5, h, h * 1.5], sink: 0.04, color });
+    }
+  };
   const rock = (s, d, size, color) => put('rock', s, d, { rot: turn(), scale: uni(size), sink: 0.25, color });
   const tufts = (count, color, size = 1) => {
     for (let i = 0; i < count; i++) {
@@ -361,7 +272,6 @@ function buildChunk(k) {
       if (rnd() < chance) put(`fern${Math.floor(rnd() * 4)}`, s, d, { rot: turn(), scale: uni(1 + rnd() * 1.4), sink: 0.08 });
     }
   };
-  const fir = () => ['fir_a', 'fir_b', 'fir_c'][Math.floor(rnd() * 3)];
   // a row of street trees along both pavements
   const avenue = (name, gap, h, chance) => {
     for (let s = s0; s < s0 + CHUNK; s += gap) {
@@ -376,61 +286,99 @@ function buildChunk(k) {
   const scene = pick < coast ? 'coast' : pick < coast + city ? 'city' : 'hills';
   const dry = rgb(1.7, 1.25, 0.7), straw = rgb(1.6, 1.35, 0.65), redRock = rgb(3, 1.35, 0.85);
   const mossRock = rgb(0.55, 0.72, 0.3), darkRock = rgb(0.32, 0.34, 0.37);
+  // desert leaves are dusty: grey sage and dry olive, never the green of a garden
+  const sage = rgb(1.3, 0.98, 1.0), scrub = rgb(1.5, 1.02, 0.78);
+  const seaward = () => -1, inland = () => 1;
 
   if (id === 'usa') {
     if (scene === 'coast') {
       for (let i = 0; i < 5; i++) { palm(s0 + i * 16 + rnd() * 6, -(10 + rnd() * 3)); palm(s0 + i * 16 + 9, 10.5 + rnd() * 2); }
-      for (let i = 0; i < 8; i++) palm(inChunk(), 16 + rnd() * 50, 0.3);
-      for (let i = 0; i < 8; i++) tree('broad', inChunk(), 30 + rnd() * 100, 5 + rnd() * 5);
+      for (let i = 0; i < 9; i++) palm(inChunk(), 16 + rnd() * 50);
+      for (let i = 0; i < 14; i++) tree('broad', inChunk(), 30 + rnd() * 100, 5 + rnd() * 5);
+      shrubs(16, 11, 40, 1.4, undefined, inland);
       for (let i = 0; i < 8; i++) rock(inChunk(), -(24 + rnd() * 18), 0.5 + rnd() * rnd() * 3);
       tufts(120);
+      sward(320, rgb(0.82, 0.8, 0.56), 22, 0.75);
     } else if (scene === 'city') {
       avenue('broad', 16, 6, 0.6);
+      for (let i = 0; i < 2; i++) if (rnd() < 0.6) palm(s0 + 8 + i * 40, side() * (10.8 + rnd()));
     } else {
       for (let i = 0; i < 26; i++) rock(inChunk(), side() * (10 + rnd() * 45), 0.4 + rnd() * rnd() * 4, redRock);
       tufts(150, dry, 0.7);
-      for (let i = 0; i < 6; i++) tree('broad', inChunk(), side() * (14 + rnd() * 30), 2 + rnd() * 2, rgb(1.2, 1.05, 0.7));
+      shrubs(14, 9.5, 34, 1.1, sage);
+      sward(200, rgb(1.45, 0.92, 0.5), 30, 0.7);
+      shrubs(10, 12, 80, 1.5, scrub);
+      for (let i = 0; i < 5; i++) tree('airy', inChunk(), side() * (13 + rnd() * 30), 2.6 + rnd() * 2.4, rgb(1.12, 0.8, 0.72));
+      meadow('yellow', 3, 7, 9, 22, 0.7);
     }
   } else if (id === 'europe') {
     if (scene === 'coast') {
-      for (let i = 0; i < 22; i++) tree('cypress', inChunk(), 11 + rnd() * 90, 6 + rnd() * 5);
-      for (let i = 0; i < 16; i++) tree('broad', inChunk(), 14 + rnd() * 100, 3 + rnd() * 3, rgb(1.05, 1.15, 1));
+      for (let i = 0; i < 9; i++) {
+        // cypresses stand in little rows
+        const s = inChunk(), d = 12 + rnd() * 80;
+        for (let j = 0; j < 1 + Math.floor(rnd() * 5); j++) tree('cypress', s + j * 3.2, d + rnd(), 6.5 + rnd() * 5);
+      }
+      for (let i = 0; i < 24; i++) tree('olive', inChunk(), 13 + Math.pow(rnd(), 1.2) * 110, 3.4 + rnd() * 2.4);
+      for (let i = 0; i < 14; i++) tree('pine', inChunk(), 14 + rnd() * 140, 7 + rnd() * 5);
+      shrubs(14, 10, 45, 1.3, undefined, inland);
       for (let i = 0; i < 4; i++) palm(inChunk(), -(10 + rnd() * 2));
       for (let i = 0; i < 16; i++) rock(inChunk(), -(20 + rnd() * 20), 0.6 + rnd() * rnd() * 4);
       tufts(130);
+      sward(600, rgb(0.92, 0.8, 0.46));
+      meadow('poppy', 4, 11);
+      meadow('daisy', 2, 8);
     } else if (scene === 'city') {
-      avenue('broad', 8, 7, 0.85);
+      avenue('broad', 9, 7, 0.85);
     } else {
-      for (let i = 0; i < 80; i++) tree(fir(), inChunk(), side() * (16 + Math.pow(rnd(), 1.3) * 130), 7 + rnd() * 9);
+      for (let i = 0; i < 100; i++) tree('fir', inChunk(), side() * (15 + Math.pow(rnd(), 1.3) * 140), 7 + rnd() * 10);
+      for (let i = 0; i < 14; i++) tree('broad', inChunk(), side() * (13 + rnd() * 60), 5 + rnd() * 5, rgb(1.05, 1.12, 0.9));
+      shrubs(16, 9.5, 28, 1.2);
       for (let i = 0; i < 10; i++) rock(inChunk(), side() * (12 + rnd() * 40), 0.4 + rnd() * rnd() * 2.5);
       tufts(200, rgb(1, 1.25, 0.6));
+      sward(1300, rgb(0.56, 0.66, 0.38), 32);
       ferns(20, 0.6);
+      meadow('daisy', 4, 9);
+      meadow('yellow', 4, 9);
     }
   } else if (id === 'japan') {
     if (scene === 'coast') {
-      for (let i = 0; i < 16; i++) tree(fir(), inChunk(), 12 + rnd() * 80, 5 + rnd() * 5, rgb(0.8, 0.95, 0.75), 1.25);
+      for (let i = 0; i < 18; i++) tree('pine', inChunk(), 11 + Math.pow(rnd(), 1.3) * 80, 5 + rnd() * 5);
       for (let i = 0; i < 8; i++) tree('sakura', inChunk(), 11 + rnd() * 40, 5 + rnd() * 3);
+      for (let i = 0; i < 8; i++) tree('fir', inChunk(), 30 + rnd() * 90, 7 + rnd() * 6, rgb(0.82, 0.95, 0.8));
+      shrubs(14, 10, 40, 1.3, undefined, inland);
       for (let i = 0; i < 14; i++) rock(inChunk(), -(16 + rnd() * 24), 0.6 + rnd() * 2.2, rgb(0.7, 0.7, 0.68));
       tufts(130);
+      sward(420, rgb(0.62, 0.7, 0.45), 24);
     } else if (scene === 'city') {
-      avenue('sakura', 14, 5, 0.55);
+      avenue('sakura', 14, 5.5, 0.55);
     } else {
       avenue('sakura', 9, 6, 0.9);
       for (let i = 0; i < 26; i++) tree('sakura', inChunk(), side() * (18 + rnd() * 70), 6 + rnd() * 5);
-      for (let i = 0; i < 55; i++) tree(fir(), inChunk(), side() * (26 + Math.pow(rnd(), 1.3) * 120), 9 + rnd() * 9, rgb(0.75, 0.9, 0.75), 0.75);
+      for (let i = 0; i < 80; i++) tree('fir', inChunk(), side() * (26 + Math.pow(rnd(), 1.3) * 130), 9 + rnd() * 10, rgb(0.78, 0.92, 0.8), 0.72);
+      shrubs(10, 12, 30, 1.2);
       tufts(150, rgb(1, 1.15, 0.7));
+      sward(1100, rgb(0.55, 0.66, 0.4), 30);
       ferns(30, 0.7);
+      meadow('yellow', 5, 11, 9, 24);
     }
   } else if (scene === 'coast') {
     for (let i = 0; i < 26; i++) rock(inChunk(), -(13 + rnd() * 30), 0.3 + rnd() * rnd() * 3, darkRock);
     for (let i = 0; i < 12; i++) rock(inChunk(), 12 + rnd() * 80, 0.5 + rnd() * 2.5, mossRock);
     tufts(150, straw, 0.75);
+    sward(460, rgb(1.05, 0.86, 0.36), 30, 0.85);
+    meadow('lupine', 4, 18, 9, 40, 1.4);
   } else if (scene === 'city') {
-    for (let i = 0; i < 3; i++) tree('broad', inChunk(), side() * (12 + rnd() * 20), 3 + rnd() * 2);
+    for (let i = 0; i < 4; i++) tree('broad', inChunk(), side() * (12 + rnd() * 20), 3 + rnd() * 2);
+    shrubs(6, 10, 24, 1);
     tufts(40, straw, 0.6);
+    meadow('lupine', 2, 10, 9, 16, 1.3);
   } else {
     for (let i = 0; i < 60; i++) rock(inChunk(), side() * (11 + Math.pow(rnd(), 1.4) * 80), 0.4 + rnd() * rnd() * 3.5, rnd() < 0.7 ? mossRock : darkRock);
     tufts(230, straw, 0.65);
+    // dwarf birch and purple lupine fields
+    sward(1000, rgb(0.92, 0.82, 0.32), 36, 0.8);
+    shrubs(10, 10, 50, 0.8, rgb(1.15, 1.05, 0.7));
+    meadow('lupine', 7, 26, 9, 48, 1.45);
   }
 
   // street lamps only near towns; remote roads get marker posts
@@ -440,7 +388,8 @@ function buildChunk(k) {
       const rot = sd > 0 ? 0 : Math.PI, y = roadY(s) - 0.1;
       put('pole', s, sd * 8.3, { y, rot });
       put('lamp', s, sd * 8.3, { y, rot });
-      put('pool', s, sd * 4.6, { y: roadY(s) + 0.04 });
+      // the light lies along the slope of the road, or the tarmac would cut it off with a hard edge
+      put('pool', s, sd * 4.6, { y: roadY(s) + 0.04, tilt: Math.atan((roadY(s + 5) - roadY(s - 5)) / 10) });
     }
   }
   const barrier = coast > 0.5 && id !== 'iceland';
@@ -477,17 +426,34 @@ function buildChunk(k) {
     if (NEAR_ONLY.includes(name)) detail.push(mesh);
     group.add(mesh);
     owned.push(mesh);
+    if (name === 'rock') {
+      // the same stones with far fewer triangles for when they are a long way off
+      const low = new THREE.InstancedMesh(...G.rockLow, items.length);
+      low.instanceMatrix = mesh.instanceMatrix;
+      low.instanceColor = mesh.instanceColor;
+      low.boundingSphere = mesh.boundingSphere;
+      low.receiveShadow = true;
+      rocks.push(mesh, low);
+      group.add(low);
+      owned.push(low);
+    }
   }
   group.traverse((o) => { if (o.material) weatherize(o.material, o.material === M.road); });
-  return { group, owned, detail };
+  return { group, owned, detail, rocks, plants };
 }
 
 export class World {
   constructor(scene, assets) {
-    build(assets);
+    build(assets, scene);
     this.scene = scene;
     this.chunks = new Map();
     this.details = true;
+    // trees pick their level of detail for the exact camera of each frame
+    const before = scene.onBeforeRender;
+    scene.onBeforeRender = (renderer, sc, camera, target) => {
+      before.call(sc, renderer, sc, camera, target);
+      forest.update(renderer, camera, this.chunks, this.details ? 1 : 0.65);
+    };
     this.reset();
   }
 
@@ -523,7 +489,13 @@ export class World {
     for (const [k, c] of this.chunks) {
       c.group.position.z = -(k * CHUNK - origin);
       const near = this.details && k - here <= DETAIL_AHEAD && here - k <= 1;
-      for (const m of c.detail) m.visible = near;
+      for (const m of c.detail) {
+        m.visible = near;
+        // thin the grass out towards the edge of its range
+        m.count = k - here > 2 ? Math.ceil(m.instanceMatrix.count * 0.6) : m.instanceMatrix.count;
+      }
+      const sharp = k - here <= 1 && here - k <= 1;
+      c.rocks.forEach((m, i) => { m.visible = i % 2 ? !sharp : sharp; });
     }
   }
 

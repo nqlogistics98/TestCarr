@@ -1,5 +1,6 @@
-// Far scenery and things in the air: mountain ranges, distant landmarks, boats, gulls, aurora and
-// sakura petals. Ranges ride along with the camera in x/z. Rain and snow live in weather.js.
+// Far scenery and things in the air: mountain ranges, distant landmarks, boats, gulls and sakura
+// petals. Ranges ride along with the camera in x/z. Rain and snow live in weather.js, the aurora and
+// other lights of the sky in celestial.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -483,42 +484,6 @@ function boat() {
 }
 
 /* ---------- air ---------- */
-const AURORA_VS = /* glsl */`
-  uniform float uTime, uPhase, uRadius, uBase, uHeight;
-  uniform vec2 uArc;
-  varying vec2 vUv;
-  void main(){
-    vUv = uv;
-    float u = uv.x;
-    float a = mix(uArc.x, uArc.y, u) + sin(u*9. + uTime*.05 + uPhase)*.07;
-    float r = uRadius + sin(u*19. - uTime*.09 + uPhase*3.)*130. + sin(u*7. + uTime*.06 + uPhase)*190.;
-    float y = uBase + uv.y*uHeight + sin(u*11. + uTime*.07 + uPhase*2.)*150. + sin(u*4.3 - uTime*.035 + uPhase)*210.;
-    vec3 p = vec3(cos(a)*r + cameraPosition.x, y, sin(a)*r + cameraPosition.z);
-    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
-  }
-`;
-const AURORA_FS = /* glsl */`
-  ${HEAD}
-  uniform float uPhase, uPower;
-  varying vec2 vUv;
-  void main(){
-    float u = vUv.x, v = vUv.y;
-    float fold = vnoise(vec2(u*13. + uTime*.04, uPhase));
-    float rays = vnoise(vec2(u*210. + fold*14. + v*3., uTime*.22 + uPhase)) * .7
-               + vnoise(vec2(u*520. - uTime*.5, uPhase*3.)) * .3;
-    float hem = .06 + .12*vnoise(vec2(u*16. - uTime*.05, uPhase*5.));
-    float body = smoothstep(hem - .09, hem + .07, v) * exp(-max(v - hem, 0.)*(3.4 - 1.6*fold));
-    float patches = smoothstep(.22, .72, vnoise(vec2(u*5.5 - uTime*.03, uPhase*7.)));
-    float edge = smoothstep(0., .14, u) * smoothstep(1., .86, u) * smoothstep(1., .7, v);
-    vec3 col = mix(vec3(.06, 1., .38), vec3(.05, .55, .55), smoothstep(.12, .4, v));
-    col = mix(col, vec3(.42, .08, .62), smoothstep(.3, .78, v));
-    float i = body * (.18 + 1.6*rays*rays) * (.15 + .85*patches) * edge * uPower * uFade
-            * (1. - smoothstep(0., .48, uMurk));
-    gl_FragColor = vec4(col * i, 1.);
-    ${END}
-  }
-`;
-
 const PETAL_VS = /* glsl */`
   attribute vec4 seed;
   uniform float uTime, uTravel;
@@ -638,12 +603,11 @@ const SHOW = {
   isGlacier: (r, w) => (r === 'iceland' ? w[2] : 0),
   boats: (r, w) => w[0],
   gulls: (r, w, wet) => w[0] * (1 - wet),
-  aurora: (r, w, wet, night) => (r === 'iceland' ? step(0.55, 1, night) * (1 - wet) : 0),
   petals: (r, w, wet) => (r === 'japan' ? w[2] * (1 - wet * 0.8) : 0),
 };
 const BELONGS = {
   usa: /^(us|boats|gulls)/, europe: /^(eu|boats|gulls)/, japan: /^(jp|boats|gulls|petals)/,
-  iceland: /^(is|boats|gulls|aurora)/,
+  iceland: /^(is|boats|gulls)/,
 };
 
 export class Backdrop {
@@ -731,7 +695,7 @@ export class Backdrop {
 
   build(name) {
     const layer = { group: new THREE.Group(), fades: [], solid: [], fade: 0 };
-    (name === 'petals' || name === 'gulls' || name === 'aurora' ? this.air : this.root).add(layer.group);
+    (name === 'petals' || name === 'gulls' ? this.air : this.root).add(layer.group);
     this.layers[name] = layer;
     this.builders[name].call(this, layer);
     return layer;
@@ -959,25 +923,6 @@ export class Backdrop {
         };
       },
 
-      aurora: (l) => {
-        const geo = new THREE.PlaneGeometry(1, 1, 260, 14);
-        for (const a of [
-          { phase: 0.3, radius: 2850, base: 420, height: 900, arc: [-215, 35], power: 0.52 },
-          { phase: 2.1, radius: 2900, base: 640, height: 760, arc: [-165, -20], power: 0.36 },
-          { phase: 4.4, radius: 2950, base: 260, height: 620, arc: [-130, 75], power: 0.26 },
-        ]) {
-          const material = this.material(l, {
-            vertexShader: AURORA_VS, fragmentShader: AURORA_FS, side: THREE.DoubleSide,
-            depthWrite: false, blending: THREE.AdditiveBlending,
-            uniforms: {
-              uPhase: { value: a.phase }, uRadius: { value: a.radius }, uBase: { value: a.base }, uHeight: { value: a.height },
-              uArc: { value: new THREE.Vector2(a.arc[0] * DEG, a.arc[1] * DEG) }, uPower: { value: a.power },
-            },
-          });
-          this.add(l, geo, material, -40);
-        }
-      },
-
       petals: (l) => {
         const plane = new THREE.PlaneGeometry(1, 1);
         const centre = { value: V(0, 0, 0) }, travel = { value: 0 };
@@ -1043,10 +988,10 @@ export class Backdrop {
 
     const k = jumped ? 1 : 1 - Math.exp(-dt * 2.2);
     for (const [name, layer] of Object.entries(this.layers)) {
-      const target = Math.min(1, SHOW[name](region, weights, wet, night)) * (name === 'aurora' ? 1 - cloud : 1);
+      const target = Math.min(1, SHOW[name](region, weights, wet));
       layer.fade += (target - layer.fade) * k;
       if (Math.abs(target - layer.fade) < 0.004) layer.fade = target;
-      const swallowed = name !== 'petals' && (murk > 0.99 || (name === 'aurora' && murk >= 0.48));
+      const swallowed = name !== 'petals' && murk > 0.99;
       layer.group.visible = layer.fade > 0.003 && !swallowed;
       if (!layer.group.visible) continue;
       for (const f of layer.fades) f.value = layer.fade;

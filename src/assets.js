@@ -24,15 +24,14 @@ import barrierGlb from '../assets/models/concrete_road_barrier.glb';
 import grassGlb from '../assets/models/grass_medium_02.glb';
 import fernGlb from '../assets/models/fern_02.glb';
 
-import firA0 from '../assets/trees/fir_a_0.webp';
-import firA1 from '../assets/trees/fir_a_1.webp';
-import firB0 from '../assets/trees/fir_b_0.webp';
-import firB1 from '../assets/trees/fir_b_1.webp';
-import firC0 from '../assets/trees/fir_c_0.webp';
-import firC1 from '../assets/trees/fir_c_1.webp';
-import broad0 from '../assets/trees/broad_0.webp';
-import broad1 from '../assets/trees/broad_1.webp';
-import treeAspects from '../assets/trees/aspects.json';
+import cards from '../assets/foliage/cards.webp';
+import barkBroad from '../assets/foliage/bark_broad_diff.jpg';
+import barkBroadNor from '../assets/foliage/bark_broad_nor.jpg';
+import barkPine from '../assets/foliage/bark_pine_diff.jpg';
+import barkPineNor from '../assets/foliage/bark_pine_nor.jpg';
+import barkSakura from '../assets/foliage/bark_sakura_diff.jpg';
+import barkSakuraNor from '../assets/foliage/bark_sakura_nor.jpg';
+import boulderLowGlb from '../assets/foliage/boulder_low.glb';
 
 const loader = new THREE.TextureLoader();
 
@@ -57,8 +56,7 @@ const all = async (obj) => Object.fromEntries(
 
 export async function loadAssets() {
   const linear = { srgb: false };
-  const cut = { repeat: false };
-  const pair = async (a, b) => Promise.all([texture(a, cut), texture(b, cut)]);
+  const bark = (a, b) => all({ map: texture(a), normal: texture(b, linear) });
   return all({
     skies: loadSkies(),
     tex: all({
@@ -69,11 +67,15 @@ export async function loadAssets() {
       meadow: texture(meadowDiff), rock: texture(rockDiff),
     }),
     models: all({
-      boulder: model(boulderGlb), barrier: model(barrierGlb), grass: model(grassGlb), fern: model(fernGlb),
+      boulder: model(boulderGlb), boulderLow: model(boulderLowGlb), barrier: model(barrierGlb), grass: model(grassGlb), fern: model(fernGlb),
     }),
-    trees: all({
-      fir_a: pair(firA0, firA1), fir_b: pair(firB0, firB1), fir_c: pair(firC0, firC1), broad: pair(broad0, broad1),
+    // leaf, needle, blossom and frond cards plus bark, for src/vegetation.js
+    foliage: all({
+      cards: new THREE.ImageLoader().loadAsync(cards),
+      barks: all({
+        broad: bark(barkBroad, barkBroadNor), pine: bark(barkPine, barkPineNor),
+        sakura: bark(barkSakura, barkSakuraNor), palm: bark(barkDiff, barkNor),
+      }),
     }),
-    treeAspects,
   });
 }

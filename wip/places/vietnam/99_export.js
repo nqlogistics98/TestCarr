@@ -1,0 +1,2 @@
+
+export const PLACES = [HALONG, SAPA, DANANG, SAIGON, DALAT, HAIVAN];

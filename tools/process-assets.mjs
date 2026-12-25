@@ -1,5 +1,5 @@
 // Shrinks the raw downloads in .cache/ into the small files under assets/ that ship with the game.
-import { mkdir, copyFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { NodeIO } from '@gltf-transform/core';
 import { dedup, prune, weld, simplify } from '@gltf-transform/functions';
@@ -7,13 +7,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 
 const root = new URL('../', import.meta.url).pathname;
 const src = `${root}.cache/`, out = `${root}assets/`;
-for (const d of ['sky', 'tex', 'models']) await mkdir(out + d, { recursive: true });
-
-for (const name of ['sunset', 'night', 'dawn', 'day', 'overcast']) {
-  await sharp(`${src}sky/${name}.jpg`, { limitInputPixels: false }).resize(4096, 2048).jpeg({ quality: 80, mozjpeg: true })
-    .toFile(`${out}sky/${name}.jpg`);
-  await copyFile(`${src}sky/${name}.hdr`, `${out}sky/${name}.hdr`);
-}
+for (const d of ['tex', 'models']) await mkdir(out + d, { recursive: true });
 
 const TEX = {
   asphalt_diff: 1024, asphalt_nor: 1024, asphalt_rough: 512, sand_diff: 1024, sand_nor: 512,

@@ -34,6 +34,17 @@
   #maps h3 { font-weight: 500; font-size: 14px; margin: 16px 0 8px; opacity: .85; }
   #maps .row { display: flex; flex-wrap: wrap; gap: 8px; }
   #maps button[aria-pressed=true] { background: #fff; color: #14141f; border-color: #fff; }
+  #maps .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  #skyList .row { align-items: center; margin-bottom: 8px; }
+  #skyList button { padding: 7px 13px; font-size: 14px; }
+  #skyList small { width: 92px; font-size: 12px; opacity: .65; }
+  @media (max-width: 600px) {
+    #maps { padding: 8px; }
+    #maps .box { padding: 14px; }
+    #maps .row { gap: 6px; }
+    #maps .row button { padding: 7px 11px; font-size: 13px; }
+    #skyList small { width: 100%; }
+  }
   #maps .foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .5s; z-index: 1; }
   #fade.on { opacity: 1; }
@@ -65,9 +76,12 @@
 </div>
 <div id="maps" role="dialog" aria-label="Chọn bản đồ">
   <div class="box">
-    <h2>Bạn muốn lái xe ở đâu?</h2>
-    <div id="skyList"></div>
-    <div id="mapList"></div>
+    <div class="tabs">
+      <button data-tab="mapList" aria-pressed="true">🗺 Bản đồ</button>
+      <button data-tab="skyList" aria-pressed="false">🌦 Thời tiết &amp; giờ</button>
+    </div>
+    <div id="mapList"><h2>Bạn muốn lái xe ở đâu?</h2></div>
+    <div id="skyList" hidden></div>
     <div class="foot">
       <button id="tour">🌍 Du lịch vòng quanh: <span></span></button>
       <button id="closeMaps">Xong</button>

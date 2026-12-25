@@ -1,22 +1,18 @@
-// Downloads CC0 assets from polyhaven.com into .cache/ (raw data only, never executed).
+// Downloads CC0 textures and models from polyhaven.com into .cache/ (raw data only, never executed).
+// Skies have their own tool, tools/fetch-skies.mjs.
 import { mkdir, writeFile, stat } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
 
 const OUT = new URL('../.cache/', import.meta.url).pathname;
 const UA = { 'User-Agent': 'chill-drive-game/1.0' };
-const SKIES = {
-  sunset: 'belfast_sunset_puresky', night: 'qwantani_night_puresky',
-  dawn: 'qwantani_sunrise_puresky', day: 'qwantani_afternoon_puresky', overcast: 'kloofendal_overcast_puresky',
-};
 const TEXTURES = {
   asphalt: 'asphalt_02', sand: 'coast_sand_01', ground: 'forrest_ground_01', paving: 'concrete_pavement',
   bark: 'palm_tree_bark', brick: 'brick_wall_09', plaster: 'painted_plaster_wall', concrete: 'concrete_wall_003', meadow: 'aerial_grass_rock', rock: 'rock_face_03',
 };
-const MODELS = ['boulder_01', 'concrete_road_barrier', 'grass_medium_02', 'fern_02',
-  'fir_sapling_medium', 'tree_small_02'];
+const MODELS = ['boulder_01', 'concrete_road_barrier', 'grass_medium_02', 'fern_02'];
 
 // Leaf cut-outs ship separately from the colour maps.
-const ALPHA = { fir_sapling_medium: 'twigs_alpha', tree_small_02: 'leaves_alpha', grass_medium_02: 'Alpha', fern_02: 'Alpha' };
+const ALPHA = { grass_medium_02: 'Alpha', fern_02: 'Alpha' };
 
 const jobs = [];
 const api = async (id) => (await fetch(`https://api.polyhaven.com/files/${id}`, { headers: UA })).json();
@@ -28,11 +24,6 @@ function add(url, rel) {
 }
 
 await Promise.all([
-  ...Object.entries(SKIES).map(async ([name, id]) => {
-    const d = await api(id);
-    add(d.hdri['1k'].hdr.url, `sky/${name}.hdr`);
-    add(d.tonemapped.url, `sky/${name}.jpg`);
-  }),
   ...Object.entries(TEXTURES).map(async ([name, id]) => {
     const d = await api(id);
     for (const [key, out] of [['Diffuse', 'diff'], ['nor_gl', 'nor'], ['Rough', 'rough']]) {

@@ -7,12 +7,14 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { roadX, roadY, biomeAt } from './road.js';
 import { REGIONS, place, region } from './regions.js';
 import { Backdrop } from './backdrop.js';
-import { TIMES, sky, uniforms, initSky, setTime, updateSky, makeSky, makeEnvSky, makeOcean } from './sky.js';
+import { TIMES, TIME_ORDER, sky, uniforms, initSky, setTime, updateSky, makeSky, makeEnvSky, makeOcean } from './sky.js';
 import { loadAssets } from './assets.js';
 import { World } from './world.js';
 import { makeCar } from './car.js';
 import { Radio, STATIONS } from './audio.js';
 import { Weather, WEATHERS } from './weather.js';
+import { Effects } from './effects.js';
+import { wind } from './vegetation.js';
 
 const $ = (q) => document.querySelector(q);
 
@@ -62,6 +64,9 @@ const traffic = ['#c4c8ce', '#14233f', '#e9e9e6', '#16171b', '#4a5058', '#6e1117
 });
 
 const weather = new Weather(scene);
+const effects = new Effects(scene);
+// what effects.js throws spray from and mirrors on wet road: the player first
+const onRoad = [{ group: hero.group, v: 0 }, ...traffic];
 
 /* ---------- post-processing ---------- */
 const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
@@ -118,7 +123,7 @@ function refreshEnv() {
 /* ---------- state & controls ---------- */
 const CAMS = ['Tự động', 'Bám đuôi', 'Mũi xe', 'Flycam', 'Ngang hông', 'Sát mặt đường'];
 const SPEEDS = [['Thong thả', 17], ['Vừa', 26], ['Nhanh', 40]];
-const state = { tour: false, tourT: 0, cam: 0, shot: 1, shotT: 0, time: 0, timeAuto: true, timeT: 0, speed: 1, hq: true, v: 0 };
+const state = { tour: false, tourT: 0, cam: 0, shot: 1, shotT: 0, time: 0, timeAuto: true, timeT: 0, timeBefore: null, speed: 1, hq: true, v: 0 };
 const radio = new Radio();
 weather.thunder = () => radio.thunder();
 
@@ -138,7 +143,7 @@ resize();
 function labels() {
   const set = (act, text) => { $(`[data-act=${act}] span`).textContent = text; };
   set('cam', CAMS[state.cam]);
-  set('time', state.timeAuto ? `${TIMES[state.time].name} (tự đổi)` : TIMES[state.time].name);
+  set('time', state.timeAuto && !holdsNight() ? `${TIMES[state.time].name} (tự đổi)` : TIMES[state.time].name);
   set('mute', radio.muted ? 'Đang tắt' : 'Âm thanh');
   set('rain', weather.label);
   $('[data-act=rain] i').textContent = weather.icon;
@@ -193,26 +198,95 @@ for (const [i, r] of REGIONS.entries()) {
   }
   $('#mapList').append(title, row);
 }
-function chips(heading, names, onPick, kind) {
+/* ---------- weather & time ---------- */
+const NIGHT = 1; // index into TIMES
+// the chooser lists the weathers by family; a key that is in none joins the first
+const SKY_GROUPS = [
+  ['Nắng & gió', ['clear', 'partly', 'broken', 'overcast', 'autumn', 'blossom']],
+  ['Mưa', ['drizzle', 'rain', 'downpour', 'storm', 'rainbow']],
+  ['Tuyết', ['lightsnow', 'snow', 'blizzard', 'frost']],
+  ['Sương & cát', ['mist', 'fog', 'sandstorm']],
+  ['Trời đêm', ['starry', 'aurora']],
+].map(([name, keys]) => [name, keys.map((key) => WEATHERS.findIndex((w) => w.key === key)).filter((i) => i >= 0)]);
+SKY_GROUPS[0][1].push(...WEATHERS.map((_, i) => i).filter((i) => !SKY_GROUPS.some(([, list]) => list.includes(i))));
+const WEATHER_ORDER = SKY_GROUPS.flatMap(([, list]) => list);
+
+function heading(text) {
   const title = document.createElement('h3');
-  title.textContent = heading;
+  title.textContent = text;
+  $('#skyList').append(title);
+}
+// one row of choices; options are [value, text], value -1 meaning automatic
+function chips(label, options, onPick, kind) {
   const row = document.createElement('div');
   row.className = 'row';
-  names.forEach((name, i) => {
+  if (label) {
+    const name = document.createElement('small');
+    name.textContent = label;
+    row.append(name);
+  }
+  for (const [value, text] of options) {
     const b = document.createElement('button');
-    b.textContent = name;
-    b.dataset[kind] = i - 1;
-    b.addEventListener('click', () => { onPick(i - 1); labels(); });
+    b.textContent = text;
+    b.dataset[kind] = value;
+    b.addEventListener('click', () => { onPick(value); labels(); });
     row.append(b);
-  });
-  $('#skyList').append(title, row);
+  }
+  $('#skyList').append(row);
 }
-chips('Thời tiết', ['🔄 Tự đổi', ...WEATHERS.map((w) => `${w.icon} ${w.name}`)], (i) => weather.choose(i < 0 ? null : i), 'weather');
-chips('Thời gian', ['🔄 Tự đổi', ...TIMES.map((time) => time.name)], (i) => {
-  state.timeAuto = i < 0;
+
+// Choosing an aurora or a starry night brings the night with it; a fixed time of day comes back afterwards.
+// (Weather that changes by itself only picks these after dark, and drops them when day breaks.)
+const holdsNight = () => weather.mode > 0 && weather.time === 'night';
+function syncNight() {
+  if (holdsNight()) {
+    if (state.time === NIGHT) return false;
+    state.timeBefore ??= state.time;
+    state.time = NIGHT;
+    return true;
+  }
+  if (state.timeBefore === null) return false;
+  if (!state.timeAuto) state.time = state.timeBefore;
+  state.timeBefore = null;
+  return true;
+}
+// -1 lets the day run by itself
+function pickTime(index) {
+  state.timeAuto = index < 0;
   state.timeT = 0;
-  if (i >= 0) state.time = i;
-}, 'time');
+  if (index < 0) return;
+  state.time = index;
+  state.timeBefore = null;
+  // a night-only sky cannot stay once another time is asked for
+  if (index !== NIGHT && weather.time === 'night') {
+    const auto = weather.mode === 0;
+    weather.choose(0);
+    if (auto) weather.choose(null);
+  }
+}
+function pickWeather(index) {
+  weather.choose(index < 0 ? null : index);
+  syncNight();
+}
+const nextTime = () => TIME_ORDER[(TIME_ORDER.indexOf(state.time) + 1) % TIME_ORDER.length];
+
+const AUTO = [-1, '🔄 Tự đổi'];
+heading('Thời tiết');
+chips('', [AUTO], pickWeather, 'weather');
+for (const [name, list] of SKY_GROUPS) {
+  chips(name, list.map((i) => [i, `${WEATHERS[i].icon} ${WEATHERS[i].name}`]), pickWeather, 'weather');
+}
+heading('Thời gian');
+chips('', [AUTO, ...[2, 3, 0, 4, 1].map((i) => [i, TIMES[i].name])], pickTime, 'time');
+
+// the two halves of the chooser
+const tabs = document.querySelectorAll('[data-tab]');
+tabs.forEach((tab) => tab.addEventListener('click', () => {
+  tabs.forEach((other) => {
+    other.setAttribute('aria-pressed', String(other === tab));
+    $(`#${other.dataset.tab}`).hidden = other !== tab;
+  });
+}));
 const openMaps = () => $('#maps').classList.toggle('open');
 document.querySelectorAll('[data-open=maps]').forEach((b) => b.addEventListener('click', openMaps));
 $('#closeMaps').addEventListener('click', () => $('#maps').classList.remove('open'));
@@ -220,13 +294,13 @@ $('#tour').addEventListener('click', () => { state.tour = !state.tour; state.tou
 
 const actions = {
   cam() { state.cam = (state.cam + 1) % CAMS.length; state.shotT = 0; },
-  time() { state.time = (state.time + 1) % TIMES.length; state.timeAuto = false; },
+  time() { pickTime(nextTime()); },
   music() { radio.nextStation(); },
   mute() { radio.toggleMute(); },
   rain() {
-    // auto, then each weather in turn
-    const next = weather.mode === 0 ? 0 : weather.mode;
-    weather.choose(next >= WEATHERS.length ? null : next);
+    // auto, then each weather in turn, family by family
+    const next = weather.mode ? WEATHER_ORDER.indexOf(weather.mode - 1) + 1 : 0;
+    pickWeather(next < WEATHER_ORDER.length ? WEATHER_ORDER[next] : -1);
   },
   speed() { state.speed = (state.speed + 1) % SPEEDS.length; },
   hq() { state.hq = !state.hq; world.details = state.hq; resize(); },
@@ -311,15 +385,17 @@ function frame(now) {
   t += dt;
   state.shotT += dt;
 
-  if (state.timeAuto && (state.timeT += dt) > 100) {
+  if (state.timeAuto && !holdsNight() && (state.timeT += dt) > 100) {
     state.timeT = 0;
-    state.time = (state.time + 1) % TIMES.length;
+    state.time = nextTime();
     labels();
   }
+  if (syncNight()) labels();
   setTime(state.time);
   if (weather.update(dt, t, camera, state.v, region().id, sky.night)) labels();
   const wx = weather.state;
-  const skyMoving = updateSky(dt, wx.cloud, wx.haze, weather.flash);
+  const skyMoving = updateSky(dt, wx, weather.flash);
+  wind.uWind.value = wx.wind; // trees and grass bend with the gusts
 
   state.v += (SPEEDS[state.speed][1] - state.v) * (1 - Math.exp(-dt * 0.6));
   s += state.v * dt;
@@ -343,13 +419,14 @@ function frame(now) {
 
   placeCamera(dt, s, origin, lane, t);
 
-  // weather greys the light and pulls the fog in
-  const gloom = wx.storm * 0.35;
+  // weather greys the light and pulls the fog in; the haze colour (sand, snow, rain) comes from the sky
+  const gloom = wx.storm * 0.35 * (1 - sky.night); // a stormy night is dark enough already
   scene.fog.color.copy(sky.fog).multiplyScalar(1 - gloom);
   scene.fog.near = wx.near;
   scene.fog.far = wx.far;
   sunLight.color.copy(sky.light).lerp(white, wx.cloud * 0.6);
-  sunLight.intensity = sky.lightI * (1 - wx.cloud * 0.96);
+  // a closed cloud deck hides the sun altogether, or wet road would mirror it as a blinding spot
+  sunLight.intensity = sky.lightI * (1 - wx.cloud * 0.96) * (1 - THREE.MathUtils.smoothstep(wx.cloud, 0.6, 0.92));
   // shadow box sits ahead of the car; very low suns are lifted so shadows stay readable
   sunLight.target.position.set(roadX(s + 30), roadY(s + 30), -(s + 30 - origin));
   sunLight.position.copy(sky.sunDir);
@@ -357,8 +434,11 @@ function frame(now) {
   sunLight.position.normalize().multiplyScalar(180).add(sunLight.target.position);
   hemi.color.copy(sky.fog).lerp(white, 0.4);
   hemi.groundColor.set('#4a3d30');
-  hemi.intensity = sky.hemiI + wx.cloud * 0.15 * (1 - sky.night) + weather.flash * 2.5;
-  renderer.toneMappingExposure = sky.exposure * (1 - gloom * 0.5);
+  // walls across a city street bounce light into its shadows; a clouded night still needs to be readable
+  hemi.intensity = sky.hemiI + (wx.cloud * 0.15 + biomeAt(s)[1] * 0.45) * (1 - sky.night) + wx.cloud * 0.3 * sky.night
+    + weather.flash * 2.5;
+  // the eye opens up on a clouded night, or a storm would leave nothing but lamps
+  renderer.toneMappingExposure = sky.exposure * (1 - gloom * 0.5) * (1 + sky.night * (0.25 * wx.cloud + 0.6 * wx.storm));
   uniforms.uTime.value = grade.uniforms.uTime.value = t;
   ocean.uniforms.uScroll.value = -origin;
   ocean.mesh.position.set(camera.position.x, 0, camera.position.z);
@@ -367,13 +447,19 @@ function frame(now) {
   world.setNight(Math.min(1, sky.night + wx.storm * 0.35 + wx.haze * 0.15), wx.wet);
   backdrop.update({
     dt, t, camera, region: region().id, weights: biomeAt(s), sky, roadY: roadY(s), speed: state.v, wet: wx.wet,
-    murk: wx.haze,
+    murk: wx.haze, cloud: wx.cloud,
   });
   hero.spot.intensity = Math.max(sky.night, wx.haze * 0.6) * 110;
   fill.intensity = sky.night * 16;
   bloom.strength = 0.18 + sky.night * 0.3;
 
   grade.uniforms.uDrops.value = state.shot === 2 ? wx.rain : wx.rain * 0.3;
+
+  onRoad[0].v = state.v;
+  effects.update({
+    dt, t, camera, speed: state.v, state: wx, flash: weather.flash, night: sky.night, region: region().id, roadY: roadY(s),
+    weights: biomeAt(s), cars: onRoad, flashDir: uniforms.uFlashDir.value, // the bolt lands where the sky lights up
+  });
 
   envAge += dt;
   if (envAge > 0.4 && (skyMoving || !envRT)) { envAge = 0; refreshEnv(); }
@@ -383,7 +469,7 @@ function frame(now) {
     uiAge = 0;
     const w = biomeAt(s);
     $('#place').textContent = `${region().flag} ${region().name} · ${region().scenes[w.indexOf(Math.max(...w))]} · ${(s / 1000).toFixed(1)} km · ${Math.round(state.v * 3.6)} km/h`;
-    radio.setAmbience(wx.rain, wx.storm, wx.snow, state.v);
+    radio.setAmbience(wx, state.v, sky.night, { coast: w[0], region: region().id });
   }
 
   composer.render();
@@ -398,9 +484,12 @@ if (q.has('map')) {
   world.update(s, origin, 99);
 }
 if (q.has('s')) { s = Number(q.get('s')); origin = s - 20; state.v = SPEEDS[1][1]; world.update(s, origin, 99); }
-if (q.has('time')) { state.time = Number(q.get('time')) % TIMES.length; state.timeAuto = false; setTime(state.time, true); }
+if (q.has('time')) { state.time = Number(q.get('time')) % TIMES.length; state.timeAuto = false; }
 if (q.has('cam')) state.cam = Number(q.get('cam')) % CAMS.length;
-if (q.has('wx')) weather.choose(WEATHERS.findIndex((w) => w.key === q.get('wx')), true);
+const asked = WEATHERS.findIndex((w) => w.key === q.get('wx'));
+if (asked >= 0) weather.choose(asked, true);
+syncNight();
+setTime(state.time, true);
 
 labels();
 renderer.setAnimationLoop(frame);

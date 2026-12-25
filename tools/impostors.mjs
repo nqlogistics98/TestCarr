@@ -1,15 +1,82 @@
+// Builds the foliage assets: downloads the photographed leaves, twigs and bark from polyhaven.com
+// (CC0) into .cache/veg/, renders the card atlas in headless Chromium (tools/impostor-page.js) and
+// writes assets/foliage/. Run with NODE_USE_ENV_PROXY=1 behind a proxy. `--preview out.png` also
+// saves the atlas over a grey background.
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { join, normalize } from 'node:path';
+import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { dirname, join, normalize } from 'node:path';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
+import sharp from 'sharp';
+import { NodeIO } from '@gltf-transform/core';
+import { prune, weld, simplify } from '@gltf-transform/functions';
+import { MeshoptSimplifier } from 'meshoptimizer';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = new URL('../', import.meta.url).pathname;
-const js = (await build({ entryPoints: [`${root}tools/impostor-page.js`], bundle: true, write: false, format: 'iife' })).outputFiles[0].text;
+const raw = join(root, '.cache/veg/tex');
+const out = join(root, 'assets/foliage');
+const UA = { 'User-Agent': 'chill-drive-game/1.0' };
 
+/* ---------- downloads ---------- */
+async function get(url, file) {
+  if (await stat(file).catch(() => null)) return;
+  if (new URL(url).host !== 'dl.polyhaven.org') throw new Error(`unexpected host ${url}`);
+  const res = await fetch(url, { headers: UA });
+  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, Buffer.from(await res.arrayBuffer()));
+}
+const LEAVES = {
+  island_tree_02: ['leaves_diff', 'leaves_alpha'], jacaranda_tree: ['leaves_diff', 'leaves_alpha'],
+  fir_tree_01: ['twig_diff', 'twig_alpha'], searsia_lucida: ['Diffuse', 'Alpha'],
+};
+const BARKS = { broad: 'bark_brown_02', sakura: 'sakura_bark', pine: 'pine_bark' };
+const have = async (file) => !!(await stat(file).catch(() => null));
+const api = async (id) => (await fetch(`https://api.polyhaven.com/files/${id}`, { headers: UA })).json();
+for (const [id, keys] of Object.entries(LEAVES)) {
+  if (await have(join(raw, `${id}_diff.png`)) && await have(join(raw, `${id}_alpha.png`))) continue;
+  const d = await api(id);
+  for (const [k, kind] of [[keys[0], 'diff'], [keys[1], 'alpha']]) await get(d[k]['1k'].png.url, join(raw, `${id}_${kind}.png`));
+}
+for (const id of Object.values(BARKS)) {
+  if (await have(join(raw, `${id}_diff.jpg`)) && await have(join(raw, `${id}_nor.jpg`))) continue;
+  const d = await api(id);
+  await get(d.Diffuse['1k'].jpg.url, join(raw, `${id}_diff.jpg`));
+  await get(d.nor_gl['1k'].jpg.url, join(raw, `${id}_nor.jpg`));
+}
+
+await mkdir(out, { recursive: true });
+for (const [name, id] of Object.entries(BARKS)) {
+  for (const map of ['diff', 'nor']) {
+    await sharp(join(raw, `${id}_${map}.jpg`)).resize(512, 512).jpeg({ quality: 78, mozjpeg: true })
+      .toFile(join(out, `bark_${name}_${map}.jpg`));
+  }
+}
+
+/* ---------- a light copy of the boulder for rocks far from the road ---------- */
+await MeshoptSimplifier.ready;
+const io = new NodeIO();
+const boulder = await io.read(join(root, 'assets/models/boulder_01.glb'));
+for (const prim of boulder.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) prim.setMaterial(null);
+await boulder.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.14, error: 1 }), prune());
+await writeFile(join(out, 'boulder_low.glb'), await io.writeBinary(boulder));
+
+/* ---------- card atlas ---------- */
+const SIZE = 2048;
+// name: [x, y, width, height]
+const CELLS = {
+  fir_a: [0, 0, 512, 512], fir_b: [512, 0, 512, 512], fir_tip: [1024, 0, 512, 512], pine: [1536, 0, 512, 512],
+  broad_a: [0, 512, 512, 512], broad_b: [512, 512, 512, 512], airy: [1024, 512, 512, 512], olive: [1536, 512, 512, 512],
+  blossom_a: [0, 1024, 512, 512], blossom_b: [512, 1024, 512, 512], cypress: [1024, 1024, 256, 512], bush: [1536, 1024, 512, 512],
+  grass_a: [1280, 1024, 256, 256], grass_b: [1280, 1280, 256, 256],
+  palm: [0, 1536, 1024, 256], palm_dead: [0, 1792, 1024, 256],
+  lupine: [1024, 1536, 256, 512], poppy: [1280, 1536, 256, 512], daisy: [1536, 1536, 256, 512], yellow: [1792, 1536, 256, 512],
+};
+
+const js = (await build({ entryPoints: [join(root, 'tools/impostor-page.js')], bundle: true, write: false, format: 'iife' })).outputFiles[0].text;
 const server = createServer(async (req, res) => {
-  if (req.url === '/') return res.end(`<!DOCTYPE html><script src="/page.js"></script>`);
+  if (req.url === '/') return res.end('<!DOCTYPE html><script src="/page.js"></script>');
   if (req.url === '/page.js') return res.end(js);
   const rel = normalize(decodeURIComponent(req.url)).replace(/^\/+/, '');
   try { res.end(await readFile(join(root, '.cache', rel))); }
@@ -18,23 +85,28 @@ const server = createServer(async (req, res) => {
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
+page.setDefaultTimeout(300000);
 page.on('pageerror', (e) => console.error(e.message));
+page.on('console', (m) => { if (m.type() === 'error') console.error(m.text()); });
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
-await mkdir(`${root}assets/trees`, { recursive: true });
-const aspects = {};
-for (const [name, id, node, slot] of [
-  ['fir_a', 'fir_sapling_medium', 'fir_sapling_medium_a_LOD0', 'twigs'],
-  ['fir_b', 'fir_sapling_medium', 'fir_sapling_medium_b_LOD0', 'twigs'],
-  ['fir_c', 'fir_sapling_medium', 'fir_sapling_medium_c_LOD0', 'twigs'],
-  ['broad', 'tree_small_02', null, 'leaves'],
-]) {
-  const { views, aspect } = await page.evaluate(([i, n, s]) => window.shoot(i, n, s), [id, node, slot]);
-  aspects[name] = +aspect.toFixed(3);
-  for (const [k, url] of views.entries()) {
-    await writeFile(`${root}assets/trees/${name}_${k}.webp`, Buffer.from(url.split(',')[1], 'base64'));
-  }
-  console.log(name, aspect.toFixed(2));
+await page.evaluate(() => window.prepare());
+
+const layers = [];
+for (const [name, [x, y, w, h]] of Object.entries(CELLS)) {
+  const url = await page.evaluate(([n, a, b]) => window.shoot(n, a, b), [name, w, h]);
+  // clear a margin so neighbouring cells never bleed into each other in the small mip levels
+  const m = 4;
+  const inner = await sharp(Buffer.from(url.split(',')[1], 'base64')).extract({ left: m, top: m, width: w - 2 * m, height: h - 2 * m }).png().toBuffer();
+  layers.push({ input: inner, left: x + m, top: y + m });
+  console.log(name);
 }
-await writeFile(`${root}assets/trees/aspects.json`, JSON.stringify(aspects));
 await browser.close();
 server.close();
+
+const sheet = await sharp({ create: { width: SIZE, height: SIZE, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+  .composite(layers).png().toBuffer();
+await sharp(sheet).webp({ quality: 86, alphaQuality: 90, effort: 6 }).toFile(join(out, 'cards.webp'));
+await writeFile(join(out, 'atlas.json'), JSON.stringify({ size: SIZE, cells: CELLS }));
+console.log('cards.webp', ((await stat(join(out, 'cards.webp'))).size / 1024).toFixed(0), 'KB');
+const preview = process.argv.indexOf('--preview');
+if (preview > 0) await sharp(sheet).flatten({ background: '#9fb4c8' }).png().toFile(process.argv[preview + 1]);

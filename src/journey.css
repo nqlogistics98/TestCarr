@@ -1,0 +1,135 @@
+/* The journey's screen layer: route card, choice of the next stop, mist, world map, titles.
+   It sits above the game's buttons (z 2) and below the destination menu (z 4). Only opacity and
+   transform are animated, so it keeps moving while the next place is being built. */
+.jn { position: fixed; inset: 0; z-index: 3; pointer-events: none; color: #fff;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; --jn-air: #c9b8ad; }
+.jn * { margin: 0; padding: 0; box-sizing: border-box; }
+.jn button { font: inherit; color: inherit; cursor: pointer; backdrop-filter: none; white-space: nowrap; }
+body.jn-away #info, body.jn-away #ui { opacity: 0; pointer-events: none; }
+
+/* ---------- route card ---------- */
+.jn-card { position: absolute; top: 16px; right: 16px; width: min(296px, 46vw); padding: 12px 14px 11px;
+  background: linear-gradient(180deg, rgba(14,16,30,.52), rgba(14,16,30,.42)); border: 1px solid rgba(255,255,255,.14);
+  border-radius: 16px; text-shadow: 0 1px 6px rgba(0,0,0,.45); opacity: 0; visibility: hidden; transform: translateY(-6px);
+  transition: opacity 1.1s, transform 1.1s, visibility 0s 1.1s; }
+.jn-card.on { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity 1.1s, transform 1.1s; }
+body:not(.started) .jn-card, body:not(.started) .jn-pick { display: none; }
+body.idle .jn-card.on, .jn-idle .jn-card.on { opacity: .74; pointer-events: none; }
+body.idle .jn-card .jn-next, .jn-idle .jn-card .jn-next { display: none; }
+.jn-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.jn-head > div { min-width: 0; }
+.jn-flag { font-size: 24px; line-height: 1; }
+.jn-head b { display: block; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jn-where { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 11.5px; line-height: 1.35; opacity: .74; }
+.jn-bar { position: relative; height: 3px; margin: 13px 3px 8px; border-radius: 3px; background: rgba(255,255,255,.2); }
+.jn-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #ffe2ad, #ff9d78); }
+.jn-bar s { position: absolute; top: -.5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: rgba(255,255,255,.6); }
+.jn-bar s.past { background: #ffd39a; }
+.jn-bar em { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 8px 2px rgba(255,200,140,.75); }
+.jn-nums { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.jn-sight { min-height: 16px; margin-top: 6px; font-size: 12px; color: #ffe2bb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jn-next { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px;
+  border-top: 1px solid rgba(255,255,255,.13); font-size: 12px; }
+.jn-next span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jn-next button { flex: none; font-size: 11px; padding: 3px 11px; border-radius: 99px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.26); }
+.jn-next button:hover { background: rgba(255,255,255,.24); }
+.jn-next button[hidden] { display: none; }
+
+/* ---------- where next ---------- */
+.jn-pick { position: absolute; left: 50%; bottom: calc(68px + env(safe-area-inset-bottom)); width: min(760px, 94vw); text-align: center;
+  opacity: 0; visibility: hidden; transform: translate(-50%, 10px); transition: opacity .8s, transform .8s, visibility 0s .8s; }
+.jn-pick.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .8s, transform .8s; }
+/* when the game's buttons have faded away the choice settles lower, clear of the car */
+body.idle .jn-pick.on { transform: translate(-50%, 48px); }
+.jn-pick h4 { font-size: 11px; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; margin-bottom: 6px; text-shadow: 0 1px 8px #000b; }
+.jn-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.jn-options button { pointer-events: none; min-width: 140px; max-width: 220px; text-align: left; padding: 6px 12px; border-radius: 12px;
+  background: rgba(14,16,30,.62); border: 1px solid rgba(255,255,255,.2); transition: background .3s, color .3s; }
+.jn-pick.on .jn-options button { pointer-events: auto; }
+.jn-options button:hover { background: rgba(60,60,84,.8); }
+.jn-options b { display: block; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.jn-options small { display: block; font-size: 10.5px; opacity: .7; overflow: hidden; text-overflow: ellipsis; }
+.jn-options button[aria-pressed=true] { background: rgba(255,238,214,.94); border-color: #fff1dd; color: #241a20; }
+
+/* ---------- mist ---------- */
+.jn-veil { position: absolute; inset: 0; overflow: hidden; opacity: 0; visibility: hidden;
+  transition: opacity 2.2s ease-in-out, visibility 0s 2.2s;
+  background: radial-gradient(130% 100% at 50% 60%, color-mix(in srgb, var(--jn-air) 74%, #fff6ea) 0%, var(--jn-air) 48%,
+    color-mix(in srgb, var(--jn-air) 68%, #141a2c) 100%); }
+.jn-veil.on { opacity: 1; visibility: visible; transition: opacity 2.9s cubic-bezier(.45,0,.6,1); }
+.jn-veil i { position: absolute; width: 130vmax; height: 60vmax; border-radius: 50%; will-change: transform;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--jn-air) 45%, #fff 20%), transparent); opacity: .55; }
+.jn-veil i:nth-child(1) { left: -40vmax; top: 30%; animation: jn-drift 19s ease-in-out infinite alternate; }
+.jn-veil i:nth-child(2) { right: -50vmax; top: 5%; animation: jn-drift 23s ease-in-out -7s infinite alternate-reverse; }
+.jn-veil i:nth-child(3) { left: -5vmax; top: 55%; opacity: .4; animation: jn-drift 29s ease-in-out -13s infinite alternate; }
+@keyframes jn-drift { from { transform: translate(-6vmax, 1vmax) scale(1); } to { transform: translate(9vmax, -2vmax) scale(1.14); } }
+.jn-goodbye { position: absolute; left: 0; right: 0; top: 38%; text-align: center; font-size: clamp(22px, 3.6vw, 40px); font-weight: 200;
+  letter-spacing: .06em; text-shadow: 0 2px 20px rgba(0,0,0,.6); opacity: 0; transition: opacity 1.3s; }
+.jn-goodbye.on { opacity: .96; }
+
+/* ---------- the flight over the world ---------- */
+.jn-flight { position: absolute; inset: 0; overflow: hidden; background: #06101f; opacity: 0; visibility: hidden;
+  transition: opacity 1.3s ease, visibility 0s 1.3s; }
+.jn-flight.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 1s ease; }
+.jn-stage { position: absolute; inset: 0; will-change: transform; }
+.jn-earth { display: block; width: 100%; height: 100%; }
+.jn-marks { position: absolute; inset: 0; }
+.jn-dot { position: absolute; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; opacity: 0;
+  background: #ffe9c8; box-shadow: 0 0 6px 1px rgba(255,186,108,.75); }
+.jn-traveller { position: absolute; left: 0; top: 0; will-change: transform; }
+.jn-traveller i { position: absolute; width: 11px; height: 11px; left: -5.5px; top: -5.5px; border-radius: 50%; background: #fff8ea;
+  box-shadow: 0 0 14px 5px rgba(255,200,130,.75), 0 0 38px 13px rgba(255,150,86,.34); }
+.jn-pin { position: absolute; width: 0; height: 0; }
+.jn-pin i { position: absolute; width: 12px; height: 12px; left: -6px; top: -6px; border-radius: 50%; border: 2px solid #fff;
+  box-shadow: 0 0 8px rgba(0,0,0,.6); }
+.jn-to i { background: #ffae63; }
+.jn-to i::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 1.5px solid rgba(255,214,166,.9);
+  animation: jn-pulse 1.9s ease-out infinite; }
+@keyframes jn-pulse { from { transform: scale(.55); opacity: 1; } to { transform: scale(1.9); opacity: 0; } }
+.jn-label { position: absolute; top: -20px; white-space: nowrap; padding: 5px 11px 6px; border-radius: 12px;
+  background: rgba(7,13,28,.66); border: 1px solid rgba(255,255,255,.17); }
+.jn-label b { display: block; font-size: 13.5px; font-weight: 500; }
+.jn-label small { display: block; font-size: 10.5px; opacity: .68; }
+.jn-label.jn-left { right: 15px; text-align: right; }
+.jn-label.jn-right { left: 15px; }
+.jn-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 52%;
+  background: linear-gradient(180deg, transparent, rgba(3,8,18,.55) 45%, rgba(3,8,18,.9)); }
+.jn-caption { position: absolute; left: max(22px, 5vw); bottom: max(22px, 6vh); max-width: min(560px, 88vw);
+  text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+.jn-caption small { font-size: 11.5px; letter-spacing: .2em; text-transform: uppercase; opacity: .72; }
+.jn-caption h2 { font-size: clamp(30px, 5.2vw, 56px); font-weight: 200; letter-spacing: .02em; line-height: 1.15; margin: 2px 0 4px; }
+.jn-sub { font-size: 14.5px; }
+.jn-caption p { margin-top: 7px; font-size: 13px; line-height: 1.5; opacity: .76; }
+.jn-waiting { position: absolute; right: 22px; bottom: 34px; font-size: 12px; opacity: 0; transition: opacity 1s; }
+.jn-waiting.on { opacity: .8; }
+.jn-waiting i { display: inline-block; width: 4px; height: 4px; margin-left: 4px; border-radius: 50%; background: #fff;
+  animation: jn-blink 1.4s ease-in-out infinite; }
+.jn-waiting i:nth-child(2) { animation-delay: .2s; }
+.jn-waiting i:nth-child(3) { animation-delay: .4s; }
+@keyframes jn-blink { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+.jn-credit { position: absolute; right: 12px; bottom: 9px; font-size: 10px; opacity: .45; }
+
+/* ---------- arrival: in the sky, above the road and the car ---------- */
+.jn-title { position: absolute; left: 50%; top: 20vh; width: min(880px, 92vw); text-align: center;
+  text-shadow: 0 2px 22px rgba(0,0,0,.65), 0 1px 4px rgba(0,0,0,.5); opacity: 0; transform: translate(-50%, 14px);
+  transition: opacity 1.6s, transform 1.6s; }
+.jn-title.on { opacity: 1; transform: translate(-50%, 0); transition: opacity 1.6s .5s, transform 1.6s .5s; }
+/* a soft shadow behind the words, so they read against a bright sky */
+.jn-title::before { content: ""; position: absolute; inset: -34px 2% -30px; z-index: -1;
+  background: radial-gradient(closest-side, rgba(10,12,24,.42), rgba(10,12,24,.2) 55%, transparent); }
+.jn-title small { font-size: 12px; letter-spacing: .24em; text-transform: uppercase; }
+.jn-title h2 { font-size: clamp(30px, 5.2vw, 62px); font-weight: 200; letter-spacing: .03em; line-height: 1.2; }
+.jn-title div { font-size: 13.5px; letter-spacing: .06em; }
+.jn-title p { max-width: 540px; margin: 8px auto 0; font-size: 13px; line-height: 1.55; opacity: .88; }
+
+@media (max-width: 560px) {
+  .jn-card { top: 58px; right: 10px; width: min(250px, 66vw); padding: 10px 12px; }
+  .jn-options button { min-width: 0; width: 46%; }
+  .jn-options b { white-space: normal; line-height: 1.25; }
+  .jn-title { top: 31vh; }
+}
+@media (max-height: 480px) {
+  .jn-title { top: 14vh; }
+  .jn-title p, .jn-caption p { display: none; }
+}
