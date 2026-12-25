@@ -35,6 +35,15 @@ vietnam.js, asia.js. No edits to engine.js, world.js or other packs; no wiring n
   packs use photo clumps; Tuscan rose bushes and Cappadocia vine shrubs are real shrubs.
 - The cherry box in the leaf shader now follows the atlas height. Crops get a lighter snow dusting.
 
+Measured, same tree with the previous vegetation files / these (software WebGL 960x540, s=900, one
+frame, triangles M / draw calls; traffic and shadow timing make single figures noisy):
+toscana 2.30/450 -> 1.70/386, tulips 1.11/355 -> 0.92/360, hoian 1.51/365 -> 1.24/294, amalfi
+1.34/505 -> 1.09/411, greatwall 1.21/464 -> 0.84/356, jaipur 1.48/306 -> 1.45/298, guilin 0.80/281 ->
+0.80/280, lisboa 0.97/408 -> 0.95/401, provence 1.16/279 -> 1.36/344 (a per-object count of the same
+view shows the lavender and sunflower parts themselves going from 84 calls to 68 with fewer
+triangles, so the rise is not from them). Not measured on a real GPU.
+Snow, rain and night checked on the new fields.
+
 ## Wiring wanted (not my file)
 - world.js, where `lists` become InstancedMeshes: add `mesh.name = name;`. Then the flat-triangle
   juniper and prickly pear of the built-in desert (structures.js, st_juniper0..2 / st_pear) are replaced
