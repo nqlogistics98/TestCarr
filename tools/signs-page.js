@@ -69,6 +69,8 @@ function text(g, str, x, y, font, size, color, { maxW = 1e9, spacing = 0, align 
   note(font, str);
   g.save();
   g.textAlign = 'left'; g.textBaseline = base === 'middle' ? 'alphabetic' : base;
+  if (/[\u0590-\u08ff]/.test(str)) g.direction = 'rtl';
+  if (/[\u0590-\u0e7f]/.test(str)) spacing = 0; // joined scripts must not be letter-spaced
   let s = size, m, width;
   for (;;) {
     setFont(g, font, s);
@@ -1278,7 +1280,7 @@ window.bake = async (fonts) => {
     pages[region] = { color: color.toDataURL('image/png'), emis: emis.toDataURL('image/png'), cells, height, used };
   }
   // the destinations' road signs: one sheet per country, no glow (their sheeting only reflects)
-  const paintPlaces = placeCells({ text, rect, poly, line, disc, linear, noise, weatherDirt, shapeFill, pictogram, arrow, unit });
+  const paintPlaces = placeCells({ text, rect, poly, line, disc, linear, noise, weatherDirt, shapeFill, pictogram, arrow });
   for (const cc of COUNTRIES) {
     const list = [];
     const add = (id, w, h, draw, alpha = false) => list.push({ id, w, h, draw, alpha });

@@ -123,16 +123,18 @@ function shuffle(items, most, rnd) {
   return items;
 }
 
-function instanced(geometry, material, items) {
+function* instanced(geometry, material, items) {
   const mesh = new THREE.InstancedMesh(geometry, material, items.length);
-  items.forEach((it, i) => {
+  for (let i = 0; i < items.length; i++) {
+    if ((i & 511) === 511) yield;
+    const it = items[i];
     dummy.position.set(it.x, it.y, it.z);
     dummy.rotation.set(it.tilt || 0, it.rot, it.lean || 0);
     dummy.scale.set(it.w, it.h, it.w);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
     mesh.setColorAt(i, colour.setRGB(it.c[0], it.c[1], it.c[2]));
-  });
+  }
   mesh.receiveShadow = true;
   mesh.computeBoundingSphere();
   return mesh;
@@ -164,16 +166,18 @@ function footprints(solids) {
 
 // Bushes, heather and big tussocks from the verge to a couple of hundred metres out: what turns a smooth
 // painted slope into land with things growing on it. What grows follows the ground under it.
-function scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
+function* scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
   const rnd = rng(k * 389 + 101), { half, offsets, step, level } = terrain;
   const items = [], iceland = flora === 'iceland';
   const stand = (s, d) => terrain.surfaceY(s, d) + (lift && Math.abs(d) > half ? lift(s) : 0);
   const pick = (list) => list[Math.floor(rnd() * list.length)];
+  let tries = 0; // a pause every so many spots, so that a chunk can be grown over several frames
   // [from, to (metres from the road edge), spacing]
   for (const [from, to, cell] of [[9, 44, 3.4], [44, 100, 5.2], [100, SCRUB_END - 10, 7.8]]) {
     for (const side of [-1, 1]) {
       for (let a = from; a < to; a += cell) {
         for (let t = 0; t < length; t += cell) {
+          if ((++tries & 63) === 0) yield;
           const s = s0 + t + rnd() * cell, out = half + a + rnd() * cell, d = side * out;
           const roll = rnd(), kind = rnd();
           let lo = 0, hi = offsets.length - 1;
@@ -237,6 +241,7 @@ function scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
   for (const side of [-1, 1]) {
     for (let a = 1.4; a < 46; a += 2.1) {
       for (let t = 0; t < length; t += 2.1) {
+        if ((++tries & 63) === 0) yield;
         const s = s0 + t + rnd() * 2.1, out = half + a + rnd() * 2.1, d = side * out, roll = rnd(), kind = rnd();
         const grown = 0.09 + 0.4 * smooth(0.38, 0.7, noise(s / 13 + side * 3, out / 7 + 2));
         if (iceland || roll > grown * 3) continue;
@@ -264,7 +269,43 @@ function scrubItems({ terrain, k, s0, length, flora, skip, lift, taken }) {
 
 // terrain: the chunk's ground (ground-terrain.js). skip(s, d): somewhere nothing may grow.
 // flora: continent or 'iceland'. Returns the meshes (all of them detail) and what to dispose of.
-export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = null, lift = null, rockMaterial = null, solids = [] }) {
+export function coverChunk(args) {
+  const work = growCover(args);
+  let step;
+  do step = work.next(); while (!step.done);
+  return step.value;
+}
+
+/* ---------- a little at a time ---------- */
+// Growing a chunk's plants takes some tens of milliseconds, too long for one frame. A chunk is built about a
+// kilometre ahead of the car and none of its plants can be seen before some 230 m (the cards are scaled to
+// nothing beyond), so they are grown a few milliseconds a frame. Only what is already close (at the start,
+// or after a jump along the road) is finished at once.
+const SOON = 300; // metres ahead of the car within which a chunk must be complete
+let jobs = [];
+// attach(result) is called once with what coverChunk would have returned; cancel() if the chunk is dropped
+export function coverLater(args, attach) {
+  const job = { work: growCover(args), s0: args.s0, attach, cancel() { this.work = null; } };
+  jobs.push(job);
+  return job;
+}
+// call once a frame; s is where the car is, budget the milliseconds to spend on chunks that are not close yet
+export function pumpCover(s, budget = 2.5) {
+  if (!jobs.length) return;
+  jobs = jobs.filter((j) => j.work).sort((a, b) => a.s0 - b.s0); // nearest first
+  const until = performance.now() + budget;
+  for (const job of jobs) {
+    const now = job.s0 - s < SOON;
+    if (!now && performance.now() >= until) break;
+    let step;
+    do step = job.work.next(); while (!step.done && (now || performance.now() < until));
+    if (!step.done) break;
+    job.work = null;
+    job.attach(step.value);
+  }
+}
+
+function* growCover({ terrain, k, s0, length, flora = 'europe', skip = null, lift = null, rockMaterial = null, solids = [] }) {
   cardGeo ||= cards();
   cardMat ||= cardMaterial(fade);
   scrubMat ||= cardMaterial(farFade, 0.42);
@@ -283,10 +324,12 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
   };
   const stand = (s, d) => terrain.surfaceY(s, d) + (lift && Math.abs(d) > half ? lift(s) : 0);
 
-  const scatter = (from, to, cell, far) => {
+  let tries = 0;
+  const scatter = function* (from, to, cell, far) {
     for (const side of [-1, 1]) {
       for (let a = from; a < to; a += cell) {
         for (let t = 0; t < length; t += cell) {
+          if ((++tries & 127) === 0) yield;
           const s = s0 + t + rnd() * cell, out = a + rnd() * cell, d = side * out;
           const roll = rnd(), roll2 = rnd();
           const row = terrain.row(Math.round(s / step)), j = column(d), w = j * 12;
@@ -346,13 +389,14 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
       }
     }
   };
-  scatter(half + 0.3, half + 13, 0.78, false);
-  scatter(half + 13, half + 34, 1.9, true);
+  yield* scatter(half + 0.3, half + 13, 0.78, false);
+  yield* scatter(half + 13, half + 34, 1.9, true);
 
   // the sward: a fuzz of very small tufts beside the road, so that the ground is not a flat picture
   for (const side of detail > 1 ? [-1, 1] : []) {
     for (let a = half + 0.35; a < half + 8; a += 0.56) {
       for (let t = 0; t < length; t += 0.56) {
+        if ((++tries & 127) === 0) yield;
         const s = s0 + t + rnd() * 0.56, out = a + rnd() * 0.56, d = side * out, roll = rnd();
         const row = terrain.row(Math.round(s / step)), j = column(d), w = j * 12;
         const W = (name) => row.w[w + SURF[name]];
@@ -401,11 +445,12 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
     }
   }
 
+  yield;
   const meshes = [], owned = [];
   if (plants.length) {
     shuffle(plants, 9000, rnd);
     const geo = cardGeo.clone();
-    const mesh = instanced(geo, cardMat, plants);
+    const mesh = yield* instanced(geo, cardMat, plants);
     geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(Float32Array.from(plants, (p) => p.cell), 1));
     mesh.name = 'ground-cover';
     mesh.userData.reach = 1; // the cards have shrunk away by 72 m
@@ -414,14 +459,14 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
   }
   if (rocks.length && stones.length) {
     shuffle(rocks, 1400, rnd);
-    const mesh = instanced(stones[((k % stones.length) + stones.length) % stones.length], stoneMat, rocks);
+    const mesh = yield* instanced(stones[((k % stones.length) + stones.length) % stones.length], stoneMat, rocks);
     mesh.name = 'ground-stones';
     mesh.userData.reach = 1;
     meshes.push(mesh);
     owned.push(mesh);
   }
   if (boulders.length && boulder && rockMaterial) {
-    const mesh = instanced(boulder, rockMaterial, boulders);
+    const mesh = yield* instanced(boulder, rockMaterial, boulders);
     mesh.name = 'ground-boulders';
     mesh.castShadow = true;
     meshes.push(mesh);
@@ -430,10 +475,10 @@ export function coverChunk({ terrain, k, s0, length, flora = 'europe', skip = nu
   // the middle distance. It stands in its own object that drops it once the whole chunk is out of range,
   // so it is not part of the near detail above.
   const far = [];
-  const scrub = scrubItems({ terrain, k, s0, length, flora, skip, lift, taken });
+  const scrub = yield* scrubItems({ terrain, k, s0, length, flora, skip, lift, taken });
   if (scrub.length) {
     const geo = cardGeo.clone();
-    const mesh = instanced(geo, scrubMat, scrub);
+    const mesh = yield* instanced(geo, scrubMat, scrub);
     geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(Float32Array.from(scrub, (p) => p.cell), 1));
     mesh.name = 'ground-scrub';
     const lod = new THREE.LOD();

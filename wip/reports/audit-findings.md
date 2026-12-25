@@ -20,3 +20,10 @@
 - Lisboa: the calçada wave pattern reads as thick black zigzags lying on the pavement; the 25 de Abril bridge shows as two bare stone columns (it is a red steel suspension bridge).
 - Places of the second screenshot batch (pt-lisboa .. ae-dubai) log "computeBoundingSphere(): Computed radius is NaN" three times: find the pack geometry with NaN positions.
 - Optimisation: startup to 'ready' takes about 32 s in software rendering while parsing the 42 MB file takes 1 s. Load and prepare only what the current place needs (people casts, sign atlases, vehicles, skies), so more content does not slow the start.
+
+## Lead's queue (2026-12-25, about 11:45 UTC)
+- Running: shapes critic; finish-new-destinations (signs, signs check, people, 5 pack audits); artifacts + Vietnam/Asia/backdrop audits.
+- After the shapes critic: audit the 12 built-in scenes (Miami red bridge and FALLING ROCKS sign, repeated village houses and tower blocks, painted cliffs).
+- Performance pass: triangle budget per place; load only what the current place needs; faster start; ground-cover chunk cost; frame rate is unmeasured on a real GPU.
+- Then: gen-index, full click-through with no console errors, README and licences, build index.html, commit, send.
+- Engine wish from europe-south: an engine call for trees planted by set pieces (the pack draws them itself).

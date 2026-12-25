@@ -2,6 +2,7 @@
 // (Hội An is the reference pack in example.js.) Everything here is original geometry; nothing is
 // built until a place is chosen. Shared toolkit first, then one block per destination.
 import * as THREE from 'three';
+import { vehiclePart, vehicleRow } from '../vehicles.js';
 import * as terrain from './terrain.js';
 import { standIn, standWood } from '../vegetation.js';
 
@@ -405,6 +406,10 @@ function scooter(b, { paint = '#b81d22', rider = null, pillion = null, cargo = f
     }
   });
 }
+// a row of parked bikes (the traffic's own models)
+function bikeRow(rnd, n) {
+  return vehicleRow(Array.from({ length: n }, (_, i) => [rnd() < 0.6 ? 'cub' : 'scooter', { x: (i - (n - 1) / 2) * 0.74, z: rnd() * 0.14, ry: rnd() * 0.1 - 0.05, paint: pick(rnd, BODIES), parked: true, face: 1, lod: 1 }]));
+}
 // stand-in for bikes far down the road
 function scooterFar(b, { paint = '#b81d22', top = '#8fb4d8', helmet = '#c8322a', two = false, y = 0 } = {}) {
   wheel(b, 0, 0.27, 0.6, 0.27, 0.08); wheel(b, 0, 0.27, -0.6, 0.27, 0.08);
@@ -594,7 +599,6 @@ function eatery(b, rnd) {
     for (const s of [-1, 1]) {
       const cz = z + s * 0.62;
       b.lathe(x, 0, cz, [[0.19, 0], [0.13, 0.26], [0.16, 0.3], [0.01, 0.31]], `paint${c}`, { seg: 4, flat: true });
-      if (rnd() < 0.7) person(b, { x, z: cz, ry: s < 0 ? 0 : Math.PI, pose: 'sit', top: pick(rnd, SHIRTS), skin: pick(rnd, SKIN), long: rnd() < 0.4 });
     }
   }
   b.cyl(2.3, 0, 0, 0.03, 0.03, 2.3, 'metal#9aa0a6', { seg: 6 });
@@ -610,10 +614,63 @@ function foodCart(b, sign, rnd) {
   b.box(-0.7, 0.95, -0.36, 0.7, 1.02, 0.36, { l: 'paint', c: '#f4e2b0', glow: 1.2 });
   for (let i = 0; i < 12; i++) limb(b, V(-0.55 + (i % 6) * 0.2, 1.08 + Math.floor(i / 6) * 0.11, -0.12), V(-0.5 + (i % 6) * 0.2, 1.09 + Math.floor(i / 6) * 0.11, 0.14), 0.045, 'paint#d9a048');
   b.sign(sign, 0, 2.17, 0.47, { width: 1.7, back: true });
-  person(b, { x: 0.2, z: -0.75, pose: 'stand', top: pick(rnd, SHIRTS), hat: rnd() < 0.5 ? 'non' : 'none', long: true, apron: '#3a5c7c' });
 }
-function parkedBikes(b, rnd, n = 6) {
-  for (let i = 0; i < n; i++) scooter(b, { x: (i - (n - 1) / 2) * 0.72, z: rnd() * 0.14, ry: rnd() * 0.1 - 0.05, paint: pick(rnd, BODIES) });
+
+// a wooden-slat bench of the promenades, facing +z
+function promenadeBench(b, x, z) {
+  for (let k = 0; k < 4; k++) b.box(x - 0.85, 0.42, z - 0.2 + k * 0.13, x + 0.85, 0.46, z - 0.1 + k * 0.13, 'wood#9a6a3c', { bottom: true });
+  for (let k = 0; k < 3; k++) b.box(x - 0.85, 0.56 + k * 0.14, z - 0.3 - k * 0.03, x + 0.85, 0.66 + k * 0.14, z - 0.26 - k * 0.03, 'wood#9a6a3c', { bottom: true });
+  for (const sx of [-0.7, 0.7]) { b.beam(V(x + sx, -0.1, z - 0.22), V(x + sx, 0.98, z - 0.34), 0.06, 'metal#2e3438'); b.beam(V(x + sx, -0.1, z + 0.22), V(x + sx, 0.43, z + 0.2), 0.06, 'metal#2e3438'); b.beam(V(x + sx, 0.42, z - 0.24), V(x + sx, 0.42, z + 0.24), 0.05, 'metal#2e3438'); }
+}
+// bench, stone planter with flowers and a small litter bin
+function promenadeSeat(b, rnd) {
+  promenadeBench(b, 0, 0);
+  b.box(1.25, -0.1, -0.45, 2.35, 0.5, 0.45, 'stone#cabfae');
+  for (let i = 0; i < 70; i++) blob(b, range(rnd, 1.35, 2.25), 0.52 + rnd() * 0.22, range(rnd, -0.36, 0.36), 0.085, 0.07, 0.085, i % 3 ? 'leaf#4c7c28' : pick(rnd, ['paint#e83c6c', 'paint#f8c41c', 'paint#e8281c']), dot);
+  b.cyl(-1.35, 0, 0, 0.2, 0.24, 0.75, 'metal#3c6c5c', { seg: 10 });
+}
+// the deep back baskets of the highlands set down at the roadside, full of maize and greens
+function backBaskets(b, rnd) {
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * 0.62 + rnd() * 0.12, z = rnd() * 0.3;
+    b.lathe(x, 0, z, [[0.14, 0], [0.2, 0.24], [0.27, 0.56], [0.255, 0.58]], i % 2 ? 'thatch#8a6434' : 'thatch#9a7440', { seg: 12 });
+    for (const s of [-1, 1]) b.beam(V(x + s * 0.11, 0.5, z + 0.24), V(x + s * 0.13, 0.16, z + 0.27), 0.028, 'fabric#2a1c2c');
+    for (let k = 0; k < 16; k++) {
+      const a = rnd() * TAU, r = rnd() * 0.17, at = V(x + Math.cos(a) * r, 0.52 + rnd() * 0.08, z + Math.sin(a) * r);
+      if (i === 1) b.blade(at, at.clone().add(V(rnd() * 0.3 - 0.15, 0.16 + rnd() * 0.16, rnd() * 0.3 - 0.15)), at.clone().add(V(0.08, 0.02, 0.04)), 'leaf#5c8c2a');
+      else limb(b, at, at.clone().add(V(rnd() * 0.14 - 0.07, 0.14, rnd() * 0.14 - 0.07)), 0.035, 'paint#e8b42c');
+    }
+  }
+  b.box(-1.5, 0.3, -0.75, 1.5, 0.36, -0.45, 'wood#7a5634', { bottom: true });
+  for (const x of [-1.35, 1.35]) b.box(x - 0.08, -0.1, -0.7, x + 0.08, 0.3, -0.5, 'wood#5a3c24');
+}
+// a village primary school as they stand all over the highlands: yellow walls, long veranda, red
+// roof, the flag in the swept yard and a low wall along the road
+function village_school(b, sign, flag) {
+  b.box(-11, -2.5, -8, 11, 0.02, 7.4, 'concrete#b8b0a0');
+  b.box(-9.6, 0, -7, 9.6, 3.5, -3.2, 'plaster#f0c44c', { top: false });
+  b.facade({ x0: -9.6, x1: 9.6, y0: 0.3, z: -3.18, floors: 1, fh: 3.2, bays: 8, wall: 'plaster#f0c44c', win: 'shutters#3c7ca8', ww: 0.62, wh: 0.6, door: [1, 4, 6], doorFill: 'door#3c6c8c', frame: 'paint#f4ecd8', cornice: false });
+  b.hip(0, 3.5, -5.1, 19.2, 3.9, 1.9, 'tile#b8442c', { over: 0.7 });
+  b.box(-9.6, 0, -3.2, 9.6, 0.3, -1.6, 'concrete#c8c0b0');
+  b.quad(V(-9.8, 2.75, -1.3), V(9.8, 2.75, -1.3), V(9.8, 3.25, -3.1), V(-9.8, 3.25, -3.1), 'tile#b8442c', { double: true });
+  for (let i = 0; i <= 8; i++) b.box(-9.6 + i * 2.4 - 0.11, 0.3, -1.72, -9.6 + i * 2.4 + 0.11, 2.8, -1.5, 'plaster#f4d470');
+  b.sign(sign, 0, 3.05, -1.26, { width: 6.4, back: true, edge: 'wood#4a2a1a' });
+  b.cyl(0, 0, 2.2, 0.07, 0.04, 6.6, 'metal#c8ccd2', { seg: 8 });
+  b.sign(flag, 0.66, 6.1, 2.2, { width: 1.25, back: false }).sign(flag, 0.66, 6.1, 2.2, { width: 1.25, back: false, ry: Math.PI });
+  b.box(-0.6, 0, 1.6, 0.6, 0.28, 2.8, 'brick#a85c40');
+  for (let x = -11; x <= 11; x += 1.1) if (Math.abs(x) > 1.6) b.box(x - 0.55, -0.6, 7.1, x + 0.55, 0.62, 7.36, 'plaster#d8a847');
+  for (const x of [-1.7, 1.7]) b.box(x - 0.22, -0.6, 7.0, x + 0.22, 1.9, 7.46, 'plaster#c8962f');
+}
+// an angler's pitch on the lake shore: rods on their rests, a low stool, bucket and hat
+function anglerPitch(b) {
+  for (const x of [-0.7, 0.3]) {
+    b.beam(V(x, 0.12, 0.1), V(x + 0.5, 1.5, 2.6), 0.022, 'wood#8a6a44');
+    b.beam(V(x + 0.12, -0.1, 0.55), V(x + 0.12, 0.42, 0.62), 0.035, 'wood#6a4c30');
+  }
+  for (const [x, z] of [[-0.35, -0.35], [0.75, -0.5]]) b.lathe(x, 0, z, [[0.19, 0], [0.13, 0.26], [0.16, 0.3], [0.01, 0.31]], 'paint#2c6cc0', { seg: 4, flat: true });
+  b.cyl(1.25, 0, 0.1, 0.15, 0.19, 0.3, 'paint#d8362c', { seg: 10 });
+  b.lathe(0.75, 0.31, -0.5, [[0.3, 0], [0.02, 0.19]], 'thatch#f2e2b4', { seg: 14, flat: true });
+  b.box(-1.5, 0, -0.3, -0.95, 0.24, 0.2, 'metal#3c6c4c');
 }
 
 /* ============================ rock: limestone towers, boulders, cliffs ============================ */
@@ -1014,8 +1071,6 @@ function marketStall(b, sign, rnd, kind) {
     b.lathe(x, 0.28, z, [[0.3, 0], [0.52, 0.2], [0.56, 0.24]], pick(rnd, ['thatch#b8955c', 'metal#b8bcc0', 'paint#2c6cc0']), { seg: 12 });
     for (let k = 0; k < 16; k++) limb(b, V(x + rnd() * 0.56 - 0.28, 0.5 + rnd() * 0.07, z + rnd() * 0.56 - 0.28), V(x + rnd() * 0.56 - 0.28, 0.52 + rnd() * 0.07, z + rnd() * 0.56 - 0.28), 0.04, `paint${goods[k % 3]}`);
   }
-  person(b, { x: rnd() - 0.5, z: -0.85, pose: 'squat', top: pick(rnd, SHIRTS), hat: 'non', long: true, mask: rnd() < 0.4 ? '#c8c0b0' : null });
-  if (rnd() < 0.7) person(b, { x: 1.2, z: 1.6, ry: Math.PI + rnd() - 0.5, pose: 'stand', top: pick(rnd, SHIRTS), hat: rnd() < 0.5 ? 'non' : 'none', long: rnd() < 0.5 });
 }
 function netRack(b) {
   for (const x of [-4, 0, 4]) b.beam(V(x, -0.3, 0), V(x, 2.6, 0), 0.1, 'wood#9a7a4c');
@@ -1100,19 +1155,14 @@ function hlInit(assets, kit) {
   t.make('hl_nets', netRack);
   t.make('hl_kite0', (b) => kite(b, '#d8281c'));
   t.make('hl_kite1', (b) => kite(b, '#1f6cb4'));
-  t.make('hl_kiteman', (b) => { person(b, { pose: 'stand', top: '#e9e6de', hat: 'cap', helmet: '#2a4a7a' }); person(b, { x: 1.1, z: 0.2, pose: 'walk', top: '#c24a4a', k: 0.72, skin: SKIN[2] }); });
   t.make('hl_ship', cargoShip);
   t.make('hl_crane', gantryCrane);
-  t.make('hl_stroll', (b) => {
-    const r = rng(370);
-    for (let i = 0; i < 4; i++) person(b, { x: r() * 1.6 - 0.8, z: i * 1.5 - 2.5, ry: r() < 0.5 ? 0 : Math.PI, pose: 'walk', top: pick(r, SHIRTS), skin: pick(r, SKIN), long: r() < 0.5, hat: r() < 0.3 ? 'non' : 'none' });
-  });
+  t.make('hl_stroll', (b) => promenadeSeat(b, rng(370)));
   t.make('hl_deck', (b) => {
     b.box(-6, -0.2, -4, 6, 0, 4, 'wood#a8845a', { bottom: true });
     for (let x = -5.5; x <= 5.5; x += 2.75) for (const z of [-3.6, 3.6]) b.cyl(x, -9, z, 0.18, 0.18, 9, 'wood#6a5236', { seg: 7 });
     for (const [a, c] of [[V(-6, 0, 4), V(6, 0, 4)], [V(-6, 0, -4), V(-6, 0, 4)], [V(6, 0, -4), V(6, 0, 4)]]) b.railing(a, c, 1.05, 'wood#8a6238', { gap: 0.9, post: 0.09 });
-    const r = rng(371);
-    for (let i = 0; i < 6; i++) person(b, { x: r() * 10 - 5, z: r() * 3 + 0.3, ry: r() * 0.8 - 0.4, pose: r() < 0.25 ? 'walk' : 'stand', top: pick(r, SHIRTS), hat: r() < 0.4 ? 'non' : 'cap', helmet: pick(r, HELMETS), long: r() < 0.5, skin: pick(r, SKIN) });
+    for (const x of [-3, 0, 3]) promenadeBench(b, x, -1.4);
   });
   t.make('hl_cavefront', (b) => {
     for (let i = 0; i < 26; i++) b.box(-2.2, -3 + i * 0.3, 9 - i * 0.5, 2.2, -2.7 + i * 0.3, 9.6 - i * 0.5, 'stone#a89c88');
@@ -1188,7 +1238,7 @@ function hlInit(assets, kit) {
     junks(f) {
       return boats(f, [[0, 46, 0.6], [55, 84, -0.5], [25, 130, 0.35], [105, 58, 0.45]].map(([ds, d, v]) => ({ part: 'hl_sail', s: f.at + ds, d, rot: along(f, f.at + ds) + (v < 0 ? Math.PI : 0), drift: v, y: -0.35 })));
     },
-    stroll(f) { for (let i = 0; i < 5; i++) f.put('hl_stroll', f.at + i * 9, (i % 2 ? -1 : 1) * (f.half + 1.8), { y: f.roadY(f.at + i * 9) + 0.1, rot: f.heading(f.at + i * 9) }); },
+    stroll(f) { for (let i = 0; i < 5; i++) f.put('hl_stroll', f.at + i * 9, (i % 2 ? -1 : 1) * (f.half + 2.9), { face: 'road', y: f.roadY(f.at + i * 9) + 0.08 }); },
     gate(f) {
       // two towers standing close together, with boats slipping between them
       f.put('hl_karst0', f.at, 56, { y: f.level - 2, rot: 2.1, scale: [0.62, 1.05, 0.62] });
@@ -1209,9 +1259,9 @@ function hlInit(assets, kit) {
     kites(f) {
       const list = [];
       for (let i = 0; i < 6; i++) {
-        const s = f.at + i * 17 + f.rnd() * 8, base = f.half + 3.4, d = 12 + f.rnd() * 20, h = 17 + f.rnd() * 15;
-        f.put('hl_kiteman', s, base, { y: f.roadY(s) + 0.1, rot: f.heading(s) - Math.PI / 2 });
-        f.cable([s, base, f.roadY(s) + 1.3], [s + 6, d, f.roadY(s) + h], { sag: 3, radius: 0.012, color: '#d8d8d8' });
+        // the strings are tied off to the balustrade while the kites hang on the sea wind
+        const s = f.at + i * 17 + f.rnd() * 8, base = f.half + 4.1, d = 16 + f.rnd() * 22, h = 17 + f.rnd() * 15;
+        f.cable([s, base, f.roadY(s) + 0.85], [s + 6, d, f.roadY(s) + h], { sag: 3, radius: 0.012, color: '#d8d8d8' });
         list.push({ s: s + 6, d, y: f.roadY(s) + h });
       }
       const meshes = list.map((o, i) => mover(f, parts[`hl_kite${i % 2}`], o.s, o.d, o.y, f.heading(o.s)));
@@ -1235,7 +1285,7 @@ function hlInit(assets, kit) {
       for (let i = 0; i < 9; i++) f.put(`hl_stall${i % 3}`, f.at + i * 4.6, f.half + 4.4, { y: f.roadY(f.at + i * 4.6) + 0.05, rot: f.heading(f.at) - Math.PI / 2 });
     },
     nets(f) {
-      for (let i = 0; i < 5; i++) { const s = f.at + i * 11; f.put('hl_nets', s, f.half + 5.2, { y: f.roadY(s) + 0.05, rot: f.heading(s) + Math.PI / 2 }); f.build((b) => person(b, { pose: 'squat', top: SHIRTS[i % 5], hat: 'non' }), s + 2, f.half + 3.6, { y: f.roadY(s) + 0.05, rot: Math.PI / 2 }); }
+      for (let i = 0; i < 5; i++) { const s = f.at + i * 11; f.put('hl_nets', s, f.half + 5.2, { y: f.roadY(s) + 0.05, rot: f.heading(s) + Math.PI / 2 }); }
     },
     squidcake(f) { for (let i = 0; i < 3; i++) f.put('hl_cart', f.at + i * 5, -(f.half + 1.9), { face: 'road', y: f.roadY(f.at + i * 5) + 0.05 }); f.put('hl_eatery', f.at + 18, -(f.half + 2.6), { face: 'road', y: f.roadY(f.at + 18) + 0.05 }); },
     baichay(f) {
@@ -1456,13 +1506,13 @@ const SP_Y = (s) => 62 + 3.6 * Math.sin(s / 330) + 1.4 * Math.sin(s / 118 + 2) -
 const SP_HALF = 3.05;
 // terrace contour i: distance from the road of its outer edge; widths vary slowly along the road
 const spStart = (s, side) => 7.6 + 2.6 * noise(s / 46 + side * 9, 1.3) + 1.6 * Math.sin(s / 21 + side * 2 + 2 * noise(s / 60, side));
-const spWidth = (s, i, side) => 5.2 + 5.6 * noise(s / 37 + side * 17 + i * 0.21, i * 0.83 + side * 3) + 1.4 * Math.sin(s / 27 + i * 0.9 + side);
+const spWidth = (s, i, side) => 4.1 + 4.6 * noise(s / 37 + side * 17 + i * 0.21, i * 0.83 + side * 3) + 1.1 * Math.sin(s / 27 + i * 0.9 + side);
 function spStep(s, a, side, max) {
   let d = spStart(s, side), i = 0;
   while (i < max && a > d + spWidth(s, i, side)) { d += spWidth(s, i, side); i++; }
   return i;
 }
-const SP_DOWN = 13, SP_UP = 9, SP_FALL = 1.75, SP_RISE = 1.7;
+const SP_DOWN = 16, SP_UP = 11, SP_FALL = 1.42, SP_RISE = 1.38;
 // ground kept under the built terraces: the valley falls away to the right and climbs again far off
 const spRight = (s, a, ry) => {
   if (a < 6) return ry - 0.3;
@@ -1494,81 +1544,149 @@ const spStreamR = (s, a, ry) => {
   return bed + 0.8 + smooth(c + 9, c + 90, a) * (24 + 22 * ridged(s / 120, a / 90));
 };
 
-// the stepped fields themselves, built chunk by chunk with crisp earth banks
-function spTerraces(f, weight) {
-  const { s0 } = f;
-  const gold = ['leaf#f0bc34', 'leaf#f6cc44', 'leaf#dca82c', 'leaf#ccc436', 'leaf#a6c438', 'leaf#f8d65c'];
-  const bank = ['leaf#80a440', 'leaf#92ac44', 'rock#c09c70', 'leaf#9c9c48'];
-  const tufts = [];
-  f.build((b) => {
-    const X = (s) => f.roadX(s) - f.roadX(s0);
-    const P = (s, d, y) => V(X(s) + d, y, -(s - s0));
-    const paddy = (s, i, side) => {
-      const h = hash(Math.floor((s + 40 * noise(i * 0.7, side * 5)) / 26) * 7.31 + i * 13.7 + side * 101);
-      if (h > 0.93) return { l: 'paint', c: '#7c9088', rough: 0.06, metal: 0.55 }; // flooded, holding the sky
-      if (h > 0.87) return 'thatch#d8bc74'; // cut to stubble
-      return gold[(hash(h * 91) * gold.length) | 0];
-    };
-    const STEP = 5;
-    for (let s = s0; s < s0 + CHUNK_M - 0.1; s += STEP) {
-      const e = s + STEP, w0 = weight(s), w1 = weight(e);
-      if (w0 < 0.08 && w1 < 0.08) continue;
-      const r0 = f.roadY(s), r1 = f.roadY(e);
-      for (const side of [1, -1]) {
-        const max = side > 0 ? SP_DOWN : SP_UP, hy = (ry, w, i) => (side > 0 ? ry - 0.9 - SP_FALL * i * w : ry - 0.1 + SP_RISE * i * w);
-        // the grassy lip between the road and the first field
-        const lipA = spStart(s, side), lipB = spStart(e, side);
-        const q = [P(s, side * (SP_HALF + 1.5), r0 - 0.24), P(e, side * (SP_HALF + 1.5), r1 - 0.24), P(e, side * lipB, side > 0 ? r1 - 0.45 : hy(r1, w1, 0) - 0.5), P(s, side * lipA, side > 0 ? r0 - 0.45 : hy(r0, w0, 0) - 0.5)];
-        b.quad(...(side > 0 ? [q[0], q[3], q[2], q[1]] : [q[3], q[0], q[1], q[2]]), 'leaf#5a7a28');
-        let a = lipA, c = lipB, prevY0 = side > 0 ? r0 - 0.45 : r0 - 0.6, prevY1 = side > 0 ? r1 - 0.45 : r1 - 0.6;
-        for (let i = 0; i < max; i++) {
-          const a2 = a + spWidth(s, i, side), c2 = c + spWidth(e, i, side), y0 = hy(r0, w0, i), y1 = hy(r1, w1, i);
-          const mat = paddy(s, i, side), wall = bank[(hash(i * 3.3 + Math.floor(s / 40)) * bank.length) | 0];
-          if (side > 0) {
-            b.quad(P(s, a, y0), P(s, a2, y0), P(e, c2, y1), P(e, c, y1), mat);
-            // bank down to this field (seen from across the valley) and the raised bund at its edge
-            b.quad(P(s, a, y0), P(e, c, y1), P(e, c, prevY1), P(s, a, prevY0), wall);
-            b.quad(P(s, a2 - 0.55, y0), P(s, a2 - 0.25, y0 + 0.28), P(e, c2 - 0.25, y1 + 0.28), P(e, c2 - 0.55, y1), 'leaf#a4bc48');
-            b.quad(P(s, a2 - 0.25, y0 + 0.28), P(s, a2, y0 - 0.05), P(e, c2, y1 - 0.05), P(e, c2 - 0.25, y1 + 0.28), 'leaf#b4c450');
-          } else {
-            b.quad(P(s, -a2, y0), P(s, -a, y0), P(e, -c, y1), P(e, -c2, y1), mat);
-            // the bank facing the road
-            b.quad(P(s, -a, prevY0), P(e, -c, prevY1), P(e, -c, y1), P(s, -a, y0), wall);
-            b.quad(P(s, -a - 0.1, y0 + 0.24), P(s, -a, y0 - 0.02), P(e, -c, y1 - 0.02), P(e, -c - 0.1, y1 + 0.24), 'leaf#b4c450');
-            b.quad(P(s, -a - 0.45, y0), P(s, -a - 0.1, y0 + 0.24), P(e, -c - 0.1, y1 + 0.24), P(e, -c - 0.45, y1), 'leaf#a4bc48');
-          }
-          if (i < 4 && typeof mat === 'string' && mat.startsWith('leaf')) tufts.push([s, e, a + 0.5, a2 - 0.8, side, y0, y1, mat]);
-          prevY0 = y0; prevY1 = y1; a = a2; c = c2;
-        }
-        if (side > 0) b.quad(P(s, a, prevY0), P(e, c, prevY1), P(e, c, prevY1 - 6 * w1), P(s, a, prevY0 - 6 * w0), 'leaf#6c8c34');
-        else b.quad(P(s, -a, prevY0 - 2.5), P(e, -c, prevY1 - 2.5), P(e, -c, prevY1), P(s, -a, prevY0), 'leaf#6c8c34');
-      }
-      // the terraces on the far wall of the valley
-      if ((s - s0) % 8 === 0) {
-        const s2 = s + 8, k0 = weight(s), k1 = weight(s2);
-        if (k0 > 0.6 && k1 > 0.6) {
-          let a = 170 + 8 * noise(s / 90, 7), c = 170 + 8 * noise(s2 / 90, 7);
-          for (let i = 0; i < 12; i++) {
-            const a2 = a + 7 + 7 * noise(s / 80 + i * 0.2, i * 0.9), c2 = c + 7 + 7 * noise(s2 / 80 + i * 0.2, i * 0.9);
-            const y0 = f.roadY(s) - 29 + 2.5 * i, y1 = f.roadY(s2) - 29 + 2.5 * i;
-            const mat = paddy(s, i, 3);
-            b.quad(P(s, a, y0), P(s, a2, y0), P(s2, c2, y1), P(s2, c, y1), mat);
-            b.quad(P(s2, c, y1 - 2.5), P(s, a, y0 - 2.5), P(s, a, y0), P(s2, c, y1), i % 3 ? 'leaf#4a6422' : 'rock#7c6444');
-            a = a2; c = c2;
-          }
-        }
-      }
+// rice seen from above: rows of clumps with shaded gaps. Kept near-white so the vertex colour of
+// each field (ripe gold, late green, stubble, bank grass) sets the hue. One tile is 4 m.
+function paddyTexture() {
+  const S = 512, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d'), r = rng(611);
+  g.fillStyle = 'rgb(150,146,128)';
+  g.fillRect(0, 0, S, S);
+  g.lineCap = 'round';
+  const stroke = (x, y, a, len, w, l) => {
+    g.strokeStyle = `rgb(${Math.min(255, l * (0.96 + r() * 0.08)) | 0},${Math.min(255, l * (0.95 + r() * 0.08)) | 0},${(l * (0.72 + r() * 0.2)) | 0})`;
+    g.lineWidth = w;
+    for (const [ox, oy] of [[0, 0], [x < 24 ? S : x > S - 24 ? -S : 0, 0], [0, y < 24 ? S : y > S - 24 ? -S : 0]]) {
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.quadraticCurveTo(x + ox + Math.cos(a) * len * 0.5, y + oy + Math.sin(a) * len * 0.5 - 3, x + ox + Math.cos(a) * len, y + oy + Math.sin(a) * len); g.stroke();
     }
-  }, s0, 0, { y: 0 });
-  // standing rice on the nearest fields
-  const r = rng(f.k * 41 + 9);
-  for (const [s, e, a, c, side, y0, y1, mat] of tufts) {
-    const n = Math.round((c - a) * (e - s) * 0.16);
-    for (let i = 0; i < n; i++) {
-      const u = r(), q = s + u * (e - s), d = side * (a + r() * Math.max(0, c - a));
-      f.put(mat === 'leaf#90ac30' || mat === 'leaf#b8b030' ? 'sp_ricegreen' : 'sp_rice', q, d, { y: lerp(y0, y1, u), rot: r() * TAU, scale: 0.8 + r() * 0.45 });
+  };
+  // 20 rows to the tile, clumps a hand apart; a shaded furrow between rows
+  for (let row = 0; row < 20; row++) {
+    const y = (row + 0.5) * (S / 20);
+    for (let x = r() * 12; x < S; x += 11 + r() * 7) {
+      const tone = 190 + r() * 65, cy = y + (r() - 0.5) * 6 + Math.sin(x / 61 + row) * 2.5;
+      for (let k = 0; k < 11; k++) stroke(x, cy, r() * TAU, 5 + r() * 10, 1.2 + r() * 1.3, tone * (0.78 + r() * 0.34));
     }
   }
+  // broad soft patches where the crop is thinner or has lodged
+  for (let i = 0; i < 46; i++) {
+    const x = r() * S, y = r() * S, rad = 24 + r() * 60, light = r() < 0.5;
+    for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
+      const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad);
+      gr.addColorStop(0, light ? 'rgba(255,250,215,.2)' : 'rgba(70,72,50,.18)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+// the stepped fields themselves, built chunk by chunk with crisp earth banks
+const tone = (h, k = 1.55) => col(h).clone().multiplyScalar(k);
+const FIELD = {
+  gold: ['#c89c2c', '#d4ab34', '#bd9330', '#b4a232', '#9c9c34', '#dcb642'].map((h) => tone(h)),
+  stubble: tone('#b09a66'), soil: ['#7c6244', '#8c7250', '#6c5a3a'].map((h) => tone(h)),
+  grass: ['#5c7a2a', '#6c8830', '#4f6c24'].map((h) => tone(h)), bund: tone('#8c9a3c'), lip: tone('#557226'), far: tone('#47601f'),
+};
+function spTerraces(f, weight, mat) {
+  const { s0 } = f;
+  const pos = [], nor = [], uv = [], cols = [], tufts = [], stacks = [];
+  const X = (s) => f.roadX(s) - f.roadX(s0);
+  const P = (s, d, y) => ({ s, d, v: V(X(s) + d, y, -(s - s0)) });
+  const tint = new THREE.Color();
+  const n = V(), e1 = V(), e2 = V();
+  // `wall` is 0 for level ground, else the x direction a bank faces (its second uv is height).
+  // The winding is turned to match, so the lit side is always the one that shows.
+  const quad = (a, b, c, d, colour, wall = 0) => {
+    e1.subVectors(c.v, a.v); e2.subVectors(d.v, b.v);
+    n.crossVectors(e1, e2).normalize();
+    const flip = wall ? n.x * wall < 0 : n.y < 0;
+    if (flip) n.negate();
+    if (wall) n.y += 0.55, n.normalize();
+    for (const i of flip ? [a, c, b, a, d, c] : [a, b, c, a, c, d]) {
+      pos.push(i.v.x, i.v.y, i.v.z);
+      nor.push(n.x, n.y, n.z);
+      uv.push(i.s / 4, (wall ? i.v.y : i.d) / 4);
+      // slow mottling across every field so no two parts are one colour
+      const k = 0.84 + 0.3 * noise(i.s / 9 + 3, i.d / 7) + 0.08 * noise(i.s / 2.7, i.d / 2.3);
+      tint.copy(colour).multiplyScalar(k);
+      cols.push(tint.r, tint.g, tint.b);
+    }
+  };
+  const field = (s, i, side) => {
+    const h = hash(Math.floor((s + 40 * noise(i * 0.7, side * 5)) / 28) * 7.31 + i * 13.7 + side * 101);
+    if (h > 0.84) return { kind: 'stubble', colour: FIELD.stubble, h };
+    const g = (hash(h * 91) * FIELD.gold.length) | 0;
+    return { kind: g === 4 ? 'green' : 'gold', colour: FIELD.gold[g], h };
+  };
+  const STEP = 4;
+  for (let s = s0; s < s0 + CHUNK_M - 0.1; s += STEP) {
+    const e = s + STEP, w0 = weight(s), w1 = weight(e);
+    if (w0 < 0.08 && w1 < 0.08) continue;
+    const r0 = f.roadY(s), r1 = f.roadY(e);
+    for (const side of [1, -1]) {
+      const max = side > 0 ? SP_DOWN : SP_UP, hy = (ry, w, i) => (side > 0 ? ry - 0.9 - SP_FALL * i * w : ry - 0.1 + SP_RISE * i * w);
+      const lipA = spStart(s, side), lipB = spStart(e, side);
+      // the grassy lip between the road and the first field
+      quad(P(s, side * (SP_HALF + 1.5), r0 - 0.24), P(e, side * (SP_HALF + 1.5), r1 - 0.24), P(e, side * lipB, side > 0 ? r1 - 0.45 : hy(r1, w1, 0) - 0.5), P(s, side * lipA, side > 0 ? r0 - 0.45 : hy(r0, w0, 0) - 0.5), FIELD.lip);
+      let a = lipA, c = lipB, prevY0 = side > 0 ? r0 - 0.45 : r0 - 0.6, prevY1 = side > 0 ? r1 - 0.45 : r1 - 0.6;
+      for (let i = 0; i < max; i++) {
+        const a2 = a + spWidth(s, i, side), c2 = c + spWidth(e, i, side), y0 = hy(r0, w0, i), y1 = hy(r1, w1, i);
+        const crop = field(s, i, side), k = hash(i * 3.3 + Math.floor(s / 36) * 1.9 + side);
+        const wall = k < 0.45 ? FIELD.soil[(k * 6.6) | 0] : FIELD.grass[((k - 0.45) * 5.4) | 0];
+        const S = (d, y) => P(s, side * d, y), E = (d, y) => P(e, side * d, y);
+        quad(S(a, y0), S(a2 - 0.45, y0), E(c2 - 0.45, y1), E(c, y1), crop.colour);
+        // the bank that holds this field up (downhill) or faces the road (uphill)
+        quad(S(a, prevY0), E(c, prevY1), E(c, y1 + 0.02), S(a, y0 + 0.02), wall, 1);
+        if (side < 0) quad(S(a - 0.04, y0 + 0.02), E(c - 0.04, y1 + 0.02), E(c + 0.18, y1 + 0.2), S(a + 0.18, y0 + 0.2), FIELD.bund);
+        // the raised earth lip at the far edge of the field
+        quad(S(a2 - 0.45, y0), S(a2 - 0.2, y0 + 0.24), E(c2 - 0.2, y1 + 0.24), E(c2 - 0.45, y1), FIELD.bund);
+        quad(S(a2 - 0.2, y0 + 0.24), S(a2, y0 - 0.02), E(c2, y1 - 0.02), E(c2 - 0.2, y1 + 0.24), FIELD.bund);
+        if (i < (side > 0 ? 3 : 4)) tufts.push([s, e, a + 0.25, a2 - 0.6, side, y0, y1, crop.kind, i]);
+        if (crop.kind === 'stubble' && i < 6 && (s - s0) % 12 === 0 && hash(s * 0.71 + i * 3 + side) < 0.55) stacks.push([s + 1.5, side * lerp(a + 1, a2 - 1.2, hash(s + i)), y0]);
+        prevY0 = y0; prevY1 = y1; a = a2; c = c2;
+      }
+      const drop = side > 0 ? 6 : 2.5;
+      if (side > 0) quad(P(s, a, prevY0), P(e, c, prevY1), P(e, c, prevY1 - drop * w1), P(s, a, prevY0 - drop * w0), FIELD.far, 1);
+      else quad(P(s, -a, prevY0 - drop), P(e, -c, prevY1 - drop), P(e, -c, prevY1), P(s, -a, prevY0), FIELD.far, 1);
+    }
+    // the terraces on the far wall of the valley
+    if ((s - s0) % 8 === 0) {
+      const s2 = s + 8, k0 = weight(s), k1 = weight(s2);
+      if (k0 > 0.6 && k1 > 0.6) {
+        let a = 170 + 8 * noise(s / 90, 7), c = 170 + 8 * noise(s2 / 90, 7);
+        for (let i = 0; i < 14; i++) {
+          const a2 = a + 5 + 7 * noise(s / 80 + i * 0.2, i * 0.9), c2 = c + 5 + 7 * noise(s2 / 80 + i * 0.2, i * 0.9);
+          const y0 = f.roadY(s) - 29 + 2.2 * i, y1 = f.roadY(s2) - 29 + 2.2 * i;
+          quad(P(s, a, y0), P(s, a2, y0), P(s2, c2, y1), P(s2, c, y1), field(s, i, 3).colour);
+          quad(P(s2, c, y1 - 2.2), P(s, a, y0 - 2.2), P(s, a, y0), P(s2, c, y1), i % 3 ? FIELD.far : FIELD.soil[2], -1);
+          a = a2; c = c2;
+        }
+      }
+    }
+  }
+  if (pos.length) {
+    const geo = f.own(new THREE.BufferGeometry());
+    for (const [name, data, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', cols, 3]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
+    geo.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    f.add(mesh, s0, 0, { y: 0 });
+  }
+  // standing rice on the nearest fields, thickest beside the road
+  const r = rng(f.k * 41 + 9);
+  for (const [s, e, a, c, side, y0, y1, kind, i] of tufts) {
+    const count = Math.round(Math.max(0, c - a) * (e - s) * (i < 1 ? 0.62 : i < 2 ? 0.34 : 0.14) * (kind === 'stubble' ? 0.25 : 1));
+    for (let j = 0; j < count; j++) {
+      const u = r(), q = s + u * (e - s), d = side * (a + r() * Math.max(0, c - a));
+      f.put(kind === 'green' ? 'sp_ricegreen' : kind === 'stubble' ? 'sp_stubble' : 'sp_rice', q, d, { y: lerp(y0, y1, u) - 0.03, rot: r() * TAU, scale: 0.8 + r() * 0.45 });
+    }
+  }
+  // sheaves of threshed straw stood up to dry on the cut fields
+  for (const [s, d, y] of stacks) f.put('sp_straw', s, d, { y, rot: r() * TAU, scale: 0.8 + r() * 0.35 });
 }
 const CHUNK_M = 80;
 
@@ -1608,22 +1726,20 @@ function indigo(b, rnd) {
     b.quad(V(x - 0.5, 2.5 - h, 0.05), V(x + 0.5, 2.5 - h + 0.06, 0.1), V(x + 0.5, 2.52, 0), V(x - 0.5, 2.52, 0), `fabric${c}`, { double: true });
   }
   for (const x of [-1.6, 0.2]) b.lathe(x, 0, 1.4, [[0.34, 0], [0.45, 0.4], [0.4, 0.85], [0.44, 0.9]], 'wood#5a3c28', { seg: 12 }).cyl(x, 0.78, 1.4, 0.38, 0.38, 0.02, 'paint#141c38', { seg: 12 });
-  person(b, { x: 1.6, z: 1.3, ry: -0.7, pose: 'bend', top: '#1f2748', bottom: '#181c30', hat: 'scarf', helmet: '#181a2c' });
 }
 // threshing the new rice into a wooden tub, sheaves stacked round about
 function threshing(b, rnd) {
   b.lathe(0, 0, 0, [[0.6, 0], [0.82, 0.75], [0.9, 0.78]], 'wood#8a6a42', { seg: 4, flat: true });
   b.quad(V(-1.4, 1.4, -0.9), V(1.4, 1.4, -0.9), V(1.4, 0.2, -0.95), V(-1.4, 0.2, -0.95), 'fabric#8a8a80', { double: true });
-  for (const [x, z, ry, c] of [[0, 1.05, Math.PI, '#3a3050'], [-1.15, 0.2, 1.6, '#1f2748']]) {
-    person(b, { x, z, ry, pose: 'push', top: c, bottom: '#1a1e34', hat: rnd() < 0.5 ? 'non' : 'scarf', helmet: '#22223a' });
-    const hand = V(x + Math.sin(ry) * 0.55, 1.1, z + Math.cos(ry) * 0.55);
-    for (let i = 0; i < 26; i++) b.blade(hand, hand.clone().add(V((rnd() - 0.5) * 0.7, -0.45 - rnd() * 0.25, (rnd() - 0.5) * 0.7)), hand.clone().add(V((rnd() - 0.5) * 0.5, -0.6, (rnd() - 0.5) * 0.5)), 'thatch#e2bc48');
+  // bundles of cut rice leaning on the tub, waiting to be beaten out
+  for (let i = 0; i < 7; i++) {
+    const a = 0.4 + i * 0.75, x = Math.cos(a) * 1.15, z = Math.sin(a) * 1.15, top = V(x * 0.62, 0.95, z * 0.62);
+    for (let k = 0; k < 16; k++) b.blade(V(x + rnd() * 0.2 - 0.1, 0.02, z + rnd() * 0.2 - 0.1), V(x + rnd() * 0.2 - 0.1, 0.02, z + rnd() * 0.2 - 0.1), top.clone().add(V(rnd() * 0.36 - 0.18, rnd() * 0.25, rnd() * 0.36 - 0.18)), rnd() < 0.5 ? 'thatch#e2bc50' : 'thatch#c89c38');
   }
   for (let k = 0; k < 7; k++) {
     const x = 1.6 + (k % 3) * 0.7 + rnd() * 0.2, z = -0.6 + Math.floor(k / 3) * 0.8;
     b.lathe(x, 0, z, [[0.3, 0], [0.1, 0.45], [0.26, 0.85], [0.05, 0.9]], 'thatch#d8b450', { seg: 9 });
   }
-  person(b, { x: -1.9, z: -1.0, ry: 0.8, pose: 'bend', top: '#24304e', hat: 'non', carry: 'gui' });
 }
 // paddy spread to dry on tarpaulins at the roadside
 function dryingRice(b, rnd) {
@@ -1695,8 +1811,6 @@ function brocadeStall(b, sign, rnd) {
     for (let k = 0; k < 3; k++) b.box(x - 0.11, 0.82 + k * 0.06, rnd() * 0.3, x + 0.11, 0.87 + k * 0.06, 0.45 + rnd() * 0.2, `fabric${cloth[(k * 2 + i) % cloth.length]}`, { bottom: true });
   }
   if (sign) b.sign(sign, 0, 2.95, 0.2, { width: 2.6, back: true });
-  person(b, { x: -0.7, z: -0.55, pose: 'stand', top: '#1c2448', bottom: '#161a30', hat: 'scarf', helmet: '#14182c', sleeve: '#2c5c8c', apron: '#1a2040' });
-  person(b, { x: 0.9, z: 1.35, ry: Math.PI, pose: 'stand', top: pick(rnd, SHIRTS), hat: 'cap', helmet: '#2c4c6c' });
 }
 // roadside charcoal grill of maize, sweet potato and eggs, a Sa Pa evening habit
 function grill(b, sign, rnd) {
@@ -1707,17 +1821,8 @@ function grill(b, sign, rnd) {
   for (let i = 0; i < 8; i++) limb(b, V(-0.6 + i * 0.17, 0.75, -0.14), V(-0.57 + i * 0.17, 0.75, 0.12), 0.045, i % 3 ? 'paint#e8b838' : 'paint#8a3a4a');
   b.sign(sign, 0, 1.75, -0.5, { width: 1.7, back: true });
   for (const x of [-0.85, 0.85]) b.beam(V(x, 0, -0.55), V(x, 1.6, -0.55), 0.05, 'wood#7a5a38');
-  person(b, { x: -0.1, z: -0.85, pose: 'squat', top: '#1f2748', hat: 'scarf', helmet: '#c4221c' });
-  for (const x of [-1.5, 1.45]) person(b, { x, z: 0.55, ry: x < 0 ? 1.9 : -1.9, pose: 'sit', top: pick(rnd, ['#8c3c30', '#2e5c7c', '#4a4a56']), hat: rnd() < 0.5 ? 'cap' : 'none', helmet: '#333' });
 }
 // H'Mông women walking with their back baskets
-function walkers(b, rnd, red = false) {
-  for (let i = 0; i < 3; i++) {
-    const x = (rnd() - 0.5) * 0.9, z = i * 1.25 - 1.3;
-    if (red) person(b, { x, z, pose: 'walk', top: '#2a3048', bottom: '#222638', hat: 'dao', carry: 'gui', sleeve: '#c42c24', apron: '#d43428', k: 0.94 });
-    else person(b, { x, z, pose: 'walk', top: '#34467c', bottom: '#2a3258', hat: 'scarf', helmet: '#27305a', sleeve: '#2c9cc0', apron: '#4a5c98', carry: i === 1 ? null : 'gui', k: i === 1 ? 0.7 : 0.94 });
-  }
-}
 // the cable bridge over the stream in Mường Hoa
 function cableBridge(b) {
   const L = 26, sag = (x) => -1.1 * Math.sin(Math.PI * x / L);
@@ -1731,7 +1836,6 @@ function cableBridge(b) {
   }
   for (const x of [0, L]) for (const z of [-0.95, 0.95]) b.box(x - 0.2, -3, z - 0.2, x + 0.2, 2.4, z + 0.2, 'concrete#a8a498');
   for (const [x, dir] of [[0, -1], [L, 1]]) for (const z of [-0.95, 0.95]) b.beam(V(x, 2.3, z), V(x + dir * 4, -0.6, z), 0.06, 'metal#5a5e64');
-  person(b, { x: L * 0.42, y: sag(L * 0.42), ry: Math.PI / 2, pose: 'walk', top: '#1c2448', hat: 'scarf', helmet: '#14182c', carry: 'gui' });
 }
 // boulders of the ancient rock field, cut with lines
 function carvedRock(b, rnd) {
@@ -1768,6 +1872,7 @@ function spInit(assets, kit) {
     ['CÀ PHÊ SƯƠNG', '#4a2e1c', '#f4e8c0'], ['ĐẶC SẢN TÂY BẮC', '#6a1c14', '#ffd35c'], ['NGÔ KHOAI NƯỚNG', '#b8481c', '#fff4d0'],
   ]);
   const board = fanSign(kit);
+  const schoolSign = kit.sign({ w: 5.2, h: 0.62, lines: [{ t: 'TRƯỜNG TIỂU HỌC TẢ VAN', size: 0.34, weight: 800 }], bg: '#b81c14', fg: '#ffe25c', border: '#ffe25c', lit: 0.2 });
 
   t.forest('sp_samu', { species: 'fir', h: 13.5, w: 0.82 });
   t.forest('sp_bamboo', { species: 'bamboo', h: 8.5 });
@@ -1776,8 +1881,12 @@ function spInit(assets, kit) {
   t.forest('sp_banana', { species: 'banana', h: 3.3 });
   t.forest('sp_bush', { species: 'bush', h: 1.45, w: 1.08 });
   t.wood('sp_forest', ['broad', 'camphor', 'fir', 'broad', 'camphor', 'pine'], { n: 7, wide: 17, h: 9, seed: 147 });
-  t.blades('sp_rice', { clump: 'rice', h: 0.68, w: 0.66 });
-  t.blades('sp_ricegreen', { clump: 'grass_a', h: 0.62, w: 0.85, tint: '#e2ee9c' });
+  t.blades('sp_rice', { clump: 'rice', h: 0.66, w: 0.8, tint: '#ffdc78' });
+  t.blades('sp_ricegreen', { clump: 'rice', h: 0.66, w: 0.8, tint: '#e0f08c' });
+  t.blades('sp_stubble', { clump: 'tussock', h: 0.2, w: 1.1, tint: '#e8cc88' });
+  t.make('sp_straw', (b) => { const r = rng(148); for (let i = 0; i < 5; i++) { const x = (i - 2) * 0.62 + r() * 0.3, z = r() * 1.6 - 0.8, h = 0.85 + r() * 0.3; b.lathe(x, -0.05, z, [[0.3, 0], [0.19, h * 0.5], [0.07, h * 0.78], [0.11, h]], 'thatch#d8b86c', { seg: 8, flat: true }); } });
+  const paddy = kit.own(paddyTexture());
+  const paddyMat = kit.own(new THREE.MeshStandardMaterial({ map: paddy, vertexColors: true, roughness: 0.93, side: THREE.DoubleSide }));
   t.blades('sp_reed', { clump: 'tussock', h: 1.0, w: 0.72, tint: '#cbdc9c' });
   t.stone('sp_rock', (s, r) => { boulder(s, r, 0, 0.6, 0, 1.6, 1.2, 1.4, '#7c7a70', 0.7); boulder(s, r, 1.4, 0.2, 0.7, 0.8, 0.6, 0.7, '#8a867a', 0.5); });
   t.stone('sp_crag', (s, r) => { for (let i = 0; i < 9; i++) boulder(s, r, r() * 8 - 4, r() * 6, r() * 3 - 1.5, 2 + r() * 2, 2 + r() * 2.4, 1.6 + r(), pick(r, ['#6c6a60', '#807c70']), 0.75); });
@@ -1796,27 +1905,24 @@ function spInit(assets, kit) {
   for (let v = 0; v < 2; v++) t.make(`sp_stall${v}`, (b) => brocadeStall(b, sg[v ? 5 : 2], rng(165 + v)));
   t.make('sp_grill', (b) => grill(b, sg[6], rng(167)));
   t.make('sp_eatery', (b) => eatery(b, rng(168)));
-  for (let v = 0; v < 2; v++) t.make(`sp_walk${v}`, (b) => walkers(b, rng(170 + v), v === 1));
-  t.make('sp_kids', (b) => { const r = rng(172); for (let i = 0; i < 4; i++) person(b, { x: r() - 0.5, z: i * 0.9 - 1.6, ry: r() * 0.4 - 0.2, pose: 'walk', k: 0.6 + r() * 0.14, top: pick(r, ['#1c2448', '#2c3a6c', '#8c1c2c']), hat: i % 2 ? 'scarf' : 'none', helmet: '#14182c', apron: '#20284c', sleeve: '#2c6c8c' }); });
   t.make('sp_buffalo', (b) => buffalo(b));
   t.make('sp_buffaloup', (b) => buffalo(b, { graze: false }));
   t.make('sp_pigs', (b) => { const r = rng(173); for (let i = 0; i < 4; i++) pig(b, r() * 4 - 2, r() * 3 - 1.5, r() * 6); for (let i = 0; i < 7; i++) fowl(b, r() * 6 - 3, r() * 4 - 1, r() * 6, 'hen', r); });
-  t.make('sp_hut', (b) => { fieldHutVN(b); person(b, { x: 0.3, y: 0.68, z: 0, pose: 'sit', top: '#1c2448', hat: 'non' }); });
+  t.make('sp_hut', fieldHutVN);
+  t.make('sp_school', (b) => village_school(b, schoolSign, flag));
+  t.make('sp_gui', (b) => backBaskets(b, rng(179)));
   t.make('sp_bridge', cableBridge);
   t.make('sp_carved', (b) => carvedRock(b, rng(177)));
   t.make('sp_deck', (b) => {
     b.box(-4.5, -0.25, -3, 4.5, 0, 3, 'wood#a0805a', { bottom: true });
     for (const x of [-4.2, 0, 4.2]) for (const z of [-2.7, 2.7]) b.cyl(x, -12, z, 0.16, 0.16, 12, 'wood#6a5236', { seg: 7 });
     for (const [a, c] of [[V(-4.5, 0, 3), V(4.5, 0, 3)], [V(-4.5, 0, -3), V(-4.5, 0, 3)], [V(4.5, 0, -3), V(4.5, 0, 3)]]) b.railing(a, c, 1.05, 'leaf#a89048', { gap: 0.75, post: 0.1 });
-    const r = rng(174);
-    for (let i = 0; i < 5; i++) person(b, { x: r() * 7 - 3.5, z: r() * 2.2 - 0.2, ry: r() * 0.6 - 0.3, pose: 'stand', top: pick(r, SHIRTS), hat: r() < 0.5 ? 'non' : 'cap', helmet: pick(r, HELMETS), long: r() < 0.5, skin: pick(r, SKIN) });
     flagPole(b, flag, 4);
   });
   t.make('sp_summit', (b) => {
     for (const x of [-1.5, 1.5]) b.cyl(x, -0.3, 0, 0.1, 0.1, 3.4, 'wood#6a4a2a', { seg: 8 });
     b.sign(board, 0, 2.55, 0.05, { width: 3.6, back: true, edge: 'wood#4a3220' });
     b.pyramid(3.4, 0, -0.5, 1.6, 1.6, 2.2, { l: 'metal', c: '#d8dce4', metal: 0.85, rough: 0.2 });
-    for (let i = 0; i < 4; i++) person(b, { x: 2.2 + i * 0.75, z: 0.5 + (i % 2) * 0.4, ry: -0.3 + i * 0.1, pose: 'stand', top: pick(rng(175 + i), SHIRTS), hat: i % 2 ? 'cap' : 'non', helmet: '#c8322a' });
   });
   t.make('sp_pylon', (b) => {
     for (const [x, z] of [[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]]) b.beam(V(x, -4, z), V(x * 0.35, 34, z * 0.35), 0.45, 'metal#c4c8cc');
@@ -1844,7 +1950,7 @@ function spInit(assets, kit) {
   const populate = (f) => {
     const r = f.rnd, weight = terraced(f);
     if (weight(f.s0) > 0.08 || weight(f.s0 + 80) > 0.08) {
-      spTerraces(f, weight);
+      spTerraces(f, weight, paddyMat);
       // bamboo at the road edge, clumps of trees on the valley floor and the far crest
       for (let i = 0; i < 2; i++) { const s = f.s0 + r() * 80; if (weight(s) > 0.7 && f.free(s, 5.5, 2) && r() < 0.6) f.put('sp_bamboo', s, (r() < 0.5 ? -1 : 1) * (5.4 + r() * 1.2), { y: f.roadY(s) - 0.5, rot: r() * TAU, scale: 0.55 + r() * 0.35 }); }
       for (let i = 0; i < 7; i++) { const s = f.s0 + r() * 80, d = 122 + r() * 40; f.put('sp_forest', s, d, { y: f.roadY(s) - 27, rot: r() * TAU, scale: 0.6 + r() * 0.8 }); }
@@ -1891,17 +1997,14 @@ function spInit(assets, kit) {
   const events = {
     church(f) {
       f.put('sp_church', f.at + 14, -(f.half + 24), { face: 'road', y: f.roadY(f.at) - 0.4 });
-      for (let i = 0; i < 5; i++) f.put('sp_walk0', f.at - 6 + i * 9, -(f.half + 4.4), { y: f.roadY(f.at) + 0.1, rot: f.heading(f.at) + (i % 2) * Math.PI });
     },
     fair(f) {
       for (let i = 0; i < 7; i++) f.put(`sp_stall${i % 2}`, f.at + i * 4.6, f.half + 4.6, { y: f.roadY(f.at + i * 4.6) + 0.05, rot: f.heading(f.at) - Math.PI / 2 });
-      for (let i = 0; i < 3; i++) f.put(`sp_walk${i % 2}`, f.at + 6 + i * 11, f.half + 2.4, { y: f.roadY(f.at + 6 + i * 11) + 0.1, rot: f.heading(f.at) + (i % 2) * Math.PI });
     },
-    gui(f) { for (let i = 0; i < 4; i++) f.put('sp_walk0', f.at + i * 12, (i % 2 ? 1 : -1) * (f.half + 1.1), { y: f.roadY(f.at + i * 12) - 0.05, rot: f.heading(f.at) + (i % 2) * Math.PI }); },
+    gui(f) { for (let i = 0; i < 4; i++) f.put('sp_gui', f.at + i * 11, (i % 2 ? 1 : -1) * (f.half + 1.6), { y: f.roadY(f.at + i * 11) - 0.12, rot: f.heading(f.at) + i * 1.7 }); },
     reddao(f) {
-      f.put('sp_walk1', f.at, f.half + 1.2, { y: f.roadY(f.at) - 0.05, rot: f.heading(f.at) });
-      f.put('sp_stall1', f.at + 14, f.half + 4.2, { y: f.roadY(f.at + 14) - 0.15, rot: f.heading(f.at) - Math.PI / 2 });
-      f.put('sp_walk1', f.at + 26, -(f.half + 1.2), { y: f.roadY(f.at + 26) - 0.05, rot: f.heading(f.at) + Math.PI });
+      f.put('sp_gui', f.at, f.half + 1.7, { y: f.roadY(f.at) - 0.12, rot: f.heading(f.at) });
+      for (let i = 0; i < 3; i++) f.put('sp_stall1', f.at + 8 + i * 5, f.half + 4.2, { y: f.roadY(f.at + 8 + i * 5) - 0.15, rot: f.heading(f.at) - Math.PI / 2 });
     },
     grill(f) {
       f.put('sp_grill', f.at, f.half + 2.5, { face: 'road', y: f.roadY(f.at) - 0.05 });
@@ -1919,11 +2022,12 @@ function spInit(assets, kit) {
     viewdeck(f) { f.put('sp_deck', f.at, f.half + 5, { y: f.roadY(f.at) - 0.1, rot: f.heading(f.at) - Math.PI / 2 }); f.reserve(f.at - 8, f.at + 8, 3, 12); },
     harvest(f) {
       for (const [ds, d] of [[0, 10.5], [16, 13], [30, -11], [46, 16], [58, -12.5]]) onField(f, 'sp_thresh', f.at + ds, d, { rot: ds * 0.7 });
-      for (let i = 0; i < 12; i++) f.build((b) => person(b, { pose: 'bend', top: i % 3 ? '#34508c' : '#8c3c64', hat: i % 2 ? 'non' : 'scarf', helmet: '#14182c' }), f.at + 4 + i * 5, (i % 4 === 0 ? -1 : 1) * (11 + f.rnd() * 14), { y: fieldY(f, f.at + 4 + i * 5, 12) + 0.04, rot: f.rnd() * 6 });
+      // reapers further down the slope, bent over the crop in conical hats
+      for (let i = 0; i < 9; i++) { const d = (i % 4 === 0 ? -1 : 1) * (18 + f.rnd() * 14), s = f.at + 4 + i * 6.5; f.build((b) => person(b, { pose: 'bend', top: i % 3 ? '#34508c' : '#8c3c64', hat: i % 2 ? 'non' : 'scarf', helmet: '#14182c' }), s, d, { y: fieldY(f, s, d) - 0.08, rot: f.rnd() * 6 }); }
     },
     buffaloes(f) { [[0, 11, 'sp_buffalo'], [11, 16, 'sp_buffaloup'], [19, 10.5, 'sp_buffalo'], [34, -10.5, 'sp_buffaloup'], [48, 14, 'sp_buffalo']].forEach(([ds, d, p], i) => onField(f, p, f.at + ds, d, { rot: f.heading(f.at) + i * 1.9 })); },
     buffaloes2(f) { [[0, 11, 'sp_buffaloup'], [13, 14, 'sp_buffalo'], [26, 10, 'sp_buffaloup']].forEach(([ds, d, p], i) => f.put(p, f.at + ds, d, { y: f.groundY(f.at + ds, d) - 0.1, rot: f.heading(f.at) + 0.2 * i })); },
-    ricedry(f) { for (let i = 0; i < 5; i++) f.put('sp_dry', f.at + i * 7.5, -(f.half + 1.1), { y: f.roadY(f.at + i * 7.5) - 0.2, rot: f.heading(f.at) }); for (let i = 0; i < 2; i++) f.build((b) => person(b, { pose: 'push', top: '#1c2448', hat: 'non' }), f.at + 8 + i * 16, -(f.half + 2.6), { y: f.roadY(f.at) - 0.25, rot: Math.PI / 2 }); },
+    ricedry(f) { for (let i = 0; i < 5; i++) f.put('sp_dry', f.at + i * 7.5, -(f.half + 1.1), { y: f.roadY(f.at + i * 7.5) - 0.2, rot: f.heading(f.at) }); },
     fieldhut(f) { for (const [ds, d] of [[0, 12], [30, -18], [62, 24]]) onField(f, 'sp_hut', f.at + ds, d, { face: 'road' }); },
     hamlet(f) {
       for (const [ds, d, p] of [[0, 14, 'sp_house0'], [17, -15, 'sp_stilt'], [34, 15, 'sp_stilt'], [52, -13.5, 'sp_house1']]) { onField(f, p, f.at + ds, d, { face: 'road' }); onField(f, 'sp_banana', f.at + ds + 8, d * 1.1, { rot: ds }); }
@@ -1931,7 +2035,7 @@ function spInit(assets, kit) {
     },
     indigo(f) { f.put('sp_indigo', f.at, f.half + 5, { y: f.roadY(f.at) - 0.6, rot: f.heading(f.at) - Math.PI / 2 }); onField(f, 'sp_house1', f.at + 12, 15, { face: 'road' }); f.put('sp_indigo', f.at + 20, f.half + 5.2, { y: f.roadY(f.at + 20) - 0.6, rot: f.heading(f.at) - Math.PI / 2 }); },
     pigs(f) { onField(f, 'sp_pigs', f.at, 10.5, {}); onField(f, 'sp_pigs', f.at + 14, -10, { rot: 2 }); onField(f, 'sp_house0', f.at + 26, -15, { face: 'road' }); },
-    school(f) { for (let i = 0; i < 3; i++) f.put('sp_kids', f.at + i * 13, f.half + 1.0, { y: f.roadY(f.at + i * 13) - 0.05, rot: f.heading(f.at) + Math.PI }); },
+    school(f) { const s = f.at + 14; f.put('sp_school', s, -(f.half + 13), { face: 'road', y: f.roadY(s) - 0.15 }); f.reserve(s - 14, s + 14, -(f.half + 22), -(f.half + 4)); },
     pounder(f) {
       onField(f, 'sp_shed', f.at, 10.4, { face: 'road' });
       const y = fieldY(f, f.at, 10.4) + 0.85;
@@ -1949,7 +2053,6 @@ function spInit(assets, kit) {
         f.put('sp_bigrock', s, d, { y, rot, scale: 0.8 + f.rnd() * 0.5 });
         if (i % 2 === 0) f.put('sp_carved', s, d, { y, rot, scale: 0.9 });
       }
-      f.put('sp_walk0', f.at + 30, f.half + 1.1, { y: f.roadY(f.at + 30) - 0.05, rot: f.heading(f.at) });
     },
     cablecar(f) {
       const posts = [[0, -55, -4], [190, -130, 34], [420, -235, 96]].map(([ds, d, h]) => ({ s: f.at + ds, d, y: f.roadY(f.at) + h }));
@@ -2196,7 +2299,6 @@ function parasol(b, rnd) {
     b.box(x - 0.34, 0.28, -0.7, x + 0.34, 0.36, 0.75, 'wood#a8845a', { bottom: true });
     b.quad(V(x - 0.34, 0.36, -0.7), V(x - 0.34, 0.85, -1.15), V(x + 0.34, 0.85, -1.15), V(x + 0.34, 0.36, -0.7), 'fabric#f4f0e4', { double: true });
     for (const z of [-0.55, 0.6]) b.box(x - 0.3, 0, z - 0.04, x + 0.3, 0.28, z + 0.04, 'wood#7a5a38');
-    if (rnd() < 0.55) person(b, { x, y: 0.0, z: -0.35, pose: 'sit', top: pick(rnd, SHIRTS), bottom: pick(rnd, ['#2c4c6c', '#c84a3a', '#333']), skin: pick(rnd, SKIN), long: rnd() < 0.5, hat: rnd() < 0.3 ? 'non' : 'none' });
   }
 }
 function lifeguard(b, flag) {
@@ -2205,30 +2307,25 @@ function lifeguard(b, flag) {
   for (const [x, z] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) b.beam(V(x, 2.9, z), V(x, 5.0, z), 0.08, 'wood#e8e4d8');
   b.pyramid(0, 5.0, 0, 3.4, 3.4, 0.9, 'fabric#d8281c');
   for (const [a, c] of [[V(-1.3, 2.9, 1.3), V(1.3, 2.9, 1.3)], [V(-1.3, 2.9, -1.3), V(-1.3, 2.9, 1.3)], [V(1.3, 2.9, -1.3), V(1.3, 2.9, 1.3)]]) b.railing(a, c, 0.9, 'wood#e8e4d8', { gap: 0.55, post: 0.06 });
-  person(b, { x: 0, y: 2.9, z: 0.3, pose: 'stand', top: '#d8281c', bottom: '#d8281c', hat: 'cap', helmet: '#f4f0e4' });
   flagPole(b, flag, 7);
   for (let i = 0; i < 7; i++) b.box(-0.45, -0.1 + i * 0.42, 1.5 + (6 - i) * 0.2, 0.45, -0.04 + i * 0.42, 1.65 + (6 - i) * 0.2, 'wood#d8d0bc', { bottom: true });
 }
 // fishermen heaving a beach net in from the surf, the old way of the villages here
 function netPull(b, rnd) {
-  for (let i = 0; i < 9; i++) {
-    const z = i * 1.15 - 5, x = 0.3 * Math.sin(i);
-    person(b, { x, z, ry: Math.PI, pose: 'push', top: pick(rnd, ['#4a5c7c', '#8a5c3c', '#5c6c4c', '#7c7c84']), bottom: '#2c2c34', hat: rnd() < 0.7 ? 'non' : 'cap', helmet: '#3a4a3a', skin: SKIN[3], k: 0.95 });
-  }
-  b.beam(V(0.2, 0.95, -5.4), V(0.1, 0.85, 7.4), 0.06, 'fabric#8a7a58').beam(V(0.1, 0.85, 7.4), V(0.4, -0.1, 13), 0.06, 'fabric#8a7a58');
-  for (let i = 0; i < 24; i++) blob(b, 2.2 + rnd() * 1.6, 0.1, -6 + rnd() * 2.2, 0.5, 0.2, 0.45, i % 3 ? 'fabric#4c6c5c' : 'fabric#8a9a7c');
-  for (let i = 0; i < 2; i++) { b.cyl(2 - i, 0, -7 - i * 0.6, 0.35, 0.45, 0.45, 'thatch#a8884c', { seg: 9 }); }
+  // the long hauling rope and the net heaped where the boat crew left it, with their baskets
+  b.beam(V(0.2, 0.1, -5.4), V(0.1, 0.09, 7.4), 0.07, 'fabric#8a7a58').beam(V(0.1, 0.09, 7.4), V(0.4, -0.1, 13), 0.07, 'fabric#8a7a58');
+  for (let i = 0; i < 40; i++) blob(b, 1.4 + rnd() * 2.4, 0.08 + rnd() * 0.16, -6.4 + rnd() * 3, 0.5, 0.16, 0.45, i % 3 ? 'fabric#4c6c5c' : 'fabric#8a9a7c');
+  for (let i = 0; i < 22; i++) blob(b, 1.2 + rnd() * 2.8, 0.22, -6.6 + rnd() * 3.4, 0.08, 0.08, 0.08, 'paint#e86a24', dot);
+  for (let i = 0; i < 4; i++) b.lathe(2.2 - i * 0.7, 0, -8 - (i % 2) * 0.6, [[0.3, 0], [0.44, 0.34], [0.47, 0.4]], 'thatch#a8884c', { seg: 12 });
 }
 function volleyball(b, rnd) {
   for (const x of [-4.5, 4.5]) b.cyl(x, -0.3, 0, 0.07, 0.07, 2.9, 'metal#e8e8e4', { seg: 8 });
   for (let i = 0; i <= 4; i++) b.beam(V(-4.5, 1.6 + i * 0.22, 0), V(4.5, 1.6 + i * 0.22, 0), 0.02, 'paint#222');
   for (let i = 0; i <= 26; i++) b.beam(V(-4.5 + i * 0.346, 1.6, 0), V(-4.5 + i * 0.346, 2.48, 0), 0.012, 'paint#222');
   b.beam(V(-4.5, 2.5, 0), V(4.5, 2.5, 0), 0.06, 'paint#f4f4f0');
-  for (let i = 0; i < 6; i++) {
-    const z = (i < 3 ? 1 : -1) * (1.4 + rnd() * 2.4), x = -3 + (i % 3) * 3 + rnd();
-    person(b, { x, z, ry: z > 0 ? Math.PI : 0, pose: rnd() < 0.5 ? 'bend' : 'walk', top: i < 3 ? '#d8281c' : '#1f5c9c', bottom: '#22222a', skin: pick(rnd, SKIN), hat: 'none', long: rnd() < 0.4 });
-  }
-  blob(b, 0.5, 3.3, 0.3, 0.17, 0.17, 0.17, 'paint#f4e060');
+  for (const z of [-5, 5]) b.box(-4.5, -0.1, z - 0.04, 4.5, 0.03, z + 0.04, 'paint#2c6cc0');
+  for (const x of [-4.5, 4.5]) b.box(x - 0.04, -0.1, -5, x + 0.04, 0.03, 5, 'paint#2c6cc0');
+  blob(b, 1.8, 0.14, 2.6, 0.13, 0.13, 0.13, 'paint#f4e060');
 }
 // a beachfront hotel: bands of glass and balconies, a crown on top (generic, no brands)
 function hotelTower(b, rnd, { w = 22, d = 16, floors = 20, tone = '#e8e4da', glass = true } = {}) {
@@ -2266,7 +2363,6 @@ function seafood(b, sign, rnd) {
     for (const a of [0.4, 2.6, 4.4]) {
       const px = x + Math.cos(a) * 0.95, pz = z + Math.sin(a) * 0.95;
       b.cyl(px, 0.15, pz, 0.2, 0.24, 0.3, 'paint#d8362c', { seg: 8 });
-      if (rnd() < 0.7) person(b, { x: px, y: 0.02, z: pz, ry: Math.atan2(x - px, z - pz), pose: 'sit', top: pick(rnd, SHIRTS), skin: pick(rnd, SKIN), long: rnd() < 0.4 });
     }
   }
   // tanks of live seafood by the kerb
@@ -2333,7 +2429,6 @@ function hanMarket(b, sign, rnd) {
   b.box(-5.5, 8.3, 6.6, 5.5, 11.4, 7.4, 'plaster#f4e09c');
   b.sign(sign, 0, 9.9, 7.5, { width: 8.5 });
   b.box(-w / 2, 4.2, 7, w / 2, 4.55, 8.6, 'concrete#c8c0ac', { bottom: true });
-  for (let i = 0; i < 14; i++) person(b, { x: range(rnd, -13, 13), z: range(rnd, 7.6, 9), ry: rnd() * 6, pose: rnd() < 0.3 ? 'squat' : 'walk', top: pick(rnd, SHIRTS), hat: rnd() < 0.4 ? 'non' : 'none', skin: pick(rnd, SKIN), long: rnd() < 0.5 });
 }
 // the Chăm sculpture museum: ochre colonial galleries and weathered sandstone pieces on plinths
 function chamMuseum(b, rnd) {
@@ -2358,7 +2453,6 @@ function chamMuseum(b, rnd) {
     b.lathe(x, 0.5, z, [[0.45, 0], [0.55, 0.18], [0.34, 0.3], [0.32, h * 0.72], [0.4, h * 0.8], [0.02, h]], 'stone#b0906c', { seg: 9, flat: true });
     for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; blob(b, x + Math.cos(a) * 0.48, 0.66, z + Math.sin(a) * 0.48, 0.1, 0.14, 0.1, 'stone#a8886a'); }
   }
-  for (let i = 0; i < 6; i++) person(b, { x: range(rnd, -8, 8), y: 0, z: range(rnd, 9.5, 11), ry: rnd() * 6, pose: 'walk', top: pick(rnd, SHIRTS), skin: pick(rnd, SKIN), hat: rnd() < 0.5 ? 'non' : 'cap', helmet: '#2c5c8c' });
 }
 // scales of the golden dragon
 function scaleTexture() {
@@ -2509,7 +2603,7 @@ function dnInit(assets, kit) {
   for (let v = 0; v < 2; v++) t.make(`dn_seafood${v}`, (b) => seafood(b, sg[v ? 6 : 4], rng(345 + v)));
   t.make('dn_eat', (b) => eatery(b, rng(348)));
   t.make('dn_cart', (b) => foodCart(b, sg[2], rng(349)));
-  t.make('dn_bikes', (b) => parkedBikes(b, rng(350), 7));
+  parts.dn_bikes = bikeRow(rng(350), 7);
   t.small('dn_lamp', (b) => streetLamp(b, { h: 8, arm: 1.8 }));
   t.make('dn_wall', (b) => {
     b.box(-0.35, -2.4, -10, 0.35, 0.45, 10, 'stone#c4bcae');
@@ -2623,7 +2717,6 @@ function dnInit(assets, kit) {
   const events = {
     thung(f) {
       for (let i = 0; i < 7; i++) sand(f, i % 3 === 2 ? 'dn_thungup' : `dn_thung${i % 2}`, f.at + i * 3.4 + f.rnd() * 2, 21 + (i % 3) * 3.4 + f.rnd() * 2, { rot: f.rnd() * 6 });
-      for (let i = 0; i < 3; i++) f.build((b) => person(b, { pose: 'squat', top: SHIRTS[i + 2], hat: 'non', skin: SKIN[3] }), f.at + 3 + i * 6, 20, { y: f.groundY(f.at + 3 + i * 6, 20), rot: -1.6 });
     },
     parasols(f) { for (let i = 0; i < 9; i++) sand(f, `dn_para${i % 3}`, f.at + i * 5, i % 2 ? 26 : 34, { rot: f.heading(f.at) - Math.PI / 2 }); },
     netpull(f) {
@@ -2641,8 +2734,7 @@ function dnInit(assets, kit) {
       const list = [];
       for (let i = 0; i < 6; i++) {
         const s = f.at + i * 14 + f.rnd() * 7, d = 20 + f.rnd() * 26, h = 15 + f.rnd() * 14, gy = f.groundY(s, 30);
-        f.build((b) => person(b, { pose: 'stand', top: SHIRTS[i], hat: i % 2 ? 'cap' : 'non', helmet: '#2a4a7a', k: i % 3 ? 1 : 0.75 }), s, 30, { y: gy, rot: f.facing(s, 1) });
-        f.cable([s, 30, gy + 1.2], [s + 7, d, f.roadY(s) + h], { sag: 2.6, radius: 0.012, color: '#dcdcdc' });
+        f.cable([s, 30, gy + 0.3], [s + 7, d, f.roadY(s) + h], { sag: 2.6, radius: 0.012, color: '#dcdcdc' });
         list.push({ s: s + 7, d, y: f.roadY(s) + h });
       }
       const meshes = list.map((o) => mover(f, parts.dn_kite, o.s, o.d, o.y, f.heading(o.s)));
@@ -2766,7 +2858,6 @@ function dnInit(assets, kit) {
     },
     fireworks(f) {
       const up = fireworks(f, [{ s: f.at + 90, d: 150, y: 80 }, { s: f.at + 160, d: 190, y: 100 }, { s: f.at + 220, d: 130, y: 68 }, { s: f.at + 130, d: 100, y: 62 }, { s: f.at + 280, d: 210, y: 92 }]);
-      for (let i = 0; i < 14; i++) f.build((b) => person(b, { pose: i % 4 ? 'stand' : 'sit', top: SHIRTS[i % SHIRTS.length], hat: i % 3 ? 'none' : 'non', skin: SKIN[i % SKIN.length], long: i % 2 === 0, k: i % 5 ? 1 : 0.7 }), f.at + i * 5.5, f.half + 4.4, { y: f.roadY(f.at + i * 5.5), rot: Math.PI / 2 * 3 });
       return { update: up };
     },
     church(f) { f.put('dn_church', f.at + 8, -(f.half + 24), { face: 'road', y: f.roadY(f.at) - 0.2 }); f.reserve(f.at - 12, f.at + 28, -42, -8); },
@@ -3072,20 +3163,71 @@ function benThanh(b, sign) {
   b.pyramid(0, 17.5, 2.5, 5.4, 5.4, 2.8, 'tile#b05c38');
   b.beam(V(0, 20.3, 2.5), V(0, 22, 2.5), 0.12, 'metal#d8b450');
 }
-// old Đồng Khởi shop block: arcade, green shutters, balconies of wrought iron
-function colonial(b, rnd, sign) {
-  const w = 16, wall = pick(rnd, ['plaster#e8d0a0', 'plaster#f0e4cc', 'plaster#d8b88c']);
-  b.box(-w / 2, -1, -9, w / 2, 0.2, 5, 'paving#b8b0a0');
-  b.box(-w / 2, 0.2, -8, w / 2, 11.6, 0, wall);
-  archRow(b, -w / 2, w / 2, 0.2, 0.02, 5, { wall, h: 4.2, fill: 'shop' });
-  for (const y of [4.4, 8]) {
-    b.facade({ x0: -w / 2, x1: w / 2, y0: y, z: 0.04, floors: 1, fh: 3.6, bays: 6, wall, win: 'shutters#3c6c54', ww: 0.5, wh: 0.74, frame: 'paint#f8f2e2', cornice: true });
-    b.box(-w / 2, y - 0.1, 0, w / 2, y + 0.08, 0.95, 'paint#f0e8d4', { bottom: true });
-    b.railing(V(-w / 2, y + 0.08, 0.9), V(w / 2, y + 0.08, 0.9), 0.95, 'metal#2a2e32', { gap: 0.22 });
+// the street wall of Đồng Khởi and Nguyễn Huệ: French-era shop blocks with shutters and iron
+// balconies, pale stone and glass newer ones between them. Windows on the flanks too, since the
+// driver meets each block corner first. style 0 colonial, 1 pale mid-rise, 2 art deco, 3 glazed
+const SG_BLOCKS = [
+  { w: 14.4, floors: 3, style: 0, wall: '#ecd29a', trim: '#f8f0dc', shut: '#3c6c54' },
+  { w: 12.6, floors: 5, style: 1, wall: '#eee9dc', trim: '#c9c2b0', shut: '#54646c' },
+  { w: 15.6, floors: 4, style: 2, wall: '#d9b48a', trim: '#f4e6cc', shut: '#6a4a34' },
+  { w: 13.2, floors: 4, style: 0, wall: '#f4ecd6', trim: '#fbf6ea', shut: '#7c3c2c' },
+  { w: 14.8, floors: 5, style: 3, wall: '#c9ccc8', trim: '#8c949c', shut: '#40505c' },
+  { w: 11.8, floors: 3, style: 2, wall: '#cfdcc4', trim: '#f6f2e4', shut: '#4a6a62' },
+];
+function colonial(b, rnd, signs, v, far = false) {
+  const o = SG_BLOCKS[v], { w, floors, style } = o, d = 9, gf = 4.3, fh = 3.5, H = gf + (floors - 1) * fh;
+  const wall = `plaster${o.wall}`, trim = `paint${o.trim}`, iron = 'metal#2a2e32';
+  b.box(-w / 2, -1.2, -d, w / 2, 0.16, 0.5, 'paving#b8b0a0');
+  if (far) {
+    b.box(-w / 2, 0.16, -d, w / 2, H, -0.02, wall);
+    for (let j = 1; j < floors; j++) { const y = gf + (j - 1) * fh; for (let i = 0; i < 5; i++) { const x = -w / 2 + (i + 0.5) * w / 5; b.quad(V(x - 0.7, y + 0.6, 0.02), V(x + 0.7, y + 0.6, 0.02), V(x + 0.7, y + 2.8, 0.02), V(x - 0.7, y + 2.8, 0.02), style === 3 ? 'glass#7c98ac' : 'window'); } b.box(-w / 2, y - 0.14, -0.05, w / 2, y + 0.1, 0.6, trim); }
+    b.quad(V(-w / 2 + 0.3, 0.2, 0.02), V(w / 2 - 0.3, 0.2, 0.02), V(w / 2 - 0.3, 3.3, 0.02), V(-w / 2 + 0.3, 3.3, 0.02), 'shop');
+    if (style === 0) b.hip(0, H, -d / 2, w - 0.4, d, 2.4, 'tile#a85438', { over: 0.35 });
+    return;
   }
-  b.hip(0, 11.6, -4, w, 8.4, 2.6, 'tile#a85438', { over: 0.5 });
-  b.sign(sign, 0, 4.1, 1.1, { width: 6.4, back: true });
-  for (let i = 0; i < 5; i++) { const x = -6 + i * 3; blob(b, x, 0.55, 1.2, 0.4, 0.45, 0.4, 'leaf#3c6a22'); b.cyl(x, 0.2, 1.2, 0.3, 0.36, 0.4, 'paint#a85434', { seg: 9 }); }
+  const bays = Math.max(4, Math.round(w / 2.6));
+  // ground floor: lit shop windows behind a canvas awning
+  b.facade({ x0: -w / 2, x1: w / 2, y0: 0.16, z: 0, floors: 1, fh: gf - 0.16, bays: 3, wall: { l: 'plaster', c: o.wall, glow: 0.14 }, shop: true, frame: trim, cornice: false });
+  const sign = signs[(v * 2 + ((rnd() * 2) | 0)) % signs.length];
+  b.sign(sign, 0, gf - 0.12, 0.3, { width: Math.min(6.4, w * 0.5), back: true });
+  const awn = pick(rnd, ['#8a2c22', '#1f4c3c', '#2a3a5c', '#c8a45c']);
+  for (const x of [-w / 3, w / 3]) b.quad(V(x - w / 7, gf - 1.25, 1.25), V(x + w / 7, gf - 1.25, 1.25), V(x + w / 7, gf - 0.55, 0.02), V(x - w / 7, gf - 0.55, 0.02), `fabric${awn}`, { double: true });
+  b.box(-w / 2 - 0.05, gf - 0.55, -0.05, w / 2 + 0.05, gf - 0.3, 0.22, trim);
+  const storeys = (x0, x1, n, front) => {
+    for (let j = 1; j < floors; j++) {
+      const y = gf + (j - 1) * fh, arched = style === 0 && j === floors - 1;
+      b.facade({ x0, x1, y0: y, z: 0, floors: 1, fh, bays: n, wall,
+        win: style === 3 ? 'glass#7c9cb4' : arched ? 'archwindow#d8c8a0' : style === 1 ? 'window' : `shutters${o.shut}`,
+        ww: style === 3 ? 0.9 : style === 1 ? 0.62 : 0.5, wh: style === 3 ? 0.84 : 0.72, frame: trim, cornice: style !== 3 });
+      if (!front) continue;
+      if (style === 0 || (style === 2 && j === 1)) {
+        b.box(x0 + 0.1, y - 0.12, 0, x1 - 0.1, y + 0.06, 0.85, trim, { bottom: true });
+        b.railing(V(x0 + 0.16, y + 0.06, 0.8), V(x1 - 0.16, y + 0.06, 0.8), 0.92, iron, { gap: 0.26 });
+      } else if (style === 2) b.box(x0, y + fh - 0.5, 0, x1, y + fh - 0.38, 0.7, trim, { bottom: true });
+      else if (style === 1) for (let i = 0; i < n; i++) { const x = x0 + (i + 0.5) * (x1 - x0) / n; if ((i + j) % 2) { b.box(x - 0.8, y + 0.1, 0, x + 0.8, y + 0.2, 0.55, trim, { bottom: true }); b.railing(V(x - 0.75, y + 0.2, 0.5), V(x + 0.75, y + 0.2, 0.5), 0.85, 'metal#c8ccd0', { gap: 0.5 }); } }
+    }
+  };
+  storeys(-w / 2, w / 2, bays, true);
+  if (style === 2) for (let i = 0; i <= 3; i++) b.box(-w / 2 + i * w / 3 - 0.18, gf - 0.3, -0.02, -w / 2 + i * w / 3 + 0.18, H + 0.5, 0.28, trim);
+  // the flanks, windowed like the front, and a plain back
+  for (const s of [-1, 1]) b.at(s * w / 2, 0, -d / 2, s * Math.PI / 2, () => {
+    b.facade({ x0: -d / 2, x1: d / 2, y0: 0.16, z: 0, floors: 1, fh: gf - 0.16, bays: 3, wall, win: 'window', ww: 0.6, wh: 0.6, frame: trim, cornice: false });
+    storeys(-d / 2, d / 2, 3, false);
+  });
+  b.quad(V(w / 2, 0.16, -d), V(-w / 2, 0.16, -d), V(-w / 2, H, -d), V(w / 2, H, -d), wall);
+  b.box(-w / 2 - 0.25, H, -d - 0.25, w / 2 + 0.25, H + 0.35, 0.3, trim);
+  if (style === 0) {
+    b.hip(0, H + 0.35, -d / 2, w - 0.4, d, 2.4, 'tile#a85438', { over: 0.35 });
+    for (const x of [-w / 4, w / 4]) { b.box(x - 0.6, H + 0.5, -1.5, x + 0.6, H + 1.7, -0.7, wall); b.quad(V(x - 0.4, H + 0.7, -0.68), V(x + 0.4, H + 0.7, -0.68), V(x + 0.4, H + 1.5, -0.68), V(x - 0.4, H + 1.5, -0.68), 'window'); b.pyramid(x, H + 1.7, -1.1, 1.5, 1.1, 0.5, 'tile#8c3c2c'); }
+  } else {
+    b.box(-w / 2, H + 0.35, -0.2, w / 2, H + 1.2, 0.05, wall);
+    // roof terrace: a pergola, planters, the stair head
+    b.box(w / 4 - 1.4, H + 0.35, -d + 1, w / 4 + 1.4, H + 2.9, -d + 3.6, wall);
+    for (let i = 0; i < 26; i++) blob(b, range(rnd, -w / 2 + 0.6, 0), H + 1.25, -0.55 - rnd() * 0.4, 0.42, 0.34, 0.34, 'leaf#3c6a22');
+    for (const x of [-w / 2 + 1, -1]) for (const z of [-d + 1.5, -3]) b.beam(V(x, H + 0.35, z), V(x, H + 2.6, z), 0.1, trim);
+    b.box(-w / 2 + 0.8, H + 2.6, -d + 1.3, -0.8, H + 2.72, -2.8, trim, { bottom: true });
+  }
+  for (let i = 0; i < 4; i++) { const x = -w / 2 + 1.2 + i * (w - 2.4) / 3; b.cyl(x, 0.16, 0.85, 0.24, 0.32, 0.42, 'paint#a85434', { seg: 9 }); blob(b, x, 0.82, 0.85, 0.36, 0.34, 0.36, 'leaf#3c6a22'); }
 }
 // a modern glass tower, plain and unbranded
 function glassTower(b, rnd, { w = 18, floors = 30, tone = '#7ca4c0', crown = 0 } = {}) {
@@ -3129,12 +3271,23 @@ function flowerDisplay(b, rnd, board) {
   b.beam(V(-1.1, 0.3, 0), V(-1.1, 2.4, 0), 0.08, 'wood#8a2a18').beam(V(1.1, 0.3, 0), V(1.1, 2.4, 0), 0.08, 'wood#8a2a18');
   b.sign(board, 0, 2.55, 0, { width: 2.7, back: true });
 }
-// women in áo dài posing among the flowers
-function aoDai(b, x, z, ry, colour, rnd) {
-  b.at(x, 0, z, ry, () => {
-    person(b, { pose: 'stand', top: colour, bottom: '#f4f2ec', long: true, hat: rnd() < 0.4 ? 'non' : 'none', skin: SKIN[2], k: 0.96 });
-    for (const [s, m] of [[1, `fabric${colour}`], [-1, `fabric${colour}`]]) b.quad(V(-0.2 * s, 0.22, 0.14 * s), V(0.2 * s, 0.22, 0.14 * s), V(0.15 * s, 1.02, 0.13 * s), V(-0.15 * s, 1.02, 0.13 * s), m, { double: true });
-  });
+// the little Tết photo corner: a moon gate of red and gold, mai blossom in glazed jars, red packets
+function tetCorner(b, rnd) {
+  b.box(-2.1, 0, -0.55, 2.1, 0.12, 0.55, 'paving#c8b49a');
+  for (let i = 0; i <= 18; i++) {
+    const a = (i / 18) * Math.PI, c = ((i + 1) / 18) * Math.PI;
+    if (i < 18) b.beam(V(Math.cos(a) * 1.55, 0.12 + Math.sin(a) * 2.1, 0), V(Math.cos(c) * 1.55, 0.12 + Math.sin(c) * 2.1, 0), 0.16, 'paint#c41a12');
+    if (i % 2 === 1) blob(b, Math.cos(a) * 1.55, 0.12 + Math.sin(a) * 2.1, 0.12, 0.09, 0.09, 0.05, { l: 'paint', c: '#ffcf3c', glow: 0.5 }, dot);
+  }
+  for (const x of [-1.75, 1.75]) {
+    b.lathe(x, 0.12, 0, [[0.17, 0], [0.36, 0.3], [0.3, 0.56], [0.2, 0.62]], 'paint#1c4c8c', { seg: 14 });
+    for (let k = 0; k < 9; k++) {
+      const tip = V(x + rnd() * 0.9 - 0.45, 1.2 + rnd() * 1.1, rnd() * 0.7 - 0.35);
+      b.beam(V(x, 0.7, 0), tip, 0.022, 'wood#5a4030');
+      for (let j = 0; j < 9; j++) { const q = V(x, 0.7, 0).lerp(tip, 0.35 + rnd() * 0.65).add(V(rnd() * 0.18 - 0.09, rnd() * 0.14 - 0.07, rnd() * 0.18 - 0.09)); blob(b, q.x, q.y, q.z, 0.045, 0.04, 0.045, 'paint#ffcc14', dot); }
+    }
+  }
+  for (let i = 0; i < 7; i++) { const x = -0.9 + i * 0.3, y = 1.55 - (i % 2) * 0.25; b.beam(V(x, 2.0, 0), V(x, y + 0.1, 0), 0.008, 'paint#c89428'); b.box(x - 0.07, y - 0.13, -0.008, x + 0.07, y + 0.1, 0.008, 'paint#d81c14', { bottom: true }); }
 }
 // lion dance: the bright lion head, the cloth body over two dancers, and the drum
 function lion(b, rnd, c1 = '#e8a40c', c2 = '#c81c14') {
@@ -3163,29 +3316,34 @@ function lionDrum(b) {
   b.lathe(0, 0.55, 0, [[0.55, 0], [0.72, 0.35], [0.55, 0.72]], 'paint#b81c14', { seg: 16 });
   b.cyl(0, 1.27, 0, 0.55, 0.55, 0.03, 'fabric#e8d8b0', { seg: 16 });
   for (const s of [-1, 1]) b.beam(V(s * 0.5, 0, 0), V(s * 0.42, 0.75, 0), 0.07, 'wood#6a4428');
-  person(b, { x: 0, z: -0.85, pose: 'stand', top: '#d8201c', bottom: '#e8a010', hat: 'scarf', helmet: '#e8a010' });
   for (const s of [-1, 1]) b.beam(V(s * 0.2, 1.55, -0.45), V(s * 0.12, 1.32, -0.12), 0.03, 'wood#c8a060');
 }
 // carrying pole with two baskets of fruit or snacks, the street vendor's shop
 function ganh(b, rnd) {
-  person(b, { pose: 'walk', top: pick(rnd, ['#7a5a8a', '#5a6c4c', '#8a6a5a', '#44546c']), bottom: '#26262c', hat: 'non', long: true, skin: SKIN[3], mask: rnd() < 0.5 ? '#c8c0b0' : null });
-  b.beam(V(-0.95, 1.5, 0), V(0.95, 1.5, 0), 0.05, 'wood#a9885a');
+  // the vendor's pole and two full baskets set down on the pavement, her low stool beside them
+  b.beam(V(-0.95, 0.4, 0.12), V(0.95, 0.4, -0.12), 0.05, 'wood#a9885a');
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 4; i++) b.beam(V(s * 0.9, 1.5, 0), V(s * 0.9 + Math.cos(i * 1.571) * 0.3, 0.62, Math.sin(i * 1.571) * 0.3), 0.012, 'paint#3a2a1a');
-    b.lathe(s * 0.9, 0.35, 0, [[0.2, 0], [0.34, 0.2], [0.36, 0.27]], 'thatch#b89458', { seg: 12 });
-    for (let i = 0; i < 16; i++) blob(b, s * 0.9 + range(rnd, -0.22, 0.22), 0.66 + rnd() * 0.08, range(rnd, -0.22, 0.22), 0.09, 0.08, 0.09, s < 0 ? pick(rnd, ['paint#e8a41c', 'leaf#6c9c2a', 'paint#d83c2c']) : pick(rnd, ['fabric#f4f0e0', 'paint#e8d488']));
+    b.lathe(s * 0.9, 0.02, 0, [[0.24, 0], [0.36, 0.22], [0.38, 0.3]], 'thatch#b89458', { seg: 14 });
+    for (let i = 0; i < 30; i++) blob(b, s * 0.9 + range(rnd, -0.25, 0.25), 0.32 + rnd() * 0.12, range(rnd, -0.25, 0.25), 0.085, 0.075, 0.085, s < 0 ? pick(rnd, ['paint#e8a41c', 'leaf#6c9c2a', 'paint#d83c2c']) : pick(rnd, ['fabric#f4f0e0', 'paint#e8d488']), dot);
   }
+  b.lathe(0.1, 0, 0.75, [[0.19, 0], [0.13, 0.26], [0.16, 0.3], [0.01, 0.31]], `paint${pick(rnd, ['#c8322a', '#2c6cc0'])}`, { seg: 4, flat: true });
+  b.lathe(0.05, 0.31, 0.75, [[0.3, 0], [0.02, 0.19]], 'thatch#f2e2b4', { seg: 14, flat: true });
 }
 // cà phê bệt: students on newspapers on the pavement with their iced coffee
 function cafeBet(b, rnd) {
+  // newspapers to sit on, little stools and the iced coffee left between them
   for (let i = 0; i < 9; i++) {
-    const x = range(rnd, -3.6, 3.6), z = range(rnd, -1.4, 1.4);
-    b.box(x - 0.32, 0.005, z - 0.3, x + 0.32, 0.02, z + 0.3, 'paint#d8d4c8');
-    person(b, { x, y: -0.38, z, ry: rnd() * 6, pose: 'sit', top: pick(rnd, SHIRTS), skin: pick(rnd, SKIN), long: rnd() < 0.5 });
+    const x = range(rnd, -3.6, 3.6), z = range(rnd, -1.4, 1.4), c = pick(rnd, ['#c8322a', '#2c6cc0', '#2e8a4c']);
+    b.box(x - 0.3, 0.005, z - 0.28, x + 0.3, 0.02, z + 0.28, 'paint#d8d4c8');
+    if (i % 2) b.lathe(x, 0.02, z, [[0.19, 0], [0.13, 0.26], [0.16, 0.3], [0.01, 0.31]], `paint${c}`, { seg: 4, flat: true });
     b.cyl(x + 0.45, 0, z + 0.2, 0.045, 0.055, 0.14, 'glass#8a5a30', { seg: 7 });
   }
-  b.cyl(4.4, 0.0, -0.8, 0.22, 0.22, 0.5, 'paint#d8362c', { seg: 9 });
-  person(b, { x: 4.9, z: -0.7, pose: 'bend', top: '#6c8cb0', hat: 'non' });
+  // the pushcart that serves them, under its umbrella
+  b.box(4.1, 0.35, -1.1, 5.3, 1.05, -0.45, 'metal#c4c8cc', { bottom: true });
+  wheel(b, 4.3, 0.24, -0.45, 0.24, 0.04); wheel(b, 5.1, 0.24, -0.45, 0.24, 0.04);
+  for (let k = 0; k < 6; k++) b.cyl(4.25 + k * 0.18, 1.05, -0.75, 0.05, 0.05, 0.22, k % 2 ? 'glass#6a3a18' : 'glass#d8c8a0', { seg: 7 });
+  b.cyl(4.7, 1.0, -1.05, 0.02, 0.02, 1.3, 'metal#9aa0a6', { seg: 5 });
+  b.lathe(4.7, 2.15, -0.8, [[1.05, 0], [0.65, 0.2], [0.02, 0.34]], 'fabric#2c6cc0', { seg: 8, flat: true });
 }
 // the leaning single pylon of the new bridge over the river
 function sgBridge(b) {
@@ -3224,17 +3382,16 @@ function swarm(f, variants, { lanes, spacing = 6.5, back = 90, front = 300, near
   };
   const meshes = variants.map((v, k) => {
     const cap = bikes.filter((q) => q.k === k).length + 1;
-    return [make(v.full[0], v.full[1], cap, true), make(v.far[0], v.far[1], cap, false)];
+    return [make(v.full[0], v.full[1], cap, true), make(v.mid[0], v.mid[1], cap, true), make(v.far[0], v.far[1], cap, false)];
   });
   const o = new THREE.Object3D();
   const update = ({ t = 0, s: here = 0 } = {}) => {
-    meshes.forEach((m) => { m[0].count = 0; m[1].count = 0; });
+    meshes.forEach((m) => m.forEach((x) => { x.count = 0; }));
     for (const q of bikes) {
       const rel = ((((q.u + q.dir * q.v * t - here) % L) + L) % L) - back;
       const s = here + rel;
       if (s < 0) continue;
-      const isNear = rel > -25 && rel < near;
-      const m = meshes[q.k][isNear ? 0 : 1];
+      const m = meshes[q.k][rel > -6 && rel < 12 ? 0 : rel > -20 && rel < Math.min(near, 42) ? 1 : 2];
       o.position.set(f.roadX(s) + q.d + Math.sin(t * 0.7 + q.phase) * 0.12, f.roadY(s) + 0.01, -(s - f.zero));
       o.rotation.set(0, f.heading(s) + (q.dir > 0 ? Math.PI : 0), 0);
       o.updateMatrix();
@@ -3276,7 +3433,10 @@ function sgInit(assets, kit) {
     const [lod] = kit.make((b) => tubeFar(b, o));
     parts[`sg_house${i}`].lod = lod;
   }
-  for (let v = 0; v < 2; v++) t.make(`sg_colonial${v}`, (b) => colonial(b, rng(430 + v), sg[[8, 7][v]]));
+  const dk = [sg[8], sg[7], ...signSet(kit, [
+    ['LỤA TƠ TẰM', '#6a1c38', '#f8e0b0'], ['TRANH SƠN MÀI', '#141414', '#e8b84c'], ['CÀ PHÊ PHIN', '#33502c', '#f4ecd0'], ['NHÀ SÁCH', '#f2ead6', '#7a1a14'], ['GỐM SỨ MỸ NGHỆ', '#1c4c6c', '#f4f0e0'],
+  ])];
+  for (let v = 0; v < SG_BLOCKS.length; v++) t.lod(`sg_colonial${v}`, (b) => colonial(b, rng(430 + v), dk, v), (b) => colonial(b, rng(430 + v), dk, v, true));
   for (let v = 0; v < 3; v++) t.make(`sg_tower${v}`, (b) => glassTower(b, rng(432 + v), { w: [20, 16, 24][v], floors: [30, 40, 24][v], tone: ['#7ca4c0', '#90b4b8', '#b0b8c4'][v], crown: v === 1 ? 1 : 0 }));
   t.make('sg_cathedral', cathedral);
   t.make('sg_post', (b) => postOffice(b, postSign));
@@ -3285,7 +3445,7 @@ function sgInit(assets, kit) {
   t.make('sg_benthanh', (b) => benThanh(b, marketSign));
   t.make('sg_banner', (b) => tetBanner(b, tet, 8.9));
   for (let v = 0; v < 2; v++) t.make(`sg_flower${v}`, (b) => flowerDisplay(b, rng(440 + v), board));
-  t.make('sg_aodai', (b) => { const r = rng(442); ['#e8344c', '#f8c41c', '#3c8cc8'].forEach((c, i) => aoDai(b, (i - 1) * 0.85, (i % 2) * 0.4, r() * 0.5 - 0.25, c, r)); person(b, { x: 0.3, z: 2.4, ry: Math.PI, pose: 'bend', top: '#33384a' }); });
+  t.make('sg_aodai', (b) => tetCorner(b, rng(442)));
   t.make('sg_lion0', (b) => lion(b, rng(443)));
   t.make('sg_lion1', (b) => lion(b, rng(444), '#e8301c', '#f4f0e4'));
   t.make('sg_drum', lionDrum);
@@ -3295,7 +3455,7 @@ function sgInit(assets, kit) {
   t.make('sg_eat', (b) => eatery(b, rng(452)));
   t.make('sg_cart', (b) => foodCart(b, sg[4], rng(453)));
   t.make('sg_cart2', (b) => foodCart(b, sg[3], rng(454)));
-  t.make('sg_bikes', (b) => parkedBikes(b, rng(455), 8));
+  parts.sg_bikes = bikeRow(rng(455), 8);
   t.make('sg_pole', utilityPole);
   t.small('sg_lamp', (b) => streetLamp(b, { h: 8, arm: 1.8 }));
   t.make('sg_flag', (b) => flagPole(b, flag, 6));
@@ -3315,10 +3475,11 @@ function sgInit(assets, kit) {
   const variants = [0, 1, 2, 3, 4, 5, 6].map((i) => {
     const r = rng(470 + i);
     const look = riderLook(r), back = i % 3 === 0 ? riderLook(r) : null, paint = pick(r, BODIES);
-    const full = kit.make((b) => scooter(b, { paint, rider: look, pillion: back, cargo: i === 4 }));
-    const far = kit.make((b) => scooterFar(b, { paint, top: look.top, helmet: look.helmet, two: !!back }));
-    kit.own(full[0]); kit.own(far[0]);
-    return { full, far };
+    const type = ['cub', 'scooter2', 'cub2', 'scooter', 'cubCargo', 'cub', 'cubBlossom'][i];
+    const at = (lod) => vehiclePart(type, { paint, paint2: look.helmet, seed: (i * 0.37) % 1, face: 1, lod });
+    const full = at(0), mid = at(1), far = at(2);
+    kit.own(full[0]); kit.own(mid[0]); kit.own(far[0]);
+    return { full, mid, far };
   });
 
   const populate = (f) => {
@@ -3338,10 +3499,10 @@ function sgInit(assets, kit) {
       };
       if (id === 'bason') houses(-1, 0.9);
       if (id === 'hem' || id === 'benthanh') { houses(-1, 0.96); houses(1, 0.96); }
-      if (id === 'dongkhoi' || id === 'hue') for (const side of [-1, 1]) {
-        if (s % 18 !== 9) continue;
-        const d = side * (edge + (id === 'hue' ? 12 : 10));
-        if (f.free(s, d, 8) && r() < 0.85) { f.put(`sg_colonial${(r() * 2) | 0}`, s, d, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 8.5, s + 8.5, d - 6, d + 6); }
+      if ((id === 'dongkhoi' || id === 'hue') && s % 16 === 8) for (const side of [-1, 1]) {
+        const k = Math.round((s - 8) / 16), v = (((k * (side > 0 ? 5 : 1) + (side > 0 ? 2 : 0)) % SG_BLOCKS.length) + SG_BLOCKS.length) % SG_BLOCKS.length;
+        const d = side * (edge + 1.3);
+        if (f.free(s, d, 6.5)) { f.put(`sg_colonial${v}`, s, d, { face: 'road', y: f.roadY(s) - 0.02 }); f.reserve(s - 7.8, s + 7.8, d + side * 0.2, d + side * 10); }
       }
       if ((id === 'hem' || id === 'benthanh') && s % 34 === 12) for (const side of [-1, 1]) {
         f.put('sg_pole', s, side * (edge - 0.3), { y: f.roadY(s) - 0.1, rot: f.heading(s) });
@@ -3394,7 +3555,6 @@ function sgInit(assets, kit) {
     liondance(f) {
       const lions = [[0, 5.6, 'sg_lion0'], [9, 5.2, 'sg_lion1']].map(([ds, off, p]) => ({ s: f.at + ds, d: off + f.half - 2.6, m: mover(f, parts[p], f.at + ds, off + f.half - 2.6, f.roadY(f.at + ds), f.facing(f.at + ds, 1)) }));
       f.put('sg_drum', f.at + 17, f.half + 3.4, { y: f.roadY(f.at + 17), face: 'road' });
-      for (let i = 0; i < 16; i++) f.build((b) => person(b, { pose: i % 5 === 4 ? 'sit' : 'stand', top: SHIRTS[(i * 3) % SHIRTS.length], skin: SKIN[i % SKIN.length], long: i % 3 === 0, k: i % 4 === 3 ? 0.65 : 1 }), f.at - 4 + i * 1.7, f.half + 6 + (i % 3) * 0.7, { y: f.roadY(f.at) - 0.02, rot: -Math.PI / 2 });
       return { update: ({ t: now }) => lions.forEach((l, i) => { const u = now * 2.6 + i * 2; l.m.position.y = f.roadY(l.s) + Math.abs(Math.sin(u)) * 0.45; l.m.rotation.y = f.facing(l.s, 1) + Math.sin(u * 0.53) * 0.6; l.m.rotation.z = Math.sin(u * 0.8) * 0.08; }) };
     },
     market(f) { civic(f, 'sg_benthanh', 1, 24, 24); for (let i = 0; i < 6; i++) f.put(`sg_stall${i % 2}`, f.at - 14 + i * 5, -(f.half + 4.2), { y: f.roadY(f.at) + 0.05, rot: f.heading(f.at) + Math.PI / 2 }); },
@@ -3407,8 +3567,8 @@ function sgInit(assets, kit) {
     },
     pho(f) { for (let i = 0; i < 4; i++) f.put('sg_eat', f.at + i * 6, f.half + 2.9, { face: 'road', y: f.roadY(f.at + i * 6) + 0.06 }); f.put('sg_cart', f.at + 26, f.half + 2.6, { face: 'road', y: f.roadY(f.at + 26) + 0.1 }); },
     comtam(f) { for (let i = 0; i < 3; i++) f.put('sg_eat', f.at + i * 6.5, -(f.half + 2.9), { face: 'road', y: f.roadY(f.at + i * 6.5) + 0.06 }); },
-    banhmi(f) { f.put('sg_cart', f.at, f.half + 2.2, { face: 'road', y: f.roadY(f.at) + 0.1 }); f.put('sg_cart2', f.at + 16, -(f.half + 2.2), { face: 'road', y: f.roadY(f.at + 16) + 0.1 }); for (let i = 0; i < 4; i++) f.build((b) => person(b, { pose: 'stand', top: SHIRTS[i], hat: 'helmet', helmet: HELMETS[i] }), f.at - 1 + i * 0.8, f.half + 1.2, { y: f.roadY(f.at) + 0.1, rot: Math.PI / 2 }); },
-    bikeshop(f) { for (let i = 0; i < 4; i++) f.put('sg_bikes', f.at + i * 7, f.half + 1.4, { y: f.roadY(f.at + i * 7) + 0.1, rot: f.heading(f.at) }); f.build((b) => { person(b, { pose: 'squat', top: '#3c4a66' }); b.cyl(0.7, 0, 0.2, 0.28, 0.28, 0.12, 'paint#151515', { seg: 14 }); }, f.at + 12, f.half + 2.6, { y: f.roadY(f.at + 12) + 0.1, rot: -1.5 }); },
+    banhmi(f) { f.put('sg_cart', f.at, f.half + 2.2, { face: 'road', y: f.roadY(f.at) + 0.1 }); f.put('sg_cart2', f.at + 16, -(f.half + 2.2), { face: 'road', y: f.roadY(f.at + 16) + 0.1 }); },
+    bikeshop(f) { for (let i = 0; i < 4; i++) f.put('sg_bikes', f.at + i * 7, f.half + 1.4, { y: f.roadY(f.at + i * 7) + 0.1, rot: f.heading(f.at) }); f.build((b) => { for (let k = 0; k < 4; k++) b.cyl(0.7, k * 0.12, 0.2, 0.28, 0.28, 0.11, 'paint#151515', { seg: 14 }); b.box(-0.5, 0, -0.2, 0.1, 0.34, 0.2, 'paint#b8281c'); }, f.at + 12, f.half + 2.6, { y: f.roadY(f.at + 12) + 0.1, rot: -1.5 }); },
     skytower(f) { f.put('sg_tower1', f.at + 60, -(f.half + 34), { face: 'road', y: f.roadY(f.at) - 0.3, scale: 1.35 }); f.put('sg_tower0', f.at + 130, f.half + 36, { face: 'road', y: f.roadY(f.at) - 0.3 }); f.reserve(f.at + 30, f.at + 160, -60, -20); },
     fireworks(f) {
       const up = fireworks(f, [{ s: f.at + 110, d: -60, y: 105 }, { s: f.at + 180, d: 40, y: 125 }, { s: f.at + 260, d: -20, y: 95 }, { s: f.at + 150, d: 90, y: 90 }]);
@@ -3594,7 +3754,6 @@ function strawberry(b, rnd) {
     b.quad(V(x - 0.52, 0.36, 9), V(x + 0.52, 0.36, 9), V(x + 0.52, 0.36, -9), V(x - 0.52, 0.36, -9), 'fabric#22242a');
     for (let z = -8.6; z < 9; z += 0.72) { blob(b, x, 0.47, z, 0.3, 0.16, 0.3, 'leaf#3c7022', dot); if (rnd() < 0.7) blob(b, x + range(rnd, -0.3, 0.3), 0.4, z + range(rnd, -0.2, 0.2), 0.055, 0.07, 0.055, 'paint#d8201c'); }
   }
-  for (let i = 0; i < 4; i++) person(b, { x: -3 + i * 2.2, z: range(rnd, -6, 6), ry: rnd() * 6, pose: i % 2 ? 'squat' : 'bend', top: pick(rnd, ['#a83c48', '#3c5c8c', '#5c6c3c']), hat: 'non', skin: SKIN[1] });
 }
 function horse(b, coat) {
   const mat = `fabric${coat}`;
@@ -3622,8 +3781,6 @@ function carriage(b, rnd) {
   for (const s of [-1, 1]) b.box(s * 0.75 - 0.04, 1.0, -2.1, s * 0.75 + 0.04, 1.45, -0.35, 'wood#a83020');
   for (const [x, z] of [[-0.72, -2.05], [0.72, -2.05], [-0.72, -0.4], [0.72, -0.4]]) b.beam(V(x, 1.0, z), V(x, 2.55, z), 0.05, 'metal#c8a040');
   b.hip(0, 2.55, -1.22, 1.7, 2.0, 0.3, 'fabric#b82820', { over: 0.15 });
-  person(b, { x: 0, y: 0.55, z: -0.45, pose: 'sit', top: '#2c3448', bottom: '#22242c', hat: 'cap', helmet: '#5c4a34' });
-  for (const [x, z] of [[-0.35, -1.7], [0.35, -1.7]]) person(b, { x, y: 0.55, z, pose: 'sit', top: pick(rnd, SHIRTS), hat: 'scarf', helmet: pick(rnd, HELMETS), long: true });
 }
 // swan-shaped pedal boat of the lake
 function swanBoat(b, rnd) {
@@ -3647,8 +3804,7 @@ function thuyTa(b, sign) {
   b.quad(V(5.5, 0.85, -4), V(-5.5, 0.85, -4), V(-5.5, 4.25, -4), V(5.5, 4.25, -4), 'paint#f8f6ee');
   b.hip(0, 4.25, -0.75, 11, 6.5, 2.2, 'tile#b4503a', { over: 1.1, sag: 0.14 });
   b.sign(sign, 0, 3.95, 3.6, { width: 4.6, back: true });
-  const r = rng(88);
-  for (let i = 0; i < 6; i++) { const x = -6 + i * 2.4; b.cyl(x, 0.85, 4.6, 0.4, 0.4, 0.7, 'wood#8a5a34', { seg: 10 }); person(b, { x: x + 0.7, y: 0.6, z: 4.5, ry: -1.57, pose: 'sit', top: pick(r, SHIRTS), hat: r() < 0.5 ? 'scarf' : 'none', helmet: pick(r, HELMETS), long: r() < 0.5 }); }
+  for (let i = 0; i < 6; i++) { const x = -6 + i * 2.4; b.cyl(x, 0.85, 4.6, 0.4, 0.4, 0.7, 'wood#8a5a34', { seg: 10 }); for (const s of [-1, 1]) b.box(x + s * 0.7 - 0.2, 0.85, 4.4, x + s * 0.7 + 0.2, 1.3, 4.8, 'wood#c8a878'); }
 }
 // Đà Lạt railway station: three steep gables, ochre walls and coloured glass
 function station(b, sign) {
@@ -3676,7 +3832,6 @@ function station(b, sign) {
   b.box(-9.5, 4.8, 0, 9.5, 5.2, 4.2, trim, { bottom: true });
   b.sign(sign, 0, 5.75, 4.25, { width: 7 });
   const r = rng(90);
-  for (let i = 0; i < 12; i++) person(b, { x: range(r, -14, 14), y: 0.6, z: range(r, 4, 8), ry: r() * 6, pose: r() < 0.6 ? 'walk' : 'stand', top: pick(r, ['#8c3c48', '#3c4c6c', '#d8d0c0', '#5c6c4c', '#2c2c34']), hat: r() < 0.5 ? 'scarf' : 'none', helmet: pick(r, HELMETS), long: r() < 0.5 });
 }
 // the little black steam locomotive kept at the station
 function steamLoco(b) {
@@ -3764,16 +3919,25 @@ function dlInit(assets, kit) {
   t.make('dl_milk', (b) => grill(b, sg[0], rng(554)));
   t.make('dl_eat', (b) => eatery(b, rng(555)));
   t.make('dl_lights', (b) => lights(b));
-  t.make('dl_bikes', (b) => parkedBikes(b, rng(556), 6));
+  parts.dl_bikes = bikeRow(rng(556), 6);
   t.small('dl_lamp', (b) => streetLamp(b, { h: 5.5, arm: 0.8 }));
   t.make('dl_flag', (b) => flagPole(b, flag, 6));
   t.make('dl_fence', (b) => { for (let z = -10; z <= 10; z += 2) b.beam(V(0, -0.4, z), V(0, 0.95, z), 0.12, 'wood#f0ece0'); for (const y of [0.45, 0.82]) b.beam(V(0, y, -10), V(0, y, 10), 0.08, 'wood#f0ece0'); });
   t.make('dl_promenade', (b) => { b.box(-0.5, -4, -10, 0.5, 0.32, 10, 'stone#b0a894'); b.railing(V(0.3, 0.32, -10), V(0.3, 0.32, 10), 0.9, 'metal#2c4c3c', { gap: 0.8, post: 0.07 }); });
-  t.make('dl_seated', (b) => { for (let i = 0; i < 3; i++) person(b, { x: i * 0.8 - 0.8, y: -0.3, pose: 'sit', top: ['#8c3c48', '#3c4c6c', '#5c6c4c'][i], hat: 'scarf', helmet: HELMETS[i + 2] }); b.beam(V(0.8, 0.8, 0.2), V(2.6, 1.6, 2.4), 0.02, 'wood#8a6a44'); });
+  t.make('dl_seated', (b) => anglerPitch(b));
+  t.make('dl_mat', (b) => {
+    // a picnic mat on the pine grass: baskets of strawberries, flasks of hot soya milk, a guitar
+    b.box(-1.4, 0.04, -1.0, 1.4, 0.07, 1.0, 'fabric#c8485c');
+    for (const z of [-0.6, 0, 0.6]) b.box(-1.4, 0.071, z - 0.07, 1.4, 0.076, z + 0.07, 'fabric#f4e8d8');
+    const r = rng(557);
+    for (const x of [-0.7, 0.55]) { b.lathe(x, 0.07, r() * 0.4 - 0.2, [[0.16, 0], [0.24, 0.16], [0.25, 0.2]], 'thatch#a8824a', { seg: 11 }); for (let i = 0; i < 16; i++) blob(b, x + r() * 0.3 - 0.15, 0.28, r() * 0.3 - 0.15, 0.045, 0.05, 0.045, 'paint#d8241c', dot); }
+    for (let i = 0; i < 3; i++) b.cyl(-0.1 + i * 0.17, 0.07, 0.5, 0.05, 0.045, 0.24, i % 2 ? 'paint#e8e4d8' : 'metal#8a9096', { seg: 8 });
+    blob(b, 0.9, 0.14, 0.45, 0.24, 0.07, 0.3, 'wood#c8883c');
+    b.beam(V(0.9, 0.15, 0.2), V(0.9, 0.15, -0.55), 0.06, 'wood#6a4424');
+    b.box(-1.25, 0.07, 0.3, -0.75, 0.32, 0.7, 'fabric#2c5c8c', { bottom: true });
+  });
   t.make('dl_camp', (b) => {
     for (const s of [-1, 1]) b.quad(V(s * 1.4, 0, 1.2), V(0, 1.5, 1.2), V(0, 1.5, -1.2), V(s * 1.4, 0, -1.2), 'fabric#d86a18', { double: true });
-    person(b, { x: 2.3, z: 0.4, ry: -1.4, pose: 'sit', top: '#3c6c8c', hat: 'scarf', helmet: '#c8322a' });
-    person(b, { x: 2.0, z: -1.0, ry: -0.8, pose: 'squat', top: '#8c3c48', hat: 'scarf', helmet: '#333', long: true });
     b.box(1.0, 0, -0.2, 1.4, 0.18, 0.2, { l: 'paint', c: '#ff7a18', glow: 2.0 });
   });
 
@@ -3846,7 +4010,7 @@ function dlInit(assets, kit) {
       f.put('dl_stall0', f.at - 6, -(f.half + 3.6), { y: f.roadY(f.at - 6), rot: f.heading(f.at) + Math.PI / 2 });
       f.reserve(f.at - 12, f.at + 52, 5, 14);
     },
-    hydrangeas(f) { for (let i = 0; i < 90; i++) { const s = f.at + (i % 30) * 2.1 + f.rnd(), d = f.half + 2.4 + Math.floor(i / 30) * 1.7 + f.rnd() * 0.5; f.put('dl_hydra', s, d, { y: f.groundY(s, d) - 0.05, rot: f.rnd() * 6, scale: 0.9 + f.rnd() * 0.4 }); } f.reserve(f.at - 4, f.at + 66, 4.5, 11); for (let i = 0; i < 3; i++) f.build((b) => person(b, { pose: 'bend', top: SHIRTS[i + 3], hat: 'non' }), f.at + 12 + i * 18, -(f.half + 2.4), { y: f.roadY(f.at + 12 + i * 18) - 0.05, rot: 1.5 }); },
+    hydrangeas(f) { for (let i = 0; i < 90; i++) { const s = f.at + (i % 30) * 2.1 + f.rnd(), d = f.half + 2.4 + Math.floor(i / 30) * 1.7 + f.rnd() * 0.5; f.put('dl_hydra', s, d, { y: f.groundY(s, d) - 0.05, rot: f.rnd() * 6, scale: 0.9 + f.rnd() * 0.4 }); } f.reserve(f.at - 4, f.at + 66, 4.5, 11); },
     flowerrows(f) { for (let i = 0; i < 240; i++) { const s = f.at + (i % 40) * 1.6, side = i % 2 ? 1 : -1, d = side * (f.half + 2 + (i % 6) * 0.9); f.put('dl_flowers', s, d, { y: f.groundY(s, d), rot: i }); } },
     swans(f) {
       const list = [0, 1, 2, 3, 4].map((i) => ({ s: f.at + i * 14, d: 22 + (i % 3) * 11, v: (i % 2 ? -1 : 1) * 0.5, rot: (i % 2 ? Math.PI : 0) + 0.3 * (i - 2) }));
@@ -3860,7 +4024,7 @@ function dlInit(assets, kit) {
     thuyta(f) { f.put('dl_thuyta', f.at + 16, 36, { face: 'road', y: f.level + 0.2 }); f.build((b) => b.box(-1.2, -3, -13, 1.2, 0.2, 13, 'wood#c8b898'), f.at + 16, 22, { y: f.level + 0.7, rot: Math.PI / 2 }); },
     anglers(f) { for (let i = 0; i < 5; i++) { const s = f.at + i * 12; f.put('dl_seated', s, 10.2, { y: f.roadY(s) - 0.1, rot: f.heading(s) - Math.PI / 2 }); } },
     blossom(f) { for (let i = 0; i < 9; i++) for (const side of [-1, 1]) { const s = f.at + i * 11 + (side > 0 ? 5 : 0), d = side * (f.half + 2.6); f.put('dl_maianh', s, d, { y: f.roadY(s) - 0.2, rot: i * 2 + side, scale: 0.85 + f.rnd() * 0.3 }); } f.reserve(f.at - 6, f.at + 100, -(f.half + 4), -f.half); },
-    picnic(f) { for (let i = 0; i < 3; i++) f.put('dl_seated', f.at + i * 9, -(f.half + 3), { y: f.roadY(f.at + i * 9) - 0.05, rot: f.facing(f.at, -1) }); f.put('dl_stall2', f.at + 30, -(f.half + 3.6), { y: f.roadY(f.at + 30), rot: f.heading(f.at) + Math.PI / 2 }); },
+    picnic(f) { for (let i = 0; i < 3; i++) f.put('dl_mat', f.at + i * 9, -(f.half + 3.4), { y: f.roadY(f.at + i * 9) - 0.08, rot: f.facing(f.at, -1) + i * 0.4 }); f.put('dl_stall2', f.at + 30, -(f.half + 3.6), { y: f.roadY(f.at + 30), rot: f.heading(f.at) + Math.PI / 2 }); },
     station(f) { f.put('dl_station', f.at + 34, -(f.half + 19), { rot: f.heading(f.at + 34) + 0.72, y: f.roadY(f.at + 34) - 0.3, scale: 0.92 }); for (const ds of [-12, 52]) f.put('dl_pine1', f.at + ds, -(f.half + 14), { y: f.roadY(f.at) - 0.3, rot: ds }); for (let i = 0; i < 5; i++) f.put('dl_flag', f.at + i * 10, -(f.half + 4), { y: f.roadY(f.at + i * 10), rot: f.heading(f.at) }); f.reserve(f.at - 8, f.at + 48, -40, -6); },
     train(f) {
       const d = f.half + 2.4 + 6.5;
@@ -4126,9 +4290,9 @@ function shrine(b) {
   b.lathe(0, 0.5, 0.78, [[0.12, 0], [0.22, 0.18], [0.2, 0.3]], 'metal#c8a040', { seg: 9 });
   for (let i = -2; i <= 2; i++) { b.beam(V(i * 0.04, 0.75, 0.78), V(i * 0.07, 1.25, 0.8), 0.01, 'wood#8a2a18'); blob(b, i * 0.07, 1.27, 0.8, 0.014, 0.02, 0.014, { l: 'paint', c: '#ff6a20', glow: 2.5 }); }
 }
-function tourers(b, rnd) {
-  for (let i = 0; i < 4; i++) scooter(b, { x: i * 1.1 - 1.6, ry: rnd() * 0.3 - 0.15, paint: pick(rnd, BODIES), cargo: i % 2 === 0 });
-  for (let i = 0; i < 5; i++) person(b, { x: range(rnd, -2, 2), z: range(rnd, 1.1, 2.4), ry: rnd() * 6, pose: rnd() < 0.3 ? 'squat' : 'stand', top: pick(rnd, ['#d8382c', '#2c6c9c', '#e8a018', '#3c5c3c', '#44444c']), hat: rnd() < 0.5 ? 'helmet' : 'none', helmet: pick(rnd, HELMETS), skin: pick(rnd, SKIN), long: rnd() < 0.4 });
+// touring bikes drawn up together, some still loaded (the traffic's own models)
+function tourers(rnd) {
+  return vehicleRow(Array.from({ length: 4 }, (_, i) => [i % 2 ? 'cubCargo' : 'cub', { x: i * 1.05 - 1.6, z: rnd() * 0.3, ry: rnd() * 0.36 - 0.18, paint: pick(rnd, BODIES), parked: true, face: 1, lod: 1 }]));
 }
 
 function hvInit(assets, kit) {
@@ -4179,7 +4343,6 @@ function hvInit(assets, kit) {
     for (const x of [-3.6, 0, 3.6]) b.beam(V(x, -0.2, 2.2), V(x, -9, -2), 0.4, 'concrete#8c8a82');
     for (const [a, c] of [[V(-4, 0, 2.4), V(4, 0, 2.4)], [V(-4, 0, -2.4), V(-4, 0, 2.4)], [V(4, 0, -2.4), V(4, 0, 2.4)]]) b.railing(a, c, 1.05, 'metal#e8e4d8', { gap: 0.8, post: 0.09 });
     const r = rng(640);
-    for (let i = 0; i < 6; i++) person(b, { x: r() * 6.6 - 3.3, z: r() * 2 - 0.2, ry: r() * 0.8 - 0.4, pose: r() < 0.2 ? 'squat' : 'stand', top: pick(r, SHIRTS), hat: r() < 0.3 ? 'non' : 'cap', helmet: pick(r, HELMETS), long: r() < 0.5, skin: pick(r, SKIN) });
     flagPole(b, flag, 4.5);
   });
   const falls = kit.own(fallsTexture());
@@ -4265,7 +4428,6 @@ function hvInit(assets, kit) {
       const s = f.at + 26, y = f.roadY(s);
       f.put('hv_gate', s, -(f.half + 12), { y: y + 0.4, rot: f.heading(s) + 0.42, scale: 1.1 });
       f.put('hv_board', s - 24, -(f.half + 3.4), { y: y - 0.05, rot: f.heading(s) + 0.5 });
-      for (let i = 0; i < 7; i++) f.build((b) => person(b, { pose: i % 3 ? 'stand' : 'walk', top: SHIRTS[(i * 3) % SHIRTS.length], hat: i % 2 ? 'cap' : 'non', helmet: HELMETS[i], long: i % 2 === 0, skin: SKIN[i % 4] }), s - 10 + i * 2.8, -(f.half + 4 + (i % 3)), { y: y - 0.05, rot: Math.PI + (i - 3) * 0.3 });
       f.reserve(s - 30, s + 26, -38, -4);
     },
     hangrong(f) { for (let i = 0; i < 4; i++) f.put(`hv_stall${i % 3}`, f.at + i * 6, f.half + 3.4, { y: f.roadY(f.at + i * 6) - 0.02, rot: f.heading(f.at) - Math.PI / 2 }); f.put('hv_tour1', f.at + 28, -(f.half + 1.5), { y: f.roadY(f.at + 28) - 0.05, rot: f.heading(f.at) + Math.PI / 2 }); f.reserve(f.at - 6, f.at + 26, 4, 9); },

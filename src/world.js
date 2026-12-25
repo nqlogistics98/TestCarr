@@ -11,7 +11,7 @@ import { weatherize } from './weather.js';
 import { Forest, plantMaterial, swayByHeight } from './vegetation.js';
 import { groundMaterial, setGroundDetail } from './ground.js';
 import { Terrain, columns } from './ground-terrain.js';
-import { coverChunk } from './ground-cover.js';
+import { coverLater, pumpCover } from './ground-cover.js';
 
 export const CHUNK = 80;
 const AHEAD = 13, BEHIND = 2, DETAIL_AHEAD = 4;
@@ -295,10 +295,16 @@ function buildChunk(k) {
     const geometry = G[name]?.[0];
     if (geometry && !/^(grass|fern)/.test(name)) for (const it of items) solids.push({ geometry, matrix: it.m });
   }
-  const cover = coverChunk({ terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: nearBay, lift, rockMaterial: M.rock, solids });
-  group.add(...cover.meshes, ...cover.far);
-  detail.push(...cover.meshes);
-  owned.push(...cover.owned);
+  // (grown over the following frames, see ground-cover.js)
+  const coverJob = coverLater(
+    { terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: nearBay, lift, rockMaterial: M.rock, solids },
+    (cover) => {
+      for (const m of [...cover.meshes, ...cover.far]) m.traverse((o) => { if (o.material) weatherize(o.material); });
+      group.add(...cover.meshes, ...cover.far);
+      detail.push(...cover.meshes);
+      owned.push(...cover.owned);
+    },
+  );
 
   // the light of the built-in buildings, reflector tabs on the posts, paper lanterns under the blossom
   owned.push(...lighting.chunk(group, { lists, parts: G, region: id, weights: [coast, city, hills], s0, roadX, roadY }));
@@ -306,6 +312,7 @@ function buildChunk(k) {
   for (const [name, items] of Object.entries(lists)) {
     const [geo, material] = G[name];
     const mesh = new THREE.InstancedMesh(geo, material, items.length);
+    mesh.name = name; // the forest recognises the desert juniper and prickly pear by it, and replants them
     const tinted = items.some((it) => it.color);
     items.forEach((it, i) => {
       mesh.setMatrixAt(i, it.m);
@@ -331,7 +338,7 @@ function buildChunk(k) {
   }
   group.traverse((o) => { if (o.material) weatherize(o.material, o.material === M.road); });
   steady(group); // instanced meshes keep their shader programs from frame to frame
-  return { group, owned, detail, rocks, plants };
+  return { group, owned, detail, rocks, plants, coverJob };
 }
 
 export class World {
@@ -355,6 +362,7 @@ export class World {
   // Drops every chunk so the next update builds the newly chosen place.
   reset() {
     for (const c of this.chunks.values()) {
+      c.coverJob?.cancel();
       this.scene.remove(c.group);
       c.owned.forEach((o) => o.dispose());
     }
@@ -377,20 +385,25 @@ export class World {
     const here = Math.floor(s / CHUNK), first = here - BEHIND, last = first + BEHIND + AHEAD;
     for (const [k, c] of this.chunks) {
       if (k < first || k > last) {
+        c.coverJob?.cancel();
         this.scene.remove(c.group);
         c.owned.forEach((o) => o.dispose());
         this.chunks.delete(k);
       }
     }
+    let built = 0;
     for (let k = first; k <= last && budget > 0; k++) {
       if (this.chunks.has(k)) continue;
       const c = route ? route.buildChunk(k) : buildChunk(k);
       this.scene.add(c.group);
       this.chunks.set(k, c);
       budget--;
+      built++;
     }
     // nothing to build this frame: get the ground of the next chunk ready bit by bit
     if (budget > 0) (route ? route.terrain : terrain).prepare(last + 1);
+    // the plants of chunks built earlier; next to nothing in a frame that has just built one
+    pumpCover(s, built ? 0.5 : 2.5);
     setGroundDetail(quality.level);
     for (const [k, c] of this.chunks) {
       c.group.position.z = -(k * CHUNK - origin);

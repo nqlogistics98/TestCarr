@@ -233,6 +233,8 @@ function frangipani(b, rnd) {
 }
 
 /* ================================ people and animals ================================ */
+// Pavements, verges, stalls and fields are peopled by the game's own people library (each place's
+// `people` entry); these simple figures are only for crews and passengers seen far off, on boats.
 const SKIN = ['#c6946a', '#b07c54', '#d8ac80', '#9a6a46'];
 // A person about 1.7 m tall facing +z. pose: stand walk sit crouch bend
 function person(b, rnd, x, y, z, o = {}, ry = 0) {
@@ -765,6 +767,27 @@ function gwCornRack(b, rnd) {
     limb(b, V(x, y, z), V(x + 0.26, y + 0.02, z + (rnd() - 0.5) * 0.2), 0.045, 0.03, 'paint#e4a81e', 5);
   }
 }
+// the village stone mill: a roller on a round bed stone, pushed round by its pole
+function gwMill(b, rnd) {
+  b.cyl(0, -0.3, 0, 1.0, 0.95, 0.92, 'rubble#a49c8c', { seg: 16 });
+  b.cyl(0, 0.62, 0, 1.3, 1.3, 0.18, 'stone#c2bcae', { seg: 24 });
+  limb(b, V(0.2, 1.15, 0), V(1.1, 1.15, 0), 0.34, 0.34, 'stone#a8a294', 16);
+  for (const x of [0.2, 1.1]) for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU, c = ((i + 1) / 16) * TAU, P = (t) => V(x, 1.15 + Math.sin(t) * 0.34, Math.cos(t) * 0.34);
+    b.tri(V(x, 1.15, 0), P(x > 0.5 ? c : a), P(x > 0.5 ? a : c), 'stone#bcb6a6');
+  }
+  b.cyl(0, 0.8, 0, 0.07, 0.07, 0.7, 'wood#5a3a24', { seg: 8 });
+  b.beam(V(0, 1.45, 0), V(1.25, 1.45, 0), 0.07, 'wood#6a4a30').beam(V(1.2, 1.45, 0), V(1.2, 1.15, 0), 0.06, 'wood#6a4a30');
+  b.beam(V(0, 1.45, 0), V(-2.0, 1.2, 0), 0.08, 'wood#8a6a42');
+  for (let i = 0; i < 110; i++) { const a = rnd() * TAU, k = 0.35 + rnd() * 0.85; ball(b, Math.cos(a) * k, 0.82, Math.sin(a) * k, 0.028, i % 3 ? 'paint#e8b42a' : 'paint#f0cc50', { seg: 4, steps: 2 }); }
+}
+// bulging woven sacks of chestnuts, one spilling open
+function gwSacks(b, rnd) {
+  for (const [x, z, k] of [[0, 0, 1], [0.62, 0.15, 0.85], [0.2, 0.6, 0.7]]) {
+    b.lathe(x, 0, z, [[0.2 * k, 0], [0.36 * k, 0.16 * k], [0.34 * k, 0.55 * k], [0.19 * k, 0.72 * k], [0.24 * k, 0.8 * k]], 'fabric#b09668', { seg: 11 });
+  }
+  for (let i = 0; i < 60; i++) ball(b, -0.55 + rnd() * 0.5, 0.05 + rnd() * 0.08, 0.2 + rnd() * 0.5, 0.045, i % 4 ? 'paint#6a3216' : 'paint#8a4a20', { seg: 5, steps: 3 });
+}
 // grey-brick courtyard house of the Beijing hills: low, tiled, red door with New-Year couplets left up
 function gwHouse(b, v, { board, couplet, fu }) {
   const w = [10.5, 8.6, 9.4][v], d = 5.6, h = 2.95, brick = ['stone#b2aca2', 'stone#c0b8ac', 'stone#a6a49e'][v];
@@ -1000,7 +1023,6 @@ function gwHives(b, rnd) {
     b.box(x - 0.31, y + 0.42, z - 0.25, x + 0.31, y + 0.5, z + 0.25, 'wood#5a4a38');
     b.box(x - 0.06, y + 0.02, z + 0.21, x + 0.06, y + 0.06, z + 0.23, 'paint#15100a');
   }
-  person(b, rnd, 3.4, 0, 0.3, { hat: 'brim', hatColor: '#c8b88a', top: '#4a5a6a', arms: 'hold' }, -1.2);
 }
 function gwTrike(b) {
   // the three-wheeled farm truck of rural China, front towards -z, loaded with corn
@@ -1067,6 +1089,8 @@ function greatwallInit(assets, kit) {
   });
   for (let v = 0; v < 3; v++) P.add(`house${v}`, (b) => gwHouse(b, v, { board: v === 1 ? signs.farm : null, couplet, fu }));
   P.add('corn', (b) => gwCornRack(b, kit.rng(17)));
+  P.add('mill', (b) => gwMill(b, kit.rng(18)));
+  P.add('sacks', (b) => gwSacks(b, kit.rng(19)));
   P.add('tower', (b) => gwTower(b, false));
   P.add('towerb', (b) => gwTower(b, true));
 
@@ -1129,15 +1153,6 @@ function greatwallInit(assets, kit) {
   };
 
   const houseYard = (f, part, s, d, dy = 0) => f.put(part, s, d, { face: 'road', y: f.groundY(s, d) + dy });
-  const walkers = (f, s, n, seed) => {
-    const r = kit.rng(seed), d = gwWallD(s), p = wallPoint(f, s);
-    f.build((b) => {
-      for (let i = 0; i < n; i++) {
-        const u = i * 2.1 - n, pp = wallPoint(f, s + u);
-        person(b, r, f.roadX(s + u) + gwWallD(s + u) - f.roadX(s) - d + (r() - 0.5) * 2.4, pp.g - p.g, -u, { pose: i % 3 ? 'walk' : 'stand', arms: i % 4 === 0 ? 'hold' : 'down', hat: i % 3 === 0 ? 'cap' : null }, r() * 6);
-      }
-    }, s, d, { y: p.g + WALL_H });
-  };
   const events = {
     paifang(f, o) {
       f.put('gw_paifang', f.at, 0, { face: 'driver', y: f.roadY(f.at) - 0.1 });
@@ -1146,14 +1161,14 @@ function greatwallInit(assets, kit) {
     cornyard(f) {
       for (let i = 0; i < 4; i++) houseYard(f, 'gw_corn', f.at + i * 4.6, f.half + 5.5 + (i % 2) * 1.6);
       for (let i = 0; i < 3; i++) houseYard(f, 'gw_corn', f.at + 5 + i * 5, -(f.half + 6.5));
-      f.build((b) => { person(b, R, 0, 0, 0, { pose: 'sit', top: '#2f4a6a', hat: 'brim' }); person(b, R, 1.2, 0, 0.4, { pose: 'crouch', top: '#8a3a32', arms: 'hold' }, -0.7); }, f.at + 6, f.half + 3.4, { face: 'road', y: f.roadY(f.at + 6) - 0.2 });
+      f.put('gw_mill', f.at + 7, f.half + 3.2, { y: f.roadY(f.at + 7) - 0.15, rot: 0.5 });
     },
     persimmons(f) {
       for (let i = 0; i < 9; i++) {
         const s = f.at + i * 7 + f.rnd() * 3, d = (i % 2 ? 1 : -1) * (f.half + 4 + f.rnd() * 6);
         f.put('gw_persimmon', s, d, { y: f.groundY(s, d), rot: f.rnd() * 6, scale: 0.95 + f.rnd() * 0.35 });
       }
-      f.build((b) => { stallFrame(b, kit.rng(21), { cloth: '#8a6a1c', goods: ['#f2841c', '#e86414', '#f29a24'], board: signs.persimmon }); person(b, R, 0.2, 0, -1.1, { top: '#8a3a32', pose: 'stand', arms: 'hold' }); }, f.at + 24, f.half + 2.6, { face: 'road', y: f.roadY(f.at + 24) - 0.15 });
+      f.build((b) => { stallFrame(b, kit.rng(21), { cloth: '#8a6a1c', goods: ['#f2841c', '#e86414', '#f29a24'], board: signs.persimmon }); }, f.at + 24, f.half + 2.6, { face: 'road', y: f.roadY(f.at + 24) - 0.15 });
     },
     chestnuts(f) {
       f.build((b) => {
@@ -1164,23 +1179,25 @@ function greatwallInit(assets, kit) {
         const r = kit.rng(23);
         for (let i = 0; i < 40; i++) ball(b, -2.1 + (r() - 0.5) * 0.8, 0.95 + r() * 0.07, 0.2 + (r() - 0.5) * 0.8, 0.05, 'paint#4e220e', { seg: 5, steps: 3 });
         ball(b, -2.1, 0.55, 0.57, 0.12, { l: 'paint', c: '#ff8a2a', glow: 2 }, { seg: 6, steps: 3 });
-        person(b, r, -2.2, 0, -0.62, { top: '#2a3a52', arms: 'hold', hat: 'cap', hatColor: '#c8201a' });
-        person(b, r, 0.5, 0, 1.5, { top: '#3d5a80', arms: 'hold' }, Math.PI);
       }, f.at, f.half + 2.8, { face: 'road', y: f.roadY(f.at) - 0.15 });
     },
     lookpavilion(f, o) {
       const d = o.d ?? -(f.half + 9), y = Math.max(f.roadY(f.at), f.groundY(f.at, d)) - 0.1;
       f.put('gw_pavilion', f.at + 8, d, { y, face: 'road' });
-      f.build((b) => { person(b, R, -0.8, 0, 0, { arms: 'hold', top: '#c4a35a' }); person(b, R, 0.5, 0, 0.3, { arms: 'up', top: '#8a3a32' }, 0.4); }, f.at + 8, d, { y: y + 0.45, face: 'road' });
       f.put('gw_stele', f.at - 2, Math.sign(d) * (f.half + 3.4), { y: f.roadY(f.at - 2) - 0.2, face: 'driver' });
     },
-    taichi(f) {
+    millsquare(f) {
+      // the flagged square of the village: the stone mill, a table under an old scholar tree
       const d = -(f.half + 8);
       f.build((b) => {
         b.box(-8, -1.4, -4.5, 8, 0.06, 4.5, 'paving#c4bcac');
-        const r = kit.rng(31);
-        for (let i = 0; i < 9; i++) person(b, r, -5.6 + (i % 5) * 2.8 - (i > 4 ? -1.4 : 0), 0.06, i > 4 ? -1.6 : 1.2, { top: ['#e8e4da', '#b8241a', '#e8e4da', '#2f5a7a'][i % 4], legs: '#22242a', arms: 'out', hair: i % 2 ? '#b8b4ae' : '#2a2420', skirt: null }, 0);
+        b.lathe(3.4, 0.06, 0.4, [[1.35, 0], [1.3, 0.5], [1.5, 0.55], [1.5, 0.66]], 'stone#b0a998', { seg: 18 });
+        b.cyl(-3.2, 0.06, -0.6, 0.2, 0.26, 0.62, 'stone#9a9486', { seg: 10 }).cyl(-3.2, 0.68, -0.6, 0.72, 0.72, 0.12, 'stone#c2bcae', { seg: 18 });
+        for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; b.lathe(-3.2 + Math.cos(a) * 1.15, 0.06, -0.6 + Math.sin(a) * 1.15, [[0.22, 0], [0.3, 0.22], [0.22, 0.44], [0.001, 0.45]], 'stone#aaa494', { seg: 10 }); }
+        for (const [x, z] of [[-7.2, -3.8], [7.2, -3.8], [-7.2, 3.8], [7.2, 3.8]]) b.box(x - 0.35, 0, z - 0.35, x + 0.35, 0.5, z + 0.35, 'stone#a49e90');
       }, f.at + 6, d, { face: 'road', y: f.roadY(f.at + 6) - 0.1 });
+      f.put('gw_mill', f.at + 8, d + 1, { y: f.roadY(f.at + 8) - 0.05, rot: 2.2 });
+      f.put('gw_tree', f.at + 3, d - 3.6, { y: f.roadY(f.at + 3) - 0.3, scale: 1.55, color: '#d8a81c' });
     },
     courtyards(f) {
       for (const [ds, d, v] of [[0, -10, 1], [16, 10.5, 0], [33, -11, 2]]) {
@@ -1241,7 +1258,6 @@ function greatwallInit(assets, kit) {
           b.quad(V(x0, under(x0), -1.5), V(x1, under(x1), -1.5), V(x1, under(x1), 1.5), V(x0, under(x0), 1.5), 'stone#857e70', { double: true });
           for (const z of [-1.4, 1.4]) { b.beam(V(x0, hump(x0) + 0.75, z), V(x1, hump(x1) + 0.75, z), 0.2, 'stone#c4beb0'); b.box(x0 - 0.11, hump(x0) - 0.1, z - 0.11, x0 + 0.11, hump(x0) + 0.98, z + 0.11, 'stone#c4beb0'); }
         }
-        person(b, R, -2, 1.24, 0, { pose: 'walk', top: '#2f4a3a', hat: 'brim' }, Math.PI / 2);
       }, s, d, { y, rot: f.heading(s) });
       const water = f.own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
       const w = f.add(new THREE.Mesh(water, kit.water('#48603e', { ripple: 1.4 })), s, -48, { y: f.roadY(s) - 2.35 });
@@ -1278,13 +1294,19 @@ function greatwallInit(assets, kit) {
       f.put('gw_willow', f.at - 14, -(f.half + 5), { y: f.groundY(f.at - 14, -(f.half + 5)), rot: f.rnd() * 6 });
     },
     anglers(f) {
+      // the anglers' places on the bank: stone perch, folding stool, rods resting on their forks
       for (let i = 0; i < 4; i++) {
         const s = f.at + i * 13, d = -(f.half + 6.5);
         f.build((b) => {
-          b.box(-0.5, -1.6, -0.4, 0.5, 0, 0.4, 'stone#9a9486');
-          person(b, kit.rng(40 + i), 0, 0.0, 0, { pose: 'sit', hat: 'brim', arms: 'hold', top: ['#4a5a4a', '#2f4a6a', '#8a7a5a', '#52363a'][i] });
-          b.beam(V(0, 0.95, 0.45), V(0.2, 2.1, 3.4), 0.03, 'wood#4a3a28');
-          b.beam(V(0.2, 2.1, 3.4), V(0.22, -1.6, 3.9), 0.008, 'paint#d8d8d8');
+          b.box(-0.9, -1.6, -0.6, 0.9, 0, 0.7, 'stone#9a9486');
+          b.box(-0.55, 0.4, -0.3, -0.1, 0.46, 0.1, 'fabric#3a5a4a', { bottom: true });
+          for (const x of [-0.52, -0.13]) b.beam(V(x, 0, -0.3), V(x, 0.42, 0.1), 0.03, 'metal#4a4c50').beam(V(x, 0, 0.1), V(x, 0.42, -0.3), 0.03, 'metal#4a4c50');
+          for (const [x, lift] of [[0.15, 1.3], [0.55, 1.05]]) {
+            b.beam(V(x, 0, 0.45), V(x, 0.45, 0.45), 0.03, 'metal#4a4c50');
+            b.beam(V(x - 0.05, 0.22, -0.1), V(x + 0.15, lift, 3.1), 0.026, 'wood#4a3a28');
+            b.beam(V(x + 0.15, lift, 3.1), V(x + 0.17, -1.6, 3.7), 0.007, 'paint#d8d8d8');
+          }
+          b.cyl(0.6, 0, -0.35, 0.16, 0.2, 0.3, i % 2 ? 'paint#b8341f' : 'paint#2a5a8a', { seg: 10 });
         }, s, d, { y: Math.max(f.groundY(s, d), GW_LAKE + 0.3), face: 'road', rot: Math.PI });
       }
     },
@@ -1302,12 +1324,45 @@ function greatwallInit(assets, kit) {
         for (let i = 0; i < n; i++) b.box(-9 + i * 0.36, -0.5, -1.4, -9 + (i + 1) * 0.36, (top * (i + 1)) / n, 1.4, 'stone#b2ab9c');
         b.beam(V(-9, 1.1, 1.3), V(-9 + n * 0.36, top + 1.1, 1.3), 0.08, 'metal#5a5f66');
         for (let i = 0; i <= n; i += 4) b.beam(V(-9 + i * 0.36, (top * i) / n, 1.3), V(-9 + i * 0.36, (top * i) / n + 1.1, 1.3), 0.06, 'metal#5a5f66');
-        const r = kit.rng(51);
-        for (let i = 4; i < n; i += 6) person(b, r, -9 + i * 0.36, (top * (i + 1)) / n, -0.3, { pose: 'walk' }, Math.PI / 2);
       }, s, d - 4.8, { y: base, rot: f.heading(s) - Math.PI / 2 });
-      walkers(f, f.at + 14, 6, 52);
     },
-    visitors(f) { walkers(f, f.at, 9, 61); walkers(f, f.at + 34, 7, 62); },
+    chestnuttrees(f) {
+      // Huairou's sweet chestnut orchards, the harvest sacked up under the trees
+      for (let i = 0; i < 18; i++) {
+        const s = f.at + (i % 9) * 7 + f.rnd() * 2, d = -(f.half + 4.5 + Math.floor(i / 9) * 7 + f.rnd());
+        f.put('gw_tree2', s, d, { y: f.groundY(s, d) - 0.1, rot: f.rnd() * 6, scale: 1 + f.rnd() * 0.25, color: pick(f.rnd, ['#c89a2a', '#b8801e', '#a8962c', '#d8ac3a']) });
+      }
+      for (let i = 0; i < 5; i++) f.put('gw_sacks', f.at + 6 + i * 13, -(f.half + 2.6), { y: f.roadY(f.at + 6 + i * 13) - 0.2, rot: i * 1.9 });
+    },
+    toboggan(f) {
+      // the steel slideway that winds down through the woods from the Wall at Mutianyu
+      const s0 = f.at, x0 = f.roadX(s0), top = gwWallD(s0 + 20) - 24;
+      const way = [[30, top], [4, top - 7], [34, top - 15], [8, top - 23], [32, top - 31], [6, top - 39], [30, top - 47], [14, f.half + 9], [2, f.half + 6]];
+      const pts = [];
+      for (let i = 0; i < way.length - 1; i++) {
+        const p0 = way[Math.max(0, i - 1)], p1 = way[i], p2 = way[i + 1], p3 = way[Math.min(way.length - 1, i + 2)];
+        for (let k = 0; k < 7; k++) {
+          const t = k / 7, c = (j) => 0.5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t * t * t);
+          pts.push([s0 + c(0), c(1)]);
+        }
+      }
+      pts.push([s0 + way[way.length - 1][0], way[way.length - 1][1]]);
+      f.build((b) => {
+        const P = pts.map(([s, d]) => V(f.roadX(s) + d - x0, f.groundY(s, d) + 1.1, -(s - s0)));
+        for (let i = 0; i < P.length - 1; i++) {
+          const a = P[i], c = P[i + 1], t = V().subVectors(c, a).normalize(), side = V(-t.z, 0, t.x).normalize();
+          const at = (p, u, y) => p.clone().addScaledVector(side, u).add(V(0, y, 0));
+          for (const [u0, y0, u1, y1] of [[-0.95, 0.75, -0.55, 0.12], [-0.55, 0.12, 0, 0], [0, 0, 0.55, 0.12], [0.55, 0.12, 0.95, 0.75]]) {
+            b.quad(at(a, u0, y0), at(c, u0, y0), at(c, u1, y1), at(a, u1, y1), 'metal#d4d8dc', { double: true });
+          }
+          for (const u of [-0.97, 0.97]) b.beam(at(a, u, 0.77), at(c, u, 0.77), 0.14, 'metal#eceff2');
+          if (i % 3 === 0) {
+            const g = f.groundY(pts[i][0], pts[i][1]);
+            b.beam(V(a.x, g - 0.5, a.z), V(a.x, a.y, a.z), 0.14, 'metal#6a7078');
+          }
+        }
+      }, s0, 0, { y: 0 });
+    },
     watchtower(f) {
       const s = f.at, p = wallPoint(f, s);
       f.put('gw_towerb', s, gwWallD(s), { y: p.g + WALL_H + 0.4, rot: f.heading(s) + Math.PI / 2 * p.out });
@@ -1325,8 +1380,7 @@ function greatwallInit(assets, kit) {
       f.build((b) => {
         b.box(-9, -3, -2, 9, 0.12, 2.4, 'wood#8a6a48');
         rail(b, -9, 9, -1.9, { mat: 'wood#6a4a2a' });
-        const r = kit.rng(71);
-        for (let i = 0; i < 7; i++) person(b, r, -6 + i * 2 + r(), 0.12, -1.2 + r() * 0.8, { arms: i % 2 ? 'hold' : 'down', hat: i % 3 === 0 ? 'cap' : null }, Math.PI + (r() - 0.5));
+        bench(b);
         // a tripod or two waiting for the evening light
         for (const x of [-7, 5]) { for (const k of [-1, 0, 1]) b.beam(V(x + k * 0.3, 0.12, -1.3 + Math.abs(k) * 0.3), V(x, 1.3, -1.3), 0.03, 'metal#222428'); b.box(x - 0.1, 1.3, -1.4, x + 0.1, 1.45, -1.2, 'paint#18181a'); }
       }, f.at, d, { face: 'road', y: f.roadY(f.at) - 0.12 });
@@ -1436,7 +1490,7 @@ const GREATWALL = {
     persimmons: 'Hồng cối xay chín đỏ trên cành trụi lá, đặc sản ngoại ô Bắc Kinh cuối thu',
     chestnuts: 'Hạt dẻ Hoài Nhu rang cát đen là đặc sản nổi tiếng nhất vùng',
     lookpavilion: 'Đình sáu cạnh cột đỏ và bia đá ở điểm ngắm thành',
-    taichi: 'Người già tập thái cực quyền buổi sớm ở sân làng Trung Quốc',
+    millsquare: 'Sân lát đá có cối xay đá và cây hòe già, trung tâm của làng núi Hoa Bắc',
     courtyards: 'Nhà sân gạch xám, cửa đỏ dán câu đối của làng quê Hoa Bắc',
     cableway: 'Mộ Điền Dục có cáp treo đưa khách lên tường thành',
     stele: 'Bia đá trên lưng rùa (bí hí) ghi việc tu bổ thành',
@@ -1448,14 +1502,15 @@ const GREATWALL = {
     lakewall: 'Hồ Hoàng Hoa Thành: Trường Thành đi xuống lòng hồ rồi leo lên bờ bên kia',
     lakeboats: 'Thuyền nhỏ du ngoạn trên hồ chứa Hoàng Hoa Thành',
     lakepavilion: 'Đình và liễu ven hồ, cảnh trí vườn non nước Trung Hoa',
-    anglers: 'Người câu cá ven hồ ngoại ô Bắc Kinh',
+    anglers: 'Chỗ ngồi câu với cần gác sẵn ven hồ ngoại ô Bắc Kinh',
     willows: 'Liễu rủ trồng ven hồ ở Bắc Trung Quốc',
     wallfoot: 'Bậc đá lên mặt thành ở chỗ đường chạy sát chân thành',
-    visitors: 'Du khách đi bộ trên mặt thành',
+    chestnuttrees: 'Hoài Nhu nổi tiếng với vườn hạt dẻ, thu hoạch vào mùa thu',
+    toboggan: 'Mộ Điền Dục có máng trượt bằng thép uốn lượn từ trên thành xuống chân núi',
     watchtower: 'Địch lâu (vọng gác) thời Minh, mái ngói trên tầng gạch',
     lions: 'Đôi sư tử đá canh cửa quan và cờ ải',
     passfort: 'Cửa ải Chính Quan Đài của đoạn Mộ Điền Dục',
-    viewdeck: 'Nhiếp ảnh gia đợi nắng chiều chiếu lên dãy thành',
+    viewdeck: 'Đài ngắm với chân máy chờ nắng chiều chiếu lên dãy thành',
     shrine: 'Miếu sơn thần nhỏ và cây bạch quả cổ thụ ở làng núi Hoa Bắc',
   },
   route: {
@@ -1545,12 +1600,13 @@ const GREATWALL = {
       { at: 450, span: 62, kind: 'persimmons', name: 'Vườn hồng chín đỏ', clear: [4, 8] },
       { at: 620, span: 8, kind: 'chestnuts', name: 'Hạt dẻ rang Hoài Nhu', clear: [3, 9] },
       { at: 800, span: 14, kind: 'lookpavilion', name: 'Đình vọng cảnh', clear: [-18, -4] },
-      { at: 960, span: 14, kind: 'taichi', name: 'Thái cực quyền buổi sáng', clear: [-18, -4] },
+      { at: 960, span: 14, kind: 'millsquare', name: 'Sân cối đá giữa làng', clear: [-18, -4] },
       { at: 1130, span: 40, kind: 'courtyards', name: 'Nhà sân Hoa Bắc', clear: [[5, 18], [-18, -5]] },
       { at: 1300, span: 24, kind: 'cableway', name: 'Cáp treo lên thành', clear: [5, 22] },
       { at: 1540, span: 8, kind: 'stele', name: 'Bia đá cổ', clear: [3, 8] },
       { at: 1690, kind: 'birds', name: 'Chim khách đuôi xanh', params: { d: -18, count: 12, height: 8, size: 0.7, color: '#8fb0c8' } },
       { at: 1860, kind: 'beacon', name: 'Phong hỏa đài', clear: [-58, -34] },
+      { at: 1950, span: 34, kind: 'toboggan', name: 'Đường trượt xuống núi', clear: [6, 66], lead: 800, trail: 200 },
       { at: 2050, span: 10, kind: 'apiary', name: 'Đàn ong lấy mật', clear: [4, 12] },
       { at: 2250, span: 20, kind: 'brook', name: 'Cầu đá qua suối', clear: [-26, -6] },
       { at: 2420, span: 150, kind: 'redleaves', name: 'Rừng lá đỏ' },
@@ -1563,7 +1619,7 @@ const GREATWALL = {
       { at: 3940, span: 20, kind: 'lookpavilion', name: 'Đình chân núi', params: { d: -14 }, clear: [-22, -4] },
       { at: 4150, span: 30, kind: 'wallfoot', name: 'Bậc đá lên thành', clear: [4, 14] },
       { at: 4350, kind: 'watchtower', name: 'Địch lâu số 14' },
-      { at: 4520, span: 40, kind: 'visitors', name: 'Du khách trên mặt thành' },
+      { at: 4520, span: 62, kind: 'chestnuttrees', name: 'Vườn hạt dẻ Hoài Nhu', clear: [-22, -3] },
       { at: 4740, span: 20, kind: 'chestnuts', name: 'Quán chân thành', clear: [3, 9] },
       { at: 4950, span: 100, kind: 'lions', name: 'Sư tử đá và cờ ải', clear: [[3, 7], [-7, -3]] },
       { at: 5200, kind: 'passfort', name: 'Cửa ải Chính Quan Đài', lead: 1100, trail: 220, clear: [-16, 16] },
@@ -1816,7 +1872,7 @@ function guilinInit(assets, kit) {
   const shopSigns = [board('桂林米粉', { w: 3.2 }), board('啤酒鱼 · 农家菜', { w: 3.2, bg: '#1f3a2a' }), board('手工扇 · 书画', { w: 3.2, bg: '#2a1c12' }),
     board('桂花糕', { w: 3.2, bg: '#8a5a12' }), board('茶馆', { w: 3.2, bg: '#3a2414' }), board('阳朔客栈', { w: 3.2, bg: '#5a1a10' })];
   const hung = [vboard('米粉'), vboard('客栈', { bg: '#1c2a3a' }), vboard('茶', { bg: '#1f3a2a' })];
-  const names = { arch: board('阳朔西街', { w: 4.6, h: 0.8, bg: '#1c140e', fg: '#f2c94a' }), bridge: board('遇龙桥', { w: 1.8, h: 0.5, bg: '#b4ae9e', fg: '#2a221a' }), view: board('黄布倒影', { w: 2.2, h: 0.5 }), pomelo: board('沙田柚', { w: 1.9, h: 0.5, bg: '#8a6a0e' }), noodle: board('桂林米粉', { w: 2.2, h: 0.5 }), fan: board('书画纸扇', { w: 2.2, h: 0.5, bg: '#2a1c12' }) };
+  const names = { arch: board('阳朔西街', { w: 4.6, h: 0.8, bg: '#1c140e', fg: '#f2c94a' }), bridge: board('遇龙桥', { w: 1.8, h: 0.5, bg: '#b4ae9e', fg: '#2a221a' }), view: board('黄布倒影', { w: 2.2, h: 0.5 }), pomelo: board('沙田柚', { w: 1.9, h: 0.5, bg: '#8a6a0e' }), noodle: board('桂林米粉', { w: 2.2, h: 0.5 }), fan: board('书画纸扇', { w: 2.2, h: 0.5, bg: '#2a1c12' }), tea: board('桂花茶', { w: 1.5, h: 0.45, bg: '#3a2414' }), hire: board('单车出租', { w: 2.0, h: 0.5, bg: '#14503a', fg: '#ffffff' }) };
 
   for (let i = 0; i < 4; i++) {
     const o = [{ r: 34, h: 104, blunt: 0.56 }, { r: 46, h: 88, blunt: 0.7, lean: 0.2 }, { r: 30, h: 122, blunt: 0.46, lean: 0.06 }, { r: 55, h: 72, blunt: 0.62 }][i];
@@ -1921,8 +1977,8 @@ function guilinInit(assets, kit) {
       f.build((b) => {
         for (let i = 0; i < 9; i++) b.box(-6, -i * 0.42 - 3, i * 0.6, 6, -i * 0.42, i * 0.6 + 0.6, 'stone#a09886');
         const r = kit.rng(341);
-        person(b, r, -2, -0.42, 0.9, { pose: 'crouch', top: '#7a3a3a', hat: 'cone' });
-        person(b, r, 2.5, 0, -0.6, { pose: 'stand', arms: 'hold', top: '#2a4a6a' });
+        for (const x of [-2.6, -1.8, 2.4]) b.lathe(x, x > 0 ? 0 : -0.42, x > 0 ? -0.6 : 0.9, [[0.16, 0], [0.3, 0.18], [0.24, 0.4], [0.28, 0.45]], 'thatch#8a6c3c', { seg: 12 });
+        b.beam(V(3.4, 0.05, -0.2), V(5.4, 0.12, 0.9), 0.09, 'leaf#b4a45a').beam(V(3.3, 0.05, 0.1), V(5.2, 0.12, 1.3), 0.09, 'leaf#9c9248');
       }, f.at + 30, -(f.half + 4.5), { face: 'road', y: f.roadY(f.at + 30) - 0.15, rot: Math.PI });
       return river(f, [0, 1, 2, 3].map((i) => ({ part: i % 2 ? 'gl_raft' : 'gl_raftb', s: f.at + 12 + i * 12, d: -(17 + (i % 2) * 3), y: -0.15, rot: Math.PI / 2 + 0.1 * i, step: bob(0.03, 1.2, i) })));
     },
@@ -1931,8 +1987,7 @@ function guilinInit(assets, kit) {
       f.build((b) => {
         b.box(-8, -4, -2.2, 8, 0.1, 2.2, 'stone#a8a090');
         rail(b, -8, 8, 2, { mat: 'stone#c2bcac', gap: 1.3 });
-        const r = kit.rng(342);
-        for (let i = 0; i < 6; i++) person(b, r, -5.6 + i * 2.2 + r() * 0.6, 0.1, 1.2, { arms: i % 2 ? 'hold' : 'down', hat: i % 3 === 1 ? 'brim' : null }, (r() - 0.5) * 0.8);
+        for (const x of [-4.6, 0, 4.2]) b.box(x - 0.9, 0.45, -1.5, x + 0.9, 0.55, -1.0, 'stone#b4ae9e', { bottom: true }).box(x - 0.75, 0.1, -1.42, x - 0.55, 0.45, -1.08, 'stone#8e887a').box(x + 0.55, 0.1, -1.42, x + 0.75, 0.45, -1.08, 'stone#8e887a');
         b.sign(names.view, 7.2, 1.9, -1.6, { width: 1.7 }); b.beam(V(7.2, 0, -1.65), V(7.2, 1.8, -1.65), 0.09, 'wood#6a4a30');
       }, f.at, d, { face: 'road', y: f.roadY(f.at) - 0.1, rot: Math.PI });
     },
@@ -1941,28 +1996,21 @@ function guilinInit(assets, kit) {
         const side = i % 2 ? 1 : -1, s = f.at + i * 14 + f.rnd() * 6, d = side * (10 + f.rnd() * 14);
         f.put('gl_buffalo', s, d, { y: f.groundY(s, d) - 0.05, rot: f.rnd() * 6, scale: 0.95 + f.rnd() * 0.15 });
       }
-      f.build((b) => person(b, kit.rng(343), 0, 0, 0, { hat: 'cone', top: '#4a5a6a', arms: 'hold' }, 1.2), f.at + 8, -11.5, { y: f.groundY(f.at + 8, -11.5) });
     },
     harvest(f) {
       for (let i = 0; i < 26; i++) {
         const side = i % 2 ? 1 : -1, s = f.at + f.rnd() * 90, d = side * (9 + f.rnd() * 34);
         f.put('gl_straw', s, d, { y: f.groundY(s, d) - 0.05, rot: f.rnd() * 6, scale: 0.8 + f.rnd() * 0.4 });
       }
-      for (const [ds, d] of [[8, -10], [22, 11], [50, -12.5], [66, 10]]) {
-        f.build((b) => {
-          const r = kit.rng(350 + ds);
-          for (let i = 0; i < 4; i++) {
-            person(b, r, -2.4 + i * 1.6, 0, (r() - 0.5), { pose: 'bend', hat: 'cone', top: pick(r, ['#7a3a3a', '#3a5a6a', '#5a5a3a', '#c4c0b4']), arms: 'out' }, r() - 0.5);
-            for (let k = 0; k < 12; k++) b.blade(V(-2.4 + i * 1.6 + (r() - 0.5) * 0.5, 0.45, 0.7), V(-2.35 + i * 1.6 + (r() - 0.5) * 0.5, 0.45, 0.72), V(-2.4 + i * 1.6 + (r() - 0.5) * 0.9, 1.05, 0.8 + (r() - 0.5) * 0.5), 'leaf#e8c044');
-          }
-        }, f.at + ds, d, { face: 'road', y: f.groundY(f.at + ds, d) });
-      }
+      // the square threshing tubs and the sheaves stood up to dry beside them
+      for (const [ds, d] of [[8, -10], [22, 11], [50, -12.5], [66, 10]]) f.put('gl_thresher', f.at + ds, d, { y: f.groundY(f.at + ds, d) - 0.05, rot: ds * 0.7 });
     },
     ducks(f) {
       // a duck keeper walks his flock along the dike with a long bamboo pole
       const list = Array.from({ length: 36 }, () => ({ part: 'gl_duck', s: f.at + f.rnd() * 22, d: f.half + 3.6 + f.rnd() * 3.2, y: f.roadY(f.at) - 0.55, rot: Math.PI + (f.rnd() - 0.5), scale: 0.9 + f.rnd() * 0.2 }));
       list.forEach((o, i) => { const ph = i * 1.7; o.step = (t, m, home) => { m.position.z = home.z - ((t * 0.35) % 30); m.position.y = home.y + Math.abs(Math.sin(t * 5 + ph)) * 0.04; m.rotation.z = Math.sin(t * 5 + ph) * 0.12; }; });
-      f.build((b) => { person(b, kit.rng(344), 0, 0, 0, { hat: 'cone', arms: 'hold', top: '#2f4a3a' }); b.beam(V(0.12, 1.05, 0.3), V(0.6, 3.1, 1.4), 0.03, 'wood#a8884a'); b.quad(V(0.6, 3.1, 1.4), V(0.6, 2.75, 1.4), V(1.1, 2.8, 1.7), V(1.1, 3.05, 1.7), 'fabric#c8301a', { double: true }); }, f.at - 4, f.half + 5, { y: f.roadY(f.at) - 0.55, face: 'along' });
+      // the keeper's flag stick, planted: the flock stays about it
+      f.build((b) => { b.beam(V(0.12, 1.05, 0.3), V(0.6, 3.1, 1.4), 0.03, 'wood#a8884a'); b.quad(V(0.6, 3.1, 1.4), V(0.6, 2.75, 1.4), V(1.1, 2.8, 1.7), V(1.1, 3.05, 1.7), 'fabric#c8301a', { double: true }); }, f.at - 4, f.half + 5, { y: f.roadY(f.at) - 0.55, face: 'along' });
       return river(f, list);
     },
     lotuspond(f) {
@@ -1976,14 +2024,18 @@ function guilinInit(assets, kit) {
       f.put('gl_pavilion', f.at + 30, -(f.half + 29), { y: f.roadY(f.at) - 0.4, face: 'road' });
     },
     ricedrying(f) {
-      // harvested grain spread on the roadside in long golden mats and raked by hand
+      // harvested grain spread on the roadside in long golden mats, the wooden rakes left lying
       f.build((b) => {
         const r = kit.rng(345);
         for (let i = 0; i < 6; i++) {
           b.box(-13 + i * 4.4, -0.6, -1.3, -9.2 + i * 4.4, 0.02, 1.3, 'thatch#e8b83a');
-          for (let k = 0; k < 60; k++) { const x = -12.8 + i * 4.4 + r() * 3.4, z = -1.1 + r() * 2.2; b.blade(V(x, 0.03, z), V(x + 0.2, 0.03, z + 0.03), V(x + 0.1, 0.06, z + 0.09), 'leaf#f4d45a'); }
+          for (let k = 0; k < 90; k++) { const x = -12.8 + i * 4.4 + r() * 3.4, z = -1.1 + r() * 2.2; b.blade(V(x, 0.03, z), V(x + 0.2, 0.03, z + 0.03), V(x + 0.1, 0.06, z + 0.09), r() < 0.5 ? 'leaf#f4d45a' : 'leaf#c89c2c'); }
         }
-        for (const [x, c] of [[-6, '#8a3a32'], [7, '#3a5a7a']]) { person(b, r, x, 0.02, 0, { hat: 'cone', arms: 'hold', top: c, pose: 'walk' }, 1.3); b.beam(V(x + 0.3, 0.95, 0.1), V(x + 1.6, 0.06, 0.1), 0.04, 'wood#8a6a40'); b.box(x + 1.5, 0.02, -0.25, x + 1.7, 0.16, 0.45, 'wood#8a6a40'); }
+        for (const x of [-6, 7]) {
+          b.beam(V(x + 0.3, 0.3, 1.5), V(x + 1.6, 0.06, 0.1), 0.04, 'wood#8a6a40');
+          b.box(x + 1.5, 0.02, -0.25, x + 1.7, 0.16, 0.45, 'wood#8a6a40');
+        }
+        for (const x of [-12.5, 11.5]) b.lathe(x, 0, 1.6, [[0.3, 0], [0.42, 0.3], [0.4, 0.62], [0.2, 0.78], [0.26, 0.86]], 'fabric#d8cca8', { seg: 10 });
       }, f.at, f.half + 3.4, { face: 'road', y: f.roadY(f.at) - 0.22 });
     },
     pomeloorchard(f) {
@@ -1997,7 +2049,6 @@ function guilinInit(assets, kit) {
         const r = kit.rng(346);
         stallFrame(b, r, { cloth: '#c8961a', goods: ['#e8cc3a', '#d8bc1e', '#c8c83a'], board: names.pomelo });
         for (let i = 0; i < 22; i++) ball(b, -1.9 + (i % 5) * 0.24, 0.14 + Math.floor(i / 10) * 0.22, 0.7 + Math.floor((i % 10) / 5) * 0.24, 0.13, 'paint#e4cc32', { seg: 8, steps: 5 });
-        person(b, r, 0.3, 0, -1.1, { top: '#8a3a32', hat: 'cone', arms: 'hold' });
       }, f.at, f.half + 2.7, { face: 'road', y: f.roadY(f.at) - 0.18 });
     },
     yulongbridge(f) {
@@ -2010,7 +2061,7 @@ function guilinInit(assets, kit) {
         const r = kit.rng(347);
         for (let i = 0; i < 16; i++) { const a = r() * TAU; b.quad(V(Math.cos(a) * 1.9, 2.4, Math.sin(a) * 1.9), V(Math.cos(a + 0.16) * 1.9, 2.4, Math.sin(a + 0.16) * 1.9), V(Math.cos(a + 0.16) * 1.95, 1.5, Math.sin(a + 0.16) * 1.95), V(Math.cos(a) * 1.95, 1.5, Math.sin(a) * 1.95), 'fabric#c8241a', { double: true }); }
         b.lathe(0, -0.6, 0, [[4.6, 0], [4.6, 0.9], [4.2, 0.95]], 'stone#a8a090', { seg: 18 });
-        for (let i = 0; i < 5; i++) person(b, r, 3.6 + r() * 2, 0.0, -4 + i * 2, { pose: i % 2 ? 'sit' : 'stand' }, -1.6);
+        for (let i = 0; i < 3; i++) { const z = -3.4 + i * 3; b.box(5.4, 0.42, z - 0.8, 5.9, 0.52, z + 0.8, 'stone#b4ae9e', { bottom: true }); for (const k of [-0.6, 0.6]) b.box(5.45, -0.2, z + k - 0.1, 5.85, 0.42, z + k + 0.1, 'stone#8e887a'); }
       }, f.at, -(f.half + 14), { y: f.roadY(f.at) - 0.2 });
       ring.geometry.userData.sprouts = [{ at: V(0, -0.4, 0), species: 'banyan', h: 15 }];
     },
@@ -2047,25 +2098,33 @@ function guilinInit(assets, kit) {
       f.build((b) => {
         const r = kit.rng(348 + (o.kind || 0));
         stallFrame(b, r, st);
-        person(b, r, -0.4, 0, -1.1, { top: '#8a2a24', arms: 'hold' });
-        person(b, r, 0.9, 0, 1.4, { pose: 'stand' }, Math.PI);
-        for (const x of [2.1, 2.9]) { b.cyl(x, 0, 0.3, 0.17, 0.17, 0.42, 'wood#8a6038', { seg: 8 }); person(b, r, x, -0.05, 0.3, { pose: 'sit', arms: 'hold' }, -0.3); }
+        for (const x of [1.9, 3.1]) b.cyl(x, 0, 0.95, 0.17, 0.17, 0.42, 'wood#8a6038', { seg: 8 });
         b.cyl(2.5, 0, 0.95, 0.05, 0.05, 0.7, 'wood#6a4a30', { seg: 6 }).cyl(2.5, 0.7, 0.95, 0.4, 0.4, 0.05, 'wood#9a7448', { seg: 12 });
         if (o.kind === 1) for (let i = 0; i < 6; i++) { const x = -1 + i * 0.4; for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI, c = ((k + 1) / 9) * Math.PI; b.blade(V(x, 1.25, 0.66), V(x + Math.cos(a) * 0.22, 1.25 + Math.sin(a) * 0.22, 0.66), V(x + Math.cos(c) * 0.22, 1.25 + Math.sin(c) * 0.22, 0.66), k % 2 ? 'fabric#e8e0cc' : ['fabric#c8341a', 'fabric#2a5a8a'][i % 2]); } }
       }, f.at, f.half + 2.3, { face: 'road', y: f.roadY(f.at) + 0.08 });
     },
-    erhu(f) {
+    teatable(f) {
+      // a pavement tea stall: the big kettle, a bamboo table and stools, sweet-osmanthus tea
       f.build((b) => {
-        const r = kit.rng(349);
-        b.cyl(0, 0, 0, 0.22, 0.22, 0.45, 'wood#7a5030', { seg: 9 });
-        person(b, r, 0, -0.02, 0, { pose: 'sit', arms: 'hold', top: '#23384a', hair: '#c8c4bc', skin: '#b88054' });
-        b.cyl(0.12, 0.55, 0.3, 0.09, 0.09, 0.18, 'wood#4a2010', { seg: 8 }).beam(V(0.12, 0.7, 0.3), V(0.06, 1.55, 0.2), 0.035, 'wood#4a2010').beam(V(-0.3, 0.75, 0.42), V(0.4, 0.85, 0.36), 0.012, 'wood#c8a060');
-        for (let i = 0; i < 4; i++) person(b, r, -1.8 + i * 1.2 + (i > 1 ? 0.6 : 0), 0, 2 + r() * 0.5, {}, Math.PI + (r() - 0.5) * 0.7);
-      }, f.at, f.half + 2.2, { face: 'road', y: f.roadY(f.at) + 0.08 });
+        b.cyl(-1.5, 0, 0.1, 0.3, 0.34, 0.62, 'brick#a86a4a', { seg: 12 });
+        ball(b, -1.5, 0.62, 0.1, 0.12, { l: 'paint', c: '#ff8a2a', glow: 2 }, { seg: 6, steps: 3, sy: 0.4 });
+        b.lathe(-1.5, 0.66, 0.1, [[0.22, 0], [0.3, 0.14], [0.26, 0.34], [0.1, 0.42], [0.03, 0.48]], 'metal#9aa0a4', { seg: 14 });
+        b.beam(V(-1.25, 0.82, 0.1), V(-0.98, 1.06, 0.1), 0.05, 'metal#9aa0a4');
+        b.box(-0.55, 0.62, -0.4, 0.55, 0.68, 0.4, 'thatch#c8a86a', { bottom: true });
+        for (const x of [-0.48, 0.48]) for (const z of [-0.33, 0.33]) b.beam(V(x, 0, z), V(x, 0.62, z), 0.05, 'thatch#a8884a');
+        b.lathe(0.1, 0.68, 0, [[0.07, 0], [0.13, 0.07], [0.09, 0.15], [0.03, 0.18]], 'paint#8a4a2a', { seg: 12 });
+        for (let i = 0; i < 4; i++) b.cyl(-0.3 + (i % 2) * 0.62, 0.68, -0.2 + Math.floor(i / 2) * 0.4, 0.035, 0.05, 0.06, 'paint#f0ece0', { seg: 8 });
+        for (const [x, z] of [[-0.9, 0.1], [0.95, 0.15], [0.1, 0.8]]) b.cyl(x, 0, z, 0.17, 0.17, 0.36, 'thatch#b89858', { seg: 9 });
+        for (const x of [1.5, 1.85]) b.lathe(x, 0, -0.35, [[0.1, 0], [0.16, 0.2], [0.14, 0.34], [0.09, 0.4]], 'paint#5a3420', { seg: 10 });
+        b.beam(V(1.7, 0, -0.55), V(1.7, 2.2, -0.55), 0.06, 'wood#6a4a30');
+        b.sign(names.tea, 1.7, 2.0, -0.5, { width: 1.5 });
+      }, f.at, f.half + 2.3, { face: 'road', y: f.roadY(f.at) + 0.08 });
+      f.put('gl_osmanthus', f.at + 3.2, f.half + 2.6, { y: f.roadY(f.at) - 0.05, scale: 0.55 });
     },
-    cyclists(f) {
-      const list = Array.from({ length: 6 }, (_, i) => ({ part: 'gl_bike', s: f.at + i * 3.4, d: f.half + 2.1 + (i % 2) * 0.6, y: f.roadY(f.at) - 0.3, rot: 0, step: (t, m, home) => { m.position.z = home.z - ((t * 3.2) % 60); } }));
-      return river(f, list);
+    bikerack(f) {
+      // a row of hire bicycles waiting for the ride out among the peaks
+      for (let i = 0; i < 9; i++) f.put('gl_bike', f.at + i * 1.15, f.half + 2.6, { y: f.roadY(f.at + i * 1.15) - 0.28, rot: f.heading(f.at) + Math.PI / 2 + (hash(i) - 0.5) * 0.12 });
+      f.build((b) => { for (const x of [-0.9, 0.9]) b.beam(V(x, 0, 0), V(x, 2.0, 0), 0.08, 'wood#6a4a30'); b.sign(names.hire, 0, 1.8, 0.07, { width: 2.0 }); }, f.at - 2.5, f.half + 2.4, { face: 'driver', y: f.roadY(f.at) - 0.3 });
     },
     moonhill(f) {
       f.put('gl_moonarch', f.at, 178, { y: f.roadY(f.at) - 6, rot: -Math.PI / 2 - 0.38 });
@@ -2080,11 +2139,20 @@ function guilinInit(assets, kit) {
   P.add('pavilion', (b) => gwPavilion(b, { tile: 'darktile#5a7a62', col: 'wood#a8281a' }));
   P.add('lotus', (b) => lotus(b, kit.rng(361), {}));
   P.add('bike', (b) => {
-    const r = kit.rng(362);
     wheelAt(b, 0, -0.55, 0.34, { w: 0.045 }); wheelAt(b, 0, 0.55, 0.34, { w: 0.045 });
     for (const [a, c] of [[V(0, 0.34, -0.55), V(0, 0.92, -0.4)], [V(0, 0.34, 0.55), V(0, 0.85, 0.2)], [V(0, 0.36, 0.05), V(0, 0.85, 0.2)], [V(0, 0.36, 0.05), V(0, 0.92, -0.4)], [V(0, 0.85, 0.2), V(0, 0.88, -0.4)], [V(-0.25, 1.0, -0.4), V(0.25, 1.0, -0.4)]]) b.beam(a, c, 0.035, 'paint#c8641a');
-    person(b, r, 0, 0.12, 0.2, { pose: 'sit', arms: 'out', hat: 'cap', top: '#e8e4da' }, Math.PI);
-    b.box(-0.2, 0.78, 0.45, 0.2, 1.02, 0.72, 'thatch#a8844a');
+    b.box(-0.07, 0.87, 0.12, 0.07, 0.93, 0.36, 'fabric#1c1c20');
+    b.box(-0.2, 0.86, -0.7, 0.2, 1.06, -0.46, 'thatch#a8844a');
+  });
+  P.add('thresher', (b) => {
+    const r = kit.rng(363);
+    for (const [x0, z0, x1, z1] of [[-0.8, -0.8, 0.8, -0.72], [-0.8, 0.72, 0.8, 0.8], [-0.8, -0.72, -0.72, 0.72], [0.72, -0.72, 0.8, 0.72]]) b.box(x0, 0.1, z0, x1, 0.78, z1, 'wood#8a6a40');
+    b.box(-0.8, 0.02, -0.8, 0.8, 0.1, 0.8, 'wood#6a5030');
+    b.box(-0.6, 0.1, -0.6, 0.6, 0.45, 0.6, 'thatch#e0b83c');
+    for (let k = 0; k < 7; k++) {
+      const x = 1.2 + (k % 3) * 0.5 + r() * 0.2, z = -0.7 + Math.floor(k / 3) * 0.6;
+      b.lathe(x, 0, z, [[0.24, 0], [0.09, 0.42], [0.07, 0.55], [0.2, 0.86], [0.01, 0.92]], k % 2 ? 'thatch#d8b044' : 'thatch#c89c38', { seg: 9 });
+    }
   });
 
   return {
@@ -2134,7 +2202,7 @@ const GUILIN = {
     yellowcloth: 'Bãi Hoàng Bố: cảnh in trên tờ 20 tệ',
     buffalo: 'Trâu nước cày ruộng ở Quảng Tây',
     harvest: 'Mùa gặt lúa tháng mười, rơm đụn giữa đồng',
-    ducks: 'Người chăn vịt lùa đàn trên bờ ruộng',
+    ducks: 'Đàn vịt thả đồng quanh cây sào treo cờ của người chăn',
     lotuspond: 'Ao sen và đình ngắm cảnh ở làng quê Quảng Tây',
     ricedrying: 'Phơi thóc vàng ngay mép đường làng sau vụ gặt',
     pomeloorchard: 'Vườn bưởi Sa Điền của Dương Sóc chín vào mùa thu',
@@ -2144,8 +2212,8 @@ const GUILIN = {
     waterwheel: 'Guồng nước tre đưa nước lên ruộng ở Quảng Tây',
     archway: 'Cổng gỗ đầu Phố Tây Dương Sóc',
     streetlife: 'Bún Quế Lâm và quạt thư pháp, nghề và món của địa phương',
-    erhu: 'Nhạc công già kéo đàn nhị trên phố cổ',
-    cyclists: 'Đạp xe giữa núi đá là thú du ngoạn nổi tiếng ở Dương Sóc',
+    teatable: 'Sạp trà hoa quế trên phố, hương vị của Quế Lâm mùa thu',
+    bikerack: 'Thuê xe đạp dạo giữa núi đá là thú du ngoạn nổi tiếng ở Dương Sóc',
     moonhill: 'Núi Mặt Trăng (Nguyệt Lượng Sơn) với vòm đá tròn xuyên núi',
     birds: 'Cò trắng kiếm ăn trên ruộng và bãi sông',
   },
@@ -2236,11 +2304,11 @@ const GUILIN = {
       { at: 3520, span: 34, kind: 'waterwheel', name: 'Guồng nước tre', clear: [6, 24] },
       { at: 3760, kind: 'archway', name: 'Cổng Phố Tây' },
       { at: 3930, span: 8, kind: 'streetlife', name: 'Quán bún Quế Lâm', params: { kind: 0 }, clear: [3, 8] },
-      { at: 4120, span: 8, kind: 'erhu', name: 'Tiếng đàn nhị', clear: [3, 8] },
+      { at: 4120, span: 8, kind: 'teatable', name: 'Trà hoa quế', clear: [3, 8] },
       { at: 4320, span: 8, kind: 'streetlife', name: 'Hàng quạt thư pháp', params: { kind: 1 }, clear: [3, 8] },
       { at: 4530, span: 8, kind: 'streetlife', name: 'Quán đêm Phố Tây', params: { kind: 0 }, clear: [3, 8] },
       { at: 4700, span: 8, kind: 'pomelostall', name: 'Bưởi Sa Điền', clear: [3, 8] },
-      { at: 4960, span: 30, kind: 'cyclists', name: 'Đoàn xe đạp', clear: [3, 7] },
+      { at: 4960, span: 12, kind: 'bikerack', name: 'Bãi xe đạp cho thuê', clear: [3, 7] },
       { at: 5150, span: 8, kind: 'pomelostall', name: 'Sạp bưởi ven đường', clear: [3, 8] },
       { at: 5330, span: 16, kind: 'yellowcloth', name: 'Đài ngắm Núi Mặt Trăng', clear: [-12, -3] },
       { at: 5520, kind: 'moonhill', name: 'Núi Mặt Trăng', lead: 1300, trail: 300, clear: [30, 140] },
@@ -2536,6 +2604,8 @@ function shanghaiInit(assets, kit) {
     flower: board('鲜花', { w: 1.8, h: 0.48, bg: '#5a2440' }),
     bike: board('修车 · 打气', { w: 2.0, h: 0.46, bg: '#e8e2d0', fg: '#1c3a6a' }),
     pier: board('十六铺码头', { w: 3.6, h: 0.7, bg: '#14355a', fg: '#ffffff', lit: 0.8 }),
+    gym: board('社区健身苑', { w: 1.7, h: 0.45, bg: '#1f5fae', fg: '#ffffff', lit: 0.2 }),
+    potato: board('烤红薯', { w: 1.3, h: 0.45, bg: '#8a1a14' }),
     ferry: board('轮渡站', { w: 2.4, h: 0.6, bg: '#14355a', fg: '#ffffff', lit: 0.8 }),
   };
   const neon = [vboard('老字号', { bg: '#a01814' }), vboard('生煎馒头', { bg: '#14355a' }), vboard('旗袍定制', { bg: '#5a1440' })];
@@ -2681,17 +2751,16 @@ function shanghaiInit(assets, kit) {
     }
   };
 
-  const shoppers = (b, r, n, x0, x1, z, o = {}) => { for (let i = 0; i < n; i++) person(b, r, x0 + ((x1 - x0) * (i + r() * 0.6)) / n, o.y || 0, z + (r() - 0.5) * (o.dz ?? 1), { pose: o.pose || (r() < 0.5 ? 'walk' : 'stand'), ...o }, o.ry ?? (r() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (r() - 0.5) * 0.5); };
-  const stallAt = (f, s, d, seed, opts, extra) => f.build((b) => { const r = kit.rng(seed); stallFrame(b, r, opts); person(b, r, 0.3, 0, -1.1, { arms: 'hold' }); extra?.(b, r); }, s, d, { face: 'road', y: f.roadY(s) - 0.05 });
+  const stallAt = (f, s, d, seed, opts, extra) => f.build((b) => { const r = kit.rng(seed); stallFrame(b, r, opts); extra?.(b, r); }, s, d, { face: 'road', y: f.roadY(s) - 0.05 });
   const events = {
     planetunnel(f) {
-      f.build((b) => { bench(b); person(b, kit.rng(351), 0.2, 0, 0.05, { pose: 'sit', top: '#3a5a7a' }); }, f.at + 40, f.half + 2.6, { face: 'road', y: f.roadY(f.at + 40) - 0.02 });
+      for (const ds of [14, 40, 66]) f.build((b) => bench(b), f.at + ds, f.half + 2.9, { face: 'road', y: f.roadY(f.at + ds) - 0.02 });
     },
     bikerepair(f) {
       f.build((b) => {
         const r = kit.rng(352);
         for (const x of [-1.4, 0.2]) { wheelAt(b, x - 0.5, 0, 0.32, { w: 0.04 }); wheelAt(b, x + 0.5, 0, 0.32, { w: 0.04 }); for (const [a, c] of [[V(x - 0.5, 0.32, 0), V(x - 0.2, 0.85, 0)], [V(x + 0.5, 0.32, 0), V(x + 0.3, 0.9, 0)], [V(x - 0.2, 0.8, 0), V(x + 0.3, 0.8, 0)], [V(x, 0.35, 0), V(x - 0.2, 0.85, 0)], [V(x, 0.35, 0), V(x + 0.3, 0.85, 0)]]) b.beam(a, c, 0.04, x < 0 ? 'paint#2a5a3a' : 'paint#1c1c20'); }
-        person(b, r, 1.6, 0, 0.6, { pose: 'crouch', top: '#2a4a7a', arms: 'hold', hat: 'cap' }, -1.9);
+        b.cyl(1.6, 0, 0.5, 0.17, 0.2, 0.3, 'wood#8a6038', { seg: 9 });
         b.box(2.1, 0, -0.3, 2.8, 0.4, 0.3, 'metal#8a3a2a');
         b.beam(V(3.1, 0, 0), V(3.1, 1.9, 0), 0.07, 'wood#6a4a30');
         b.sign(names.bike, 3.1, 1.95, 0.05, { width: 1.5 });
@@ -2703,7 +2772,7 @@ function shanghaiInit(assets, kit) {
         for (let i = 0; i < 4; i++) {
           const x = -4 + i * 2.7;
           b.cyl(x, 0, 0, 0.04, 0.04, 0.72, 'metal#3a3c40', { seg: 6 }).cyl(x, 0.72, 0, 0.38, 0.38, 0.04, 'marble', { seg: 14 });
-          for (const s of [-1, 1]) { b.box(x + s * 0.68 - 0.2, 0.42, -0.2, x + s * 0.68 + 0.2, 0.47, 0.2, 'wood#8a5c34', { bottom: true }); for (const dz of [-0.16, 0.16]) b.beam(V(x + s * 0.68, 0, dz), V(x + s * 0.68, 0.42, dz), 0.035, 'metal#3a3c40'); if (r() < 0.75) person(b, r, x + s * 0.68, -0.04, 0, { pose: 'sit', arms: 'hold' }, -s * Math.PI / 2); }
+          for (const s of [-1, 1]) { b.box(x + s * 0.68 - 0.2, 0.42, -0.2, x + s * 0.68 + 0.2, 0.47, 0.2, 'wood#8a5c34', { bottom: true }); for (const dz of [-0.16, 0.16]) b.beam(V(x + s * 0.68, 0, dz), V(x + s * 0.68, 0.42, dz), 0.035, 'metal#3a3c40'); }
           if (i % 2 === 0) { b.cyl(x, 0.76, 0, 0.03, 0.03, 1.7, 'metal#8a8e94', { seg: 6 }); b.lathe(x, 2.3, 0, [[1.3, 0], [0.8, 0.28], [0.02, 0.42]], 'fabric#2a5a48', { seg: 10, flat: true }); }
         }
         b.sign(names.cafe, 0, 3.1, -0.9, { width: 2.6 }); for (const x of [-1.2, 1.2]) b.beam(V(x, 0, -0.95), V(x, 3, -0.95), 0.07, 'metal#2a2c30');
@@ -2712,7 +2781,6 @@ function shanghaiInit(assets, kit) {
     wukang(f) {
       // the prow of the flatiron points back up the road at the arriving car
       f.build((b) => shWukang(b), f.at + 26, f.half + 15.5, { rot: f.heading(f.at) - Math.PI / 2 - 0.12, y: f.roadY(f.at) - 0.15 });
-      f.build((b) => shoppers(b, kit.rng(354), 7, -8, 8, 0, { dz: 1.4 }), f.at + 6, f.half + 2.4, { face: 'road', y: f.roadY(f.at) - 0.05 });
     },
     florist(f) {
       stallAt(f, f.at, f.half + 2.4, 355, { cloth: '#5a2440', goods: ['#e8405a', '#f4b0c4', '#f4f0e8'], board: names.flower }, (b, r) => {
@@ -2732,13 +2800,25 @@ function shanghaiInit(assets, kit) {
         b.cyl(0, 34.5, 0, 0.14, 0.07, 6, 'metal#c8c8c8', { seg: 6 });
       }, f.at, -(f.half + 14), { face: 'road', y: f.roadY(f.at) - 0.1 });
     },
-    squaredance(f) {
+    gymcorner(f) {
+      // the neighbourhood fitness corner: painted steel walkers, twisters and bars on a rubber mat
       f.build((b) => {
-        const r = kit.rng(356);
-        b.box(-8, -1.4, -3.4, 8, 0.02, 3.4, 'paving#b4aca0');
-        for (let i = 0; i < 14; i++) person(b, r, -6 + (i % 7) * 1.9 + (i > 6 ? 0.6 : 0), 0.02, i > 6 ? -1.3 : 1.1, { arms: i % 2 ? 'out' : 'up', top: ['#c8241a', '#e8407a', '#c8241a', '#e8e4da'][i % 4], legs: '#22242a', pose: 'walk' }, 0.1 * Math.sin(i));
-        b.box(6.6, 0, -0.3, 7.3, 0.8, 0.3, 'paint#22242a'); for (const y of [0.25, 0.6]) b.cyl(6.95, y - 0.14, 0.3, 0.14, 0.14, 0.04, 'metal#8a8e94', { seg: 10 });
-      }, f.at + 8, -(f.half + 6), { face: 'road', y: f.roadY(f.at) - 0.03 });
+        b.box(-8, -1.4, -3.4, 8, 0.02, 3.4, 'paving#a8786a');
+        const blue = 'paint#1f5fae', yellow = 'paint#e8b414';
+        const post = (x, z, h, m = blue) => b.cyl(x, 0, z, 0.07, 0.07, h, m, { seg: 8 });
+        // air walkers
+        for (const x of [-6, -4]) { post(x, -0.6, 1.3); post(x, 0.6, 1.3); b.beam(V(x, 1.3, -0.6), V(x, 1.3, 0.6), 0.07, blue); for (const z of [-0.25, 0.25]) { b.beam(V(x, 1.3, z), V(x + z, 0.32, z), 0.05, yellow); b.box(x + z - 0.22, 0.26, z - 0.1, x + z + 0.22, 0.32, z + 0.1, yellow); } }
+        // waist twisters
+        for (let i = 0; i < 3; i++) { const a = i * 2.09, x = -0.6 + Math.cos(a) * 0.9, z = Math.sin(a) * 0.9; b.cyl(x, 0.06, z, 0.3, 0.3, 0.08, yellow, { seg: 16 }); b.beam(V(-0.6, 1.25, 0), V(x, 1.2, z), 0.05, blue); }
+        post(-0.6, 0, 1.35);
+        // parallel bars and the big arm wheels
+        for (const z of [-0.35, 0.35]) { post(2.2, z, 1.15, yellow); post(4.2, z, 1.15, yellow); b.beam(V(2.0, 1.15, z), V(4.4, 1.15, z), 0.08, blue); }
+        post(5.8, 0, 1.9);
+        for (const s of [-1, 1]) for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, c = ((i + 1) / 16) * TAU; b.beam(V(5.8 + s * 0.6 + Math.cos(a) * 0.45, 1.4 + Math.sin(a) * 0.45, 0.1), V(5.8 + s * 0.6 + Math.cos(c) * 0.45, 1.4 + Math.sin(c) * 0.45, 0.1), 0.05, yellow); }
+        b.beam(V(-7.4, 0, 2.6), V(-7.4, 1.9, 2.6), 0.07, 'metal#3a4248');
+        b.sign(names.gym, -7.4, 2.05, 2.64, { width: 1.7 });
+        bench(b);
+      }, f.at + 8, -(f.half + 6.4), { face: 'road', y: f.roadY(f.at) - 0.03 });
     },
     lanegate(f) {
       for (const side of [-1, 1]) f.put('sh_lanegate', f.at, side * (f.half + 3.4), { face: 'road', y: f.roadY(f.at) - 0.1 });
@@ -2750,8 +2830,6 @@ function shanghaiInit(assets, kit) {
           b.cyl(x, 0, 0.1, 0.3, 0.3, 0.82, 'metal#8a8e94', { seg: 12 });
           for (let i = 0; i < n; i++) { b.cyl(x, 0.84 + i * 0.13, 0.1, 0.31, 0.31, 0.1, 'thatch#c8a86a', { seg: 14 }); b.cyl(x, 0.94 + i * 0.13, 0.1, 0.32, 0.32, 0.025, 'wood#8a6a3c', { seg: 14 }); }
         }
-        person(b, r, -2.2, 0, -0.7, { top: '#e8e4da', arms: 'hold', hat: 'cap', hatColor: '#f4f2ea' });
-        shoppers(b, r, 3, -1.5, 1.5, 1.3, { ry: Math.PI, pose: 'stand' });
       });
     },
     laundrylane(f) {
@@ -2759,7 +2837,7 @@ function shanghaiInit(assets, kit) {
         const s = f.at + k * 16, y = f.roadY(s) + 6.6;
         for (const side of [-1, 1]) f.cable([s, side * (f.half + 0.6), y], [s, side * (f.half + 3), y - 0.3], { sag: 0.05, radius: 0.02 });
       }
-      f.build((b) => { const r = kit.rng(358); b.cyl(0, 0.48, 0, 0.45, 0.45, 0.05, 'wood#8a6038', { seg: 12 }).cyl(0, 0, 0, 0.05, 0.05, 0.48, 'wood#5a4028', { seg: 6 }); for (const s of [-1, 1]) person(b, r, s * 0.75, -0.04, 0, { pose: 'sit', arms: 'hold', hair: '#c4c0b8' }, -s * Math.PI / 2); person(b, r, 0, 0, -0.95, { pose: 'stand', hair: '#b8b4ac' }); }, f.at + 24, f.half + 2.2, { face: 'road', y: f.roadY(f.at + 24) - 0.05 });
+      f.build((b) => { const r = kit.rng(358); b.cyl(0, 0.48, 0, 0.45, 0.45, 0.05, 'wood#8a6038', { seg: 12 }).cyl(0, 0, 0, 0.05, 0.05, 0.48, 'wood#5a4028', { seg: 6 }); for (const s of [-1, 1]) b.box(s * 0.75 - 0.18, 0.36, -0.18, s * 0.75 + 0.18, 0.42, 0.18, 'wood#8a6038', { bottom: true }).box(s * 0.75 - 0.14, 0, -0.14, s * 0.75 + 0.14, 0.36, 0.14, 'thatch#b89858'); for (let i = 0; i < 4; i++) b.cyl(-0.18 + (i % 2) * 0.36, 0.53, -0.14 + Math.floor(i / 2) * 0.28, 0.035, 0.05, 0.08, 'paint#f0ece0', { seg: 8 }); }, f.at + 24, f.half + 2.2, { face: 'road', y: f.roadY(f.at + 24) - 0.05 });
     },
     chess(f) {
       f.build((b) => {
@@ -2768,12 +2846,12 @@ function shanghaiInit(assets, kit) {
           b.box(x - 0.45, 0.55, -0.45, x + 0.45, 0.62, 0.45, 'wood#c8a06a', { bottom: true });
           b.beam(V(x, 0, 0), V(x, 0.55, 0), 0.09, 'wood#6a4a30');
           for (let i = 0; i < 20; i++) b.cyl(x - 0.34 + (i % 5) * 0.17, 0.62, -0.3 + Math.floor(i / 5) * 0.2, 0.05, 0.05, 0.03, i % 2 ? 'paint#a81e14' : 'paint#1c1c1c', { seg: 7 });
-          for (const s of [-1, 1]) person(b, r, x + s * 0.72, -0.05, 0, { pose: 'sit', arms: 'hold', hair: '#b4b0a8', top: pick(r, ['#2a3a4a', '#4a4a3a', '#5a2a2a']) }, -s * Math.PI / 2);
-          shoppers(b, r, 3, x - 1, x + 1, 0.9, { ry: Math.PI, pose: 'stand' });
+          for (const s of [-1, 1]) b.cyl(x + s * 0.78, 0, (r() - 0.5) * 0.2, 0.16, 0.2, 0.42, 'thatch#b89858', { seg: 10 });
+          b.lathe(x + 0.75, 0, 0.55, [[0.07, 0], [0.08, 0.22], [0.05, 0.28], [0.06, 0.32]], 'paint#8a2a1c', { seg: 10 });
         }
       }, f.at, f.half + 2.6, { face: 'road', y: f.roadY(f.at) - 0.05 });
     },
-    fruitstand(f) { stallAt(f, f.at, f.half + 2.3, 360, { cloth: '#1f5a2a', goods: ['#e8821a', '#c8241a', '#d8c41e', '#6a9a2a'], board: shops[2] }, (b, r) => shoppers(b, r, 2, -0.8, 0.8, 1.25, { ry: Math.PI, pose: 'stand' })); },
+    fruitstand(f) { stallAt(f, f.at, f.half + 2.3, 360, { cloth: '#1f5a2a', goods: ['#e8821a', '#c8241a', '#d8c41e', '#6a9a2a'], board: shops[2] }); },
     broadway(f) {
       // the stepped brick apartment tower that guards the north end of the bridge
       f.build((b) => {
@@ -2794,7 +2872,7 @@ function shanghaiInit(assets, kit) {
     },
     bundpark(f) {
       for (let i = 0; i < 12; i++) { const s = f.at + i * 8; f.put('sh_camphor', s, -(f.half + 8.5), { y: f.roadY(s) + 1.9, rot: f.rnd() * 6, scale: 0.75 }); }
-      f.build((b) => shoppers(b, kit.rng(361), 12, -18, 18, 0, { dz: 2.5 }), f.at + 40, -(f.half + 10), { face: 'road', y: f.roadY(f.at + 40) + 2 });
+      for (const ds of [18, 34, 50, 66]) f.build((b) => bench(b), f.at + ds, -(f.half + 9), { face: 'road', y: f.roadY(f.at + ds) + 2 });
     },
     pudong(f) {
       f.put('sh_pearl', f.at - 260, -485, { y: 0 });
@@ -2810,8 +2888,25 @@ function shanghaiInit(assets, kit) {
     customs(f) { f.put('sh_customs', f.at, f.half + 15.5, { face: 'road', y: f.roadY(f.at) - 0.1 }); },
     domebank(f) { f.put('sh_bank0', f.at, f.half + 13.5, { face: 'road', y: f.roadY(f.at) - 0.1, scale: [1.35, 1.15, 1] }); },
     greencap(f) { f.put('sh_bank1', f.at, f.half + 13.5, { face: 'road', y: f.roadY(f.at) - 0.1, scale: [1.1, 1.2, 1] }); },
-    promenade(f) {
-      for (let k = 0; k < 4; k++) f.build((b) => shoppers(b, kit.rng(362 + k), 8, -11, 11, 0, { dz: 3 }), f.at + k * 26, -(f.half + 9), { face: 'road', y: f.roadY(f.at + k * 26) + 2 });
+    signaltower(f) {
+      // the Bund's old weather signal tower (1907): a tall banded mast house over the river walk
+      f.build((b) => {
+        const cream = { l: 'plaster', c: '#e8dcbc', glow: 0.42 }, red = { l: 'brick', c: '#c0584a', glow: 0.3 }, trim = { l: 'stone', c: '#f0e8d4', glow: 0.55 };
+        b.cyl(0, -0.4, 0, 3.9, 3.9, 0.9, 'stone#a8a294', { seg: 16 });
+        b.cyl(0, 0.5, 0, 3.0, 2.85, 3.6, cream, { seg: 20 });
+        b.cyl(0, 4.1, 0, 3.3, 3.3, 0.35, trim, { seg: 20 });
+        let y = 4.45;
+        for (let i = 0; i < 16; i++) { const r = 2.05 - i * 0.028; b.cyl(0, y, 0, r - 0.028, r, i % 3 === 2 ? 0.5 : 1.25, i % 3 === 2 ? red : cream, { seg: 20 }); y += i % 3 === 2 ? 0.5 : 1.25; }
+        for (let k = 0; k < 4; k++) b.at(0, 0, 0, (k * Math.PI) / 2, () => { for (const wy of [1.3, 6.2, 10.6, 15]) { const z = wy < 4 ? 3.0 : 2.05 - (wy - 4) * 0.028; b.quad(V(-0.42, wy, z), V(0.42, wy, z), V(0.42, wy + 1.4, z - 0.02), V(-0.42, wy + 1.4, z - 0.02), { l: 'archwindow', c: '#d8c090' }); } });
+        const gallery = (gy, r) => { b.cyl(0, gy, 0, r, r, 0.3, trim, { seg: 20 }); for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU, c = ((i + 1) / 24) * TAU; b.beam(V(Math.cos(a) * r, gy + 0.3, Math.sin(a) * r), V(Math.cos(a) * r, gy + 1.25, Math.sin(a) * r), 0.07, 'metal#2a2c30'); b.beam(V(Math.cos(a) * r, gy + 1.25, Math.sin(a) * r), V(Math.cos(c) * r, gy + 1.25, Math.sin(c) * r), 0.07, 'metal#2a2c30'); } };
+        gallery(y, 2.55);
+        b.cyl(0, y + 0.3, 0, 1.3, 1.3, 3.0, cream, { seg: 14 });
+        gallery(y + 3.3, 1.75);
+        b.dome(0, y + 3.6, 0, 1.35, { l: 'metal', c: '#8a9a90', glow: 0.2 }, { h: 1.3, seg: 14, steps: 5 });
+        b.cyl(0, y + 4.8, 0, 0.1, 0.06, 7, 'metal#c8c8c8', { seg: 6 });
+        b.beam(V(-2.4, y + 9.2, 0), V(2.4, y + 9.2, 0), 0.09, 'metal#c8c8c8');
+        ball(b, 1.6, y + 8.5, 0, 0.38, 'paint#b8241a', { seg: 10, steps: 6 });
+      }, f.at, -(f.half + 9), { y: f.roadY(f.at) + 1.95 });
     },
     cruises(f) {
       return movers(f, P.parts, [0, 1, 2].map((i) => ({ part: 'sh_cruise', s: f.at + i * 90, d: -(60 + i * 55), y: -0.4, rot: i % 2 ? -Math.PI / 2 : Math.PI / 2, step: cruise(120, 3.2, i / 3) })));
@@ -2827,22 +2922,29 @@ function shanghaiInit(assets, kit) {
         b.box(-14.5, 4.3, -5.5, 14.5, 4.8, 5.5, 'metal#3a6a9a', { bottom: true });
         b.sign(names.ferry, 0, 5.6, 5.2, { width: 4 }).at(0, 0, 0, Math.PI, () => b.sign(names.ferry, 0, 5.6, 5.2, { width: 4 }));
         for (let x = -12; x <= 12; x += 4) ball(b, x, 4.15, 0, 0.22, { l: 'paint', c: '#fff0c4', glow: 2.6 }, { seg: 6, steps: 3 });
-        shoppers(b, kit.rng(366), 10, -11, 11, 0, { y: 0.3, dz: 5 });
+        for (const x of [-9, -3, 3, 9]) b.at(x, 0.3, -2.6, 0, () => bench(b));
       }, f.at, -(f.half + 34), { face: 'road', y: 1.0 });
       return movers(f, P.parts, [{ part: 'sh_cruise', s: f.at + 4, d: -(f.half + 52), y: -0.4, rot: Math.PI / 2, step: bob(0.1, 0.8) }]);
     },
     pierstalls(f) {
-      for (let i = 0; i < 6; i++) stallAt(f, f.at + i * 5.6, f.half + 3.2, 370 + i, { cloth: ['#b8241a', '#14355a', '#c8961a'][i % 3], goods: [['#e8a02a', '#c8541a'], ['#d8c41e', '#c8241a'], ['#8a5a2a', '#e8d4a8']][i % 3] }, (b, r) => shoppers(b, r, 2, -1, 1, 1.3, { ry: Math.PI, pose: 'stand' }));
+      for (let i = 0; i < 6; i++) stallAt(f, f.at + i * 5.6, f.half + 3.2, 370 + i, { cloth: ['#b8241a', '#14355a', '#c8961a'][i % 3], goods: [['#e8a02a', '#c8541a'], ['#d8c41e', '#c8241a'], ['#8a5a2a', '#e8d4a8']][i % 3] });
       f.build((b) => { for (const s of [-1, 1]) b.beam(V(s * 3.2, 0, 0), V(s * 3.2, 4.4, 0), 0.16, 'wood#8a2416'); eastRoof(b, 0, 4.4, 0, 6.6, 1.2, 0.9, { tile: 'darktile#6a7a6a', over: 0.6, lift: 0.5, rafters: null }); b.sign(names.pier, 0, 3.9, 0.2, { width: 4.4 }); }, f.at - 8, f.half + 3.2, { face: 'driver', y: f.roadY(f.at - 8) - 0.05 });
     },
-    busker(f) {
+    sweetpotato(f) {
+      // the roast sweet potato seller's cart: an oil-drum oven on a three-wheeler
       f.build((b) => {
-        const r = kit.rng(376);
-        person(b, r, 0, 0, 0, { arms: 'hold', top: '#22242a' });
-        b.cyl(0.05, 1.18, 0.34, 0.1, 0.13, 0.05, 'wood#8a3a14', { seg: 9 }).beam(V(-0.15, 1.3, 0.3), V(0.4, 1.34, 0.36), 0.012, 'wood#c8a060');
-        b.box(-0.5, 0, 0.6, 0.3, 0.08, 1.05, 'fabric#3a2414');
-        shoppers(b, r, 6, -3, 3, 2.3, { ry: Math.PI, pose: 'stand', dz: 0.5 });
-      }, f.at, -(f.half + 9), { face: 'road', y: f.roadY(f.at) + 2 });
+        wheelAt(b, -0.55, 0.55, 0.32, { w: 0.07 }); wheelAt(b, -0.55, -0.55, 0.32, { w: 0.07 }); wheelAt(b, 1.15, 0, 0.3, { w: 0.07 });
+        b.box(-1.15, 0.5, -0.52, 0.45, 0.62, 0.52, 'metal#3a5a4a', { bottom: true });
+        b.cyl(-0.55, 0.62, 0, 0.42, 0.42, 0.82, 'metal#5a4a3e', { seg: 18 });
+        for (const y of [0.78, 1.2]) b.cyl(-0.55, y, 0, 0.435, 0.435, 0.05, 'metal#2a2420', { seg: 18 });
+        b.cyl(-0.55, 1.44, 0, 0.45, 0.45, 0.04, 'metal#2a2420', { seg: 18 });
+        for (let i = 0; i < 9; i++) { const a = i * 0.7; limb(b, V(-0.55 + Math.cos(a) * 0.24 - 0.08, 1.53, Math.sin(a) * 0.24), V(-0.55 + Math.cos(a) * 0.24 + 0.09, 1.54, Math.sin(a) * 0.24 + 0.03), 0.055, 0.035, i % 3 ? 'paint#a8602a' : 'paint#c8862a', 6); }
+        ball(b, -0.55, 0.85, 0.41, 0.09, { l: 'paint', c: '#ff8a2a', glow: 2.4 }, { seg: 7, steps: 4, sy: 0.6 });
+        b.box(0, 0.62, -0.45, 0.4, 0.98, 0.45, 'wood#8a6038');
+        b.beam(V(0.5, 0.6, 0), V(1.15, 0.62, 0), 0.07, 'metal#2a2c30').beam(V(1.15, 0.3, 0), V(1.05, 1.05, 0), 0.05, 'metal#2a2c30').beam(V(1.05, 1.05, -0.3), V(1.05, 1.05, 0.3), 0.04, 'metal#2a2c30');
+        b.beam(V(0.25, 0.98, -0.4), V(0.25, 1.95, -0.4), 0.04, 'metal#8a8e94');
+        b.sign(names.potato, 0.25, 2.1, -0.38, { width: 1.3 });
+      }, f.at, f.half + 2.3, { face: 'road', y: f.roadY(f.at) - 0.05 });
     },
     southbank(f) {
       for (let i = 0; i < 14; i++) f.put(`sh_tower${(i + 1) % 4}`, f.at - 200 + i * 55 + f.rnd() * 30, -(445 + f.rnd() * 200), { y: -4, rot: 1.3, scale: [0.75, 0.6 + f.rnd() * 0.5, 0.75] });
@@ -2890,7 +2992,7 @@ const SHANGHAI = {
     wukang: 'Tòa nhà Vũ Khang hình mũi tàu (1924)',
     florist: 'Tiệm hoa nhỏ ở khu tô giới cũ',
     artdeco: 'Chung cư Art Deco thập niên 1930',
-    squaredance: 'Khiêu vũ quảng trường của các bà các cô',
+    gymcorner: 'Góc dụng cụ tập thể dục ngoài trời ở khu dân cư Thượng Hải',
     lanegate: 'Cổng ngõ lý lộng có biển tên đá',
     xiaolongbao: 'Tiểu long bao và sinh tiễn, món đặc trưng Thượng Hải',
     laundrylane: 'Phơi quần áo trên sào tre và ngồi trò chuyện trong lý lộng',
@@ -2904,13 +3006,13 @@ const SHANGHAI = {
     customs: 'Nhà Hải Quan với tháp đồng hồ trên Bến',
     domebank: 'Tòa ngân hàng cũ mái vòm trên Bến',
     greencap: 'Tòa nhà chóp đồng xanh Art Deco trên Bến',
-    promenade: 'Người dạo trên đê ngắm Phố Đông',
+    signaltower: 'Tháp tín hiệu khí tượng Ngoại Than (1907) ở đầu nam Bến Thượng Hải',
     cruises: 'Du thuyền đèn mái ngói trên sông Hoàng Phố',
     barges: 'Sà lan chở vật liệu chạy trên sông Hoàng Phố',
     banks: 'Dãy ngân hàng, hãng buôn cổ điển trên Bến',
     ferrypier: 'Bến phà qua sông Hoàng Phố',
     pierstalls: 'Hàng quà vặt khu bến Thập Lục Phố',
-    busker: 'Nghệ sĩ đường phố kéo vĩ cầm trên đê Bến',
+    sweetpotato: 'Xe khoai lang nướng trong thùng phuy, quà mùa thu trên phố Thượng Hải',
     southbank: 'Cao ốc Phố Đông phía nam',
     birds: 'Hải âu trên sông Hoàng Phố',
   },
@@ -2977,7 +3079,7 @@ const SHANGHAI = {
       { at: 620, span: 40, kind: 'wukang', name: 'Tòa nhà Vũ Khang', clear: [[9, 32]], lead: 700 },
       { at: 830, span: 8, kind: 'florist', name: 'Tiệm hoa', clear: [6, 11] },
       { at: 990, span: 20, kind: 'artdeco', name: 'Chung cư Art Deco', clear: [-28, -10] },
-      { at: 1200, span: 20, kind: 'squaredance', name: 'Khiêu vũ quảng trường', clear: [-18, -7] },
+      { at: 1200, span: 20, kind: 'gymcorner', name: 'Góc tập thể dục phường', clear: [-18, -7] },
       { at: 1420, kind: 'lanegate', name: 'Cổng ngõ Trường Lạc', clear: [[7, 12], [-12, -7]] },
       { at: 1620, span: 8, kind: 'xiaolongbao', name: 'Quán tiểu long bao', clear: [6, 11] },
       { at: 1830, span: 48, kind: 'laundrylane', name: 'Ngõ phơi đồ' },
@@ -2992,13 +3094,13 @@ const SHANGHAI = {
       { at: 3440, span: 20, kind: 'domebank', name: 'Tòa mái vòm bến sông', clear: [8, 26] },
       { at: 3600, span: 80, kind: 'pudong', name: 'Lục Gia Chủy bên kia sông', lead: 1500, trail: 1000 },
       { at: 3760, span: 20, kind: 'greencap', name: 'Tòa chóp đồng xanh', clear: [8, 26] },
-      { at: 3920, span: 80, kind: 'promenade', name: 'Dạo đê ngắm Phố Đông' },
+      { at: 3920, span: 20, kind: 'signaltower', name: 'Tháp tín hiệu trên Bến', lead: 900 },
       { at: 4120, span: 140, kind: 'barges', name: 'Sà lan xuôi dòng' },
       { at: 4330, span: 60, kind: 'banks', name: 'Dãy ngân hàng cổ', clear: [8, 26] },
       { at: 4540, span: 100, kind: 'cruises', name: 'Đèn thuyền đêm' },
       { at: 4780, span: 24, kind: 'ferrypier', name: 'Bến phà', clear: [-60, -10] },
       { at: 5000, span: 30, kind: 'pierstalls', name: 'Chợ đêm Thập Lục Phố', clear: [6, 12] },
-      { at: 5200, span: 8, kind: 'busker', name: 'Tiếng vĩ cầm trên đê' },
+      { at: 5200, span: 8, kind: 'sweetpotato', name: 'Xe khoai lang nướng', clear: [6, 11] },
       { at: 5380, kind: 'birds', name: 'Hải âu', params: { d: -30, count: 18, height: 12, size: 1.1 } },
       { at: 5460, span: 60, kind: 'southbank', name: 'Phố Đông phía nam', lead: 900 },
     ],
@@ -3219,8 +3321,8 @@ function sePocha(b, rnd, sign) {
   for (let i = 0; i < 40; i++) limb(b, V(-1.38 + rnd() * 0.86, 0.95, 0.26 + rnd() * 0.4), V(-1.3 + rnd() * 0.86, 0.96, 0.3 + rnd() * 0.4), 0.025, 0.025, 'paint#d8341a', 4);
   b.box(-0.2, 0.86, 0.2, 0.6, 1.02, 0.72, 'metal#9a9ea4');
   for (let i = 0; i < 12; i++) { const x = -0.14 + (i % 6) * 0.13, z = 0.34 + Math.floor(i / 6) * 0.22; b.beam(V(x, 0.98, z), V(x, 1.3, z), 0.012, 'wood#d8b878'); ball(b, x, 1.08, z, 0.045, 'paint#e8c080', { seg: 6, steps: 3, sy: 1.6 }); }
-  person(b, rnd, 0.7, 0, -0.5, { arms: 'hold', top: '#3a2a2a', hat: 'cap' });
-  for (const x of [-1.2, 0, 1.2]) { b.cyl(x, 0, 1.45, 0.17, 0.2, 0.46, 'paint#c8241a', { seg: 9 }); if (rnd() < 0.8) person(b, rnd, x, -0.04, 1.45, { pose: 'sit', arms: 'hold' }, Math.PI); }
+  for (const x of [-1.2, 0, 1.2]) b.cyl(x, 0, 1.45, 0.17, 0.2, 0.46, 'paint#c8241a', { seg: 9 });
+  for (let i = 0; i < 6; i++) b.cyl(-1.4 + i * 0.52, 0.86, 0.66, 0.05, 0.06, 0.09, i % 2 ? 'paint#e8e4dc' : 'paint#2a8a4a', { seg: 7 });
   for (const x of [-1.1, 1.1]) ball(b, x, 2.05, 0.6, 0.11, { l: 'paint', c: '#ffdc90', glow: 2.8 }, { seg: 7, steps: 4 });
   b.sign(sign, 0, 2.5, 1.55, { width: 2.6, back: false });
 }
@@ -3296,13 +3398,10 @@ function seChannel(b, rnd) {
   // maples and vines spilling over the top of the walls
   if (rnd() < 0.8) sprout(b, -2 + rnd() * 4, -1.2, -13.0, 1.5, 'autumnbush', { w: 1.5 });
 }
-// stepping stones across the stream, with people sitting on the warm stone beside it
-function seChannelPeople(b, rnd) {
+// stepping stones across the stream
+function seChannelStones(b, rnd) {
   seChannel(b, rnd);
   for (let z = -3.3; z > -10.4; z -= 0.95) b.box(-0.45, -5.2, z - 0.32, 0.45, -4.36, z + 0.32, 'stone#b8b2a6');
-  person(b, rnd, 0, -4.36, -6.1, { pose: 'walk', top: pick(rnd, ['#c8342a', '#2a5a8a', '#e8b02a']) }, 0);
-  for (let i = 0; i < 3; i++) person(b, rnd, -3 + i * 0.9, -4.3, -2.6, { pose: 'sit', top: pick(rnd, ['#3a3a40', '#d8c8a8', '#8a3a2a', '#2a6a5a']), legs: '#2a2c34' }, Math.PI + (rnd() - 0.5) * 0.5);
-  person(b, rnd, 2.6, -3.9, -11.6, { pose: 'walk' }, Math.PI / 2);
 }
 function seBridgeSpan(b) {
   // 40 m of the Banpo deck running out over the river (local +x), a low dike bridge below
@@ -3358,6 +3457,7 @@ function seoulInit(assets, kit) {
     bukchon: board(['북촌 한옥마을', '정숙해 주세요'], { w: 2.4, h: 0.9, bg: '#2a3a4a', fg: '#ffffff', lit: 0.2 }),
     stream: board('청계천', { w: 2.0, h: 0.56, bg: '#1c4a6a', fg: '#ffffff', lit: 0.3 }),
     park: board('반포 한강공원', { w: 3.2, h: 0.6, bg: '#14503a', fg: '#ffffff', lit: 0.3 }),
+    hire: board('자전거 대여', { w: 1.6, h: 0.45, bg: '#14503a', fg: '#ffffff', lit: 0.3 }),
   };
 
   for (let v = 0; v < 2; v++) P.forest(`ginkgo${v}`, { species: 'ginkgo', h: 9.8 - v * 1.4 });
@@ -3367,6 +3467,7 @@ function seoulInit(assets, kit) {
   P.forest('hillfar', { species: 'autumn', h: 8, lod: 1.8 });
   P.forest('pinefar', { species: 'redpine', h: 8.5, lod: 1.8 });
   P.forest('persimmon', { species: 'persimmon', h: 5 });
+  P.forest('willow', { species: 'willow', h: 6 });
   P.small('fallen', (b) => seFallen(b, kit.rng(410)), { castShadow: false });
   P.tuft('silver', { clump: 'tussock', h: 1.6, w: 0.85 });
   P.tuft('cosmos', { clump: 'daisy', h: 0.95, w: 0.65, tint: '#ff7ab8' });
@@ -3387,7 +3488,7 @@ function seoulInit(assets, kit) {
   for (let v = 0; v < 2; v++) P.add(`pocha${v}`, (b) => sePocha(b, kit.rng(430 + v), tents[v]));
   for (let v = 0; v < 3; v++) P.add(`neon${v}`, (b) => seNeon(b, kit.rng(440 + v), v, shops, blades));
   P.add('cathedral', (b) => seCathedral(b));
-  P.add('channelp', (b) => seChannelPeople(b, kit.rng(437)));
+  P.add('channelp', (b) => seChannelStones(b, kit.rng(437)));
   P.add('channel', (b) => seChannel(b, kit.rng(450)));
   P.add('canalbridge', (b) => seCanalBridge(b));
   P.add('span', (b) => seBridgeSpan(b));
@@ -3503,53 +3604,74 @@ function seoulInit(assets, kit) {
     }
   };
 
-  const stroll = (b, r, n, x0, x1, z, o = {}) => { for (let i = 0; i < n; i++) person(b, r, x0 + ((x1 - x0) * (i + r() * 0.6)) / n, o.y || 0, z + (r() - 0.5) * (o.dz ?? 1), { pose: o.pose || (r() < 0.55 ? 'walk' : 'stand'), top: pick(r, ['#2c2a28', '#c8b8a0', '#8a8478', '#3a4a62', '#e4ded0', '#5a3a2c']), ...o }, o.ry ?? (r() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (r() - 0.5) * 0.5); };
-  // hanbok: a short jacket over a full skirt for women, long robes for men
-  const hanbok = (b, r, x, z, woman, ry) => person(b, r, x, 0, z, woman
-    ? { top: pick(r, ['#f4e8d8', '#f8c8d0', '#c8e0d4', '#fff4c8']), skirt: pick(r, ['#c8386a', '#3a5a9a', '#2e7a6a', '#d8603a', '#7a3a7a']), long: true, sleeves: true, bun: true, pose: 'walk' }
-    : { top: pick(r, ['#2a4a7a', '#7a2a3a', '#3a5a4a']), skirt: pick(r, ['#2a3a5a', '#d8d0c0']), long: false, legs: '#d8d4cc', sleeves: true, pose: 'walk', hat: 'brim', hatColor: '#141414' }, ry);
-  for (let v = 0; v < 2; v++) P.add(`crowd${v}`, (b) => stroll(b, kit.rng(480 + v), 11, -34, 34, 0, { dz: 1.2 }));
   const events = {
     ginkgoavenue(f) {
       for (let i = 0; i < 12; i++) { const s = f.at + i * 8; for (const side of [-1, 1]) f.put(`se_ginkgo${i % 2}`, s, side * (f.half + 2.2), { y: f.roadY(s) - 0.05, rot: i * 1.3, scale: 1.12 }); }
-      f.build((b) => { const r = kit.rng(470); stroll(b, r, 6, -10, 10, 0); for (const x of [-4, 6]) person(b, r, x, 0, 0.6, { arms: 'hold', top: '#c8b8a0' }, Math.PI); }, f.at + 45, f.half + 3, { face: 'road', y: f.roadY(f.at + 45) - 0.05 });
+      for (const ds of [12, 36, 60]) f.build((b) => bench(b), f.at + ds, f.half + 3.3, { face: 'road', y: f.roadY(f.at + ds) - 0.05 });
     },
     gwanghwamun(f) {
       // the palace gate faces the avenue that leads to it
       f.put('se_gate', f.at, -(f.half + 24), { face: 'road', y: f.roadY(f.at) - 0.12 });
       for (const ds of [-21, 21]) f.put('se_haetae', f.at + ds, -(f.half + 9), { face: 'road', y: f.roadY(f.at) - 0.1 });
       for (const ds of [-30, -42, -54, 30, 42, 54]) f.put('se_wall', f.at + ds, -(f.half + 23), { face: 'road', y: f.roadY(f.at) - 0.1 });
-      f.build((b) => { const r = kit.rng(471); for (let i = 0; i < 9; i++) hanbok(b, r, -16 + i * 4 + r(), (r() - 0.5) * 5, i % 3 !== 2, r() * TAU); stroll(b, r, 8, -18, 18, 2, { dz: 3 }); }, f.at, -(f.half + 14), { face: 'road', y: f.roadY(f.at) - 0.1 });
     },
     guards(f) {
-      // royal guards in coloured robes holding the gate; they stand down when the palace closes
-      const posted = f.build((b) => {
-        const r = kit.rng(472);
+      // the guard's ceremonial banners and great drum set out before the palace gate
+      f.build((b) => {
         const robes = ['#b8201c', '#1c3a8a', '#d8a41c', '#b8201c', '#1c6a4a', '#1c3a8a'];
         for (let i = 0; i < 6; i++) {
           const x = -12.5 + i * 5;
-          person(b, r, x, 0, 0, { top: robes[i], skirt: robes[i], long: false, legs: '#2a2a2c', sash: '#14141a', sleeves: true, hat: 'brim', hatColor: '#121212', arms: 'hold', extra: (bb, { head }) => { ball(bb, head.x, head.y + 0.22, head.z, 0.05, 'fabric#c8241a', { seg: 7, steps: 4 }); } });
-          b.cyl(x + 0.28, 0, 0.24, 0.03, 0.025, 3.4, 'wood#4a2a18', { seg: 6 });
-          b.tri(V(x + 0.28, 3.4, 0.24), V(x + 0.28, 2.5, 0.24), V(x + 1.5, 2.95, 0.3), `fabric${robes[(i + 2) % 6]}`);
-          b.tri(V(x + 0.28, 3.4, 0.24), V(x + 1.5, 2.95, 0.3), V(x + 0.28, 2.5, 0.24), `fabric${robes[(i + 2) % 6]}`);
-          ball(b, x + 0.28, 3.45, 0.24, 0.07, 'metal#c8a040', { seg: 6, steps: 3 });
+          b.cyl(x, 0, 0, 0.32, 0.36, 0.3, 'stone#b4ae9e', { seg: 10 });
+          b.cyl(x, 0.3, 0, 0.035, 0.025, 4.2, 'wood#4a2a18', { seg: 6 });
+          const flag = `fabric${robes[(i + 2) % 6]}`, trim = `fabric${robes[(i + 4) % 6]}`;
+          b.quad(V(x + 0.03, 2.55, 0), V(x + 1.35, 2.75, 0.14), V(x + 1.35, 4.25, 0.14), V(x + 0.03, 4.45, 0), flag, { double: true });
+          for (let y = 2.6; y < 4.4; y += 0.3) b.blade(V(x + 1.35, y, 0.14), V(x + 1.62, y + 0.12, 0.18), V(x + 1.35, y + 0.3, 0.14), trim);
+          ball(b, x, 4.55, 0, 0.07, 'metal#c8a040', { seg: 6, steps: 3 });
         }
-        b.cyl(14.5, 0.5, 0, 0.55, 0.55, 0.7, 'paint#a8241a', { seg: 14 }).cyl(14.5, 1.2, 0, 0.57, 0.57, 0.05, 'fabric#e8dcc0', { seg: 14 });
-        person(b, r, 13.5, 0, 0, { top: '#d8a41c', hat: 'brim', hatColor: '#121212', arms: 'out' }, Math.PI / 2);
+        b.box(13.6, 0, -0.5, 15.4, 0.3, 0.5, 'wood#5a2a18');
+        for (const x of [13.8, 15.2]) b.beam(V(x, 0.3, 0), V(x, 1.5, 0), 0.1, 'wood#7a2a1c');
+        limb(b, V(14.5, 1.15, -0.45), V(14.5, 1.15, 0.45), 0.66, 0.66, 'paint#a8241a', 16);
+        for (const z of [-0.47, 0.47]) for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, c = ((i + 1) / 16) * TAU; b.tri(V(14.5, 1.15, z), V(14.5 + Math.cos(z > 0 ? a : c) * 0.66, 1.15 + Math.sin(z > 0 ? a : c) * 0.66, z), V(14.5 + Math.cos(z > 0 ? c : a) * 0.66, 1.15 + Math.sin(z > 0 ? c : a) * 0.66, z), 'fabric#e8dcc0'); }
       }, f.at - 50, -(f.half + 15), { face: 'road', y: f.roadY(f.at - 50) - 0.1 });
-      return { setNight: (n) => { posted.visible = n < 0.5; } };
     },
     palacewall(f) {
       for (let k = 0; k < 17; k++) { const s = f.at + k * 12; f.put('se_wall', s, -(f.half + 8), { face: 'road', y: f.roadY(s) - 0.1 }); }
       for (let k = 0; k < 12; k++) { const s = f.at + 6 + k * 17; f.put(`se_ginkgo${k % 2}`, s, -(f.half + 4.4), { y: f.roadY(s) - 0.05, rot: k }); f.put('se_fallen', s + 3, -(f.half + 4.6), { y: f.roadY(s) - 0.02 }); }
       for (let k = 0; k < 10; k++) { const s = f.at + 14 + k * 19; f.put('se_pine', s, -(f.half + 14 + (k % 3) * 4), { y: f.roadY(s) - 0.1, rot: k * 2 }); }
     },
-    hanbokwalk(f) {
-      f.build((b) => { const r = kit.rng(f.at | 0); for (let i = 0; i < 7; i++) hanbok(b, r, -7 + i * 2.1 + r(), (r() - 0.5) * 1.4, i % 3 !== 1, Math.PI / 2 + (i % 2) * Math.PI + (r() - 0.5)); }, f.at, -(f.half + 2.4), { face: 'road', y: f.roadY(f.at) - 0.05 });
+    mumbeds(f) {
+      // autumn chrysanthemum beds set in granite along the square
+      for (let k = 0; k < 5; k++) f.build((b) => {
+        const r = kit.rng(465 + k);
+        b.box(-3.6, -0.3, -1.1, 3.6, 0.45, 1.1, 'stone#c8c2b4');
+        b.box(-3.4, 0.45, -0.9, 3.4, 0.5, 0.9, 'soil#5a4230');
+        const tones = [['#f4c41e', '#e8a812'], ['#f4f0e4', '#e8e4d0'], ['#a84ab8', '#c87ad0'], ['#e8641c', '#d84a12']];
+        for (let i = 0; i < 9; i++) {
+          const x = -2.95 + i * 0.74, z = (i % 2 ? 0.28 : -0.25), c = tones[(i + k) % 4];
+          leaves(b, r, x, 0.72, z, 0.46, 0.32, 0.46, 40, 0.11, ['leaf#4a7a2c', 'leaf#35601f', 'leaf#264817'], { shell: 0.5 });
+          leaves(b, r, x, 0.82, z, 0.48, 0.32, 0.48, 90, 0.075, [`fabric${c[0]}`, `fabric${c[1]}`, `fabric${c[1]}`], { shell: 0.95 });
+        }
+      }, f.at - 14 + k * 8.2, -(f.half + 4.2), { face: 'road', y: f.roadY(f.at - 14 + k * 8.2) - 0.05 });
+    },
+    stonestair(f) {
+      // a stair alley climbing between the hanok walls, a stone lantern at its foot
+      const d = f.half + 5.4;
+      f.build((b) => {
+        for (let i = 0; i < 16; i++) b.box(-1.5, -1, -i * 0.5 - 0.5, 1.5, 0.19 * (i + 1), -i * 0.5, i % 2 ? 'stone#aaa494' : 'stone#b4ae9e');
+        for (const x of [-1.85, 1.85]) for (let i = 0; i < 4; i++) {
+          b.box(x - 0.2, -1, -i * 2 - 2, x + 0.2, 0.76 * (i + 1) + 0.7, -i * 2, 'rubble#aea48f');
+          b.gable(x, 0.76 * (i + 1) + 0.7, -i * 2 - 1, 0.6, 2.05, 0.22, 'darktile#7c8288', { along: 'z', over: 0.08 });
+        }
+        b.cyl(-2.6, 0, 0.3, 0.22, 0.26, 0.2, 'stone#9a9486', { seg: 8 }).cyl(-2.6, 0.2, 0.3, 0.09, 0.09, 0.75, 'stone#b4ae9e', { seg: 8 });
+        b.box(-2.82, 0.95, 0.08, -2.38, 1.3, 0.52, { l: 'stone', c: '#c8c2b2' });
+        ball(b, -2.6, 1.12, 0.53, 0.09, { l: 'paint', c: '#ffdc90', glow: 2.4 }, { seg: 6, steps: 3 });
+        b.pyramid(-2.6, 1.3, 0.3, 0.76, 0.76, 0.34, 'stone#a49e90');
+      }, f.at, d, { face: 'road', y: f.roadY(f.at) - 0.08 });
+      f.reserve(f.at - 4, f.at + 4, f.half + 3, f.half + 14);
     },
     ginkgophoto(f) {
       for (const ds of [-10, 0, 10]) { f.put('se_ginkgo0', f.at + ds, f.half + 5, { y: f.roadY(f.at + ds) - 0.05, rot: ds, scale: 1.3 }); f.put('se_fallen', f.at + ds, f.half + 3.4, { y: f.roadY(f.at + ds) - 0.02, scale: 1.6 }); }
-      f.build((b) => { const r = kit.rng(473); hanbok(b, r, -2, 0, true, 0.2); hanbok(b, r, -0.8, 0.2, true, -0.2); person(b, r, -1.4, 0, 2.2, { pose: 'crouch', arms: 'hold', top: '#2c2a28' }, Math.PI); stroll(b, r, 4, 3, 10, 0); }, f.at, f.half + 2.6, { face: 'road', y: f.roadY(f.at) - 0.05 });
+      for (const ds of [-5, 5]) f.build((b) => bench(b), f.at + ds, f.half + 3, { face: 'road', y: f.roadY(f.at + ds) - 0.05 });
     },
     dongsipjagak(f) {
       f.put('se_corner', f.at, -(f.half + 11), { face: 'road', y: f.roadY(f.at) - 0.1 });
@@ -3561,7 +3683,7 @@ function seoulInit(assets, kit) {
     },
     teahouse(f) {
       f.put('se_teahouse', f.at, -(f.half + 7), { face: 'road', y: f.roadY(f.at) - 0.08 });
-      f.build((b) => { const r = kit.rng(474); for (const x of [-3, 2.6]) { b.box(x - 1.1, 0.35, -0.8, x + 1.1, 0.45, 0.8, 'wood#8a6038', { bottom: true }); for (const [a, c] of [[-1, -0.7], [1, -0.7], [-1, 0.7], [1, 0.7]]) b.beam(V(x + a, 0, c), V(x + a, 0.35, c), 0.08, 'wood#5a3a24'); b.cyl(x, 0.45, 0, 0.28, 0.28, 0.14, 'wood#6a4428', { seg: 10 }); b.lathe(x, 0.6, 0, [[0.05, 0], [0.11, 0.06], [0.07, 0.14], [0.02, 0.16]], 'paint#8ab4a0', { seg: 10 }); for (const s of [-1, 1]) person(b, r, x + s * 0.75, -0.02, 0, { pose: 'sit', arms: 'hold' }, -s * Math.PI / 2); } }, f.at, -(f.half + 3), { face: 'road', y: f.roadY(f.at) - 0.05 });
+      f.build((b) => { const r = kit.rng(474); for (const x of [-3, 2.6]) { b.box(x - 1.1, 0.35, -0.8, x + 1.1, 0.45, 0.8, 'wood#8a6038', { bottom: true }); for (const [a, c] of [[-1, -0.7], [1, -0.7], [-1, 0.7], [1, 0.7]]) b.beam(V(x + a, 0, c), V(x + a, 0.35, c), 0.08, 'wood#5a3a24'); b.cyl(x, 0.45, 0, 0.28, 0.28, 0.14, 'wood#6a4428', { seg: 10 }); b.lathe(x, 0.6, 0, [[0.05, 0], [0.11, 0.06], [0.07, 0.14], [0.02, 0.16]], 'paint#8ab4a0', { seg: 10 }); for (const s of [-1, 1]) b.box(x + s * 0.7 - 0.28, 0.45, -0.3, x + s * 0.7 + 0.28, 0.52, 0.3, r() < 0.5 ? 'fabric#a8341c' : 'fabric#2a5a7a'); } }, f.at, -(f.half + 3), { face: 'road', y: f.roadY(f.at) - 0.05 });
       f.reserve(f.at - 6, f.at + 6, -(f.half + 11), -(f.half + 1));
     },
     persimmonyard(f) {
@@ -3576,40 +3698,33 @@ function seoulInit(assets, kit) {
         for (const [y, z] of [[0.5, 0], [1.05, -0.4]]) b.box(-2.4, y - 0.08, z - 0.25, 2.4, y, z + 0.25, 'wood#8a6038', { bottom: true });
         for (const x of [-2.3, 2.3]) b.box(x - 0.05, 0, -0.65, x + 0.05, 1.05, 0.25, 'wood#5a3a24');
         for (let i = 0; i < 20; i++) { const x = -2.1 + (i % 10) * 0.47, y = i < 10 ? 0.5 : 1.05, z = i < 10 ? 0 : -0.4, k = 0.7 + r() * 0.6; b.lathe(x, y, z, [[0.07 * k, 0], [0.16 * k, 0.12 * k], [0.14 * k, 0.24 * k], [0.06 * k, 0.33 * k], [0.08 * k, 0.37 * k]], { l: 'paint', c: pick(r, ['#8ab4a0', '#a8c4b0', '#e8e4d8', '#6a9488']), rough: 0.2 }, { seg: 14 }); }
-        person(b, r, 3.1, 0, 0, { pose: 'sit', arms: 'hold', top: '#4a5a6a' }, -0.6);
         b.sign(names.pottery, 0, 1.8, -0.4, { width: 2.2 });
       }, f.at, -(f.half + 2.7), { face: 'road', y: f.roadY(f.at) - 0.05 });
       f.reserve(f.at - 6, f.at + 6, -(f.half + 12), -(f.half + 1));
     },
     onggi(f) {
       for (const ds of [-4, 3]) f.put('se_jars', f.at + ds * 1.2, f.half + 6.4, { face: 'road', y: f.roadY(f.at) - 0.1 });
-      f.build((b) => { const r = kit.rng(476); person(b, r, 0, 0, 0, { pose: 'bend', top: '#7a4a6a', arms: 'out', bun: true }, Math.PI); }, f.at, f.half + 4.4, { face: 'road', y: f.roadY(f.at) - 0.05 });
       f.reserve(f.at - 10, f.at + 10, f.half + 3, f.half + 10);
     },
     rooftops(f) {
       // the lane's famous view: a stair of tiled roofs with Namsan beyond
       for (let k = 0; k < 6; k++) f.put(`se_hanok${k % 3}`, f.at + k * 9, -(f.half + 12 + (k % 2) * 9), { face: 'road', y: f.roadY(f.at + k * 9) - 2.4 - (k % 2) });
-      f.build((b) => { rail(b, -9, 9, 0, { mat: 'wood#6a4a30' }); const r = kit.rng(477); stroll(b, r, 5, -7, 7, 0.8, { ry: Math.PI, pose: 'stand' }); }, f.at, -(f.half + 4), { face: 'road', y: f.roadY(f.at) - 0.05 });
+      f.build((b) => rail(b, -9, 9, 0, { mat: 'wood#6a4a30' }), f.at, -(f.half + 4), { face: 'road', y: f.roadY(f.at) - 0.05 });
     },
     canalbridge(f) {
       f.put('se_canalbridge', f.at, -12.2, { face: 'road', y: f.roadY(f.at) });
       f.build((b) => { b.beam(V(0, 0, 0), V(0, 1.6, 0), 0.1, 'metal#3a4048'); b.sign(names.stream, 0, 1.95, 0.06, { width: 1.8 }); }, f.at - 6, -(f.half + 1.4), { face: 'driver', y: f.roadY(f.at) - 0.1 });
-      f.build((b) => { const r = kit.rng(478); for (let i = 0; i < 4; i++) person(b, r, (i % 2 ? 1 : -1), 0.1, -2 - i * 2.8, { pose: 'walk' }, i % 2 ? 0 : Math.PI); }, f.at, -12.2, { face: 'road', y: f.roadY(f.at) });
     },
     steppingstones(f) {
       const y = f.roadY(f.at) - 4.42;
       for (let k = 0; k < 3; k++) f.build((b) => {
-        const r = kit.rng(479 + k);
-        for (let z = -10.4; z <= -3.2; z += 1.2) b.box(-0.55, -0.6, z - 0.4, 0.55, 0.02, z + 0.4, 'stone#b8b2a4');
-        person(b, r, 0, 0.02, -5 - k, { pose: 'walk', k: k === 1 ? 0.75 : 1 }, k % 2 ? 0 : Math.PI);
+        for (let z = -10.4; z <= -3.2; z += 1.2) b.box(-0.55, -0.6, z - 0.4, 0.55, 0.02, z + 0.4, k % 2 ? 'stone#b8b2a4' : 'stone#aaa496');
       }, f.at + k * 30, -12.2, { face: 'road', y });
     },
-    streamsit(f) {
-      for (let k = 0; k < 3; k++) f.build((b) => {
-        const r = kit.rng(482 + k);
-        for (let i = 0; i < 7; i++) person(b, r, -8 + i * 2.6 + r(), -3.9 - 0.45, -2.9, { pose: 'sit', arms: i % 3 ? 'lap' : 'hold' }, Math.PI);
-        for (let i = 0; i < 4; i++) person(b, r, -7 + i * 4 + r(), -3.9, -1.6, { pose: 'walk' }, Math.PI / 2);
-      }, f.at + k * 34, -12.2, { face: 'road', y: f.roadY(f.at) });
+    streamwillows(f) {
+      // weeping willows leaning out over the water, stone benches under them
+      for (let k = 0; k < 6; k++) { const s = f.at + k * 14; f.put('se_willow', s, k % 2 ? -13.9 : -22.9, { y: f.roadY(s) - 3.95, rot: k * 2.1, scale: 0.85 + (k % 3) * 0.1 }); }
+      for (let k = 0; k < 3; k++) f.build((b) => { for (const x of [-5, 0, 5]) b.box(x - 1.1, 0.35, -0.3, x + 1.1, 0.47, 0.3, 'stone#c4beb0', { bottom: true }).box(x - 0.9, -0.1, -0.22, x - 0.7, 0.35, 0.22, 'stone#9a9488').box(x + 0.7, -0.1, -0.22, x + 0.9, 0.35, 0.22, 'stone#9a9488'); }, f.at + 8 + k * 30, -12.2, { face: 'road', y: f.roadY(f.at) - 3.9 });
     },
     cascade(f) {
       // the little falls at the head of the stream
@@ -3629,7 +3744,6 @@ function seoulInit(assets, kit) {
         const s = f.at + k * 17;
         for (const side of [-1, 1]) f.put(`se_pocha${(k + (side > 0 ? 1 : 0)) % 2}`, s + (side > 0 ? 6 : 0), side * (f.half + 2.2), { face: 'road', y: f.roadY(s) - 0.05, scale: 0.75 });
       }
-      for (const side of [-1, 1]) f.put(`se_crowd${side > 0 ? 1 : 0}`, f.at + 36, side * (f.half + 3.9), { face: 'road', y: f.roadY(f.at + 36) - 0.05 });
     },
     pojang(f) {
       for (let k = 0; k < 3; k++) f.put(`se_pocha${k % 2}`, f.at + k * 6.4, f.half + 3.1, { face: 'road', y: f.roadY(f.at) - 0.05 });
@@ -3644,12 +3758,10 @@ function seoulInit(assets, kit) {
         for (let i = 0; i < 26; i++) ball(b, -0.5 + (r() - 0.5) * 0.5, 1.25 + r() * 0.06, (r() - 0.5) * 0.5, 0.055, 'paint#5a2c14', { seg: 6, steps: 3 });
         b.box(0.1, 1.0, -0.4, 0.95, 1.05, 0.4, 'metal#2a2c30');
         for (let i = 0; i < 8; i++) b.cyl(0.27 + (i % 4) * 0.18, 1.05, -0.18 + Math.floor(i / 4) * 0.32, 0.085, 0.085, 0.035, 'paint#d8963a', { seg: 9 });
-        person(b, r, 0.1, 0, -0.9, { arms: 'hold', top: '#5a3a2a', hat: 'cap', hatColor: '#2a2a2c' });
         for (const x of [-1.05, 1.05]) b.beam(V(x, 1, -0.5), V(x, 2.2, -0.5), 0.05, 'metal#6a6e74');
         b.gable(0, 2.2, -0.2, 2.5, 1.3, 0.3, 'fabric#c8361c', { over: 0.1, ridge: false });
         b.sign(names.chestnut, 0, 2.0, 0.47, { width: 1.8 });
         ball(b, 0.6, 1.95, 0.1, 0.09, { l: 'paint', c: '#ffdc90', glow: 2.6 }, { seg: 7, steps: 4 });
-        stroll(b, r, 3, -1, 1.4, 1.3, { ry: Math.PI, pose: 'stand' });
       }, f.at, f.half + 2.2, { face: 'road', y: f.roadY(f.at) - 0.05 });
     },
     cathedral(f) {
@@ -3669,7 +3781,6 @@ function seoulInit(assets, kit) {
         const s = f.at + (k % 75) * 1.6 + f.rnd(), d = f.half + 2 + Math.floor(k / 75) * 2.2 + f.rnd() * 3;
         f.put('se_cosmos', s, d, { y: f.groundY(s, d), rot: k, scale: 0.8 + f.rnd() * 0.5 });
       }
-      f.build((b) => { const r = kit.rng(491); stroll(b, r, 4, -6, 6, 0); person(b, r, 0, 0, 1.4, { pose: 'crouch', arms: 'hold' }, Math.PI); }, f.at + 40, f.half + 9, { face: 'road', y: f.groundY(f.at + 40, f.half + 9) });
     },
     picnic(f) {
       // little pop-up tents and mats all over the park, as on any Han evening
@@ -3679,7 +3790,6 @@ function seoulInit(assets, kit) {
           const x = -30 + i * 5.4 + r() * 2, z = (r() - 0.5) * 7, c = pick(r, ['#e8a81c', '#3a8ac8', '#d8502c', '#6aa84a', '#e4ded0']);
           b.box(x - 1.3, 0.01, z - 1.1, x + 1.3, 0.04, z + 1.1, `fabric${pick(r, ['#b8c0c8', '#c84a3a', '#4a6a9a'])}`);
           if (i % 2) { b.gable(x - 0.6, 0.05, z - 0.4, 1.3, 1.5, 0.9, `fabric${c}`, { over: 0, wall: `fabric${c}`, ridge: false }); ball(b, x - 0.6, 0.5, z - 0.3, 0.09, { l: 'paint', c: '#ffdc90', glow: 2.4 }, { seg: 6, steps: 3 }); }
-          for (let k = 0; k < 1 + (i % 3); k++) person(b, r, x + 0.1 + k * 0.5, -0.38, z + 0.3, { pose: 'sit', arms: k % 2 ? 'hold' : 'lap' }, r() * 1.2 - 0.6 + Math.PI);
           b.box(x + 0.8, 0.04, z - 0.5, x + 1.1, 0.18, z - 0.2, 'paint#e8e4d8');
         }
       }, f.at + 24, f.half + 11, { face: 'road', y: f.groundY(f.at + 24, f.half + 11) });
@@ -3722,8 +3832,10 @@ function seoulInit(assets, kit) {
         },
       };
     },
-    cyclists(f) {
-      return movers(f, P.parts, [0, 1, 2, 3].map((i) => ({ part: 'se_bike', s: f.at + i * 14, d: f.half + 5.5 + (i % 2) * 0.9, y: f.groundY(f.at + i * 14, f.half + 6), rot: i % 2 ? 0 : Math.PI, step: (t, m, home) => { m.position.z = home.z + (i % 2 ? -1 : 1) * (((t * 4 + i * 9) % 60) - 30); } })));
+    bikedock(f) {
+      // a rank of the city's public hire bicycles by the river path
+      for (let i = 0; i < 12; i++) f.put('se_bike', f.at + i * 0.85, f.half + 3.3, { y: f.roadY(f.at + i * 0.85) - 0.12, rot: f.heading(f.at) + Math.PI / 2 });
+      f.build((b) => { b.box(-5.2, 0, -0.08, 5.2, 0.34, 0.08, 'metal#2a5a4a'); b.beam(V(-5.6, 0, 0), V(-5.6, 2.1, 0), 0.09, 'metal#2a5a4a'); b.sign(names.hire, -5.6, 2.2, 0.07, { width: 1.6 }); }, f.at + 4.7, f.half + 3.9, { face: 'road', y: f.roadY(f.at) - 0.1 });
     },
     hanboats(f) {
       return movers(f, P.parts, [0, 1, 2].map((i) => ({ part: 'se_ferry', s: f.at + i * 80, d: 90 + i * 60, y: -0.4, rot: i % 2 ? -Math.PI / 2 : Math.PI / 2, step: cruise(110, 3, i / 3) })));
@@ -3739,7 +3851,7 @@ function seoulInit(assets, kit) {
           const x = -4 + i * 4;
           b.cyl(x, 0, 0, 0.05, 0.05, 0.72, 'metal#8a8e94', { seg: 6 }).cyl(x, 0.72, 0, 0.55, 0.55, 0.05, 'paint#e8e4d8', { seg: 14 });
           for (let k = 0; k < 3; k++) b.cyl(x - 0.25 + k * 0.25, 0.77, (k % 2) * 0.2 - 0.1, 0.09, 0.11, 0.1, 'paint#c8241a', { seg: 9 });
-          for (const s of [-1, 1]) { b.cyl(x + s * 0.85, 0, 0, 0.16, 0.19, 0.46, 'paint#3a6ab0', { seg: 9 }); person(b, r, x + s * 0.85, -0.04, 0, { pose: 'sit', arms: 'hold' }, -s * Math.PI / 2); }
+          for (const s of [-1, 1]) b.cyl(x + s * 0.85, 0, 0, 0.16, 0.19, 0.46, 'paint#3a6ab0', { seg: 9 });
           b.cyl(x, 0.77, 0, 0.03, 0.03, 1.5, 'metal#8a8e94', { seg: 6 }); b.lathe(x, 2.2, 0, [[1.35, 0], [0.8, 0.3], [0.02, 0.45]], `fabric${['#2a7a5a', '#d8502c', '#3a6ab0'][i]}`, { seg: 10, flat: true });
         }
         for (const x of [-6, -2, 2, 6]) { b.beam(V(x, 0, -1.6), V(x, 2.6, -1.6), 0.05, 'metal#8a8e94'); ball(b, x, 2.6, -1.6, 0.12, { l: 'paint', c: '#ffdc90', glow: 2.6 }, { seg: 7, steps: 4 }); }
@@ -3747,14 +3859,10 @@ function seoulInit(assets, kit) {
     },
   };
   P.add('bike', (b) => {
-    const r = kit.rng(494);
     for (const z of [-0.52, 0.52]) wheelAt(b, 0, z, 0.33, { w: 0.04 });
-    for (const [a, c] of [[V(0, 0.33, -0.52), V(0, 0.95, -0.36)], [V(0, 0.8, -0.38), V(0, 0.85, 0.24)], [V(0, 0.38, 0.05), V(0, 0.9, 0.26)], [V(0, 0.38, 0.05), V(0, 0.8, -0.36)], [V(0, 0.33, 0.52), V(0, 0.85, 0.24)]]) b.beam(a, c, 0.045, 'paint#c8321f');
+    for (const [a, c] of [[V(0, 0.33, -0.52), V(0, 0.95, -0.36)], [V(0, 0.8, -0.38), V(0, 0.85, 0.24)], [V(0, 0.38, 0.05), V(0, 0.9, 0.26)], [V(0, 0.38, 0.05), V(0, 0.8, -0.36)], [V(0, 0.33, 0.52), V(0, 0.85, 0.24)]]) b.beam(a, c, 0.045, 'paint#2a8a5a');
     b.beam(V(-0.25, 1.0, -0.36), V(0.25, 1.0, -0.36), 0.03, 'metal#2a2c30');
-    for (const s of [-1, 1]) { limb(b, V(s * 0.1, 0.95, 0.22), V(s * 0.12, 0.66, -0.06), 0.07, 0.05, 'fabric#1c1e22', 6); limb(b, V(s * 0.12, 0.66, -0.06), V(s * 0.12, 0.36 + s * 0.12, 0.04), 0.05, 0.035, 'fabric#1c1e22', 6); limb(b, V(s * 0.17, 1.42, -0.08), V(s * 0.22, 1.04, -0.34), 0.05, 0.032, 'fabric#e8581c', 5); }
-    limb(b, V(0, 0.95, 0.24), V(0, 1.46, -0.08), 0.13, 0.17, 'fabric#e8581c', 8);
-    ball(b, 0, 1.66, -0.16, 0.11, `paint${pick(r, SKIN)}`, { seg: 9, steps: 5 });
-    ball(b, 0, 1.72, -0.15, 0.13, 'paint#e8e6e0', { seg: 10, steps: 6, sy: 0.75 });
+    b.box(-0.07, 0.86, 0.14, 0.07, 0.93, 0.38, 'fabric#1c1c20').box(-0.17, 0.82, -0.66, 0.17, 1.0, -0.46, 'metal#c8ccd0');
   });
   P.add('ferry', (b) => {
     b.hull(0, 0, 0, 26, 7, 1.8, 'paint#e8e6e0', { sheer: 0.7, rim: 'paint#1f5ab0', deck: 'wood#9a7450' });
@@ -3809,9 +3917,10 @@ const SEOUL = {
   authentic: {
     ginkgoavenue: 'Hàng bạch quả vàng rực khắp Seoul cuối tháng Mười',
     gwanghwamun: 'Cổng Quang Hóa, cổng chính cung Cảnh Phúc, với cặp haetae',
-    guards: 'Lính gác hoàng cung trong lễ phục thời Joseon (chỉ ban ngày)',
+    guards: 'Cờ nghi trượng và trống lớn của lễ đổi gác cung điện thời Joseon',
     palacewall: 'Tường đá lợp ngói của cung Cảnh Phúc dưới bạch quả và thông đỏ',
-    hanbokwalk: 'Mặc hanbok dạo quanh cung điện và Bắc Thôn',
+    mumbeds: 'Luống hoa cúc trưng bày mùa thu ở quảng trường Quang Hóa Môn',
+    stonestair: 'Ngõ bậc đá dốc giữa tường nhà hanok và đèn đá ở Bắc Thôn',
     ginkgophoto: 'Chụp ảnh dưới tán bạch quả',
     dongsipjagak: 'Vọng lâu Đông Thập Tự ở góc đông nam cung Cảnh Phúc',
     hanoklane: 'Làng hanok Bắc Thôn, biển nhắc giữ yên lặng vì có người ở',
@@ -3822,7 +3931,7 @@ const SEOUL = {
     rooftops: 'Tầm nhìn mái ngói Bắc Thôn về núi Nam San',
     canalbridge: 'Cầu bộ hành bắc qua suối Thanh Khê (Cheonggyecheon)',
     steppingstones: 'Đá bước qua suối Thanh Khê',
-    streamsit: 'Người ngồi nghỉ, đi dạo bên suối giữa phố',
+    streamwillows: 'Liễu rủ và ghế đá dọc suối Thanh Khê',
     cascade: 'Thác nhỏ trên suối Thanh Khê',
     silvergrass: 'Cỏ lau bạc mùa thu bên suối, cây phong đỏ trên phố',
     neonstreet: 'Phố Minh Động chi chít biển hiệu chữ Hàn và lều hàng rong',
@@ -3833,7 +3942,7 @@ const SEOUL = {
     cosmos: 'Đồng hoa sao nhái (cosmos) nở mùa thu bên sông Hán',
     picnic: 'Lều và thảm picnic ở công viên sông Hán',
     banpo: 'Cầu Banpo phun nước cầu vồng (mùa phun đến hết tháng Mười)',
-    cyclists: 'Đường đạp xe dọc sông Hán',
+    bikedock: 'Trạm thuê xe đạp công cộng bên đường đạp xe sông Hán',
     hanboats: 'Du thuyền trên sông Hán',
     goldtower: 'Tòa nhà 63 mặt kính vàng bên kia sông',
     ramyeon: 'Ăn mì gói bên sông Hán',
@@ -3889,21 +3998,21 @@ const SEOUL = {
     events: [
       { at: 70, span: 90, kind: 'ginkgoavenue', name: 'Đại lộ bạch quả' },
       { at: 310, span: 40, kind: 'gwanghwamun', name: 'Cổng Quang Hóa', clear: [-46, -8], lead: 900 },
-      { at: 380, span: 30, kind: 'guards', name: 'Lính gác hoàng cung' },
+      { at: 380, span: 30, kind: 'guards', name: 'Cờ và trống canh cổng' },
       { at: 520, span: 200, kind: 'palacewall', name: 'Tường cung Cảnh Phúc', clear: [-40, -8], lead: 700, trail: 260 },
-      { at: 760, span: 14, kind: 'hanbokwalk', name: 'Dạo phố trong hanbok' },
+      { at: 760, span: 30, kind: 'mumbeds', name: 'Luống cúc mùa thu' },
       { at: 940, span: 20, kind: 'ginkgophoto', name: 'Chụp ảnh lá vàng', clear: [8, 14] },
       { at: 1120, span: 10, kind: 'dongsipjagak', name: 'Vọng lâu góc cung', clear: [-24, -8], lead: 800 },
       { at: 1290, span: 60, kind: 'hanoklane', name: 'Làng Bắc Thôn' },
       { at: 1470, span: 12, kind: 'teahouse', name: 'Trà thất', clear: [-19, -7] },
-      { at: 1650, span: 16, kind: 'hanbokwalk', name: 'Hanbok trong ngõ' },
+      { at: 1650, span: 12, kind: 'stonestair', name: 'Ngõ bậc đá Bắc Thôn' },
       { at: 1830, span: 24, kind: 'persimmonyard', name: 'Sân nhà cây hồng' },
       { at: 2020, span: 10, kind: 'pottery', name: 'Xưởng gốm men ngọc' },
       { at: 2200, span: 16, kind: 'onggi', name: 'Chum tương onggi' },
       { at: 2380, span: 50, kind: 'rooftops', name: 'Mái ngói và núi Nam San', clear: [-30, -8] },
       { at: 2600, span: 10, kind: 'canalbridge', name: 'Cầu qua suối Thanh Khê' },
       { at: 2740, span: 62, kind: 'steppingstones', name: 'Đá bước qua suối' },
-      { at: 2930, span: 80, kind: 'streamsit', name: 'Ngồi bên suối' },
+      { at: 2930, span: 80, kind: 'streamwillows', name: 'Liễu rủ bên suối' },
       { at: 3100, span: 20, kind: 'cascade', name: 'Thác nhỏ' },
       { at: 3220, span: 120, kind: 'silvergrass', name: 'Lau bạc mùa thu' },
       { at: 3400, span: 10, kind: 'canalbridge', name: 'Cầu bộ hành' },
@@ -3916,7 +4025,7 @@ const SEOUL = {
       { at: 4700, span: 120, kind: 'cosmos', name: 'Đồng hoa sao nhái', clear: [7, 14] },
       { at: 4880, span: 48, kind: 'picnic', name: 'Picnic bên sông Hán', clear: [7, 22] },
       { at: 5150, span: 20, kind: 'banpo', name: 'Cầu Banpo phun nước', lead: 1300, trail: 300 },
-      { at: 5300, span: 60, kind: 'cyclists', name: 'Đường đạp xe ven sông' },
+      { at: 5300, span: 12, kind: 'bikedock', name: 'Trạm xe đạp công cộng', clear: [7, 12] },
       { at: 5420, span: 160, kind: 'hanboats', name: 'Thuyền trên sông Hán' },
       { at: 5580, span: 8, kind: 'ramyeon', name: 'Quán mì bên sông', clear: [7, 14] },
       { at: 5700, span: 200, kind: 'goldtower', name: 'Tòa nhà 63', lead: 1200, trail: 500 },
@@ -4105,8 +4214,7 @@ function kbSala(b, rnd, { cloth = true } = {}) {
   b.hip(0, 2.55, 0, 4.2, 3.2, 1.4, 'thatch#c8a86a', { over: 0.55, lift: 0, sag: 0.05 });
   if (cloth) for (const x of [-1.9, 1.9]) b.quad(V(x, 0.6, -1.5), V(x, 0.6, 0.6), V(x, 2.4, -1.4), V(x, 2.4, -1.5), 'fabric#e8e0d0', { double: true });
   b.box(-1.7, 0.5, -1.2, -0.2, 0.62, 0.9, 'fabric#2a7a8a').box(0.3, 0.5, -1.2, 1.8, 0.62, 0.9, 'fabric#c8582c');
-  person(b, rnd, -0.95, 0.28, -0.3, { pose: 'sit', top: '#d8d0c0', legs: '#3a5a6a' }, 0.3);
-  person(b, rnd, -0.5, 0.22, 0.5, { pose: 'crouch', top: '#e8a0b8', arms: 'hold', bun: true }, -2.4);
+  for (const x of [-0.95, 1.05]) b.box(x - 0.3, 0.62, -1.15, x + 0.3, 0.76, -0.75, 'fabric#f4f0e4').box(x - 0.25, 0.62, 0.45, x + 0.25, 0.68, 0.85, 'fabric#e8dcc0');
 }
 
 function krabiInit(assets, kit) {
@@ -4198,12 +4306,10 @@ function krabiInit(assets, kit) {
     b.box(-0.9, 2.3, -0.5, 0.9, 2.42, 2.45, trim, { bottom: true });
     for (const s of [-1, 1]) for (const z of [-1.7, 1.6]) wheelAt(b, s * 0.82, z, 0.36, { w: 0.24 });
     for (const x of [-0.6, 0.6]) { b.box(x - 0.13, 0.75, -2.54, x + 0.13, 0.92, -2.5, { l: 'glass', c: '#fff4d8', glow: 2 }); b.box(x - 0.1, 0.75, 2.3, x + 0.1, 0.95, 2.34, { l: 'paint', c: '#d8201a', glow: 1.6 }); }
-    const r = kit.rng(550);
-    for (const [x, z] of [[-0.55, 0.3], [0.55, 0.9], [-0.55, 1.6]]) person(b, r, x, 0.95, z, { pose: 'sit', k: 0.9 }, -Math.sign(x) * Math.PI / 2);
   });
   P.add('sidecar', (b) => {
     const r = kit.rng(551);
-    scooterBike(b, r, { body: '#1c3a6a', rider: { top: '#d8d0c0', helmet: '#c8241a' } });
+    scooterBike(b, r, { body: '#1c3a6a', rider: null });
     wheelAt(b, -1.15, 0.2, 0.26, { w: 0.09 });
     b.box(-1.2, 0.55, -0.4, -0.35, 0.65, 0.8, 'metal#8a8e94', { bottom: true }).box(-1.18, 0.65, -0.38, -0.4, 0.9, 0.78, 'metal#c8ccd0');
     for (let i = 0; i < 9; i++) ball(b, -0.95 + (i % 3) * 0.2, 1.0, -0.2 + Math.floor(i / 3) * 0.3, 0.11, i % 2 ? 'paint#e8a020' : 'paint#5a9a2a', { seg: 7, steps: 4 });
@@ -4244,11 +4350,10 @@ function krabiInit(assets, kit) {
     }
   };
 
-  const tourists = (b, r, n, x0, x1, z, o = {}) => { for (let i = 0; i < n; i++) person(b, r, x0 + ((x1 - x0) * (i + r() * 0.6)) / n, o.y || 0, z + (r() - 0.5) * (o.dz ?? 1), { pose: o.pose || (r() < 0.55 ? 'walk' : 'stand'), top: pick(r, ['#f4f0e8', '#e8582c', '#2a8a9a', '#f4c41e', '#c83a6a', '#8ab4d8']), legs: pick(r, ['#c8b48a', '#3a5a7a', '#2a2c30']), bare: true, hat: r() < 0.3 ? 'brim' : undefined, ...o }, o.ry ?? (r() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (r() - 0.5) * 0.6); };
   const stallRow = (f, s, side, n, seed) => {
     for (let i = 0; i < n; i++) {
       const at = s + i * 4.6, d = side * (f.half + 3.4);
-      f.build((b) => { const r = kit.rng(seed + i); stallFrame(b, r, { cloth: ['#b8241a', '#14505a', '#2a6a1c', '#c8861a', '#7a1456'][(seed + i) % 5], goods: [['#e8a02a', '#c8541a'], ['#d8c41e', '#6a9a2a'], ['#c8241a', '#e8d4a8']][i % 3], board: stallNames[(seed + i) % 6] }); person(b, r, 0.3, 0, -1.0, { arms: 'hold' }); tourists(b, r, 2, -1, 1, 1.35, { ry: Math.PI, pose: 'stand' }); }, at, d, { face: 'road', y: f.roadY(at) - 0.06 });
+      f.build((b) => { const r = kit.rng(seed + i); stallFrame(b, r, { cloth: ['#b8241a', '#14505a', '#2a6a1c', '#c8861a', '#7a1456'][(seed + i) % 5], goods: [['#e8a02a', '#c8541a'], ['#d8c41e', '#6a9a2a'], ['#c8241a', '#e8d4a8']][i % 3], board: stallNames[(seed + i) % 6] }); for (const x of [-0.7, 0.5]) b.cyl(x, 0, 1.25, 0.15, 0.19, 0.44, i % 2 ? 'paint#c8241a' : 'paint#2a6ab0', { seg: 9 }); }, at, d, { face: 'road', y: f.roadY(at) - 0.06 });
     }
   };
   const sea = (f, d) => ({ y: -0.32, d });
@@ -4258,11 +4363,11 @@ function krabiInit(assets, kit) {
         const s = f.at + i * 6.5, d = -(33 + hash(s) * 4);
         f.put('kb_beached', s, d, { y: f.groundY(s, d) - 0.12, rot: f.heading(s) + Math.PI + (hash(s * 3) - 0.5) * 0.35, scale: 0.95 });
       }
-      f.build((b) => { b.beam(V(-1, 0, 0), V(-1, 2.2, 0), 0.1, 'wood#6a4a30').beam(V(1, 0, 0), V(1, 2.2, 0), 0.1, 'wood#6a4a30'); b.sign(names.boats, 0, 1.8, 0.08, { width: 2.4 }); tourists(b, kit.rng(560), 5, -3, 3, 1.4); }, f.at - 6, -(f.half + 5), { face: 'road', y: f.roadY(f.at) - 0.2 });
+      f.build((b) => { b.beam(V(-1, 0, 0), V(-1, 2.2, 0), 0.1, 'wood#6a4a30').beam(V(1, 0, 0), V(1, 2.2, 0), 0.1, 'wood#6a4a30'); b.sign(names.boats, 0, 1.8, 0.08, { width: 2.4 }); }, f.at - 6, -(f.half + 5), { face: 'road', y: f.roadY(f.at) - 0.2 });
     },
     fruitcart(f) {
       f.put('kb_sidecar', f.at, -(f.half + 2.6), { y: f.roadY(f.at) - 0.06, rot: f.heading(f.at) + Math.PI });
-      f.build((b) => tourists(b, kit.rng(561), 3, -2, 2, 0, { ry: Math.PI / 2, pose: 'stand' }), f.at + 3, -(f.half + 3.6), { face: 'road', y: f.roadY(f.at) - 0.06 });
+      f.put('kb_bougain', f.at + 4, -(f.half + 4), { y: f.roadY(f.at) - 0.15 });
     },
     massage(f) {
       for (let i = 0; i < 3; i++) { const s = f.at + i * 8, d = -(f.half + 7.5); f.put('kb_sala', s, d, { face: 'road', y: f.groundY(s, d) }); f.reserve(s - 4, s + 4, d - 3, d + 3); }
@@ -4278,28 +4383,34 @@ function krabiInit(assets, kit) {
         for (let i = 0; i < 9; i++) {
           const x = -16 + i * 4, c = ['#e8582c', '#2a8a9a', '#f4c41e'][i % 3];
           b.cyl(x, -0.2, 0, 0.04, 0.04, 2.2, 'wood#c8a878', { seg: 6 }); b.lathe(x, 1.85, 0, [[1.3, 0], [0.75, 0.3], [0.02, 0.44]], `fabric${c}`, { seg: 12, flat: true });
-          for (const s of [-1, 1]) { b.box(x + s * 0.75 - 0.3, 0.22, -0.3, x + s * 0.75 + 0.3, 0.3, 1.2, 'wood#c8a878', { bottom: true }); b.quad(V(x + s * 0.75 - 0.28, 0.3, -0.3), V(x + s * 0.75 + 0.28, 0.3, -0.3), V(x + s * 0.75 + 0.28, 0.75, -0.75), V(x + s * 0.75 - 0.28, 0.75, -0.75), 'fabric#e8e0d0', { double: true }); if (r() < 0.6) person(b, r, x + s * 0.75, -0.22, 0.1, { pose: 'sit', bare: true, top: '#c8946a' }, 0); }
+          for (const s of [-1, 1]) { b.box(x + s * 0.75 - 0.3, 0.22, -0.3, x + s * 0.75 + 0.3, 0.3, 1.2, 'wood#c8a878', { bottom: true }); b.quad(V(x + s * 0.75 - 0.28, 0.3, -0.3), V(x + s * 0.75 + 0.28, 0.3, -0.3), V(x + s * 0.75 + 0.28, 0.75, -0.75), V(x + s * 0.75 - 0.28, 0.75, -0.75), 'fabric#e8e0d0', { double: true }); if (r() < 0.6) b.box(x + s * 0.75 - 0.24, 0.3, 0.5, x + s * 0.75 + 0.24, 0.34, 1.05, `fabric${['#c8385a', '#2a6ab0', '#f4f0e4'][(i + 1) % 3]}`); }
         }
       }, f.at + 26, -23, { face: 'road', y: f.groundY(f.at + 26, -23) });
     },
     spirithouse(f) {
       f.put('kb_spirit', f.at, f.half + 3.4, { face: 'road', y: f.roadY(f.at) - 0.1 });
       for (const ds of [-4, 4]) f.put('kb_bougain', f.at + ds, f.half + 4.4, { y: f.roadY(f.at) - 0.15 });
-      f.build((b) => { person(b, kit.rng(563), 0, 0, 0, { pose: 'stand', arms: 'hold', top: '#f4ecd8', skirt: '#6a2a4a', long: true, bun: true }, Math.PI); }, f.at, f.half + 2.3, { face: 'road', y: f.roadY(f.at) - 0.1 });
     },
     rubberyard(f) {
       // sheets of raw rubber hung over rails to air beside the road
       f.build((b) => {
         const r = kit.rng(564);
         for (const z of [0, -1.6, -3.2]) { for (const x of [-4, 0, 4]) b.beam(V(x, 0, z), V(x, 1.7, z), 0.08, 'wood#6a4a30'); b.beam(V(-4, 1.7, z), V(4, 1.7, z), 0.07, 'wood#6a4a30'); for (let x = -3.6; x < 3.8; x += 0.62) b.quad(V(x, 0.7, z + 0.06), V(x + 0.5, 0.7, z + 0.06), V(x + 0.5, 1.72, z), V(x, 1.72, z), `fabric${r() < 0.5 ? '#e8d8a8' : '#d8bc7c'}`, { double: true }); }
-        person(b, r, 4.9, 0, 0, { arms: 'out', top: '#3a5a7a', hat: 'cone', hatColor: '#c8b47a' }, -Math.PI / 2);
+        // the hand mangle the sheets are pressed through
+        for (const z of [-0.35, 0.35]) b.box(5.0, 0, z - 0.05, 5.3, 1.0, z + 0.05, 'metal#4a5a52');
+        for (const y of [0.72, 0.94]) limb(b, V(5.15, y, -0.36), V(5.15, y, 0.36), 0.09, 0.09, 'metal#8a8e94', 10);
       }, f.at, f.half + 7.6, { face: 'road', y: f.groundY(f.at, f.half + 7.6) });
       f.reserve(f.at - 7, f.at + 7, f.half + 2, f.half + 14);
     },
     tapper(f) {
+      // the morning's latex collected from the cups into cans at the plantation edge
       for (let k = 0; k < 3; k++) {
-        const s = f.at + k * 20, d = (k % 2 ? 1 : -1) * 14.1;
-        f.build((b) => { person(b, kit.rng(565 + k), 0, 0, 0, { pose: k === 1 ? 'bend' : 'stand', arms: 'out', top: '#4a5a3a', hat: 'cap', extra: (bb, { head }) => ball(bb, head.x, head.y + 0.08, head.z + 0.12, 0.05, { l: 'paint', c: '#fff4c8', glow: 3 }, { seg: 6, steps: 3 }) }); b.cyl(0.6, 0, 0.3, 0.2, 0.24, 0.45, 'metal#8a8e94', { seg: 10 }); }, s, d, { rot: f.heading(s) + (k % 2 ? -1 : 1) * Math.PI / 2, y: f.groundY(s, d) });
+        const s = f.at + k * 20, d = (k % 2 ? 1 : -1) * (f.half + 4.2);
+        f.build((b) => {
+          for (const [x, z] of [[0, 0], [0.55, 0.15], [0.2, 0.55]]) b.cyl(x, 0, z, 0.22, 0.25, 0.55, 'metal#9aa0a4', { seg: 12 }).cyl(x, 0.55, z, 0.19, 0.19, 0.01, 'paint#f8f4ea', { seg: 12 });
+          for (let i = 0; i < 9; i++) b.cyl(-0.7 + (i % 3) * 0.18, 0, -0.3 + Math.floor(i / 3) * 0.18, 0.06, 0.08, 0.1, 'paint#2a2024', { seg: 8 });
+          b.beam(V(1.0, 0, -0.4), V(1.0, 1.0, -0.4), 0.06, 'wood#6a4a30').beam(V(0.6, 1.0, -0.4), V(1.4, 1.0, -0.4), 0.05, 'wood#6a4a30');
+        }, s, d, { face: 'road', y: f.groundY(s, d) });
       }
     },
     watgate(f) {
@@ -4309,7 +4420,7 @@ function krabiInit(assets, kit) {
         for (const s of [-1, 1]) { b.box(s * 3.2, -0.6, -0.25, s * 17, 1.5, 0.25, 'plaster#f4f0e4'); for (let x = 3.6; x < 17; x += 1.6) b.lathe(s * x, 1.5, 0, [[0.2, 0], [0.26, 0.2], [0.08, 0.45], [0.02, 0.75]], 'metal#f0c040', { seg: 8 }); b.box(s * 3.2 - 0.45, -0.5, -0.45, s * 3.2 + 0.45, 4.2, 0.45, 'plaster#f4f0e4'); }
         kbTier(b, 4.2, 7.4, 1.4, 1.7);
       }, f.at, -(f.half + 7), { face: 'road', y: f.roadY(f.at) - 0.1 });
-      f.build((b) => { const r = kit.rng(568); for (let i = 0; i < 3; i++) person(b, r, -1.6 + i * 1.6, 0, 0, { pose: 'walk', top: '#e8701c', skirt: '#d8641a', long: true, hair: '#8a6a50', sleeves: false, bare: true }, Math.PI / 2); }, f.at - 14, -(f.half + 4), { face: 'road', y: f.roadY(f.at) - 0.08 });
+      for (const ds of [-14, 14]) f.put('kb_bougain', f.at + ds, -(f.half + 5.4), { y: f.roadY(f.at + ds) - 0.15 });
       f.reserve(f.at - 20, f.at + 20, -(f.half + 36), -(f.half + 2));
     },
     pineapplefield(f) {
@@ -4318,7 +4429,14 @@ function krabiInit(assets, kit) {
         f.put('kb_pineapple', s, d, { y: f.groundY(s, d) - 0.05, rot: k, scale: 1.1 });
       }
       f.reserve(f.at - 2, f.at + 56, -16, -8); f.reserve(f.at - 2, f.at + 56, 8, 16);
-      f.build((b) => { const r = kit.rng(569); for (let i = 0; i < 4; i++) person(b, r, -12 + i * 8, 0, 0, { pose: 'bend', hat: 'cone', hatColor: '#c8b47a', arms: 'out', sleeves: true }, r() * TAU); }, f.at + 26, 11.5, { face: 'road', y: f.groundY(f.at + 26, 11.5) });
+      f.build((b) => {
+        const r = kit.rng(569);
+        for (let i = 0; i < 4; i++) {
+          const x = -12 + i * 8;
+          b.lathe(x, 0, 0, [[0.26, 0], [0.4, 0.3], [0.44, 0.42]], 'thatch#a8844a', { seg: 11 });
+          for (let k = 0; k < 9; k++) { const a = r() * TAU, q = r() * 0.28; ball(b, x + Math.cos(a) * q, 0.46 + r() * 0.1, Math.sin(a) * q, 0.11, 'paint#d8941e', { seg: 7, steps: 4, sy: 1.35 }); }
+        }
+      }, f.at + 26, f.half + 3.6, { face: 'road', y: f.roadY(f.at + 26) - 0.12 });
     },
     boardwalk(f) {
       // a raised walkway winding into the mangroves
@@ -4326,7 +4444,7 @@ function krabiInit(assets, kit) {
         const r = kit.rng(570);
         for (let x = -24; x < 24; x += 3) { b.box(x, 0.3, -1, x + 3.02, 0.46, 1, 'wood#a48860', { bottom: true }); for (const z of [-0.85, 0.85]) b.beam(V(x, -1.6, z), V(x, 0.4, z), 0.14, 'wood#6a5440'); }
         rail(b, -24, 24, -0.95, { mat: 'wood#8a6a48', gap: 2.4, y: 0.46, h: 0.9 });
-        tourists(b, r, 7, -20, 20, 0, { y: 0.46, dz: 0.7 });
+        rail(b, -24, 24, 0.95, { mat: 'wood#8a6a48', gap: 2.4, y: 0.46, h: 0.9 });
       }, f.at + 24, -15, { face: 'road', y: f.roadY(f.at) - 0.9 });
       f.build((b) => { for (const x of [-1.2, 1.2]) b.beam(V(x, 0, 0), V(x, 2.0, 0), 0.12, 'wood#6a4a30'); b.sign(names.mangrove, 0, 1.6, 0.08, { width: 2.6 }); }, f.at - 4, -(f.half + 2.6), { face: 'driver', y: f.roadY(f.at) - 0.2 });
       f.reserve(f.at - 4, f.at + 52, -18, -12);
@@ -4378,18 +4496,19 @@ function krabiInit(assets, kit) {
       f.build((b) => { b.beam(V(0, 0, 0), V(0, 2.0, 0), 0.09, 'metal#8a8e94'); b.sign(names.monkey, 0, 2.2, 0.06, { width: 1.8 }); }, f.at - 16, -(f.half + 1.6), { face: 'driver', y: f.roadY(f.at) - 0.1 });
     },
     climbers(f) {
-      // climbers on the sheer face, their belayers and rope below
+      // the bolted routes on the sheer face: ropes hanging from the anchors, gear laid out below
       const d = f.half + 12;
       f.put('kb_cliff', f.at, d + 20, { y: f.roadY(f.at) - 3, rot: 0.7, scale: [0.95, 1.2, 1.3] });
       f.build((b) => {
         const r = kit.rng(574);
         b.box(-9, -1, -0.6, 9, 24, 0, 'rock#d8c8a8');
-        for (let i = 0; i < 46; i++) { const x = -8.6 + r() * 17, y = r() * 23; b.box(x - 0.5 - r(), y, -0.05, x + 0.5 + r(), y + 0.4 + r() * 1.4, 0.15 + r() * 0.5, `rock${pick(r, ['#c4a884', '#e4dac0', '#a89074', '#b89c7c'])}`); }
-        for (let i = 0; i < 22; i++) sprout(b, -9 + r() * 18, 5 + r() * 18, 0.4, 1.2 + r() * 1.6, 'bush', { w: 1.2 });
+        for (let i = 0; i < 90; i++) { const x = -8.6 + r() * 17, y = r() * 23, k = 0.4 + r() * 0.9; ball(b, x, y, -0.2, k, `rock${pick(r, ['#c4a884', '#e4dac0', '#a89074', '#b89c7c'])}`, { seg: 6, steps: 4, sy: 1.5 }); }
+        for (let i = 0; i < 26; i++) sprout(b, -9 + r() * 18, 5 + r() * 18, 0.4, 1.2 + r() * 1.6, 'bush', { w: 1.2 });
         for (const [x, h, c] of [[-4, 9, '#e8582c'], [0.6, 15, '#2a9ad8'], [5, 6, '#f4c41e']]) {
-          b.beam(V(x + 0.15, h + 1.1, 0.8), V(x + 0.9, 0.9, 1.9), 0.03, 'paint#e8308a');
-          b.at(x, h, 0.75, Math.PI, () => person(b, r, 0, 0, 0, { arms: 'up', pose: 'walk', top: c, legs: '#2a2c30', bare: true }));
-          person(b, r, x + 0.9, 0, 2.0, { arms: 'hold', top: '#d8d0c0', hat: 'cap' }, Math.PI);
+          for (let y = 2; y <= h; y += 1.8) ball(b, x + 0.15, y, 0.62, 0.05, 'metal#d8dce0', { seg: 5, steps: 3 });
+          b.beam(V(x + 0.15, h, 0.64), V(x + 0.9, 0.9, 1.9), 0.035, `paint${c}`).beam(V(x + 0.15, h, 0.62), V(x + 0.3, 0.3, 1.2), 0.035, `paint${c}`);
+          b.box(x + 0.5, 0, 1.7, x + 1.6, 0.14, 2.8, `fabric${c}`);
+          for (let k = 0; k < 3; k++) b.dome(x - 0.5 + k * 0.34, 0.02, 2.4, 0.15, `paint${['#f4f0e4', '#c8241a', '#2a6ab0'][k]}`, { seg: 9, steps: 3 });
         }
         b.sign(names.climb, -10.2, 1.7, 1.2, { width: 2.2 });
         b.beam(V(-10.2, 0, 1.15), V(-10.2, 1.7, 1.15), 0.09, 'wood#6a4a30');
@@ -4419,7 +4538,7 @@ function krabiInit(assets, kit) {
       const x = [-9, 0, 9];
       const group = new THREE.Group();
       const r = kit.rng(575);
-      const [geo, mat] = kit.make((b) => { for (const p of x) person(b, r, p, 0, 0, { arms: 'out', pose: 'walk', top: '#1c1c22', legs: '#2a1c14', bare: true, sash: '#c8361c' }); tourists(b, r, 16, -13, 13, 5.5, { pose: 'sit', ry: Math.PI, dz: 1.6 }); });
+      const [geo, mat] = kit.make((b) => { for (const p of x) person(b, r, p, 0, 0, { arms: 'out', pose: 'walk', top: '#1c1c22', legs: '#2a1c14', bare: true, sash: '#c8361c' }); for (let i = 0; i < 22; i++) { const u = -12 + i * 1.15, z = 4.6 + (i % 3) * 0.6; b.box(u - 0.45, 0, z - 0.45, u + 0.45, 0.05, z + 0.45, `fabric${['#c8385a', '#2a6ab0', '#e8a81c'][i % 3]}`); ball(b, u, 0.16, z, 0.1, { l: 'paint', c: '#ffb04a', glow: 2.4 }, { seg: 6, steps: 3 }); } });
       f.own(geo);
       group.add(new THREE.Mesh(geo, mat));
       const fireGeo = new THREE.IcosahedronGeometry(0.17, 1), fire = new THREE.MeshBasicMaterial({ color: '#ffb040', toneMapped: false });
@@ -4447,7 +4566,7 @@ function krabiInit(assets, kit) {
         const r = kit.rng(576);
         for (let z = 0; z < 48; z += 3) { b.box(-1.6, -0.1, -z - 3, 1.6, 0.1, -z, 'wood#9a7c58', { bottom: true }); for (const x of [-1.45, 1.45]) b.beam(V(x, -4, -z), V(x, 0.05, -z), 0.18, 'wood#6a5440'); }
         for (let z = 6; z < 46; z += 13) { b.beam(V(1.45, 0, -z), V(1.45, 2.6, -z), 0.08, 'wood#6a5440'); ball(b, 1.45, 2.7, -z, 0.16, { l: 'paint', c: '#ffdc90', glow: 2.8 }, { seg: 7, steps: 4 }); }
-        tourists(b, r, 3, -1, 1, -20, { dz: 18, y: 0.1, ry: 0 });
+        for (let z = 9; z < 40; z += 10) for (let k = 0; k < 3; k++) b.box(-1.3 + k * 0.45, 0.1, -z - 0.5 + (k % 2) * 0.2, -0.95 + k * 0.45, 0.42, -z, `fabric${['#2a6ab0', '#c8582c', '#3a7a4a'][(k + z) % 3]}`);
       }, f.at, -30, { face: 'road', y: 0.75 });
       for (const [i, ds] of [-7, -4, 5, 9].entries()) f.put(i % 2 ? 'kb_boat2' : 'kb_boat', f.at + ds, -(62 + (i % 2) * 9), { y: -0.38, rot: f.heading(f.at) + Math.PI + (ds > 0 ? 0.12 : -0.12) });
     },
@@ -4770,7 +4889,7 @@ function bkShrine(b, rnd) {
   b.box(-0.7, 0.4, 1.25, 0.7, 0.66, 1.6, 'metal#c8a860');
   for (let i = 0; i < 18; i++) { const x = -0.6 + rnd() * 1.2; b.beam(V(x, 0.66, 1.42), V(x + (rnd() - 0.5) * 0.1, 1.0 + rnd() * 0.14, 1.42), 0.008, 'wood#8a3a2a'); ball(b, x, 1.04, 1.42, 0.018, { l: 'paint', c: '#ff8a2a', glow: 3 }, { seg: 4, steps: 2 }); }
 }
-function bkTuktuk(b, rnd, { body = '#1c4a9a', roof = '#f4c41e', rider = true } = {}) {
+function bkTuktuk(b, { body = '#1c4a9a', roof = '#f4c41e' } = {}) {
   const paint = { l: 'paint', c: body, rough: 0.3 };
   wheelAt(b, 0, -1.2, 0.28, { w: 0.13 }); for (const s of [-1, 1]) wheelAt(b, s * 0.66, 0.75, 0.28, { w: 0.15 });
   limb(b, V(0, 0.45, -1.2), V(0, 1.0, -0.95), 0.16, 0.12, paint, 8);
@@ -4787,10 +4906,6 @@ function bkTuktuk(b, rnd, { body = '#1c4a9a', roof = '#f4c41e', rider = true } =
   b.box(-0.1, 0.92, -1.3, 0.1, 1.06, -1.2, { l: 'glass', c: '#fff4d8', glow: 2 });
   for (const x of [-0.5, 0.5]) b.box(x - 0.09, 0.62, 1.2, x + 0.09, 0.76, 1.24, { l: 'paint', c: '#d8201a', glow: 1.6 });
   for (let x = -0.55; x <= 0.56; x += 0.22) ball(b, x, 1.68, -0.73, 0.035, { l: 'paint', c: '#7affb0', glow: 3 }, { seg: 4, steps: 2 });
-  if (rider) {
-    person(b, rnd, 0, 0.14, -0.35, { pose: 'sit', arms: 'out', top: '#e8842a', k: 0.92 }, Math.PI);
-    person(b, rnd, -0.24, 0.42, 0.8, { pose: 'sit', k: 0.88 }, Math.PI);
-  }
 }
 function bkExpressBoat(b, rnd, flag) {
   b.hull(0, 0, 0, 22, 4.2, 1.3, 'paint#e8e2cc', { sheer: 0.8, rim: `paint${flag}`, deck: 'wood#8a6a48' });
@@ -4850,8 +4965,8 @@ function bangkokInit(assets, kit) {
   P.add('prang', (b) => bkPrang(b, 0, 0, 24, 3.4));
   P.add('yaksha', (b) => bkYaksha(b));
   P.add('yaksha2', (b) => bkYaksha(b, '#e8e4d8'));
-  P.add('tuktuk', (b) => bkTuktuk(b, kit.rng(630), {}));
-  P.add('tuktuk2', (b) => bkTuktuk(b, kit.rng(631), { body: '#1c7a4a', rider: false }));
+  P.add('tuktuk', (b) => bkTuktuk(b));
+  P.add('tuktuk2', (b) => bkTuktuk(b, { body: '#1c7a4a' }));
   P.add('boat', (b) => bkExpressBoat(b, kit.rng(632), '#f08a1c'));
   P.add('boat2', (b) => bkExpressBoat(b, kit.rng(633), '#e8c81e'));
   P.add('barge', (b) => bkRiceBarge(b));
@@ -4940,19 +5055,21 @@ function bangkokInit(assets, kit) {
     }
   };
 
-  const crowd = (b, r, n, x0, x1, z, o = {}) => { for (let i = 0; i < n; i++) person(b, r, x0 + ((x1 - x0) * (i + r() * 0.6)) / n, o.y || 0, z + (r() - 0.5) * (o.dz ?? 1), { pose: o.pose || (r() < 0.55 ? 'walk' : 'stand'), top: pick(r, ['#f4f0e8', '#2a2c34', '#f4c41e', '#c83a6a', '#8ab4d8', '#3a6a5a']), ...o }, o.ry ?? (r() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (r() - 0.5) * 0.6); };
   const stall = (f, s, d, i) => f.build((b) => {
     const r = kit.rng(660 + i);
     stallFrame(b, r, { cloth: ['#b8241a', '#14505a', '#2a6a1c', '#c8861a', '#7a1456'][i % 5], goods: [['#e8a02a', '#c8541a'], ['#d8c41e', '#6a9a2a'], ['#a8241a', '#e8d4a8']][i % 3], board: food[i % 5] });
-    person(b, r, 0.3, 0, -1.0, { arms: 'hold', hat: i % 2 ? 'cap' : undefined });
-    crowd(b, r, 2, -1, 1, 1.35, { ry: Math.PI, pose: 'stand' });
+    for (const x of [-0.7, 0.55]) b.cyl(x, 0, 1.3, 0.15, 0.19, 0.44, i % 2 ? 'paint#c8241a' : 'paint#2a6ab0', { seg: 9 });
     b.cyl(-1.6, 0, 0.2, 0.3, 0.26, 0.5, 'metal#8a8e94', { seg: 10 }); ball(b, -1.6, 0.56, 0.2, 0.2, { l: 'paint', c: '#ffb060', glow: 1.4 }, { seg: 8, steps: 4, sy: 0.3 });
   }, s, d, { face: 'road', y: f.roadY(s) - 0.06 });
   const events = {
     neonrow(f) {
       f.build((b) => { b.beam(V(0, 0, 0), V(0, 3.0, 0), 0.1, 'metal#4a5a52'); b.sign(names.street, 0, 2.95, 0.07, { width: 2.8 }); }, f.at, f.half + 1.2, { face: 'driver', y: f.roadY(f.at) - 0.1 });
-      f.build((b) => crowd(b, kit.rng(f.at | 0), 14, -28, 28, 0, { dz: 0.8 }), f.at + 30, f.half + 2.1, { face: 'road', y: f.roadY(f.at + 30) - 0.05 });
-      f.build((b) => crowd(b, kit.rng((f.at | 0) + 1), 14, -28, 28, 0, { dz: 0.8 }), f.at + 30, -(f.half + 2.1), { face: 'road', y: f.roadY(f.at + 30) - 0.05 });
+      // the sellers' red lanterns strung across the middle of the street
+      for (const ds of [8, 26, 44]) {
+        const s = f.at + ds, y = f.roadY(s) + 8.2;
+        const line = f.cable([s, -(f.half + 1), y + 0.4], [s, f.half + 1, y + 0.4], { sag: 0.5, radius: 0.012, parts: 12 });
+        for (let i = 1; i < 12; i++) f.put('bk_lantern', s, -(f.half + 1) + (i * (f.half + 1) * 2) / 12, { y: line[i].y - 0.56 });
+      }
     },
     goldshop(f) {
       // the gold dealers' red and gilt fronts
@@ -4978,25 +5095,49 @@ function bangkokInit(assets, kit) {
       f.put('bk_swing', f.at, f.half + 14, { y: f.roadY(f.at) - 0.1, rot: f.heading(f.at) - Math.PI / 2 - 0.5 });
       f.put('bk_wat', f.at + 26, f.half + 36, { face: 'road', y: f.roadY(f.at) - 0.1, scale: 1.7 });
       for (let i = 0; i < 6; i++) { const s = f.at - 30 + i * 12; f.put('bk_pot', s, f.half + 5, { y: f.roadY(s) - 0.1, scale: 1.3 }); }
-      f.build((b) => crowd(b, kit.rng(670), 9, -9, 9, 0, { dz: 3 }), f.at - 4, f.half + 6.5, { face: 'road', y: f.roadY(f.at) - 0.08 });
       f.reserve(f.at - 34, f.at + 50, f.half + 2, f.half + 58);
     },
-    monks(f) {
-      // a line of monks walking; they are back in the monastery after dark
-      const walk = f.build((b) => {
+    bodhi(f) {
+      // a sacred fig by the pavement, wrapped in lengths of coloured cloth, garlands at its foot
+      const s = f.at, d = -(f.half + 6.2), y = f.roadY(s) - 0.1;
+      const tree = f.build((b) => {
         const r = kit.rng(671);
-        for (let i = 0; i < 5; i++) person(b, r, -5 + i * 1.7, 0, 0, { pose: 'walk', arms: 'hold', top: '#e8701c', skirt: '#d8601a', long: true, hair: '#9a7a5a', sash: '#c8541a', bare: true }, Math.PI / 2);
-      }, f.at, -(f.half + 2.2), { face: 'road', y: f.roadY(f.at) - 0.06 });
-      return { setNight: (n) => { walk.visible = n < 0.6; } };
+        b.cyl(0, -0.3, 0, 2.1, 2.1, 0.75, 'plaster#f4f0e4', { seg: 20 }).cyl(0, 0.45, 0, 2.25, 2.25, 0.12, 'stone#d8d2c2', { seg: 20 });
+        const tones = ['fabric#e8307a', 'fabric#f4c41e', 'fabric#2a9a58', 'fabric#e8681a', 'fabric#f4f0e4', 'fabric#c8241a'];
+        for (let i = 0; i < 6; i++) b.cyl(0, 1.25 + i * 0.16, 0, 0.62 - i * 0.012, 0.61 - i * 0.012, 0.17, tones[i], { seg: 14, cap: false });
+        for (let i = 0; i < 24; i++) { const a = r() * TAU, len = 0.4 + r() * 0.5; b.quad(V(Math.cos(a) * 0.64, 1.3, Math.sin(a) * 0.64), V(Math.cos(a + 0.14) * 0.64, 1.3, Math.sin(a + 0.14) * 0.64), V(Math.cos(a + 0.14) * 0.72, 1.3 - len, Math.sin(a + 0.14) * 0.72), V(Math.cos(a) * 0.72, 1.3 - len, Math.sin(a) * 0.72), tones[i % 6], { double: true }); }
+        limb(b, V(0, 0.4, 0), V(0.1, 3.4, 0), 0.6, 0.42, 'bark#8a7a68', 12);
+        for (let i = 0; i < 40; i++) { const a = (i / 40) * TAU; ball(b, Math.cos(a) * 2.17, 0.5 - 0.12 * Math.abs(Math.sin(i * 0.8)), Math.sin(a) * 2.17, 0.075, i % 6 === 0 ? 'fabric#f8f4e8' : BK_MARIGOLD[i % 3], { seg: 5, steps: 3 }); }
+      }, s, d, { face: 'road', y });
+      tree.geometry.userData.sprouts = [{ at: V(0.1, 1.6, 0), species: 'banyan', h: 9 }];
+      f.put('bk_shrine', s + 6, -(f.half + 5.2), { face: 'road', y, scale: 0.7 });
+      f.reserve(s - 7, s + 9, -(f.half + 12), -(f.half + 1));
+    },
+    spiritrow(f) {
+      // a row of spirit houses under the palace trees, each with its garlands
+      for (let i = 0; i < 6; i++) f.put('bk_spirit', f.at + i * 2.6, -(f.half + 3.2), { face: 'road', y: f.roadY(f.at + i * 2.6) - 0.1, scale: 0.8 + (i % 3) * 0.12 });
+      for (let i = 0; i < 7; i++) f.put('bk_pot', f.at - 1.3 + i * 2.6, -(f.half + 2.4), { y: f.roadY(f.at - 1.3 + i * 2.6) - 0.1, rot: i });
     },
     shrine(f) {
       f.put('bk_shrine', f.at, f.half + 6, { face: 'road', y: f.roadY(f.at) - 0.08 });
-      f.build((b) => { const r = kit.rng(672); for (let i = 0; i < 6; i++) person(b, r, -2.4 + i * 1.0, 0, (i % 2) * 0.8, { pose: i % 2 ? 'crouch' : 'stand', arms: 'hold' }, Math.PI); }, f.at, f.half + 2.8, { face: 'road', y: f.roadY(f.at) - 0.06 });
+      for (const ds of [-2.6, 2.6]) f.put('bk_pot', f.at + ds, f.half + 3.6, { y: f.roadY(f.at) - 0.1, scale: 1.4 });
       f.reserve(f.at - 5, f.at + 5, f.half + 1, f.half + 9);
     },
     sanamluang(f) {
       for (let k = 0; k < 16; k++) { const s = f.at + k * 9, y = f.roadY(s) - 0.1; f.put('bk_tamarind', s, f.half + 7.5, { y, rot: k, scale: 0.85 }); f.put('bk_tamarind', s, -(f.half + 7.5), { y, rot: k * 2, scale: 0.85 }); }
-      f.build((b) => { const r = kit.rng(673); crowd(b, r, 8, -24, 24, 0, { dz: 4 }); for (let i = 0; i < 4; i++) person(b, r, -18 + i * 12, -0.4, 4, { pose: 'sit' }, Math.PI); }, f.at + 60, f.half + 16, { face: 'road', y: f.roadY(f.at + 60) - 0.1 });
+      // the kites of the dry season over the royal field
+      const flying = [0, 1, 2, 3, 4, 5].map((i) => {
+        const s = f.at + 30 + i * 22, side = i % 2 ? 1 : -1;
+        const m = f.build((b) => {
+          const c = ['#c8241a', '#f4c41e', '#2a6ab0', '#e858a8'];
+          // the five-pointed chula
+          const pts = [V(0, 1.7, 0), V(1.5, 0.35, 0), V(0.85, -1.2, 0), V(-0.85, -1.2, 0), V(-1.5, 0.35, 0)];
+          for (let k = 0; k < 5; k++) { b.tri(V(0, 0, 0), pts[k], pts[(k + 1) % 5], `fabric${c[(i + k) % 4]}`); b.tri(V(0, 0, 0), pts[(k + 1) % 5], pts[k], `fabric${c[(i + k) % 4]}`); b.beam(V(0, 0, 0), pts[k], 0.04, 'thatch#c8b060'); }
+          for (let k = 0; k < 9; k++) b.blade(V(Math.sin(k) * 0.2, -1.2 - k * 0.5, 0), V(Math.sin(k + 0.7) * 0.2 - 0.09, -1.7 - k * 0.5, 0), V(Math.sin(k + 0.7) * 0.2 + 0.09, -1.7 - k * 0.5, 0), `fabric${c[(k + i) % 4]}`);
+        }, s, side * (24 + (i % 3) * 12), { y: f.roadY(s) + 17 + (i % 3) * 6 });
+        return { m, home: m.position.clone(), i };
+      });
+      return { update: ({ t }) => { for (const { m, home, i } of flying) { m.position.set(home.x + Math.sin(t * 0.7 + i * 2) * 2.2, home.y + Math.sin(t + i) * 1.2, home.z); m.rotation.z = Math.sin(t * 0.8 + i * 3) * 0.2; } } };
     },
     palacewall(f) {
       for (let k = 0; k < 20; k++) { const s = f.at + k * 12; f.put('bk_wall', s, f.half + 8, { face: 'road', y: f.roadY(s) - 0.1 }); }
@@ -5032,7 +5173,7 @@ function bangkokInit(assets, kit) {
         for (const x of [-8, -2.6, 2.6, 8]) for (const z of [-4.4, 4.4]) b.cyl(x, 0.2, z, 0.14, 0.14, 3.2, 'metal#e4e0d4', { seg: 8 });
         b.gable(0, 3.4, 0, 18, 10, 1.6, { l: 'metal', c: '#a8341c', rough: 0.5 }, { over: 0.4, wall: 'wood#c8a878' });
         b.sign(names.pier, 0, 3.0, 5.2, { width: 3.6, back: true });
-        crowd(b, kit.rng(674), 9, -8, 8, 0, { y: -1.3, dz: 6 });
+        for (const x of [-5.6, 0, 5.6]) b.at(x, 0.2, -2.6, 0, () => bench(b));
       }, f.at, -30.5, { face: 'road', y: 0.6 });
       return movers(f, P.parts, [{ part: 'bk_boat', s: f.at + 2, d: -39, y: -0.5, rot: Math.PI / 2, step: bob(0.08, 1) }]);
     },
@@ -5061,8 +5202,7 @@ function bangkokInit(assets, kit) {
         for (let i = 0; i < 5; i++) leaves(b, r, -1.6 + i * 0.8, 0.9, 0.15, 0.38, 0.24, 0.5, 150, 0.085, heaps[(i + k) % 5], { shell: 0.6 });
         for (let i = 0; i < 9; i++) { const x = -1.9 + i * 0.47; for (let j = 0; j < 9; j++) ball(b, x, 2.2 - j * 0.11, 0.85, 0.045, j % 4 === 3 ? 'fabric#fbf8ee' : BK_MARIGOLD[(i + k) % 3], { seg: 5, steps: 3 }); }
         for (let i = 0; i < 4; i++) { const x = -1.5 + i; b.cyl(x, 0, 1.25, 0.17, 0.2, 0.38, 'metal#9aa0a4', { seg: 9 }); leaves(b, r, x, 0.62, 1.25, 0.26, 0.26, 0.26, 46, 0.11, [heaps[(i + 2) % 5][0], heaps[(i + 2) % 5][1], 'leaf#3e6a26']); }
-        person(b, r, 0.3, 0, -0.95, { pose: 'sit', arms: 'hold', bun: true });
-        crowd(b, r, 2, -1.2, 1.2, 1.9, { ry: Math.PI, pose: 'stand' });
+        b.cyl(0.3, 0, -0.95, 0.17, 0.2, 0.42, 'paint#2a6ab0', { seg: 9 });
         ball(b, 0, 2.15, 0.2, 0.11, { l: 'paint', c: '#fff0c0', glow: 2.6 }, { seg: 7, steps: 4 });
       }, f.at + k * 5.4, -(f.half + 3.4), { face: 'road', y: f.roadY(f.at + k * 5.4) - 0.06 });
       f.reserve(f.at - 8, f.at + 34, -(f.half + 6), -(f.half + 1));
@@ -5073,6 +5213,12 @@ function bangkokInit(assets, kit) {
     },
   };
   P.add('chinagate', (b) => bkChinaGate(b, names.gate));
+  P.light('lantern', (b) => {
+    b.lathe(0, 0, 0, [[0.14, 0], [0.34, 0.1], [0.4, 0.26], [0.34, 0.42], [0.14, 0.52]], { l: 'fabric', c: '#d8231a', glow: 1.6 }, { seg: 10 });
+    b.cyl(0, -0.04, 0, 0.14, 0.14, 0.07, 'paint#d8a82a', { seg: 8 }).cyl(0, 0.5, 0, 0.14, 0.14, 0.07, 'paint#d8a82a', { seg: 8 });
+    b.beam(V(0, -0.02, 0), V(0, -0.34, 0), 0.04, 'fabric#e8b02a');
+  });
+  P.add('spirit', (b) => kbSpiritHouse(b, kit.rng(692)));
   P.add('swing', (b) => bkSwing(b));
   P.add('shrine', (b) => bkShrine(b, kit.rng(690)));
   P.add('dinner', (b) => {
@@ -5122,9 +5268,10 @@ const BANGKOK = {
     tuktukrank: 'Bến xe tuk-tuk chờ khách',
     oldshophouses: 'Nhà phố cũ hai tầng cửa chớp gỗ khu Rattanakosin',
     giantswing: 'Xích Đu Lớn (Sao Chingcha) trước chùa Wat Suthat',
-    monks: 'Các nhà sư áo cà sa nghệ đi bộ trên phố (vắng sau khi trời tối)',
+    bodhi: 'Cây bồ đề linh thiêng quấn vải màu và vòng hoa, thấy khắp Bangkok',
+    spiritrow: 'Dãy miếu thổ thần (san phra phum) với vòng cúc vạn thọ',
     shrine: 'Miếu thờ góc phố phủ vòng hoa cúc vạn thọ và khói nhang',
-    sanamluang: 'Hàng me quanh quảng trường Sanam Luang',
+    sanamluang: 'Hàng me quanh Sanam Luang và diều chula mùa gió',
     palacewall: 'Tường trắng với hàng lá bồ đề của Hoàng Cung',
     watphrakaew: 'Chùa Phật Ngọc: mái ngói nhiều tầng, bảo tháp vàng, tháp prang',
     yakshagate: 'Đôi hộ pháp Yaksha canh cổng chùa',
@@ -5190,14 +5337,14 @@ const BANGKOK = {
       { at: 1190, span: 26, kind: 'foodstalls', name: 'Mì hoành thánh, xôi xoài' },
       { at: 1420, span: 46, kind: 'oldshophouses', name: 'Nhà phố Rattanakosin', clear: [-13, -7] },
       { at: 1640, span: 30, kind: 'giantswing', name: 'Xích Đu Lớn', lead: 800 },
-      { at: 1870, span: 12, kind: 'monks', name: 'Các nhà sư' },
+      { at: 1870, span: 12, kind: 'bodhi', name: 'Cây bồ đề quấn lụa', clear: [-13, -5] },
       { at: 2080, span: 8, kind: 'shrine', name: 'Miếu đầu phố' },
       { at: 2320, span: 140, kind: 'sanamluang', name: 'Quảng trường Sanam Luang', clear: [[8, 11], [-11, -8]] },
       { at: 2600, span: 240, kind: 'palacewall', name: 'Tường Hoàng Cung', lead: 700, trail: 280 },
       { at: 2900, span: 90, kind: 'watphrakaew', name: 'Chùa Phật Ngọc', lead: 900, trail: 250 },
       { at: 3130, span: 12, kind: 'yakshagate', name: 'Cổng hộ pháp', clear: [8, 13] },
       { at: 3320, span: 60, kind: 'goldchedis', name: 'Bảo tháp vàng' },
-      { at: 3520, span: 12, kind: 'monks', name: 'Áo cà sa bên tường thành' },
+      { at: 3520, span: 16, kind: 'spiritrow', name: 'Hàng miếu thờ', clear: [-8, -3] },
       { at: 3760, span: 20, kind: 'pier', name: 'Bến Tha Tien' },
       { at: 3980, span: 80, kind: 'watarun', name: 'Wat Arun', lead: 1300, trail: 500 },
       { at: 4180, span: 100, kind: 'barges', name: 'Sà lan sông' },
@@ -5344,7 +5491,7 @@ function blBale(b, rnd, { w = 4.4, d = 3.4, people = 0 } = {}) {
   b.box(-w / 2, 2.85, -d / 2, w / 2, 3.0, d / 2, 'wood#6a4428', { bottom: true });
   b.hip(0, 2.95, 0, w, d, 2.0, 'thatch#5a4a38', { over: 0.75, lift: 0, sag: 0.1 });
   b.cyl(0, 4.95, 0, 0.12, 0.02, 0.6, BL_STONE, { seg: 6 });
-  for (let i = 0; i < people; i++) person(b, rnd, -w / 2 + 0.8 + i * 1.1, 0.4, (rnd() - 0.5) * 1.4, { pose: 'sit', top: pick(rnd, ['#f4f0e4', '#f4f0e4', '#c8a0d0']), skirt: pick(rnd, ['#7a3a2a', '#2a4a6a', '#c8901a']), long: true, hat: 'band' }, rnd() * 6);
+  for (let i = 0; i < people; i++) blGebogan(b, rnd, -w / 2 + 0.9 + i * 1.3, 0.85, 0, 0.8);
 }
 // meru: the tower of black palm-fibre roofs, always an odd number of them
 function blMeru(b, tiers) {
@@ -5383,21 +5530,17 @@ function blStatue(b, rnd) {
   ball(b, 0.27, 2.2, 0.06, 0.07, 'fabric#e8307a', { seg: 6, steps: 3 });
   blCanang(b, rnd, 0, 0.86, 0.55);
 }
-// women walking with the tall offering towers of fruit and cakes on their heads
-function blBearer(b, rnd, x, z, ry) {
-  person(b, rnd, x, 0, z, {
-    pose: 'walk', arms: 'head', top: pick(rnd, ['#f4f0e4', '#f8f4ea', '#f0d8e8']), skirt: pick(rnd, ['#8a3a2a', '#c8901a', '#6a2a5a', '#2a5a6a']), long: true, sash: '#f4c41e', bun: true,
-    extra: (bb, { head }) => {
-      bb.lathe(head.x, head.y + 0.12, head.z, [[0.05, 0], [0.24, 0.08], [0.25, 0.1]], 'metal#c8a860', { seg: 10 });
-      let y = head.y + 0.24;
-      for (let tier = 0; tier < 4; tier++) {
-        const r = 0.2 - tier * 0.028;
-        for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + tier; ball(bb, head.x + Math.cos(a) * r * 0.75, y, head.z + Math.sin(a) * r * 0.75, 0.066, pick(rnd, ['paint#e8a020', 'paint#d8341a', 'paint#8ab02a', 'fabric#f4f0e4', 'paint#e8cc3a']), { seg: 5, steps: 3 }); }
-        y += 0.11;
-      }
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; card(bb, V(head.x, y - 0.03, head.z), V(head.x + Math.cos(a) * 0.14, y + 0.12, head.z + Math.sin(a) * 0.14), V(head.x + Math.cos(a + 0.5) * 0.05, y + 0.26, head.z + Math.sin(a + 0.5) * 0.05), 'leaf#e8dc8a', V(Math.cos(a), 0.6, Math.sin(a)).normalize()); }
-    },
-  }, ry);
+// gebogan: the tall offering towers of fruit and cakes, set down on their stands for the temple
+function blGebogan(b, rnd, x, y, z, k = 1) {
+  b.lathe(x, y, z, [[0.2 * k, 0], [0.06 * k, 0.06 * k], [0.08 * k, 0.2 * k], [0.3 * k, 0.28 * k], [0.31 * k, 0.31 * k]], 'metal#c8a860', { seg: 14 });
+  let h = y + 0.36 * k;
+  for (let tier = 0; tier < 7; tier++) {
+    const r = (0.25 - tier * 0.027) * k, c = pick(rnd, ['paint#e8a020', 'paint#d8341a', 'paint#8ab02a', 'paint#f4e0c0', 'paint#e8cc3a', 'fabric#e8307a']);
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + tier; ball(b, x + Math.cos(a) * r, h, z + Math.sin(a) * r, 0.07 * k, c, { seg: 6, steps: 3 }); }
+    ball(b, x, h, z, r, c, { seg: 8, steps: 4, sy: 0.5 });
+    h += 0.1 * k;
+  }
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; card(b, V(x, h - 0.05, z), V(x + Math.cos(a) * 0.17 * k, h + 0.14 * k, z + Math.sin(a) * 0.17 * k), V(x + Math.cos(a + 0.5) * 0.05 * k, h + 0.34 * k, z + Math.sin(a + 0.5) * 0.05 * k), 'leaf#e8dc8a', V(Math.cos(a), 0.6, Math.sin(a)).normalize()); }
 }
 // a gamelan ensemble: bronze keyed instruments, the great gong, seated players
 function blGamelan(b, rnd) {
@@ -5408,7 +5551,9 @@ function blGamelan(b, rnd) {
     b.box(x - 0.74, 0.34, z - 0.26, x + 0.74, 0.42, z + 0.26, gilt);
     for (let k = 0; k < 9; k++) b.box(x - 0.6 + k * 0.135, 0.46, z - 0.17, x - 0.5 + k * 0.135, 0.5, z + 0.17, 'metal#c89a3a');
     for (const s of [-1, 1]) tube(b, [V(x + s * 0.74, 0.4, z), V(x + s * 0.86, 0.62, z), V(x + s * 0.72, 0.82, z)], 0.07, 0.02, gilt, 6);
-    person(b, rnd, x, -0.36, z - 0.66, { pose: 'sit', arms: 'hold', top: '#f4f0e4', skirt: '#7a2a2a', hat: 'band', hatColor: '#f4f2ea' }, 0);
+    // the player's low stool and the little hammer laid on the keys
+    b.box(x - 0.24, 0, z - 0.8, x + 0.24, 0.16, z - 0.46, 'wood#6a3a20');
+    b.beam(V(x - 0.14, 0.52, z), V(x + 0.14, 0.53, z - 0.1), 0.025, 'wood#c8a060');
   }
   for (const s of [-1, 1]) b.beam(V(s * 1.0 + 0, 0, -2.6), V(s * 1.0, 1.9, -2.6), 0.14, carve);
   b.beam(V(-1.1, 1.9, -2.6), V(1.1, 1.9, -2.6), 0.14, gilt);
@@ -5443,7 +5588,6 @@ function baliInit(assets, kit) {
   P.lod('gate', (b, far) => blGate(b, far));
   P.add('wall', (b) => blWall(b));
   P.add('bale', (b) => blBale(b, kit.rng(721)));
-  P.add('balepeople', (b) => blBale(b, kit.rng(722), { people: 3 }));
   P.add('shrine', (b) => blMeru(b, 1));
   for (const n of [3, 7, 11]) P.add(`meru${n}`, (b) => blMeru(b, n));
   P.add('statue', (b) => blStatue(b, kit.rng(723)));
@@ -5469,9 +5613,9 @@ function baliInit(assets, kit) {
     b.hip(0, 3.6, 0.3, 8.6, 6, 2.3, 'tile#b4523a', { over: 0.55, lift: 0.08, sag: 0.08 });
     b.beam(V(-1.3, 5.92, 0.3), V(1.3, 5.92, 0.3), 0.24, BL_STONE);
   });
-  P.add('warung0', (b) => { const r = kit.rng(727); blBale(b, r, { w: 4, d: 2.6 }); b.box(-1.8, 0.85, 0.6, 1.8, 1.55, 1.2, 'wood#a47448'); for (let i = 0; i < 9; i++) b.cyl(-1.5 + i * 0.36, 1.55, 0.9, 0.11, 0.11, 0.3, { l: 'glass', c: pick(r, ['#e8a020', '#f4e8b0', '#c8441a']) }, { seg: 8 }); person(b, r, 0.4, 0.85, -0.2, { arms: 'hold', top: '#c8582c', bun: true }); b.sign(shops[0], 0, 2.62, 1.55, { width: 2.6, back: true }); });
+  P.add('warung0', (b) => { const r = kit.rng(727); blBale(b, r, { w: 4, d: 2.6 }); b.box(-1.8, 0.85, 0.6, 1.8, 1.55, 1.2, 'wood#a47448'); for (let i = 0; i < 9; i++) b.cyl(-1.5 + i * 0.36, 1.55, 0.9, 0.11, 0.11, 0.3, { l: 'glass', c: pick(r, ['#e8a020', '#f4e8b0', '#c8441a']) }, { seg: 8 }); b.sign(shops[0], 0, 2.62, 1.55, { width: 2.6, back: true }); });
   P.add('warung1', (b) => { const r = kit.rng(728); blBale(b, r, { w: 4, d: 2.6, people: 2 }); b.sign(shops[1], 0, 2.62, 1.55, { width: 2.6, back: true }); });
-  P.add('scooter', (b) => scooterBike(b, kit.rng(730), { body: '#2a2a30', rider: { top: '#f4f0e4', legs: '#7a3a2a', helmet: '#8a2a20' } }));
+  P.add('scooter', (b) => scooterBike(b, kit.rng(730), { body: '#2a2a30', rider: null }));
   P.add('pickup', (b) => {
     // a village pickup taking a gamelan and its players to the temple
     const body = 'paint#1c3a7a';
@@ -5479,8 +5623,6 @@ function baliInit(assets, kit) {
     b.box(-0.78, 1.05, -1.6, 0.78, 1.95, -0.45, body);
     b.quad(V(-0.72, 1.2, -1.62), V(0.72, 1.2, -1.62), V(0.72, 1.85, -1.62), V(-0.72, 1.85, -1.62), 'glass#4a6070', { double: true });
     for (const s of [-1, 1]) { b.quad(V(s * 0.79, 1.25, -1.55), V(s * 0.79, 1.25, -0.55), V(s * 0.79, 1.82, -0.55), V(s * 0.79, 1.82, -1.55), 'glass#4a6070', { double: true }); b.box(s * 0.76 - 0.05, 1.05, -0.4, s * 0.76 + 0.05, 1.4, 2.1, body); for (const z of [-1.55, 1.45]) wheelAt(b, s * 0.8, z, 0.34, { w: 0.22 }); }
-    const r = kit.rng(731);
-    for (const [x, z] of [[-0.45, 0.2], [0.45, 0.7], [-0.45, 1.25], [0.45, 1.75]]) person(b, r, x, 0.65, z, { pose: 'sit', top: '#f4f0e4', hat: 'band', k: 0.9 }, -Math.sign(x) * Math.PI / 2);
     for (const x of [-0.55, 0.55]) b.box(x - 0.12, 0.72, -2.34, x + 0.12, 0.9, -2.3, { l: 'glass', c: '#fff4d8', glow: 2 }).box(x - 0.1, 0.75, 2.1, x + 0.1, 0.95, 2.14, { l: 'paint', c: '#d8201a', glow: 1.6 });
   });
 
@@ -5538,22 +5680,32 @@ function baliInit(assets, kit) {
     }
   };
 
-  const villagers = (b, r, n, x0, x1, z, o = {}) => { for (let i = 0; i < n; i++) person(b, r, x0 + ((x1 - x0) * (i + r() * 0.6)) / n, o.y || 0, z + (r() - 0.5) * (o.dz ?? 1), { pose: o.pose || (r() < 0.55 ? 'walk' : 'stand'), top: pick(r, ['#f4f0e4', '#f8f4ea', '#f4f0e4', '#e8d0e0']), skirt: pick(r, ['#8a3a2a', '#c8901a', '#6a2a5a', '#2a5a6a', '#1c2a3a']), long: true, sash: '#f4c41e', hat: r() < 0.5 ? 'band' : undefined, ...o }, o.ry ?? (r() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (r() - 0.5) * 0.6); };
   const events = {
     penjorarch(f) {
       for (let i = 0; i < 12; i++) for (const side of [-1, 1]) { const s = f.at + i * 5; f.put('bl_penjor', s, side * (f.half + 1.5), { face: 'road', y: f.roadY(s) - 0.08, scale: 1.14 }); }
       f.reserve(f.at - 2, f.at + 58, -(f.half + 2.4), f.half + 2.4);
     },
     offerings(f) {
-      // a line of women walking to the temple with offering towers
-      f.build((b) => { const r = kit.rng(f.at | 0); for (let i = 0; i < 7; i++) blBearer(b, r, -7 + i * 2.2, (r() - 0.5) * 0.3, Math.PI / 2); }, f.at, -(f.half + 1.9), { face: 'road', y: f.roadY(f.at) - 0.05 });
+      // offering towers set out on cloth-draped stands, waiting to be carried to the temple
+      f.build((b) => {
+        const r = kit.rng(f.at | 0);
+        for (let i = 0; i < 6; i++) {
+          const x = -5.5 + i * 2.2;
+          b.box(x - 0.45, 0, -0.45, x + 0.45, 0.66, 0.45, 'wood#8a5a34');
+          b.box(x - 0.52, 0.66, -0.52, x + 0.52, 0.72, 0.52, i % 2 ? 'fabric#f4c41e' : 'fabric#f4f2ea', { bottom: true });
+          b.quad(V(x - 0.52, 0.3, 0.53), V(x + 0.52, 0.3, 0.53), V(x + 0.52, 0.68, 0.52), V(x - 0.52, 0.68, 0.52), i % 2 ? 'fabric#f4c41e' : 'fabric#f4f2ea', { double: true });
+          blGebogan(b, r, x, 0.72, 0, 0.9 + r() * 0.35);
+          if (i % 2 === 0) blCanang(b, r, x + 0.3, 0.72, 0.3);
+        }
+        for (const x of [-7, 7]) blUmbrella(b, x, -0.2, { cloth: x > 0 ? '#f4c41e' : '#f4f0e0' });
+      }, f.at, -(f.half + 2.3), { face: 'road', y: f.roadY(f.at) - 0.05 });
     },
     familygate(f) {
       f.put('bl_gate', f.at, f.half + 4.4, { face: 'road', y: f.roadY(f.at) - 0.08, scale: 1.25 });
       for (const ds of [-10.5, -6, 6, 10.5]) f.put('bl_wall', f.at + ds, f.half + 4.4, { face: 'road', y: f.roadY(f.at) - 0.08 });
       for (const ds of [-3.2, 3.2]) f.put('bl_statue', f.at + ds, f.half + 2.9, { face: 'road', y: f.roadY(f.at) - 0.1, scale: 0.8 });
       f.put('bl_frangipani', f.at - 8, f.half + 8, { y: f.roadY(f.at) - 0.1 });
-      f.build((b) => villagers(b, kit.rng(740), 3, -1.6, 1.6, 0, { pose: 'stand' }), f.at, f.half + 3.2, { face: 'road', y: f.roadY(f.at) - 0.06 });
+      for (const ds of [-1.4, 1.4]) f.put('bl_canang', f.at + ds, f.half + 3.2, { y: f.roadY(f.at) - 0.05, rot: ds });
       f.reserve(f.at - 14, f.at + 14, f.half + 2, f.half + 12);
     },
     warung(f) {
@@ -5570,20 +5722,34 @@ function baliInit(assets, kit) {
     jatiview(f) {
       f.build((b) => { for (const x of [-1.6, 1.6]) b.beam(V(x, 0, 0), V(x, 2.4, 0), 0.14, 'wood#6a4a30'); b.sign(names.jati, 0, 2.0, 0.09, { width: 3.4 }); }, f.at, -(f.half + 2.2), { face: 'driver', y: f.roadY(f.at) - 0.1 });
       f.put('bl_bale', f.at + 18, -(f.half + 6), { face: 'road', y: f.roadY(f.at + 18) - 0.8 });
-      f.build((b) => { const r = kit.rng(741); for (let i = 0; i < 3; i++) person(b, r, -2 + i * 1.6, 0, 0, { arms: i === 1 ? 'hold' : 'down', top: pick(r, ['#e8582c', '#f4f0e4', '#2a8a9a']), hat: 'brim' }, Math.PI); rail(b, -4, 4, -0.8, { mat: 'thatch#c8b060', gap: 1.3 }); }, f.at + 10, -(f.half + 3), { face: 'road', y: f.roadY(f.at + 10) - 0.06 });
+      f.build((b) => rail(b, -4, 4, -0.8, { mat: 'thatch#c8b060', gap: 1.3 }), f.at + 10, -(f.half + 3), { face: 'road', y: f.roadY(f.at + 10) - 0.06 });
       f.reserve(f.at - 4, f.at + 24, -(f.half + 10), -(f.half + 1));
     },
     farmers(f) {
+      // bamboo poles and lines of little flags strung over the ripening rice to keep the birds off
       for (let k = 0; k < 3; k++) {
         const s = f.at + k * 14, side = k % 2 ? 1 : -1, d = side * (blEdge(s, 0, side) + 4.5);
-        f.build((b) => { const r = kit.rng(742 + k); for (let i = 0; i < 4; i++) { person(b, r, -3 + i * 2, -0.12, (r() - 0.5) * 1.5, { pose: i % 3 ? 'bend' : 'stand', arms: 'out', top: pick(r, ['#8a3a2a', '#3a5a6a', '#c8901a']), hat: 'cone', hatColor: '#c8b47a', sleeves: true, bare: true }, r() * TAU); } b.box(3.6, 0, -0.3, 4.2, 0.35, 0.3, 'thatch#b89c5c'); }, s, d, { face: 'road', y: f.roadY(s) - 0.55 + (side > 0 ? 1 : 0) * BL_STEP });
-        f.reserve(s - 5, s + 5, d - 2, d + 2);
+        f.build((b) => {
+          const r = kit.rng(742 + k), tops = [];
+          for (let i = 0; i < 4; i++) {
+            const x = -6 + i * 4, z = (r() - 0.5) * 2.4, top = V(x + (r() - 0.5) * 0.3, 2.1 + r() * 0.5, z);
+            b.beam(V(x, -0.3, z), top, 0.05, 'thatch#c8b060');
+            b.quad(top, V(top.x + 0.7, top.y - 0.08, z + 0.1), V(top.x + 0.62, top.y - 0.45, z + 0.14), V(top.x, top.y - 0.4, z), pick(r, ['fabric#f4f0e4', 'fabric#e8301a', 'fabric#f4c41e']), { double: true });
+            tops.push(top);
+          }
+          for (let i = 0; i < 3; i++) for (let j = 0; j < 9; j++) {
+            const p = tops[i].clone().lerp(tops[i + 1], j / 9).add(V(0, -0.55 - Math.sin((j / 9) * Math.PI) * 0.25, 0)), q = tops[i].clone().lerp(tops[i + 1], (j + 1) / 9).add(V(0, -0.55 - Math.sin(((j + 1) / 9) * Math.PI) * 0.25, 0));
+            b.beam(p, q, 0.012, 'thatch#d8c878');
+            b.blade(p, p.clone().add(V(0.09, -0.24, 0.03)), p.clone().add(V(0.16, -0.02, 0)), j % 2 ? 'fabric#f4f0e4' : 'fabric#e8601a');
+          }
+        }, s, d, { face: 'road', y: f.roadY(s) - 0.55 + (side > 0 ? 1 : 0) * BL_STEP });
+        f.reserve(s - 7, s + 7, d - 2, d + 2);
       }
     },
     ducks(f) {
       // the duck keeper drives his flock along the paddy with a flag on a pole
       const d = -(blEdge(f.at + 10, 0, -1) + 3.5), dy = f.roadY(f.at) - 0.55;
-      f.build((b) => { const r = kit.rng(745); person(b, r, 0, 0, 0, { pose: 'walk', arms: 'out', top: '#3a5a6a', hat: 'cone', hatColor: '#c8b47a' }, Math.PI / 2); b.beam(V(0.3, 0, 0.3), V(0.55, 2.8, 0.35), 0.045, 'thatch#c8b060'); b.quad(V(0.55, 2.3, 0.35), V(1.15, 2.4, 0.4), V(1.15, 2.8, 0.4), V(0.55, 2.8, 0.35), 'fabric#f4f0e4', { double: true }); }, f.at - 3, d, { face: 'road', y: dy });
+      f.build((b) => { b.beam(V(0.3, 0, 0.3), V(0.55, 2.8, 0.35), 0.045, 'thatch#c8b060'); b.quad(V(0.55, 2.3, 0.35), V(1.15, 2.4, 0.4), V(1.15, 2.8, 0.4), V(0.55, 2.8, 0.35), 'fabric#f4f0e4', { double: true }); }, f.at - 3, d, { face: 'road', y: dy });
       for (let i = 0; i < 34; i++) { const s = f.at + i * 0.55 + (i % 3) * 0.2, at = d + ((i * 7) % 5) * 0.38 - 0.8; f.put('bl_duck', s, at, { y: dy, rot: f.heading(s) + (hash(i) - 0.5) * 0.6 }); }
       f.reserve(f.at - 6, f.at + 24, d - 3, d + 3);
     },
@@ -5646,7 +5812,7 @@ function baliInit(assets, kit) {
       for (let i = 0; i < 26; i++) { const s = f.at + i * 3, d = -(f.half + 3 + (i % 3) * 1.3); f.put(i % 2 ? 'bl_marigold' : 'bl_flowers', s, d, { y: f.groundY(s, d) - 0.1, rot: i }); }
       f.put('bl_frangipani', f.at + 12, -(f.half + 8), { y: f.roadY(f.at) - 0.4 });
       f.put('bl_frangipani', f.at + 58, -(f.half + 8), { y: f.roadY(f.at) - 0.4, rot: 2 });
-      f.build((b) => villagers(b, kit.rng(746), 8, -18, 18, 0, { dz: 2 }), f.at + 34, -(f.half + 7), { face: 'road', y: f.groundY(f.at + 34, -(f.half + 7)) });
+      for (const ds of [20, 34, 48]) f.put('bl_umbrellaw', f.at + ds, -(f.half + 7), { y: f.groundY(f.at + ds, -(f.half + 7)) - 0.1 });
     },
     lakeshrines(f) {
       for (let i = 0; i < 4; i++) { const s = f.at + i * 9; f.put(i % 2 ? 'bl_meru3' : 'bl_shrine', s, f.half + 9, { face: 'road', y: f.roadY(s) - 0.4, scale: 0.75 }); f.put('bl_wall', s + 4, f.half + 5.4, { face: 'road', y: f.roadY(s) - 0.1 }); }
@@ -5655,20 +5821,26 @@ function baliInit(assets, kit) {
     gamelan(f) {
       f.put('bl_bale', f.at, f.half + 11, { face: 'road', y: f.roadY(f.at) - 0.3, scale: [2.2, 1.2, 1.4] });
       f.build((b) => blGamelan(b, kit.rng(747)), f.at, f.half + 6.4, { face: 'road', y: f.roadY(f.at) - 0.06 });
-      f.build((b) => { villagers(b, kit.rng(748), 7, -6, 6, 0, { pose: 'sit', ry: Math.PI }); }, f.at, f.half + 2.9, { face: 'road', y: f.roadY(f.at) - 0.4 });
+      for (const ds of [-7.4, 7.4]) f.put('bl_umbrella', f.at + ds, f.half + 4.4, { y: f.roadY(f.at) - 0.1 });
       f.reserve(f.at - 8, f.at + 8, f.half + 2, f.half + 16);
     },
     procession(f) {
+      // the way of the procession lined with fringed umbrellas and tall leaning umbul-umbul flags
+      for (let i = 0; i < 12; i++) f.put(i % 2 ? 'bl_umbrella' : 'bl_umbrellaw', f.at - 18 + i * 3.2, -(f.half + 1.5), { y: f.roadY(f.at - 18 + i * 3.2) - 0.08 });
       f.build((b) => {
-        const r = kit.rng(749);
-        for (let i = 0; i < 18; i++) {
-          const x = -16 + i * 1.8;
-          if (i % 4 === 0) { person(b, r, x, 0, 0, { pose: 'walk', arms: 'hold', top: '#f4f0e4', skirt: '#1c1c20', long: true, hat: 'band' }, Math.PI / 2); blUmbrella(b, x + 0.25, 0.1, { h: 3.4, cloth: i % 8 ? '#f4c41e' : '#f4f0e0' }); }
-          else blBearer(b, r, x, (r() - 0.5) * 0.3, Math.PI / 2);
+        const tones = ['fabric#f4c41e', 'fabric#f4f2ea', 'fabric#c8241a', 'fabric#2a8a4a', 'fabric#e8601a'];
+        for (let i = 0; i < 9; i++) {
+          const x = -18 + i * 4.5;
+          const pts = [V(x, 0, 0), V(x, 3.4, 0), V(x + 0.15, 5.2, 0.05), V(x + 0.55, 6.2, 0.12), V(x + 1.05, 6.5, 0.18)];
+          tube(b, pts, 0.05, 0.015, 'thatch#c8b060', 6);
+          for (let k = 0; k < 4; k++) {
+            const a = pts[k].clone(), c = pts[k + 1].clone(), w = 0.66 - k * 0.14;
+            if (a.y < 1.2) a.y = 1.2;
+            b.quad(a, c, c.clone().add(V(w * 0.8, -w * 0.25, 0)), a.clone().add(V(w, -0.05, 0)), tones[(i + (k > 1 ? 1 : 0)) % 5], { double: true });
+          }
         }
-        for (const x of [-17.5, 17]) { b.beam(V(x, 0, 0), V(x, 5.2, 0), 0.06, 'thatch#c8b060'); for (let k = 0; k < 6; k++) b.tri(V(x, 5.2 - k * 0.5, 0), V(x + 0.7 - k * 0.08, 4.9 - k * 0.5, 0), V(x, 4.7 - k * 0.5, 0), ['fabric#c8241a', 'fabric#f4f0e4', 'fabric#141416'][k % 3]); }
-      }, f.at, -(f.half + 1.8), { face: 'road', y: f.roadY(f.at) - 0.05 });
-      f.reserve(f.at - 20, f.at + 20, -(f.half + 3), -(f.half));
+      }, f.at, -(f.half + 2.6), { face: 'road', y: f.roadY(f.at) - 0.08 });
+      f.reserve(f.at - 20, f.at + 20, -(f.half + 4), -(f.half));
     },
     temple(f) {
       // the village temple on its festival day: split gate, courtyard, meru, umbrellas
@@ -5678,7 +5850,7 @@ function baliInit(assets, kit) {
       for (const [ds, dd, t] of [[-10, -12, 7], [0, -17, 11], [11, -12, 5]]) f.put(t === 5 ? 'bl_meru3' : `bl_meru${t}`, f.at + ds, d + dd, { face: 'road', y });
       for (const ds of [-6, -4, 4, 6]) f.put(ds % 6 ? 'bl_umbrellaw' : 'bl_umbrella', f.at + ds, d + 2.4, { y, scale: 1.1 });
       for (const ds of [-3.4, 3.4]) f.put('bl_statue', f.at + ds, d + 2.2, { face: 'road', y });
-      f.build((b) => villagers(b, kit.rng(750), 12, -13, 13, 0, { dz: 2 }), f.at, -(f.half + 4.4), { face: 'road', y: f.roadY(f.at) - 0.06 });
+      f.build((b) => { const r = kit.rng(750); for (const x of [-9, -6.6, 6.6, 9]) { b.box(x - 0.45, 0, -0.45, x + 0.45, 0.66, 0.45, BL_STONE); blGebogan(b, r, x, 0.66, 0, 1.15); } }, f.at, -(f.half + 4.4), { face: 'road', y: f.roadY(f.at) - 0.06 });
       f.build((b) => { for (const x of [-5.2, 5.2]) b.beam(V(x, 0, 0), V(x, 7.6, 0), 0.11, 'thatch#c8b060'); b.sign(names.galungan, 0, 6.9, 0.04, { width: 5.4, back: false }); b.at(0, 0, 0, Math.PI, () => b.sign(names.galungan, 0, 6.9, 0.04, { width: 5.4, back: false })); b.beam(V(-5.2, 7.4, 0), V(5.2, 7.4, 0), 0.06, 'thatch#c8b060'); }, f.at - 40, 0, { y: f.roadY(f.at - 40) - 0.1, rot: f.heading(f.at - 40) });
       f.reserve(f.at - 30, f.at + 30, d - 24, d + 6);
     },
@@ -5726,12 +5898,12 @@ const BALI = {
   signs: { style: 'vienna', name: 'Ubud', alt: 'Bali · Indonesia' },
   authentic: {
     penjorarch: 'Penjor dựng trước mỗi nhà dịp Galungan, uốn cong trên đường làng',
-    offerings: 'Phụ nữ đội gebogan (tháp lễ vật) đến đền',
+    offerings: 'Tháp lễ vật gebogan bày sẵn ven đường trước khi đội đến đền',
     familygate: 'Cổng candi bentar của nhà truyền thống Bali',
     warung: 'Quán warung ven đường làng',
     banyantree: 'Cây đa thiêng quấn vải poleng với bàn thờ',
     jatiview: 'Ruộng bậc thang Jatiluwih theo hệ thống tưới subak (di sản UNESCO)',
-    farmers: 'Nông dân làm cỏ, cấy lúa',
+    farmers: 'Cột tre và dây cờ nhỏ đuổi chim trên ruộng lúa đang chín',
     ducks: 'Người chăn vịt lùa đàn với cây sào treo cờ',
     subakshrine: 'Bàn thờ nữ thần lúa Dewi Sri giữa ruộng',
     kites: 'Mùa gió khô người Bali thả diều lớn hình cá (bebean)',
@@ -5743,7 +5915,7 @@ const BALI = {
     lakegarden: 'Vườn hoa quanh khu đền bên hồ',
     lakeshrines: 'Bàn thờ và tháp meru ven hồ',
     gamelan: 'Dàn nhạc gamelan đồng trong lễ đền',
-    procession: 'Đoàn rước lễ với lọng tedung và lễ vật',
+    procession: 'Lọng tedung và cờ umbul-umbul dựng dọc đường rước lễ',
     temple: 'Đền làng ngày Galungan, băng chúc mừng lễ',
     birds: 'Cò trắng bay về ruộng lúc chiều',
   },
@@ -5807,18 +5979,18 @@ const BALI = {
     ],
     events: [
       { at: 90, span: 58, kind: 'penjorarch', name: 'Hàng cột penjor' },
-      { at: 280, span: 16, kind: 'offerings', name: 'Đội lễ vật đến đền' },
+      { at: 280, span: 16, kind: 'offerings', name: 'Tháp lễ vật gebogan' },
       { at: 470, span: 24, kind: 'familygate', name: 'Cổng nhà Bali', clear: [6, 15] },
       { at: 690, span: 10, kind: 'warung', name: 'Quán warung' },
       { at: 900, span: 28, kind: 'banyantree', name: 'Cây đa thiêng' },
       { at: 1100, span: 58, kind: 'penjorarch', name: 'Đường làng treo penjor' },
       { at: 1300, span: 16, kind: 'offerings', name: 'Lễ vật Galungan' },
       { at: 1500, span: 30, kind: 'jatiview', name: 'Ruộng bậc thang Jatiluwih' },
-      { at: 1700, span: 36, kind: 'farmers', name: 'Nông dân trên ruộng' },
+      { at: 1700, span: 36, kind: 'farmers', name: 'Cờ đuổi chim trên ruộng' },
       { at: 1930, span: 22, kind: 'ducks', name: 'Đàn vịt ra đồng' },
       { at: 2140, span: 14, kind: 'subakshrine', name: 'Bàn thờ thần lúa' },
       { at: 2300, span: 140, kind: 'kites', name: 'Diều mùa gió', lead: 600, trail: 200 },
-      { at: 2600, span: 36, kind: 'farmers', name: 'Mùa cấy' },
+      { at: 2600, span: 36, kind: 'farmers', name: 'Ruộng sắp gặt' },
       { at: 2870, kind: 'splitgate', name: 'Cổng trời candi bentar', lead: 500 },
       { at: 3060, span: 30, kind: 'monkeys', name: 'Đàn khỉ bên đường' },
       { at: 3260, span: 40, kind: 'guardians', name: 'Tượng hộ vệ rêu phong' },
@@ -5830,7 +6002,7 @@ const BALI = {
       { at: 4560, kind: 'birds', name: 'Cò bay về', params: { d: -50, count: 24, height: 20, size: 0.9, color: '#f4f0e8' } },
       { at: 4800, span: 58, kind: 'penjorarch', name: 'Vào làng hội' },
       { at: 5000, span: 16, kind: 'gamelan', name: 'Dàn gamelan' },
-      { at: 5220, span: 34, kind: 'procession', name: 'Đoàn rước lễ' },
+      { at: 5220, span: 34, kind: 'procession', name: 'Đường rước lọng và cờ' },
       { at: 5460, span: 40, kind: 'temple', name: 'Đền làng ngày Galungan', lead: 700 },
       { at: 5680, span: 10, kind: 'warung', name: 'Quán cà phê Bali' },
       { at: 5850, span: 24, kind: 'familygate', name: 'Cổng cuối làng', clear: [6, 15] },
@@ -5948,7 +6120,8 @@ function sgShop(b, rnd, v, sign) {
   b.box(-w / 2, top, front - 0.2, w / 2, top + 0.3, front + 0.12, trim);
   b.gable(0, top + 0.2, -0.3, w, d - 0.6, 1.7, v % 2 ? 'tile#b4563a' : 'tile#5a7a68', { over: 0.05, wall });
   if (sign) b.sign(sign, 0, 3.32, front + 0.06, { width: 3.4, back: false });
-  if (rnd() < 0.6) person(b, rnd, -1.6 + rnd() * 3.2, 0.14, back + 0.8, { pose: rnd() < 0.5 ? 'stand' : 'walk' }, (rnd() - 0.5) * 3);
+  // a pot of bougainvillea or a pair of stools on the five-foot way
+  if (rnd() < 0.6) { const x = (rnd() < 0.5 ? -1 : 1) * (1.2 + rnd()); b.lathe(x, 0.14, back + 1.2, [[0.16, 0], [0.24, 0.3], [0.2, 0.38]], 'paint#3a6a8a', { seg: 10 }); leaves(b, rnd, x, 0.72, back + 1.2, 0.3, 0.3, 0.3, 30, 0.13, ['fabric#e8307a', 'leaf#4a7a2c', 'leaf#35601f']); }
 }
 function sgShopFar(b, v) {
   const w = 6, d = 9, front = d / 2, wall = `plaster${SG_PASTEL[v]}`;
@@ -6001,9 +6174,8 @@ function sgKopitiam(b, rnd, sign) {
     b.cyl(x, 0.12, z, 0.06, 0.06, 0.7, 'metal#3a3c40', { seg: 6 });
     b.cyl(x, 0.82, z, 0.52, 0.52, 0.05, 'marble#ece8e0', { seg: 16 });
     for (let k = 0; k < 3; k++) { const a = k * 2.1 + rnd(); b.cyl(x + Math.cos(a) * 0.24, 0.87, z + Math.sin(a) * 0.24, 0.05, 0.065, 0.09, 'paint#f4f0e4', { seg: 8 }); }
-    for (const s of [-1, 1]) person(b, rnd, x + s * 0.78, 0.1, z, { pose: 'sit', arms: 'hold' }, -s * Math.PI / 2);
+    for (const s of [-1, 1]) b.cyl(x + s * 0.8, 0.12, z, 0.15, 0.19, 0.44, 'wood#8a3a20', { seg: 10 });
   }
-  person(b, rnd, -1.6, 0.12, -1.8, { pose: 'stand', arms: 'hold', top: '#f4f0e4' });
   for (const x of [-3.4, 0, 3.4]) ball(b, x, 2.85, 0.6, 0.14, { l: 'paint', c: '#ffe4a8', glow: 2.6 }, { seg: 7, steps: 4 });
 }
 function sgDurian(b, rnd, sign) {
@@ -6019,8 +6191,7 @@ function sgDurian(b, rnd, sign) {
   for (const x of [-2.7, 2.7]) b.beam(V(x, 0, -0.9), V(x, 2.7, -0.9), 0.08, 'metal#6a6e74');
   b.gable(0, 2.7, -0.3, 5.8, 2.2, 0.35, 'fabric#2a7a4a', { over: 0.1 });
   b.sign(sign, 0, 2.45, 0.82, { width: 3.0, back: true });
-  person(b, rnd, -0.8, 0, -1.25, { arms: 'hold', top: '#c8c4bc' });
-  for (const [x, ry] of [[0.4, Math.PI], [1.6, Math.PI + 0.4]]) person(b, rnd, x, 0, 1.4, { pose: 'stand' }, ry);
+  for (const [x, z] of [[-1.6, 1.3], [0, 1.45], [1.6, 1.3]]) b.cyl(x, 0, z, 0.15, 0.19, 0.42, 'paint#c8241a', { seg: 9 });
   for (const x of [-1.8, 1.8]) ball(b, x, 2.4, 0.3, 0.11, { l: 'paint', c: '#fff0c0', glow: 3 }, { seg: 6, steps: 3 });
 }
 // an overhead footbridge hung with bougainvillea, as all over the island
@@ -6040,16 +6211,15 @@ function sgFlowerBridge(b, rnd, half) {
     b.cyl(s * X, -0.4, 0, 0.45, 0.4, 6.0, 'concrete#c8c4ba', { seg: 10 });
     for (let i = 0; i < 14; i++) b.box(s * (X + 1) - 0.8, 6.1 - (i + 1) * 0.42, 1.6 + i * 0.34, s * (X + 1) + 0.8, 6.1 - i * 0.42, 1.94 + i * 0.34, 'concrete#c0bcb2', { bottom: true });
   }
-  person(b, rnd, -2, 6.1, 0, { pose: 'walk' }, Math.PI / 2);
-  person(b, rnd, 3, 6.1, 0.4, { pose: 'walk' }, -Math.PI / 2);
 }
 // the river bumboat: broad wooden hull, flat roof, strings of red lanterns, old tyres as fenders
-function sgBumboat(b, rnd) {
+function sgBumboat(b, rnd, { crew = true } = {}) {
   smallBoat(b, { len: 13, beam: 3.4, wood: '#6a3a22', rim: '#c8381c', depth: 0.9 });
   for (const x of [-3.6, -1.2, 1.2, 3.6]) for (const z of [-1.35, 1.35]) b.cyl(x, 0.45, z, 0.05, 0.05, 1.9, 'wood#8a5a34', { seg: 6 });
   b.hip(0, 2.3, 0, 8.4, 3.2, 0.55, 'wood#8a2a1c', { over: 0.25, lift: 0.1, sag: 0.05 });
   for (const z of [-1.55, 1.55]) for (let x = -3.9; x <= 3.9; x += 0.78) ball(b, x, 2.06, z, 0.17, { l: 'paint', c: '#ff4a24', glow: 2.2 }, { seg: 7, steps: 5, sy: 0.85 });
   for (const z of [-1.72, 1.72]) for (const x of [-4, -1.5, 1.5, 4]) b.cyl(x, 0.18, z, 0.26, 0.26, 0.2, 'paint#1a1a1c', { seg: 10 });
+  if (!crew) return;
   for (let i = 0; i < 8; i++) person(b, rnd, -3.2 + (i % 4) * 2.1, 0.55, i < 4 ? -0.8 : 0.8, { pose: 'sit' }, i < 4 ? 0 : Math.PI);
   person(b, rnd, -5.0, 0.6, 0, { pose: 'stand', arms: 'hold', hat: 'cap' }, -Math.PI / 2);
 }
@@ -6128,7 +6298,7 @@ function sgMarket(b, rnd) {
   b.cyl(0, 12.6, 0, 2.0, 2.0, 3.0, 'plaster#f0ece0', { seg: 8 });
   for (let i = 0; i < 4; i++) b.at(0, 0, 0, (i * Math.PI) / 2, () => { b.cyl(0, 14.2, 2.0, 0.01, 0.01, 0.1, white, { seg: 4 }); for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU, c = ((k + 1) / 12) * TAU; b.tri(V(0, 14.1, 2.04), V(Math.cos(a) * 0.9, 14.1 + Math.sin(a) * 0.9, 2.04), V(Math.cos(c) * 0.9, 14.1 + Math.sin(c) * 0.9, 2.04), { l: 'paint', c: '#fff8e0', glow: 1.3 }); } b.beam(V(0, 14.1, 2.08), V(0, 14.75, 2.08), 0.07, 'metal#1a1a1a'); b.beam(V(0, 14.1, 2.08), V(0.45, 14.1, 2.08), 0.07, 'metal#1a1a1a'); });
   b.lathe(0, 15.6, 0, [[2.3, 0], [2.0, 0.5], [1.3, 1.3], [0.4, 1.9], [0.12, 2.2], [0.04, 3.6]], green, { seg: 8 });
-  for (let i = 0; i < 10; i++) { const a = rnd() * TAU, k = 4 + rnd() * 8, x = Math.sin(a) * k, z = Math.cos(a) * k; b.cyl(x, 0.2, z, 0.6, 0.6, 0.05, 'wood#8a6038', { seg: 10 }); b.cyl(x, 0.2, z, 0.05, 0.05, 0.7, 'metal#3a3c40', { seg: 5 }); person(b, rnd, x + 0.8, -0.04, z, { pose: 'sit', arms: 'hold' }, -Math.PI / 2); }
+  for (let i = 0; i < 10; i++) { const a = rnd() * TAU, k = 4 + rnd() * 8, x = Math.sin(a) * k, z = Math.cos(a) * k; b.cyl(x, 0.9, z, 0.6, 0.6, 0.05, 'wood#8a6038', { seg: 10 }); b.cyl(x, 0.2, z, 0.05, 0.05, 0.7, 'metal#3a3c40', { seg: 5 }); for (const s of [-1, 1]) b.cyl(x + s * 0.8, 0.2, z, 0.16, 0.2, 0.44, 'paint#2a6a5a', { seg: 8 }); }
 }
 // satay grilling over charcoal at the roadside, with low tables
 function sgSatay(b, rnd, sign) {
@@ -6136,14 +6306,13 @@ function sgSatay(b, rnd, sign) {
   for (const x of [-1.45, 1.45]) b.box(x - 0.06, 0, -0.3, x + 0.06, 0.6, 0.3, 'metal#4a4c50');
   b.box(-1.5, 0.9, -0.28, 1.5, 0.94, 0.28, { l: 'paint', c: '#ff6a1a', glow: 2.6 });
   for (let x = -1.4; x < 1.4; x += 0.09) { b.beam(V(x, 0.99, -0.45), V(x, 0.99, 0.45), 0.012, 'wood#c8a060'); for (let k = 0; k < 4; k++) ball(b, x, 1.0, -0.2 + k * 0.13, 0.033, rnd() < 0.5 ? 'paint#8a3a14' : 'paint#a85a1c', { seg: 5, steps: 3 }); }
-  person(b, rnd, -0.3, 0, -0.85, { arms: 'hold', top: '#2a2a2e', hat: 'cap' });
   for (const x of [-2, 2]) b.beam(V(x, 0, -0.9), V(x, 2.7, -0.9), 0.07, 'metal#8a8e94');
   b.sign(sign, 0, 2.55, -0.82, { width: 2.8, back: true });
   for (let x = -2; x <= 2; x += 0.5) ball(b, x, 2.2 - 0.12 * Math.cos(x * 1.5), -0.7, 0.07, { l: 'paint', c: '#ffd070', glow: 3 }, { seg: 5, steps: 3 });
   for (const x of [-3.6, 3.6]) {
     b.cyl(x, 0, 0.2, 0.05, 0.05, 0.55, 'metal#3a3c40', { seg: 5 }); b.cyl(x, 0.55, 0.2, 0.55, 0.55, 0.05, 'paint#d8342a', { seg: 12 });
     b.cyl(x, 0.6, 0.2, 0.22, 0.24, 0.05, 'leaf#4a8a30', { seg: 10 });
-    for (const s of [-1, 1]) person(b, rnd, x + s * 0.8, -0.1, 0.2, { pose: 'sit', arms: 'hold' }, -s * Math.PI / 2);
+    for (const s of [-1, 1]) b.cyl(x + s * 0.8, 0, 0.2, 0.15, 0.19, 0.4, 'paint#d8342a', { seg: 9 });
   }
 }
 // three hotel towers carrying one long sky garden shaped like a ship (seen across the bay)
@@ -6306,11 +6475,22 @@ function singaporeInit(assets, kit) {
   for (let v = 0; v < 7; v++) P.lod(`shop${v}`, (b, far) => (far ? sgShopFar(b, v) : sgShop(b, kit.rng(800 + v), v, v % 2 ? shopSigns[v % 3] : null)));
   for (let v = 0; v < 3; v++) P.add(`tower${v}`, (b) => sgTower(b, v), { castShadow: false });
   P.add('lamp', (b) => sgLampPost(b));
+  P.add('alfresco', (b) => {
+    // one restaurant table on the quay: cloth, chairs, candle and a broad umbrella
+    b.cyl(0, 0, 0, 0.05, 0.05, 0.72, 'metal#3a3c40', { seg: 6 }).cyl(0, 0.72, 0, 0.55, 0.55, 0.05, 'fabric#f4f0e8', { seg: 14 });
+    for (const s of [-1, 1]) { b.box(s * 0.8 - 0.22, 0.44, -0.22, s * 0.8 + 0.22, 0.49, 0.22, 'wood#6a4428', { bottom: true }); b.box(s * 1.0 - 0.04, 0.49, -0.22, s * 1.0 + 0.04, 0.95, 0.22, 'wood#6a4428'); for (const dx of [-0.16, 0.16]) for (const z of [-0.18, 0.18]) b.beam(V(s * 0.8 + dx, 0, z), V(s * 0.8 + dx, 0.45, z), 0.04, 'wood#5a3a24'); }
+    ball(b, 0, 0.85, 0, 0.06, { l: 'paint', c: '#ffcf70', glow: 2.8 }, { seg: 6, steps: 3 });
+    for (const x of [-0.25, 0.22]) b.cyl(x, 0.77, 0.18, 0.04, 0.03, 0.12, 'glass#c8e0e8', { seg: 7 });
+    b.cyl(0, 0.77, -0.1, 0.03, 0.03, 1.75, 'wood#c8a878', { seg: 6 });
+    b.lathe(0, 2.2, -0.1, [[1.6, 0], [0.9, 0.34], [0.02, 0.56]], { l: 'fabric', c: '#ffffff', tint: true }, { seg: 10, flat: true });
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, c = ((i + 1) / 10) * TAU; b.quad(V(Math.cos(a) * 1.6, 2.03, Math.sin(a) * 1.6 - 0.1), V(Math.cos(c) * 1.6, 2.03, Math.sin(c) * 1.6 - 0.1), V(Math.cos(c) * 1.6, 2.21, Math.sin(c) * 1.6 - 0.1), V(Math.cos(a) * 1.6, 2.21, Math.sin(a) * 1.6 - 0.1), { l: 'fabric', c: '#ffffff', tint: true }, { double: true }); }
+  });
   P.add('gopuram', (b) => sgGopuram(b, kit.rng(810)));
   P.add('kopitiam', (b) => sgKopitiam(b, kit.rng(811), names.kopi));
   P.add('durian', (b) => sgDurian(b, kit.rng(812), names.durian));
   P.add('flowerbridge', (b) => sgFlowerBridge(b, kit.rng(813), 6.8));
   P.add('bumboat', (b) => sgBumboat(b, kit.rng(814)));
+  P.add('moored', (b) => sgBumboat(b, kit.rng(819), { crew: false }));
   P.add('quay', (b) => sgQuay(b, kit.rng(815)), { castShadow: false });
   P.add('cavenagh', (b) => sgCavenagh(b));
   P.add('hotel', (b) => sgHotel(b), { castShadow: false });
@@ -6346,14 +6526,13 @@ function singaporeInit(assets, kit) {
     b.box(-0.9, 2.72, -5.62, 0.9, 3.0, -5.56, { l: 'paint', c: '#ffb020', glow: 1.6 });
   });
   P.add('trishaw', (b) => {
-    const r = kit.rng(840);
     for (const [x, z, rad] of [[0.55, 0.55, 0.33], [0.55, -0.55, 0.33], [-0.3, 0.55, 0.33]]) wheelAt(b, x, z, rad, { w: 0.06 });
     b.box(0.2, 0.55, -0.6, 0.95, 0.72, 0.4, 'fabric#b8261c');
     b.box(0.85, 0.72, -0.6, 1.0, 1.25, 0.4, 'fabric#b8261c');
     for (const z of [-0.6, 0.4]) b.beam(V(0.95, 1.2, z), V(0.75, 1.95, z), 0.04, 'metal#3a3c40');
     b.quad(V(0.2, 1.9, -0.65), V(0.9, 2.0, -0.65), V(0.9, 2.0, 0.45), V(0.2, 1.9, 0.45), 'fabric#e8b81c', { double: true });
-    person(b, r, 0.55, 0.3, -0.1, { pose: 'sit', arms: 'lap', hat: 'brim' }, -Math.PI / 2);
-    person(b, r, -0.45, 0.42, 0.55, { pose: 'sit', arms: 'hold', top: '#2a6a8a', hat: 'cap' }, -Math.PI / 2);
+    b.box(-0.55, 0.86, 0.45, -0.25, 0.92, 0.65, 'fabric#1c1c20').beam(V(-0.4, 0.35, 0.55), V(-0.4, 0.88, 0.55), 0.04, 'metal#3a3c40');
+    for (const [a, c] of [[V(-0.3, 0.33, 0.55), V(0.55, 0.45, 0.55)], [V(-0.4, 0.8, 0.55), V(0.3, 0.6, 0.5)], [V(-0.3, 0.33, 0.55), V(-0.75, 0.95, 0.55)]]) b.beam(a, c, 0.045, 'paint#2a5a9a');
   });
 
   const populate = (f) => {
@@ -6395,8 +6574,6 @@ function singaporeInit(assets, kit) {
     }
   };
 
-  const strollers = (b, r, n, x0, x1, z, o = {}) => { for (let i = 0; i < n; i++) person(b, r, x0 + ((x1 - x0) * (i + r() * 0.6)) / n, o.y || 0, z + (r() - 0.5) * (o.dz ?? 1), { pose: r() < 0.6 ? 'walk' : 'stand', top: pick(r, ['#f4f0e4', '#2a6a8a', '#c8342a', '#e8b02a', '#3a3a40', '#6aa878', '#e890a8']), ...o }, (r() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + (r() - 0.5) * 0.6); };
-  for (let v = 0; v < 2; v++) P.add(`crowd${v}`, (b) => strollers(b, kit.rng(841 + v), 9, -16, 16, 0, { dz: 1.4 }));
   const post = (f, s, d, sign, width) => f.build((b) => { for (const x of [-width / 2 + 0.2, width / 2 - 0.2]) b.beam(V(x, 0, 0), V(x, 2.3, 0), 0.09, 'metal#5a6064'); b.sign(sign, 0, 2.5, 0.06, { width }); }, s, d, { face: 'driver', y: f.roadY(s) - 0.1 });
   // strings of coloured light down the branches of the supertrees, cycling after dark
   const treeLights = (f, list) => {
@@ -6440,7 +6617,6 @@ function singaporeInit(assets, kit) {
   const events = {
     shophouses(f) {
       post(f, f.at, -(f.half + 1.4), names.joo, 2.4);
-      for (const side of [-1, 1]) f.put(`sg_crowd${side > 0 ? 1 : 0}`, f.at + 24, side * (f.half + 2.2), { face: 'road', y: f.roadY(f.at + 24) - 0.05 });
     },
     kopitiam(f) {
       f.put('sg_kopitiam', f.at, -(f.half + 6), { face: 'road', y: f.roadY(f.at) - 0.08, scale: 1 });
@@ -6453,7 +6629,7 @@ function singaporeInit(assets, kit) {
     hindutemple(f) {
       const d = f.half + 10;
       f.put('sg_gopuram', f.at, d, { face: 'road', y: f.roadY(f.at) - 0.1 });
-      f.put('sg_crowd0', f.at, f.half + 4, { face: 'road', y: f.roadY(f.at) - 0.06 });
+      for (const ds of [-9, 9]) f.put('sg_frangipani', f.at + ds, f.half + 5, { y: f.roadY(f.at) - 0.15, rot: ds });
       f.reserve(f.at - 16, f.at + 16, f.half + 3, f.half + 18);
     },
     durianstall(f) {
@@ -6461,15 +6637,18 @@ function singaporeInit(assets, kit) {
       f.reserve(f.at - 4, f.at + 4, f.half + 2, f.half + 14);
     },
     trishaws(f) {
-      return movers(f, P.parts, [0, 1, 2, 3].map((i) => ({ part: 'sg_trishaw', s: f.at + i * 9, d: -(f.half + 1.3), y: f.roadY(f.at + i * 9) - 0.02, rot: 0, step: (t, m, home) => { m.position.z = home.z - (((t * 2.4 + i * 9) % 60) - 30); } })));
+      // a rank of the old three-wheeled trishaws waiting for a fare
+      for (let i = 0; i < 4; i++) f.put('sg_trishaw', f.at + i * 3.6, -(f.half + 1.7), { y: f.roadY(f.at + i * 3.6) - 0.02, rot: f.heading(f.at) + 0.35 });
     },
     raintrees(f) {
       for (let i = 0; i < 6; i++) for (const side of [-1, 1]) f.put('sg_raintree', f.at + i * 14, side * (f.half + 2.0), { y: f.roadY(f.at + i * 14) - 0.2, rot: i + side, scale: 1.05 });
     },
     boatquay(f) {
       post(f, f.at, -(f.half + 2), names.quay, 2.6);
-      f.put('sg_crowd1', f.at + 20, -(f.half + 3.4), { face: 'road', y: f.roadY(f.at + 20) - 0.05 });
-      for (let i = 0; i < 3; i++) f.put('sg_bumboat', f.at + 14 + i * 26, -17, { y: f.level - 0.35, rot: Math.PI / 2 });
+      // the riverside tables of the quay restaurants under their umbrellas
+      for (let k = 0; k < 6; k++) f.put('sg_alfresco', f.at + 8 + k * 6.4, -(f.half + 4.4), { face: 'road', y: f.roadY(f.at + 8 + k * 6.4) - 0.06, color: ['#c8342a', '#f4f0e4', '#2a6a8a'][k % 3] });
+      f.reserve(f.at + 4, f.at + 46, -(f.half + 7), -(f.half + 2));
+      for (let i = 0; i < 3; i++) f.put('sg_moored', f.at + 14 + i * 26, -17, { y: f.level - 0.35, rot: Math.PI / 2 });
     },
     bumboats(f) {
       return movers(f, P.parts, [0, 1, 2].map((i) => ({ part: 'sg_bumboat', s: f.at + i * 30, d: -(24 + i * 9), y: f.level - 0.35, rot: Math.PI / 2, step: cruise(70, 2.2, i / 3) })));
@@ -6482,7 +6661,7 @@ function singaporeInit(assets, kit) {
       f.reserve(f.at - 30, f.at + 30, -90, -52);
     },
     riverwalk(f) {
-      for (const k of [0, 1]) f.put(`sg_crowd${k}`, f.at + k * 34, -(f.half + 3.6), { face: 'road', y: f.roadY(f.at + k * 34) - 0.05 });
+      for (const ds of [6, 30, 54]) f.build((b) => bench(b), f.at + ds, -(f.half + 3.4), { face: 'road', y: f.roadY(f.at + ds) - 0.05 });
       for (let i = 0; i < 8; i++) f.put('sg_palm', f.at - 10 + i * 9, -(f.half + 4.6), { y: f.roadY(f.at - 10 + i * 9) - 0.2, rot: i });
     },
     oldmarket(f) {
@@ -6493,12 +6672,10 @@ function singaporeInit(assets, kit) {
     },
     satayrow(f) {
       for (let i = 0; i < 5; i++) f.put('sg_satay', f.at + i * 10, -(f.half + 3.4), { face: 'road', y: f.roadY(f.at + i * 10) - 0.08 });
-      f.put('sg_crowd0', f.at + 22, -(f.half + 6.4), { face: 'road', y: f.roadY(f.at + 22) - 0.08 });
       f.reserve(f.at - 6, f.at + 48, -(f.half + 9), -(f.half + 1));
     },
     skyscrapers(f) {
       for (let i = 0; i < 5; i++) f.put(`sg_tower${(i + 1) % 3}`, f.at + 120 + i * 40, (i % 2 ? 1 : -1) * (48 + i * 7), { face: 'road', y: f.roadY(f.at) - 0.3, scale: [1, 1.25, 1] });
-      for (const side of [-1, 1]) f.put(`sg_crowd${side > 0 ? 1 : 0}`, f.at, side * (f.half + 2.4), { face: 'road', y: f.roadY(f.at) - 0.05 });
     },
     concerthall(f) {
       post(f, f.at - 40, -(f.half + 2), names.bay, 2.8);
@@ -6507,7 +6684,6 @@ function singaporeInit(assets, kit) {
     },
     helixbridge(f) {
       f.put('sg_helix', f.at, -46, { y: f.level + 5, rot: f.heading(f.at) + Math.PI / 2 - 0.35 });
-      f.put('sg_crowd0', f.at, -(f.half + 3.6), { face: 'road', y: f.roadY(f.at) - 0.05 });
     },
     threetowers(f) {
       // across the water, long side towards the drive
@@ -6515,7 +6691,6 @@ function singaporeInit(assets, kit) {
     },
     lotusmuseum(f) {
       f.put('sg_lotus', f.at + 170, -170, { y: f.level + 1.5 });
-      f.put('sg_crowd1', f.at, -(f.half + 3.6), { face: 'road', y: f.roadY(f.at) - 0.05 });
     },
     bigwheel(f) {
       const s = f.at + 420, d = -330, y = f.level + 96;
@@ -6576,7 +6751,6 @@ function singaporeInit(assets, kit) {
           const u = i / 16, p = A.clone().lerp(B, u);
           p.x += Math.sin(u * Math.PI) * 6;
           if (prev) { b.beam(prev, p, 1.5, 'metal#e8a828'); b.beam(prev.clone().add(V(0, 1.5, 0)), p.clone().add(V(0, 1.5, 0)), 0.1, { l: 'paint', c: '#ffdc80', glow: 2.6 }); b.beam(p, p.clone().add(V(0, 1.5, 0)), 0.07, 'metal#c8ccd0'); }
-          if (i % 5 === 2) person(b, kit.rng(850 + i), p.x, p.y + 0.75, p.z, { pose: 'stand' }, 0);
           prev = p;
         }
       }, f.at, 0, { y: f.roadY(f.at) - 0.6, rot: f.heading(f.at) });
@@ -6586,7 +6760,7 @@ function singaporeInit(assets, kit) {
     orchidlake(f) {
       for (let i = 0; i < 30; i++) { const s = f.at + i * 3, d = -(f.half + 4 + (i % 4) * 1.6); f.put(i % 3 ? 'sg_orchid' : 'sg_heliconia', s, d, { y: f.groundY(s, d) - 0.1, rot: i }); }
       for (let i = 0; i < 4; i++) f.put('sg_traveller', f.at + i * 24, -(f.half + 13), { y: f.roadY(f.at + i * 24) - 0.4, rot: f.heading(f.at) + Math.PI / 2 });
-      f.put('sg_crowd0', f.at + 40, -(f.half + 9), { face: 'road', y: f.roadY(f.at + 40) - 0.1 });
+      f.build((b) => bench(b), f.at + 40, -(f.half + 3.6), { face: 'road', y: f.roadY(f.at + 40) - 0.1 });
     },
   };
 

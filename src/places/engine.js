@@ -9,7 +9,8 @@ import { weatherize } from '../weather.js';
 import { addRoadSigns } from '../signs-road.js';
 import { Terrain, columns } from '../ground-terrain.js';
 import { reading } from '../ground.js';
-import { coverChunk } from '../ground-cover.js';
+import { coverLater } from '../ground-cover.js';
+import { dressStreet } from '../facades.js';
 
 export const CHUNK = 80;
 const STEP = 20;
@@ -529,6 +530,7 @@ export class Route {
     f.mix = (s) => this.mix(s);
     f.segmentAt = (s) => this.segmentAt(s);
     this.made.populate?.(f);
+    dressStreet(f); // varied roofs, heights, side walls and back rows for the pack's houses (facades-street.js)
     this.plant(f);
     this.cover(f);
     return f.realise();
@@ -549,13 +551,18 @@ export class Route {
       o.updateMatrix();
       solids.push({ geometry: o.geometry, matrix: o.matrix });
     }
-    const { meshes, far, owned } = coverChunk({
+    // grown over the following frames (ground-cover.js); world.js pumps the job and cancels it with the chunk
+    f.coverJob = coverLater({
       terrain: this.terrain, k: f.k, s0: f.s0, length: CHUNK, flora, skip: (s, d) => !f.free(s, d, 0.3),
       rockMaterial: this.lib.M.rock, solids,
+    }, ({ meshes, far, owned }) => {
+      for (const m of [...meshes, ...far]) {
+        m.traverse((o) => { if (o.material) weatherize(o.material); });
+        f.group.add(m);
+      }
+      f.detail.push(...meshes);
+      f.owned.push(...owned);
     });
-    for (const m of [...meshes, ...far]) f.group.add(m);
-    f.detail.push(...meshes);
-    f.owned.push(...owned);
   }
 
   plant(f) {

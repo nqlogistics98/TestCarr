@@ -1,6 +1,6 @@
 # Shapes of houses and buildings
 
-## NEEDED: patch in src/places/engine.js (without it the destinations get no new shapes)
+## NEEDED: patch in src/places/engine.js (still not applied: without it no destination gets any of this)
 ```diff
  import { coverChunk } from '../ground-cover.js';
 +import { dressStreet } from '../facades.js';
@@ -9,42 +9,61 @@
 +    dressStreet(f);
      this.plant(f);
 ```
-Everything else is wired already (`upgradeKit` in kit.js now also records storeys).
+`upgradeKit` in kit.js already records storeys. `src/structures.js` (four original regions) is live without it.
 
 ## What it does
 Destinations (src/facades-street.js, -variants.js, -pieces.js; no pack edited):
-- Every house part gets a second build made from its own geometry: mirrored, and in VN tube houses,
-  Bangkok, Istanbul and Pokhara a storey more or less. A chunk uses one build per house (no extra draw).
-- Per house: own height, setback (VN, SEA, Med), wall colour (shader, `fex.z`).
-- Roofs by place: VN/Nepal/Thai roof rooms under tin, steel tanks, solar heaters, parapets or rails, pots,
-  washing, aerials; India black tanks and stair rooms; Arab tanks and dishes; London tall party-wall stacks
-  and slate attics with dormers; Med/Prague/Dutch chimneys.
-- Exposed party walls (only where the neighbour is lower or there is a gap): whole-wall render or bare brick,
-  slab edges, columns of small windows, ACs, pipes. Front downpipes; sagging wires.
-- A second row (sometimes third) of plain local houses behind, kept off water, slopes, reservations.
+- A second build of each house part (mirrored; VN tube houses, Bangkok, Istanbul, Pokhara also a storey
+  more or less), own height, setback and wall colour per house; roofs by place; side walls, pipes, wires.
 - Styles are chosen by part name in `STYLES` (facades-street.js). A new pack part needs one line there.
 
-Four original regions (src/structures.js):
-- Paris, Mediterranean, Japan and Reykjavik house types have an alternative height, never twice in a row.
-- Lean-tos built against houses (Japan, Iceland, Med).
-- Tokyo dark blotches: the concrete tile was a stained photo repeated every 3 m, and baked occlusion from
-  ACs and pipes smeared across 3 m wall cells. Both fixed.
+Added by the critic pass:
+- **Rows are closed.** The packs left slots of sky or whole bare plots (Saigon: a 4 m house every 10 m).
+  Gaps under about 3 m are built into the two neighbours (front stretched up to 1.3x); a bigger plot
+  (up to 16 m) gets a house of the chunk, of a different design. Also across chunk borders. Event areas,
+  bridges, water and alleys (5%) stay open.
+- The same design twice running is swapped for another of the same width.
+- **Depth:** the back row now touches as the fronts do, and behind it a loose town of small houses goes
+  25-110 m back (style `town`), so a city no longer ends at its own back doors. Flat roofs have stair rooms,
+  tin sheds and tanks; walls are dusty.
+- Hoi An: each house its own mix of the yellow (ochre, faded, near white, mossy). Shutters differ in
+  colour along painted streets (Bangkok, Saigon).
+- Styles added for Havana, Sydney, Bo-Kaap, Cairo, Marrakech, Brooklyn, Guanajuato, Rio and Cusco.
+- London back roofs no longer black.
 
-## Cost (same machine, SwiftShader; draw calls and triangles of one frame)
-| scene | calls before -> after | triangles |
+Four original regions (src/structures.js): alternative heights, lean-tos, Tokyo blotches fixed; Reykjavik
+houses now stand at different depths and angles with slightly different heights, and two more rows of
+houses lie behind.
+
+## Cost (SwiftShader, one frame, shadow passes included; first version of this module -> now)
+| scene | draw calls | triangles |
 |---|---|---|
-| vn-saigon s=3900 | 595 -> 629 | 2.24M -> 2.36M |
-| gb-london s=330 | 497 -> 448 | 1.16M -> 1.29M |
-| sg-marina s=1500 | 375 -> 487 | 1.00M -> 1.30M |
-Single frames of a moving scene: traffic and people differ between runs (hence London's fewer calls).
-- Per chunk: 2 extra meshes (roofs and backs; small things, hidden far off) and 0.3k-14k triangles
-  (Da Nang highest). No new materials or textures.
-- Dressing a chunk: 1-7 ms average in node; the first chunk (builds all pieces) 25-110 ms, at load.
-
-## Not done / still looks fake
-- Set pieces (events) are not dressed; Bali compounds, Hanok height, Kerala/H'Mong rural houses barely vary.
-- Amalfi and Santorini are not mirrored (packs hang pots and vines on fixed spots of those walls).
-- London terraces and Haussmann Paris stay near-uniform from the street (true of the places, mostly).
-- Party walls are still large flat planes from close up; shop interiors are flat (interior mapping).
-- Back houses are simple boxes: good between roofs and from the drone camera, plain if seen from a side road.
+| vn-saigon s=3900 | 399 -> 417 | 1.52M -> 2.27M |
+| gb-london s=330 | 311 -> 324 | 0.85M -> 1.01M |
+- Saigon's increase is mostly the filled plots themselves (pack houses 0.58M -> 1.17M); houses behind
+  0.14M -> 0.31M. To save there: fill only every other plot, or give `sg_house` lighter geometry.
+- Per chunk: 3 extra meshes (roof things; houses behind, no shadows; small things, hidden far off).
+  No new materials or textures.
+- Dressing a chunk in the browser: 4-17 ms typical, worst 80-120 ms (first chunk, builds the pieces).
 - No real-GPU frame-rate measurement.
+
+## Verified
+- Headless dressStreet over every destination (51): no failures (on the current tree only vn-haivan fails,
+  in `tourers()` of a vietnam.js that was being edited at that moment; not this module).
+- Screenshots, close/mid/high: Saigon (day, night, rain), Hoi An, London, Havana, Sydney, Cape Town,
+  Cairo, Brooklyn, Bangkok, Istanbul, Dubai, Jaipur, Prague, Pokhara, Paris, Tokyo, Med coast, Shonan,
+  Reykjavik. Other destinations are headless only.
+
+## Still looks fake
+- Flat bare brown ground beyond the town to the horizon, and plain white towers of the far skyline
+  (ground and backdrop, not buildings).
+- Hoi An fronts are one design in different yellows: the pack needs more variants.
+- Houses behind are simple boxes; rear walls of front houses are blank (seen only from high or behind).
+- Istanbul's Bosphorus stretch: lone tall narrow houses on grass. Market events leave open squares in rows.
+- Reykjavik still evenly spaced; Paris uniform (true of the place). Shop interiors flat up close.
+- Rural houses (Bali, Kerala, H'Mong, Hanok) and set pieces are not dressed.
+
+## For the lead (not my files)
+- world.js: `group.add(...paved.meshes)` / `group.add(...cover.meshes, ...cover.far)` log
+  `THREE.Object3D.add: object not an instance` when the arrays are empty (seen Paris, Tokyo, Reykjavik).
+  Guard with a length check.

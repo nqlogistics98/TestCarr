@@ -1,5 +1,6 @@
 // Road signs of the destinations, by country. Shared by tools/make-signs.mjs (which paints the atlases)
 // and src/signs-road.js (which builds and places them). Real public place names only; no businesses.
+// The countries of Europe, the Americas, Africa, Oceania and the Middle East are in signs-places-world.js.
 //
 // A place has `name` (the board at the start of the route) and `list`: [at metres, type, data].
 //   dir    { rows: [[arrow 'l'|'u'|'r', local, latin, km]] }   guide board in the country's colours
@@ -8,6 +9,7 @@
 //   text   { main, sub }                                       small text board
 //   street { a: [local, latin], b: [local, latin] }            crossed street-name blades
 //   km     { road, to, n }                                     kilometre stone
+import * as W from './signs-places-world.js';
 
 // font key -> [Google Fonts family, weight] (added to the fonts of signs-content.js)
 export const PLACE_FONTS = {
@@ -15,6 +17,10 @@ export const PLACE_FONTS = {
   deva: ['Noto Sans Devanagari', 700],
   hans: ['Noto Sans SC', 700],
   hang: ['Noto Sans KR', 700],
+  arab: ['Noto Sans Arabic', 700],
+  mlym: ['Noto Sans Malayalam', 700],
+  greek: ['Roboto Condensed', 700],
+  sans: ['Noto Sans', 700], // the dotted letters of the Western Desert languages
 };
 
 // look of each country's signs
@@ -26,12 +32,13 @@ export const COUNTRY = {
   id: { font: 'barlowb', latin: 'barlow', board: '#0b6a43', ink: '#ffffff', warn: 'diamond', brown: '#6d4526', plate: '#0b6a43' },
   sg: { font: 'barlowb', latin: 'barlow', board: '#0b6346', ink: '#ffffff', warn: null, brown: '#6d4526', plate: '#0b5e3e' },
   in: { font: 'deva', latin: 'barlowb', board: '#0b6a43', ink: '#ffffff', warn: 'triangle', brown: '#6d4526', plate: '#1a4f9a' },
-  gb: { font: 'barlowb', latin: 'barlow', board: '#00703c', ink: '#ffffff', warn: 'triangle', brown: '#6d4526', plate: '#f4f4ee', mph: true },
+  gb: { font: 'barlowb', latin: 'barlow', board: '#00703c', ink: '#ffffff', warn: 'triangle', brown: '#6d4526', plate: '#f4f4ee', plateStyle: 'gb', mph: true, speeds: [20, 30, 40] },
+  ...W.COUNTRY,
 };
 
-// speed limits painted for every country (mph ones for the UK)
+// speed limits painted for a country that does not list its own (mph ones for the UK)
 export const SPEEDS_KMH = [20, 25, 30, 35, 40, 45, 50, 60, 70, 80];
-export const SPEEDS_MPH = [20, 30, 40, 50, 60];
+export const speedsOf = (cc) => COUNTRY[cc].speeds || SPEEDS_KMH;
 
 const dir = (at, ...rows) => [at, 'dir', { rows }];
 const brown = (at, main, sub, art) => [at, 'brown', { main, sub, art }];
@@ -326,6 +333,8 @@ export const PLACE_SIGNS = {
       street(5000, ['SHAD THAMES', 'SE1'], ['GAINSFORD STREET', 'SE1']),
     ],
   },
+
+  ...W.PLACE_SIGNS,
 };
 
 // which country's artwork a destination uses
@@ -334,30 +343,59 @@ export const countryOf = (id) => id.slice(0, 2);
 /* ---------------------------------------------------------------- the plates a country needs ---- */
 // One entry per painted cell: {id, kind, shape, w, h, ...data}; sizes are metres. Both the painter
 // (atlas cell) and the runtime (plate geometry) read the same list.
-const WARN_SIZE = { vn: ['triangle', 0.95, 0.84], cn: ['triangle', 0.95, 0.84], kr: ['triangle', 0.95, 0.84], triangle: ['triangle', 0.95, 0.84], diamond: ['diamond', 0.9, 0.9] };
+const WARN_SIZE = { triangle: ['triangle', 0.95, 0.84], diamond: ['diamond', 0.9, 0.9] };
+const NAME_SIZE = { board: [3.4, 1.25], white: [2.8, 1.05], french: [2.4, 0.9], gael: [3.2, 1.25], park: [3.4, 1.35], cz: [2.1, 1.3] };
+// speed limit plate of each national style
+const SPEED_SIZE = { eu: ['circle', 0.8, 0.8], arabic: ['circle', 0.8, 0.8], br: ['circle', 0.8, 0.8], us: ['rect', 0.62, 0.8], ca: ['rect', 0.62, 0.76], au: ['rect', 0.66, 0.86], mx: ['rect', 0.76, 0.76], pe: ['rect', 0.66, 0.9] };
+
+export function speedSpec(cc, v) {
+  const style = COUNTRY[cc].speed || 'eu';
+  const [shape, w, h] = SPEED_SIZE[style];
+  return { id: `${cc}|speed${v}`, kind: 'speed', style, shape, w, h, cc, v: String(v) };
+}
 
 export function plates(placeId, type, data, index) {
-  const cc = countryOf(placeId), look = COUNTRY[cc], id = `${placeId}|${index}`;
-  const one = (suffix, kind, shape, w, h, extra = {}) => ({ id: `${id}${suffix}`, kind, shape, w, h, cc, ...data, ...extra });
+  const cc = countryOf(placeId), look = COUNTRY[cc], id = `${placeId}|${index}`, place = PLACE_SIGNS[placeId];
+  const one = (suffix, kind, shape, w, h, extra = {}) => ({ id: `${id}${suffix}`, kind, shape, w, h, cc, font: place.font, latinFont: place.latinFont, ...data, ...extra });
+  const rows = data.rows?.length || 0;
   switch (type) {
-    case 'name': return [one('', 'name', 'rect', 3.4, 1.25)];
-    case 'dir': return [one('', 'dir', 'rect', 3.2, 0.28 + data.rows.length * (data.rows.some((r) => r[2]) ? 0.56 : 0.42))];
+    case 'name': {
+      const style = data.style || look.name || 'board';
+      return [one('', 'name', 'rect', ...NAME_SIZE[style], { style })];
+    }
+    case 'town':
+    case 'townend': {
+      const style = look.name === 'french' || look.name === 'white' || look.name === 'gael' ? look.name : 'white';
+      return [one('', 'town', 'rect', 2.2, data.sub ? 0.82 : 0.66, { style: cc === 'gb' ? 'gael' : style, end: type === 'townend' })];
+    }
+    case 'dir': return [one('', 'dir', 'rect', 3.2, 0.28 + rows * (data.rows.some((r) => r[2] || r[3]) ? 0.54 : 0.42) + (data.road ? 0.34 : 0))];
     case 'brown': return [one('', 'brown', 'rect', 2.5, 0.86)];
     case 'warn': {
-      const [shape, w, h] = WARN_SIZE[look.warn];
+      const [shape, w, h] = WARN_SIZE[look.warn === 'diamond' ? 'diamond' : 'triangle'];
       const list = [one('', 'warn', shape, w, h)];
       if (data.plate) list.push(one('p', 'plate', 'rect', Math.max(w, 1.05), 0.34));
       return list;
     }
     case 'text': return [one('', 'text', 'rect', 1.6, 0.82)];
-    case 'street': return ['a', 'b'].map((k) => one(k, 'street', 'rect', 1, 0.25, { text: data[k][0], latin: data[k][1] }));
+    case 'street': {
+      const keys = data.b ? ['a', 'b'] : ['a'];
+      return keys.map((k) => one(k, 'street', 'rect', 1.05, keys.length > 1 ? 0.25 : 0.32, { text: data[k][0], latin: data[k][1], single: keys.length === 1 }));
+    }
     case 'km': return [one('', 'km', 'stele', 0.44, 0.8)];
+    case 'hike':
+    case 'cycle': return data.rows.map(([name, time, way], i) => one(`h${i}`, 'blade', way === 'l' ? 'arrowL' : 'arrowR', 0.98, 0.21, { name, time, way, cycle: type === 'cycle' }));
+    case 'paddestoel': return [one('', 'paddestoel', 'rect', 0.46, 0.24)];
+    case 'marker': return [one('', 'marker', 'rect', 0.42, 0.44)];
+    case 'corner': return [one('', 'corner', 'rect', 0.3, 0.62)];
+    case 'oneway': return [one('', 'oneway', 'rect', 0.92, 0.32)];
+    case 'parking': return [one('', 'parking', 'rect', 0.46, 0.62)];
+    case 'passing': return [one('', 'passing', 'diamond', 0.82, 0.82)];
     default: throw new Error(`unknown sign type ${type}`);
   }
 }
 
 export function countryPlates(cc) {
-  const list = (COUNTRY[cc].mph ? SPEEDS_MPH : SPEEDS_KMH).map((v) => ({ id: `${cc}|speed${v}`, kind: 'speed', shape: 'circle', w: 0.8, h: 0.8, cc, v: String(v) }));
+  const list = speedsOf(cc).map((v) => speedSpec(cc, v));
   for (const [placeId, place] of Object.entries(PLACE_SIGNS)) {
     if (countryOf(placeId) !== cc) continue;
     list.push(...plates(placeId, 'name', place.name, 'name'));

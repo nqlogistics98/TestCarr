@@ -46,11 +46,15 @@ for (const key of ['noto', 'notob', 'notom', 'yuji', 'mincho']) everyCjk.forEach
 // destinations: every letter their signs use, plus the whole block of the scripts that shape letters together
 const placeChars = strings([P.PLACE_SIGNS, P.COUNTRY]).join('');
 for (const c of new Set(placeChars.toUpperCase() + placeChars)) {
-  for (const key of ['barlow', 'barlowb', ...Object.keys(P.PLACE_FONTS)]) if (c >= ' ') wanted[key].add(c);
+  for (const key of ['barlow', 'barlowb', 'overpass', 'overpassb', ...Object.keys(P.PLACE_FONTS)]) if (c >= ' ') wanted[key].add(c);
 }
+// the words the painting code writes by itself
+for (const c of 'SPEED LIMIT MAXIMUM VELOCIDAD MÁXIMA km/h ONE WAY NO PARKING ANY TIME PASSING PLACE 10%') for (const key of ['barlowb', 'overpass', 'overpassb']) wanted[key].add(c);
 const block = (key, from, to) => { for (let i = from; i <= to; i++) wanted[key].add(String.fromCharCode(i)); };
 block('thai', 0x0e01, 0x0e3a); block('thai', 0x0e3f, 0x0e5b);
 block('deva', 0x0900, 0x097f);
+block('arab', 0x0621, 0x0655); block('arab', 0x0660, 0x0669);
+block('mlym', 0x0d02, 0x0d7f);
 
 /* ---------- fonts ---------- */
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
