@@ -29,3 +29,9 @@
 - Engine wish from europe-south: an engine call for trees planted by set pieces (the pack draws them itself).
 - Seen by the lead (13:00 UTC): at vn-sapa s=1500 a large dark boulder hangs over the road at top left and a coconut-like palm stands in the mountain forest; gb-highlands s=2100 has small palm-like umbrella trees on the moor. Check after the audits.
 - vn-hoian house fronts are one design in different yellows (needs variants); shapes critic.
+- Lead's before/after (14:00 UTC): vn-dalat flower-village verge lost its flower clumps (dl_flowers is now standIn clump 'daisy', was tuft LEAF.bloom) and the soil reads dry brown; Great Wall persimmon leaves and fruit read as polygon blobs; Paris and Reykjavik nearly unchanged. Verify after the Vietnam and artefact helpers finish.
+
+## Photo comparison round (the owner asked on 2026-12-25: never judge a place from memory alone)
+Sheets are being downloaded (node tools/fetch-refs.mjs --pages, list in .cache/refs/pages.txt). After the running audits finish, run a round that compares each of these with its sheet and fixes mismatches:
+ar-patagonia au-sydney au-uluru br-rio ca-rockies cu-havana eg-cairo ma-marrakech mx-guanajuato nz-southisland pe-cusco pf-borabora tz-serengeti us-newyork za-capetown vn-dalat vn-haivan cn-shanghai kr-seoul th-bangkok th-krabi id-bali sg-marina fr-provence, and the 12 built-in scenes (usa-*, europe-*, japan-*, iceland-*).
+Also any other place whose audit ran before its sheet existed.
