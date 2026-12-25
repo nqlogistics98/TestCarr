@@ -15,6 +15,7 @@
   #start.gone { opacity: 0; pointer-events: none; }
   h1 { font-size: clamp(44px, 10vw, 110px); font-weight: 200; letter-spacing: .08em; text-shadow: 0 0 40px #ff5fa2; }
   #start p { opacity: .85; letter-spacing: .2em; font-size: 14px; }
+  #start #credit { max-width: 640px; font-size: 11px; letter-spacing: 0; line-height: 1.5; opacity: .6; }
   button { font: inherit; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.28);
     border-radius: 999px; padding: 9px 16px; cursor: pointer; backdrop-filter: blur(10px); white-space: nowrap; }
   button:hover { background: rgba(255,255,255,.22); }
@@ -25,27 +26,6 @@
   #info { position: fixed; top: 18px; left: 20px; transition: opacity .8s; text-shadow: 0 1px 8px #000a; z-index: 2; }
   #info b { display: block; font-weight: 500; font-size: 16px; }
   #info span { font-size: 12px; opacity: .8; }
-  #maps { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 4;
-    background: rgba(8,8,16,.6); backdrop-filter: blur(8px); padding: 16px; }
-  #maps.open { display: flex; }
-  #maps .box { width: min(760px, 100%); max-height: 100%; overflow: auto; background: rgba(20,20,32,.85);
-    border: 1px solid rgba(255,255,255,.16); border-radius: 20px; padding: 20px; }
-  #maps h2 { font-weight: 300; letter-spacing: .08em; margin-bottom: 4px; }
-  #maps h3 { font-weight: 500; font-size: 14px; margin: 16px 0 8px; opacity: .85; }
-  #maps .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  #maps button[aria-pressed=true] { background: #fff; color: #14141f; border-color: #fff; }
-  #maps .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-  #skyList .row { align-items: center; margin-bottom: 8px; }
-  #skyList button { padding: 7px 13px; font-size: 14px; }
-  #skyList small { width: 92px; font-size: 12px; opacity: .65; }
-  @media (max-width: 600px) {
-    #maps { padding: 8px; }
-    #maps .box { padding: 14px; }
-    #maps .row { gap: 6px; }
-    #maps .row button { padding: 7px 11px; font-size: 13px; }
-    #skyList small { width: 100%; }
-  }
-  #maps .foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .5s; z-index: 1; }
   #fade.on { opacity: 1; }
   body.idle #ui, body.idle #info { opacity: 0; pointer-events: none; }
@@ -59,12 +39,15 @@
 <div id="start">
   <h1>Đường Chiều</h1>
   <p>NGỒI YÊN · XE TỰ LÁI · NGHE NHẠC</p>
-  <button data-open="maps">🗺 Chọn bản đồ &amp; thời tiết: <span class="here"></span></button>
+  <button data-open="places">🗺 Chọn điểm đến, xe &amp; thời tiết: <span class="here"></span></button>
   <button id="go" disabled>Đang dựng cảnh…</button>
   <p>Nên đeo tai nghe</p>
+  <p id="credit"></p>
 </div>
 <div id="ui">
-  <button data-open="maps" title="Phím B">🗺 Bản đồ &amp; thời tiết</button>
+  <button data-open="places" title="Phím B">🗺 Điểm đến</button>
+  <button data-open="vehicles" title="Phím X">🚘 Chọn xe</button>
+  <button data-open="sky">🌦 Trời &amp; giờ</button>
   <button data-act="cam" title="Phím C">🎥 <span></span></button>
   <button data-act="time" title="Phím T">🌅 <span></span></button>
   <button data-act="music" title="Phím M">🎵 Đổi kênh</button>
@@ -73,20 +56,6 @@
   <button data-act="speed" title="Phím V">🚗 <span></span></button>
   <button data-act="hq" title="Phím Q">✨ <span></span></button>
   <button data-act="full" title="Phím F">⛶ Toàn màn hình</button>
-</div>
-<div id="maps" role="dialog" aria-label="Chọn bản đồ">
-  <div class="box">
-    <div class="tabs">
-      <button data-tab="mapList" aria-pressed="true">🗺 Bản đồ</button>
-      <button data-tab="skyList" aria-pressed="false">🌦 Thời tiết &amp; giờ</button>
-    </div>
-    <div id="mapList"><h2>Bạn muốn lái xe ở đâu?</h2></div>
-    <div id="skyList" hidden></div>
-    <div class="foot">
-      <button id="tour">🌍 Du lịch vòng quanh: <span></span></button>
-      <button id="closeMaps">Xong</button>
-    </div>
-  </div>
 </div>
 <script>/*__BUNDLE__*/</script>
 </body>

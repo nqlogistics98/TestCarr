@@ -1308,7 +1308,7 @@ function hlInit(assets, kit) {
   });
 
   const populate = (f) => {
-    const v = f.k % 3, r = f.rnd;
+    const v = ((f.k % 3) + 3) % 3, r = f.rnd; // chunks behind the start have negative numbers
     const here = f.segmentAt(f.s0 + 40).id;
     // islands out in the bay: a few near, many far
     for (let i = 0; i < 4; i++) {
@@ -1514,7 +1514,7 @@ const HALONG = {
   road: { lanes: 4, laneWidth: 3.25, shoulder: 0.4, surface: 'asphalt', bend: 0.55, height: HL_H, markings: { centre: 'double-yellow', edge: 'white' } },
   water: { level: 0, color: '#1f8a7a', mix: 0.72, waves: 0.2 },
   times: { dawn: 3, sunset: 4, day: 3, night: 1 },
-  weather: { clear: 5, overcast: 2, rain: 1, storm: 0, snow: 0, fog: 2 },
+  weather: { clear: 5, overcast: 2, rain: 1, storm: 0, snow: 0, fog: 2, drizzle: 1.5, spring: 2.5 },
   air: { tint: '#b8ccd4', mix: 0.14, near: 320, far: 2100 },
   life: [],
   traffic: {
@@ -2188,7 +2188,7 @@ const SAPA = {
   season: 'autumn',
   road: { lanes: 2, laneWidth: 2.75, shoulder: 0.3, surface: 'asphalt', bend: 1.2, height: SP_Y, markings: { centre: 'dashed-yellow', edge: 'white' } },
   times: { dawn: 4, day: 3, sunset: 3, night: 1 },
-  weather: { clear: 4, overcast: 3, rain: 1, storm: 0, snow: 0, fog: 3 },
+  weather: { clear: 4, overcast: 3, rain: 1, storm: 0, snow: 0, fog: 3, drizzle: 2, spring: 2.5 },
   air: { tint: '#c4d0d8', mix: 0.2, near: 200, far: 1700 },
   life: [],
   traffic: {

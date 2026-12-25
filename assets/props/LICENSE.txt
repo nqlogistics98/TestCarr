@@ -1,0 +1,39 @@
+Every file in this folder is derived from assets on https://polyhaven.com, released under
+CC0 1.0 (public domain, https://creativecommons.org/publicdomain/zero/1.0/). No attribution is
+required; it is recorded here. Downloaded by tools/fetch-props.mjs, processed by tools/process-props.mjs
+(resized, simplified, paving scans desaturated).
+
+Models (models.glb, atlas_*.webp)
+  fire_hydrant               Gonçalo Felício
+  metal_trash_can            GurJas Studios
+  utility_box_01             James Ray Cock
+  utility_box_02             James Ray Cock
+  water_manhole_cover        Raunox
+  planter_box_01             James Ray Cock
+  street_lamp_01             Josh Dean
+  wooden_picnic_table        Ulan Cabanilla
+  barrel_03                  Serhii Khromov
+  wooden_crate_02            James Ray Cock, Jurita Burger
+  plastic_crate_02           Fabi_G
+  cardboard_box_01           Rahul Chaudhary
+  trashbag                   Benny Weimer
+  exterior_aircon_unit       Monsta3D
+  lifebuoy                   Hank Kaamura
+  planter_pot_clay           Amal Kumar
+  modular_electricity_poles  James Ray Cock
+
+Surfaces
+  brick_wall_09                 Rob Tuytel, Matterfield          (brick_nor)
+  painted_plaster_wall          Amal Kumar                       (plaster_nor)
+  concrete_wall_003             Dimitrios Savva, Rico Cilliers   (concrete_nor)
+  sandstone_blocks_05           Rob Tuytel                       (ashlar_*)
+  rustic_stone_wall             Dimitrios Savva                  (rubble_*)
+  japanese_stone_wall           Rico Cilliers, Charlotte Baglioni, Dario Barresi (drystone_*)
+  clay_roof_tiles_02            Amal Kumar                       (terracotta_*)
+  roof_slates_02                Rob Tuytel                       (shingle_*)
+  grey_roof_tiles               Rob Tuytel                       (kawara_*)
+  weathered_brown_planks        Dimitrios Savva, Rico Cilliers   (planks_*)
+  corrugated_iron_02            Jenelle van Heerden, Sergej Majboroda (corrugated_*)
+  concrete_pavement_02          Charlotte Baglioni               (pave_slab_*)
+  concrete_pavers_02            Amal Kumar                       (pave_sett_*)
+  interlocking_concrete_pavers  Amal Kumar                       (pave_lock_*)

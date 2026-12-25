@@ -4,11 +4,13 @@ import { buildShell } from './everyday-body.js';
 import { buildWheel } from './everyday-wheels.js';
 import { buildInterior } from './everyday-interior.js';
 import * as SPECS from './everyday-specs.js';
+import { person } from './sport-people.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Everyday vehicles the player can pick. Each model is built the first time it is chosen
 // and then shared: about ten draw calls per car (paint, second tone, fittings, glass,
 // plate, four wheels and the contact shadow).
-// make(color, { lights, rhd }) -> { group, wheels, spot, paint, radius, hood, lean,
+// make(color, { lights, rhd | leftHand }) -> { group, wheels, spot, paint, radius, hood, lean,
 // setRightHandDrive(on) }. Front is -z, wheels touch y = 0 and spin on rotation.x.
 
 const cache = new Map();
@@ -34,8 +36,19 @@ function build(spec) {
     k.out.trim.addRaw(buildWheel(spec.wheel, spec.r * 0.93, spec.rim * 0.93, spec.tyreW * 0.82), place(x, y, z, 0, -Math.PI / 2, 0));
   }
 
+  // everybody who shares an avatar becomes one mesh, so a full minibus is still three draws
+  const crowd = new Map();
+  for (const p of k.people) {
+    const m = person(p.pose, p.lite);
+    const g = m.geometry.clone().applyMatrix4(new THREE.Matrix4().makeScale(p.scale, p.scale, p.scale).setPosition(...p.at));
+    if (!crowd.has(m.material)) crowd.set(m.material, []);
+    crowd.get(m.material).push(g);
+  }
+  const people = [...crowd].map(([material, list]) => ({ material, geometry: mergeGeometries(list) }));
+
   const has = (g) => g.idx.length > 0;
   return {
+    people,
     paint: k.out.paint.build(),
     accent: has(k.out.accent) ? k.out.accent.build() : null,
     trim: k.out.trim.build({ color: true, rme: true }),
@@ -49,7 +62,7 @@ function build(spec) {
   };
 }
 
-function assemble(spec, color, { lights = false, rhd = false } = {}) {
+function assemble(spec, color, { lights = false, leftHand = false, rhd = leftHand } = {}) {
   let geo = cache.get(spec);
   if (!geo) cache.set(spec, (geo = build(spec)));
   const car = new THREE.Group();
@@ -67,6 +80,7 @@ function assemble(spec, color, { lights = false, rhd = false } = {}) {
   add(body, geo.paint, paint, true);
   if (geo.accent) add(body, geo.accent, paintMaterial(spec.accent ?? '#ecebe6'), true);
   add(body, geo.trim, trimMaterial(), true);
+  for (const p of geo.people) add(body, p.geometry, p.material);
   if (geo.plate) add(car, geo.plate, plateMaterial());
   const glass = add(body, geo.glass, glassMaterial());
   glass.receiveShadow = false;
@@ -109,6 +123,8 @@ const SEATS = { offroad: 5, camper: 4, minibus: 16, kei: 4, limousine: 8, 'suv-l
 
 const entry = (spec, id, name, category, speed, colors, sound = 'engine') => ({
   id, name, category, colors, speed, sound, length: spec.L, seats: SEATS[id] ?? 5,
+  // follow camera: metres behind, metres above the road
+  chase: [Math.round((spec.L * 0.85 + 4) * 10) / 10, Math.round(Math.max(2.5, spec.H + 1.1) * 10) / 10],
   make: (color = colors[0], opts) => assemble(spec, color, opts),
 });
 

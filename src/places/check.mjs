@@ -27,7 +27,7 @@ for (const p of PLACES) {
   need(Array.isArray(p.kind) && p.kind.length, 'kind[] missing');
   need(typeof p.init === 'function', 'init() missing');
   need(p.times && Object.keys(p.times).every((k) => ['dawn', 'day', 'sunset', 'night'].includes(k)), 'times missing or bad key');
-  need(p.weather && Object.keys(p.weather).every((k) => ['clear', 'overcast', 'rain', 'storm', 'snow', 'fog'].includes(k)), 'weather missing or bad key');
+  need(p.weather && Object.keys(p.weather).every((k) => ['clear', 'overcast', 'rain', 'storm', 'snow', 'fog', 'drizzle', 'mist', 'spring'].includes(k)), 'weather missing or bad key');
   need(['vienna', 'mutcd', 'uk', 'japan', 'nordic'].includes(p.signs?.style), 'signs.style missing');
   need(p.traffic?.mix || p.traffic?.local, 'traffic missing');
   need(p.people, 'people missing');

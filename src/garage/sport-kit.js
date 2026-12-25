@@ -183,7 +183,7 @@ export function normalAt(fn, u, v, [u0, u1], [v0, v1], depth = 0) {
 
 /** sweep a closed or open 2D section [[side, up], ...] along a path; flat shaded edges */
 export function sweep(path, section, { up = V(0, 1, 0), taper, caps = true } = {}) {
-  const n = section.length, pos = [], idx = [];
+  const n = section.length, pos = [];
   path.forEach((p, i) => {
     const t = path[Math.min(path.length - 1, i + 1)].clone().sub(path[Math.max(0, i - 1)]).normalize();
     const side = t.clone().cross(up).normalize();
@@ -191,24 +191,29 @@ export function sweep(path, section, { up = V(0, 1, 0), taper, caps = true } = {
     const k = taper ? taper(i / (path.length - 1)) : 1;
     for (const [a, b] of section) pos.push(p.x + side.x * a + u.x * b * k, p.y + side.y * a + u.y * b * k, p.z + side.z * a + u.z * b * k);
   });
-  for (let i = 0; i < path.length - 1; i++) {
-    for (let j = 0; j < n - 1; j++) {
-      const a = i * n + j, b = a + 1, c = a + n, d = c + 1;
-      idx.push(a, c, b, b, c, d);
+  // one strip per edge of the section: smooth along the path, crisp where the section turns
+  const out = [], idx2 = [], rows = path.length;
+  const copy = (k) => out.push(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]);
+  for (let j = 0; j < n - 1; j++) {
+    const base = out.length / 3;
+    for (let i = 0; i < rows; i++) { copy(i * n + j); copy(i * n + j + 1); }
+    for (let i = 0; i < rows - 1; i++) {
+      const a = base + i * 2, b = a + 1, c = a + 2, d = a + 3;
+      idx2.push(a, c, b, b, c, d);
     }
   }
   if (caps) {
-    for (const [row, flip] of [[0, false], [path.length - 1, true]]) {
-      const o = row * n;
-      for (let j = 1; j < n - 1; j++) idx.push(...(flip ? [o, o + j + 1, o + j] : [o, o + j, o + j + 1]));
+    for (const [row, flip] of [[0, false], [rows - 1, true]]) {
+      const base = out.length / 3;
+      for (let j = 0; j < n; j++) copy(row * n + j);
+      for (let j = 1; j < n - 1; j++) idx2.push(...(flip ? [base, base + j + 1, base + j] : [base, base + j, base + j + 1]));
     }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  const flat = g.toNonIndexed();
-  flat.computeVertexNormals();
-  return indexed(flat);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  g.setIndex(idx2);
+  g.computeVertexNormals();
+  return g;
 }
 
 /* ---------- part buckets ---------- */

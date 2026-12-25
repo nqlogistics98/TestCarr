@@ -1063,7 +1063,7 @@ const SPECS = {
       doors: coach ? [[-5.1, -4.3]] : [[-5.1, -4.0], [-0.1, 1.15]], lower: P.paint2,
       arches: arches(0.5, -3.3, 3.0), wheels: wheelsFor('truck', 0.5, 0.33, 1.07, -3.3, 3.0),
       tail: [0.78, 0.95, 0.72, 1.3], head: [0.6, 0.92, 0.62, 0.8, 0], plate: [region.plate, 0.52, 0.8],
-      cabin: null, mirror: false, lamps: ['head_led', 'tail_tall'], road: false, crease: 0, doorSide: region.id === 'japan' ? -1 : 1,
+      cabin: null, mirror: false, lamps: ['head_led', 'tail_tall'], road: false, crease: 0, doorSide: region.left ? -1 : 1,
       extras: [bumper(0.44, 0.68, P.matte, 0.05), (soup, shell, lod) => {
         // the back: window, high-level lamps and the engine bay louvres
         const nu = lod ? 2 : 4;
@@ -1649,8 +1649,9 @@ function sheetInfo(shell, kind) {
 }
 
 // Returns { body, glass, wheels, front, rear, half, height, head, tail, kingpin, sheet }
-export function buildVehicle(type, regionId, scene, lod) {
-  const region = { id: regionId, plate: PLATES[regionId] };
+// left: left-hand traffic, which puts the bus doors on the other side
+export function buildVehicle(type, regionId, scene, lod, left = regionId === 'japan') {
+  const region = { id: regionId, plate: PLATES[regionId], left };
   const soup = new Soup();
   let wheels, info, sheet = null;
   const truck = (built) => { wheels = built.wheels; sheet = sheetInfo(built.shell, 'truck'); };

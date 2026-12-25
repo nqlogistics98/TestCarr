@@ -4,3 +4,4 @@
 - Road cracks repeat as long continuous lines (tiled look).
 - USA coast: Miami art-deco street next to a San Francisco suspension bridge.
 - Japan city: sakura looked purple at night.
+- Destinations only auto-pick clear/overcast/rain/storm/snow/fog: let packs also use 'drizzle' and 'spring' where true to the place and season (e.g. Sa Pa, Ha Long in spring).

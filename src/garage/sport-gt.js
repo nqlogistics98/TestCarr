@@ -218,12 +218,12 @@ export const muscle = {
     D.mirrors(parts, 0.99, 1.04, -0.3, { key: 'metal', color: '#d9dde3', w: 0.15, h: 0.095, d: 0.1, stemKey: 'metal', base: B.body(-0.32, 2.15) });
     D.two(parts, 'metal', lathe([[0.001, 0], [0.045, 0.002], [0.055, 0.008], [0.045, 0.014]], 24).rotateY(0).translate(0.93, 0.86, 1.66), '#d8dbe0');
 
-    /* tail: black panel, three upright lamps a side */
+    /* tail: black panel, two long stacked lamps a side */
     D.one(parts, 'gloss', decal(front, [[-0.82, 0.9], [0.82, 0.9], [0.8, 0.66], [-0.8, 0.66]], 1, 0.004), '#0a0809');
     D.one(parts, 'metal', moulding(front, [[-0.82, 0.9], [0.82, 0.9], [0.8, 0.66], [-0.8, 0.66]], 1, 0.011, 0.006, true), '#dde0e5');
-    for (const x of [0.4, 0.53, 0.66]) {
-      D.taillamp(parts, front, 1, rounded([[x, 0.87], [x + 0.095, 0.87], [x + 0.095, 0.69], [x, 0.69]], 0.02), {
-        strips: [[[x + 0.048, 0.85], [x + 0.048, 0.71]]], frame: 'chrome', stripWidth: 0.04,
+    for (const y of [0.795, 0.695]) {
+      D.taillamp(parts, front, 1, rounded([[0.3, y + 0.075], [0.74, y + 0.075], [0.74, y], [0.3, y]], 0.036), {
+        strips: [[[0.34, y + 0.038], [0.7, y + 0.038]]], frame: 'chrome', stripWidth: 0.026,
       });
     }
     ctx.plates.push(D.plate(parts, front, 1, 0.775, { w: 0.34, h: 0.1 }));

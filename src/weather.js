@@ -105,10 +105,9 @@ const WX_ROAD = /* glsl */`
     vec2 wxR = vec2(vMapUv.x * 14., vMapUv.y * 20.); // metres across and along the road
     // wheel tracks
     float wxTrack = 0.;
-    wxTrack = max(wxTrack, 1. - smoothstep(.02, .06, abs(vMapUv.x - .17)));
-    wxTrack = max(wxTrack, 1. - smoothstep(.02, .06, abs(vMapUv.x - .33)));
-    wxTrack = max(wxTrack, 1. - smoothstep(.02, .06, abs(vMapUv.x - .67)));
-    wxTrack = max(wxTrack, 1. - smoothstep(.02, .06, abs(vMapUv.x - .83)));
+    // two tracks in each of the four 3.5 m lanes
+    float wxLane = clamp(floor(wxR.x / 3.5), 0., 3.) * 3.5 + 1.75;
+    wxTrack = 1. - smoothstep(.25, .6, abs(abs(wxR.x - wxLane) - .85));
     if (uSandDust > .01) {
       float drift = smoothstep(.35, .8, wxNoise(wxR * vec2(.5, .07), 1e6) * .7 + wxNoise(wxR * vec2(2.5, 1.1), 1e6) * .3);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .22, .11), uSandDust * drift * (1. - .7 * wxTrack) * .8 * wxUp);
@@ -391,8 +390,9 @@ export class Weather {
   // 'night' when the chosen weather only makes sense after dark, else null.
   get time() { return WEATHERS[this.current].time || null; }
 
+  // climate: a destination's own odds by weather key, which stand in for the region table
   pick(regionId, night) {
-    const climate = CLIMATE[regionId] || CLIMATE.europe;
+    const climate = this.climate || CLIMATE[regionId] || CLIMATE.europe;
     const last = WEATHERS[this.current];
     const rained = last.rain > 0.1, snowed = last.snow > 0.1, day = night < 0.45;
     const odds = WEATHERS.map((w, i) => {
@@ -403,7 +403,7 @@ export class Weather {
       if (w.key === 'frost') v *= snowed ? 4 : 1;
       if (w.key === 'mist') v *= night > 0.02 && night < 0.2 ? 3 : 1;
       // dust storms belong to the canyon
-      if (w.key === 'sandstorm') v *= place.scene === 2 ? 2 : place.scene < 0 ? 0.7 : 0;
+      if (w.key === 'sandstorm' && !this.climate) v *= place.scene === 2 ? 2 : place.scene < 0 ? 0.7 : 0;
       return v;
     });
     let roll = Math.random() * odds.reduce((a, b) => a + b, 0);
@@ -417,8 +417,9 @@ export class Weather {
     if (!this.mode) {
       this.timer += dt;
       const w = WEATHERS[this.current];
-      const misplaced = (CLIMATE[regionId] && !CLIMATE[regionId][w.key]) || (w.time === 'night' && night < 0.35)
-        || (w.key === 'sandstorm' && (place.scene === 0 || place.scene === 1));
+      const climate = this.climate || CLIMATE[regionId];
+      const misplaced = (climate && !climate[w.key]) || (w.time === 'night' && night < 0.35)
+        || (w.key === 'sandstorm' && !this.climate && (place.scene === 0 || place.scene === 1));
       if (this.timer > this.duration || misplaced) {
         const next = this.pick(regionId, night);
         this.current = next;

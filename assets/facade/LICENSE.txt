@@ -1,0 +1,19 @@
+Wall and roof scans from https://polyhaven.com, licence CC0 1.0 (public domain).
+Resized and recombined by tools/process-facades.mjs.
+  plaster: scan 1.0 m wide
+  peel: scan 1.8 m wide
+  brick: scan 1.0 m wide
+  stone: scan 3.0 m wide
+  rubble: scan 1.5 m wide
+  wood: scan 2.0 m wide
+  tile: scan 2.5 m wide
+  darktile: scan 3.5 m wide
+  thatch: scan 2.5 m wide
+  metal: scan 1.8 m wide
+  concrete: scan 2.0 m wide
+  marble: scan 1.5 m wide
+  rock: scan 6.8 m wide
+  paint: scan 2.0 m wide
+white_plaster_02, worn_plaster_wall, red_brick_03, sandstone_blocks_05, rustic_stone_wall, weathered_planks,
+clay_roof_tiles_02, ceramic_roof_01, reed_roof_03, worn_corrugated_iron, concrete_wall_006, marble_01,
+marble_cliff_02, painted_plaster_wall.

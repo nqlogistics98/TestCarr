@@ -12,5 +12,6 @@ export const REGIONS = [
 ];
 
 // What is being driven right now. scene -1 cycles through all three kinds.
-export const place = { region: 0, scene: -1 };
-export const region = () => REGIONS[place.region];
+// custom: the destination being driven (src/places), which stands in for a region
+export const place = { region: 0, scene: -1, custom: null };
+export const region = () => place.custom || REGIONS[place.region];

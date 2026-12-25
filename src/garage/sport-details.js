@@ -34,12 +34,13 @@ export function hatch(poly, angle, spacing) {
 /** dark intake with bars or diamond mesh, optional chrome or black surround */
 export function grille(parts, proj, from, poly, o = {}) {
   const { pattern = 'mesh', color = '#3a3e45', spacing = 0.045, frame, frameColor = '#0d0d10', width = 0.0055, key = 'metal' } = o;
-  one(parts, 'matte', decal(proj, poly, from, 0.004, 0.06), '#040405');
+  // fine subdivision and a little lift, or the paint shows through on the rounded corners
+  one(parts, 'matte', decal(proj, poly, from, 0.009, 0.022), '#040405');
   const sets = { h: [[0, spacing]], v: [[Math.PI / 2, spacing]], mesh: [[0.62, spacing], [-0.62, spacing]], grid: [[0, spacing], [Math.PI / 2, spacing * 1.3]], none: [] }[pattern];
   for (const [angle, sp] of sets) {
-    for (const [a, b] of hatch(poly, angle, sp)) one(parts, key, ribbon(proj, [a, b], from, width, 0.008, 0.05), color);
+    for (const [a, b] of hatch(poly, angle, sp)) one(parts, key, ribbon(proj, [a, b], from, width, 0.014, 0.025), color);
   }
-  if (frame) one(parts, frame, moulding(proj, poly, from, 0.011, 0.006, true), frameColor);
+  if (frame) one(parts, frame, moulding(proj, poly, from, 0.011, 0.01, true), frameColor);
 }
 
 /**

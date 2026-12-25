@@ -1,0 +1,238 @@
+// Local dress, cut to each body: skirts, sarongs, the panels of an áo dài, a sari's drape, monks'
+// robes, rain ponchos. Built from the avatar's own bind-pose surface, so they fit and move with it.
+import * as THREE from 'three';
+
+const PELVIS = 1, SPINE = 2, SPINE1 = 3, SPINE2 = 4, NECK = 5, LCLAV = 7, LUP = 8, LFORE = 9, RCLAV = 11, RUP = 12, RFORE = 13;
+const LTHIGH = 15, LCALF = 16, RTHIGH = 18, RCALF = 19, STATIC = 31;
+const TINT = 5, TINT2 = 7, COLS = 4;
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+export function garments(wear, avatar, lods, palette, rows) {
+  const out = {};
+  if (!wear.length) return out;
+  const bp = avatar.bindWorld.map((b) => b.slice(0, 3));
+  const hipY = bp[LTHIGH][1], kneeY = bp[LCALF][1], ankleY = bp[17][1], neckY = bp[NECK][1];
+  const cx0 = (palette % COLS) / COLS, cy0 = Math.floor(palette / COLS) / rows;
+
+  // the body as plain arrays, without the two stretch points at the end
+  const bodies = lods.map((g) => {
+    const a = g.attributes, n = a.position.count - 2;
+    const v = [];
+    for (let i = 0; i < n; i++) {
+      const bones = [0, 1, 2, 3].map((k) => a.bones.array[i * 4 + k]), weights = [0, 1, 2, 3].map((k) => a.weights.array[i * 4 + k]);
+      let top = 0;
+      for (let k = 1; k < 4; k++) if (weights[k] > weights[top]) top = k;
+      v.push({ p: [a.position.getX(i), a.position.getY(i), a.position.getZ(i)], n: [a.normal.getX(i), a.normal.getY(i), a.normal.getZ(i)], bones, weights, dom: bones[top], code: a.paint.array[i * 4 + 3] });
+    }
+    return { v, index: g.index.array.subarray(0, g.index.count - 6) };
+  });
+  const body = bodies[0].v.filter((q) => q.code !== 3);
+  const legged = body.filter((q) => [PELVIS, SPINE, SPINE1, LTHIGH, LCALF, RTHIGH, RCALF].includes(q.dom));
+  const torso = body.filter((q) => [PELVIS, SPINE, SPINE1, SPINE2, LCLAV, RCLAV, NECK].includes(q.dom));
+
+  // widest points of the body in a slice at height y
+  const slice = (list, y, x = null) => {
+    let x0 = 1, x1 = -1, z0 = 1, z1 = -1;
+    for (let h = 0.04; h < 0.3 && x1 < x0; h *= 1.8) {
+      for (const q of list) {
+        if (Math.abs(q.p[1] - y) > h || (x !== null && Math.abs(q.p[0] - x) > 0.06)) continue;
+        x0 = Math.min(x0, q.p[0]); x1 = Math.max(x1, q.p[0]); z0 = Math.min(z0, q.p[2]); z1 = Math.max(z1, q.p[2]);
+      }
+    }
+    if (x1 < x0) return { x0: -0.14, x1: 0.14, z0: -0.1, z1: 0.1 };
+    return { x0, x1, z0, z1 };
+  };
+
+  /* ---------- a small mesh being put together ---------- */
+  const mesh = () => {
+    const pos = [], nor = [], uv = [], bones = [], weights = [], paint = [], index = [];
+    const vertex = (p, n, skin, code, u, v) => {
+      pos.push(...p); nor.push(...n);
+      uv.push(cx0 + ((2 + 0.04 + (u - Math.floor(u)) * 0.92) * 0.25) / COLS, cy0 + (0.02 + (v - Math.floor(v)) * 0.96) / rows);
+      const list = skin.filter((s) => s[1] > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      const sum = list.reduce((t, s) => t + s[1], 0);
+      const b = [0, 0, 0, 0], w = [0, 0, 0, 0];
+      list.forEach(([bone, share], i) => { b[i] = bone; w[i] = Math.round((share / sum) * 255); });
+      w[0] += 255 - w.reduce((a, c) => a + c, 0);
+      bones.push(...b); weights.push(...w); paint.push(255, 255, 255, code);
+      return pos.length / 3 - 1;
+    };
+    const geometry = () => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+      g.setAttribute('bones', new THREE.BufferAttribute(new Uint8Array(bones), 4));
+      g.setAttribute('weights', new THREE.BufferAttribute(new Uint8Array(weights), 4, true));
+      g.setAttribute('paint', new THREE.BufferAttribute(new Uint8Array(paint), 4, true));
+      g.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1));
+      return g;
+    };
+    return { vertex, index, geometry };
+  };
+
+  // the body's own surface, lifted a little and dyed: shirts, tunics, uniform dress
+  const shell = (m, lod, keep, code, off, skirtFrom = -1) => {
+    const { v, index } = bodies[lod];
+    const map = new Map();
+    const take = (i) => {
+      let at = map.get(i);
+      if (at === undefined) {
+        const q = v[i];
+        at = m.vertex(q.p.map((c, k) => c + q.n[k] * off), q.n, q.bones.map((b, k) => [b, q.weights[k] / 255]), code, q.p[0] * 3, q.p[1] * 3);
+        map.set(i, at);
+      }
+      return at;
+    };
+    for (let t = 0; t < index.length; t += 3) {
+      const tri = [index[t], index[t + 1], index[t + 2]];
+      if (tri.every((i) => v[i].dom !== STATIC && keep(v[i]))) m.index.push(...tri.map(take));
+    }
+  };
+
+  const legSkin = (x, y, waist) => {
+    const low = clamp01((hipY + 0.02 - y) / 0.24);
+    const left = clamp01(0.5 + x / 0.2), shin = clamp01((kneeY + 0.09 - y) / 0.18);
+    const up = clamp01((y - bp[SPINE][1]) / Math.max(0.08, waist - bp[SPINE][1]));
+    return [
+      [PELVIS, (1 - low) * (1 - up * 0.6)], [SPINE, (1 - low) * up * 0.3], [SPINE1, (1 - low) * up * 0.3],
+      [LTHIGH, low * left * (1 - shin)], [RTHIGH, low * (1 - left) * (1 - shin)],
+      [LCALF, low * left * shin], [RCALF, low * (1 - left) * shin],
+    ];
+  };
+
+  // a skirt hung from `from` down to `to`
+  const skirt = (m, lod, { from, to, pad = 0.018, flare = 0, pleats = 0, code = TINT2, split = false }) => {
+    const around = [20, 12, 8][lod], down = [10, 6, 3][lod];
+    const rings = [];
+    let rxMin = 0, rzMin = 0;
+    for (let j = 0; j <= down; j++) {
+      const f = j / down, y = from + (to - from) * f;
+      const e = slice(y > hipY - 0.05 ? torso.concat(legged) : legged, y);
+      // cloth hangs: a ring is never much narrower than the one above it
+      rxMin = Math.max(rxMin * 0.96, (e.x1 - e.x0) / 2); rzMin = Math.max(rzMin * 0.96, (e.z1 - e.z0) / 2);
+      const rx = rxMin + pad + flare * f, rz = rzMin + pad + flare * f * 0.85, cz = (e.z0 + e.z1) / 2;
+      const ring = [];
+      for (let i = 0; i <= around; i++) {
+        const a = (i / around) * Math.PI * 2;
+        const ripple = 1 + pleats * f * Math.sin(a * 9);
+        const x = Math.sin(a) * rx * ripple, z = cz + Math.cos(a) * rz * ripple;
+        const skin = legSkin(x * (split ? 3 : 1), y, from);
+        ring.push(m.vertex([x, y, z], [Math.sin(a), 0.1, Math.cos(a)], skin, code, (i / around) * 6, y * 3));
+      }
+      rings.push(ring);
+    }
+    for (let j = 0; j < down; j++) {
+      for (let i = 0; i < around; i++) {
+        const a = rings[j][i], b = rings[j][i + 1], c = rings[j + 1][i], d = rings[j + 1][i + 1];
+        m.index.push(a, c, b, b, c, d);
+      }
+    }
+  };
+
+  // the two long flaps of a tunic, open at the sides
+  const panels = (m, lod, { from, to, width = 0.32, code = TINT }) => {
+    const nx = [4, 3, 2][lod], down = [8, 5, 3][lod];
+    for (const front of [1, -1]) {
+      const rows_ = [];
+      let reach = 0;
+      for (let j = 0; j <= down; j++) {
+        const f = j / down, y = from + (to - from) * f;
+        const e = slice(legged, y);
+        const z = front > 0 ? e.z1 : -e.z0;
+        reach = Math.max(reach * 0.97, z + 0.016);
+        const w = Math.max(width * (1 - 0.1 * f), Math.min(0.36, (e.x1 - e.x0) * 0.92));
+        const row = [];
+        for (let i = 0; i <= nx; i++) {
+          const x = (i / nx - 0.5) * w;
+          row.push(m.vertex([x, y, front * (reach - x * x * 0.9)], [x * 2, 0, front], legSkin(x, y, from), code, i / nx, y * 3));
+        }
+        rows_.push(row);
+      }
+      for (let j = 0; j < down; j++) for (let i = 0; i < nx; i++) {
+        const a = rows_[j][i], b = rows_[j][i + 1], c = rows_[j + 1][i], d = rows_[j + 1][i + 1];
+        if (front > 0) m.index.push(a, c, b, b, c, d);
+        else m.index.push(a, b, c, b, d, c);
+      }
+    }
+  };
+
+  const nearest = (p) => {
+    let best = torso[0], d = 1e9;
+    for (const q of torso) {
+      const dd = (q.p[0] - p[0]) ** 2 + (q.p[1] - p[1]) ** 2 + (q.p[2] - p[2]) ** 2;
+      if (dd < d) { d = dd; best = q; }
+    }
+    return best.bones.map((b, k) => [b, best.weights[k] / 255]);
+  };
+  // a length of cloth over the left shoulder: from the right hip in front, down the back behind
+  const drape = (m, { code = TINT2, width = 0.15, tail = 0.45 }) => {
+    const shoulder = neckY - 0.045;
+    const path = [];
+    for (let i = 0; i <= 5; i++) {
+      const f = i / 5, x = -0.1 + f * 0.19, y = hipY + 0.02 + (shoulder - 0.06 - hipY) * f;
+      path.push([x, y, slice(torso, y, x).z1 + 0.024]);
+    }
+    path.push([0.1, shoulder + 0.022, 0]);
+    for (let i = 0; i <= 5; i++) {
+      const f = i / 5, y = shoulder - 0.05 - (shoulder - hipY + tail) * f, x = 0.09 - f * 0.02;
+      const e = slice(y > hipY ? torso : legged, y, y > hipY ? x : null);
+      path.push([x, y, e.z0 - 0.028]);
+    }
+    let prev = null;
+    path.forEach((p, i) => {
+      const wide = width * (i < 2 || i > 9 ? 1.2 : i === 6 ? 0.75 : 1);
+      const skin = p[1] < hipY ? legSkin(p[0], p[1], hipY) : nearest(p);
+      const n = i === 6 ? [0, 1, 0] : [0, 0, i < 6 ? 1 : -1];
+      const pair = [-0.5, 0.5].map((s) => m.vertex([p[0] + s * wide, p[1] - s * wide * (i < 6 ? 0.5 : 0), p[2] - Math.abs(s) * 0.012], n, skin, code, s + 0.5, i * 0.3));
+      if (prev) m.index.push(prev[0], prev[1], pair[0], prev[1], pair[1], pair[0]); // outwards, up the front and down the back
+      prev = pair;
+    });
+  };
+
+  const upper = (q) => q.code !== 0 && q.code !== 3 && q.p[1] > hipY - 0.04 && q.p[1] < neckY + 0.015
+    && [PELVIS, SPINE, SPINE1, SPINE2, NECK, LCLAV, RCLAV, LUP, LFORE, RUP, RFORE].includes(q.dom);
+  const lower = (q) => q.code !== 0 && q.code !== 3 && q.p[1] <= hipY && q.p[1] > ankleY + 0.03 && [PELVIS, SPINE, LTHIGH, LCALF, RTHIGH, RCALF].includes(q.dom);
+  const waist = hipY + 0.12;
+
+  // legs under long cloth are dyed to match, so a knee coming through a stride does not show
+  const under = (m, l, code = TINT2) => shell(m, l, lower, code, 0.006);
+
+  const CUTS = {
+    sarong: (m, l) => { under(m, l); skirt(m, l, { from: waist, to: ankleY + 0.07, pad: 0.024 }); },
+    skirt: (m, l) => skirt(m, l, { from: waist, to: kneeY - 0.03, flare: 0.04 }),
+    chima: (m, l) => { under(m, l); skirt(m, l, { from: bp[SPINE2][1] + 0.02, to: ankleY + 0.02, flare: 0.15, pleats: 0.045 }); shell(m, l, upper, TINT, 0.008); },
+    aodai: (m, l) => { shell(m, l, upper, TINT, 0.009); panels(m, l, { from: waist, to: kneeY - 0.17 }); shell(m, l, lower, TINT2, 0.007); },
+    tunic: (m, l) => { shell(m, l, upper, TINT, 0.009); under(m, l); skirt(m, l, { from: waist, to: kneeY - 0.02, pad: 0.028, flare: 0.025, code: TINT }); },
+    dyed: (m, l) => { shell(m, l, upper, TINT, 0.008); shell(m, l, lower, TINT2, 0.007); },
+    robe: (m, l) => { shell(m, l, upper, TINT, 0.012); under(m, l, TINT); skirt(m, l, { from: waist, to: ankleY + 0.09, pad: 0.032, flare: 0.03, code: TINT }); if (l < 2) drape(m, { code: TINT2, width: 0.17, tail: 0.1 }); },
+    sari: (m, l) => { shell(m, l, upper, TINT, 0.008); under(m, l); skirt(m, l, { from: waist, to: ankleY + 0.03, pad: 0.028, flare: 0.05, pleats: 0.03 }); if (l < 2) drape(m, { width: 0.2 }); },
+    poncho: (m, l) => {
+      const around = [18, 12, 8][l], down = [6, 4, 2][l];
+      const rings = [];
+      for (let j = 0; j <= down; j++) {
+        const f = j / down, y = neckY + 0.02 - (neckY + 0.02 - (kneeY + 0.04)) * f;
+        const spread = Math.min(1, f * 5);
+        const rx = 0.085 + 0.26 * spread + 0.06 * f, rz = 0.075 + 0.11 * spread + 0.12 * f;
+        const ring = [];
+        for (let i = 0; i <= around; i++) {
+          const a = (i / around) * Math.PI * 2, fold = 1 + 0.05 * f * Math.sin(a * 7);
+          const up = clamp01((y - hipY) / (bp[SPINE2][1] - hipY));
+          const skin = [[PELVIS, 1 - up], [up > 0.5 ? SPINE2 : SPINE1, up]];
+          ring.push(m.vertex([Math.sin(a) * rx * fold, y, Math.cos(a) * rz * fold], [Math.sin(a), 0.45, Math.cos(a)], skin, TINT, (i / around) * 5, y * 2));
+        }
+        rings.push(ring);
+      }
+      for (let j = 0; j < down; j++) for (let i = 0; i < around; i++) {
+        const a = rings[j][i], b = rings[j][i + 1], c = rings[j + 1][i], d = rings[j + 1][i + 1];
+        m.index.push(a, c, b, b, c, d);
+      }
+    },
+  };
+
+  for (const name of wear) {
+    if (!CUTS[name]) continue;
+    out[name] = [0, 1, 2].map((l) => { const m = mesh(); CUTS[name](m, l); return m.geometry(); });
+  }
+  return out;
+}

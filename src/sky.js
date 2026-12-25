@@ -558,14 +558,22 @@ export function makeEnvSky() {
   }));
 }
 
+// what water.js reflects for the coasts it draws: the sky as it stands now
+export const skyForWater = {
+  uniforms: { ...uniforms, ...celestialUniforms, ...soft },
+  glsl: `${skyColorGLSL} ${celestialGLSL}
+    vec3 waterSky(vec3 d){ return lightning(celestialReflect(d, invAces(rollOff(photoSky(d, vec2(0.)))), uOpen), d); }`,
+};
+
 /* ---------- the sea ---------- */
 export function makeOcean() {
-  const own = { uWater: { value: sky.water }, uScroll: { value: 0 } };
+  // uAmp calms lakes and rivers, uTint/uTintMix give them their own colour
+  const own = { uWater: { value: sky.water }, uScroll: { value: 0 }, uAmp: { value: 1 }, uTint: { value: new THREE.Color() }, uTintMix: { value: 0 } };
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...uniforms, ...celestialUniforms, ...soft, ...own, uGlitter: uniforms.uGlitter, uWind: uniforms.uWind, uAirRange: uniforms.uAirRange },
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz;
       gl_Position = projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: `varying vec3 vW; uniform vec3 uWater; uniform float uScroll, uGlitter, uWind; uniform vec2 uAirRange;
+    fragmentShader: `varying vec3 vW; uniform vec3 uWater; uniform float uScroll, uGlitter, uWind, uAmp, uTintMix; uniform vec3 uTint; uniform vec2 uAirRange;
       ${skyColorGLSL} ${celestialGLSL}
       float seaHash(vec2 i){ i = mod(i, 64.); vec3 q = fract(vec3(i.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       // slope of value noise
@@ -597,7 +605,7 @@ export function makeOcean() {
         WAVE(4.1, .07 * choppy, .52, .17, R0)
         WAVE(1.7, .06 * choppy, -.35, -.7, R1)
         WAVE(.62, .045 * choppy, .9, -.6, R2)
-        vec3 N = normalize(vec3(-slope.x, 1., -slope.y));
+        vec3 N = normalize(vec3(-slope.x * uAmp, 1., -slope.y * uAmp));
         // waves too small to draw still spread the reflection
         float rough = sqrt(.0016 + lost * 1.3 + .004 * uWind);
         vec3 R = reflect(-V, N);
@@ -611,7 +619,7 @@ export function makeOcean() {
         refl = lightning(refl, R);
         // the water's own colour, lit by the sky overhead and glowing where a wave faces the eye
         float day = .35 + 2.2 * dot(uAir, vec3(.3, .6, .1));
-        vec3 body = uWater * day * (.7 + .9 * pow(max(dot(N, V), 0.), 2.));
+        vec3 body = mix(uWater, uTint * .3, uTintMix) * day * (.7 + .9 * pow(max(dot(N, V), 0.), 2.));
         vec3 c = mix(body, refl, F);
         // glitter path under the sun or moon
         if (uSunDir.y > -.02) {

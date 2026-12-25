@@ -617,7 +617,7 @@ export class Effects {
   // Where the road goes, as seen from the player's car.
   follow(dt, speed, car, region, roadY) {
     const id = typeof region === 'string' ? region : region?.id;
-    const lane = id === 'japan' ? -LANE : LANE;
+    const lane = car.lane ?? (id === 'japan' ? -LANE : LANE);
     const { position, rotation } = car.group;
     const sx = -Math.tan(rotation.y), sy = Math.tan(rotation.x), ds = speed * dt;
     const bend = this.shared.uBend.value;
@@ -654,9 +654,10 @@ export class Effects {
     // head and tail lamps also light falling rain and snow
     const group = hero.group;
     group.updateMatrixWorld();
-    precipLights.uLampPos.value.set(0, 0.75, -2.45).applyMatrix4(group.matrixWorld);
+    const front = hero.front ?? 2.45, rear = hero.rear ?? 2.45; // where this vehicle's lamps are
+    precipLights.uLampPos.value.set(0, 0.75, -front - 0.1).applyMatrix4(group.matrixWorld);
     precipLights.uLampDir.value.set(0, -0.06, -1).normalize().transformDirection(group.matrixWorld);
-    precipLights.uTailPos.value.set(0, 0.9, 2.45).applyMatrix4(group.matrixWorld);
+    precipLights.uTailPos.value.set(0, 0.8, rear + 0.1).applyMatrix4(group.matrixWorld);
     const lamps = Math.max(night, (state.haze || 0) * 0.6);
     precipLights.uLampI.value = lamps * 0.9;
     precipLights.uTailI.value = dusk * 0.5;

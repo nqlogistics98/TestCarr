@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {
   V, C, TAU, registerWonder, cache, memo, loft, plain, mergeGeometries, particles, sceneOf, airColour, clock,
-  presence, smooth, lerp, clamp01, countryOf, noise3, fbm3, sprite,
+  presence, smooth, lerp, clamp01, countryOf, noise3, fbm3, sprite, shrub, cragged, cragMaterial,
 } from './wonders-core.js';
 import { WINDMILL_HOME } from './wonders-schedule.js';
 
@@ -299,10 +299,11 @@ registerWonder('turbines', {
 /* ================================ rock ================================ */
 // a heightfield crag: height(a, x) over a along [-1,1] and x across [0,1]; the grid is denser where
 // the face is, and vertices are shoved about for ledges and cracks
-export function crag(nu, nv, point, rough = 1, seed = 1) {
+export function* crag(nu, nv, point, rough = 1, seed = 1) {
   const g = new THREE.PlaneGeometry(1, 1, nu, nv);
   const p = g.attributes.position, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) {
+    if (i % 1200 === 1199) yield;
     const q = point(uv.getX(i), uv.getY(i));
     const n1 = fbm3(q.x * 0.13 + seed, q.y * 0.3, q.z * 0.13), n2 = fbm3(q.x * 0.45, q.y * 0.9 + seed, q.z * 0.45), n3 = noise3(q.x * 1.3, q.y * 2.2, q.z * 1.3) - 0.5;
     const hold = clamp01(Math.min(uv.getX(i), 1 - uv.getX(i)) * 8);
@@ -378,34 +379,26 @@ registerWonder('waterfall', {
       const k = (v - 0.62) / 0.38;
       return [3.5 + k * 46, h * (1 - smooth(0.05, 1, k)) + 1.2 * Math.sin(k * 3.14159)];
     };
-    const make = () => {
-      const g = crag(96, 46, (u, v) => {
+    const make = function* () {
+      const g = yield* crag(108, 52, (u, v) => {
         const a = u * 2 - 1, h = top(a) * (1 - smooth(0.86, 1, Math.abs(a)));
         const [x, y] = section(v, h);
         const recess = (1 - smooth(W * 0.4, W * 0.9, Math.abs(a * halfLength))) * 2.5;
-        return V(side * (x + recess + Math.abs(a) * Math.abs(a) * 8), y - 1, a * halfLength);
-      }, 1, 3);
+        const along = a * halfLength, face = v < 0.66 ? 1 : 0;
+        const bed = (noise3(y * 0.42 + noise3(along * 0.05, 0, 7) * 1.6, along * 0.02, 5) - 0.5) * 3.2;
+        const joint = Math.abs(noise3(along * 0.26, y * 0.035, 2) - 0.5) * 7 + Math.abs(noise3(along * 0.8, y * 0.1, 8) - 0.5) * 1.6;
+        return V(side * (x + recess + Math.abs(a) * Math.abs(a) * 8 + face * (bed + joint - 1.4)), y - 1, a * halfLength);
+      }, 1.15, 3);
       if (side < 0) { const i = g.index.array; for (let k = 0; k < i.length; k += 3) { const t = i[k + 1]; i[k + 1] = i[k + 2]; i[k + 2] = t; } g.computeVertexNormals(); }
       return g;
     };
-    const rock = make();
+    const rock = yield* make();
     yield;
     // normals must look out towards the road
     const n = rock.attributes.normal;
-    if (n.getX(32 * 97 + 14) * side > 0) { const i = rock.index.array; for (let k = 0; k < i.length; k += 3) { const t = i[k + 1]; i[k + 1] = i[k + 2]; i[k + 2] = t; } rock.computeVertexNormals(); }
+    if (n.getX(34 * 109 + 18) * side > 0) { const i = rock.index.array; for (let k = 0; k < i.length; k += 3) { const t = i[k + 1]; i[k + 1] = i[k + 2]; i[k + 2] = t; } rock.computeVertexNormals(); }
     const b = new kit.Builder();
-    const flat = rock.toNonIndexed();
-    const p = flat.attributes.position, nor = flat.attributes.normal;
-    const at = (i) => V(p.getX(i), p.getY(i), p.getZ(i)), nm = (i) => V(nor.getX(i), nor.getY(i), nor.getZ(i));
-    for (let i = 0; i < p.count; i += 3) {
-      const a = at(i), c = at(i + 1), d = at(i + 2);
-      const flatness = (nor.getY(i) + nor.getY(i + 1) + nor.getY(i + 2)) / 3;
-      const wet = Math.abs(a.z) < W * 0.9 && a.y < H * 0.95 && flatness < 0.6;
-      const moss = flatness > 0.62 && noise3(a.x * 0.2, a.y * 0.2, a.z * 0.2) > 0.34;
-      const shade = noise3(a.x * 0.07, a.y * 0.22, a.z * 0.07);
-      const mat = moss ? (shade > 0.5 ? 'leaf#4c6a2a' : 'rock#566238') : wet ? 'rock#4a4a44' : shade > 0.56 ? 'rock#8c8274' : shade > 0.42 ? 'rock#7a7268' : 'rock#665f56';
-      b.tri(a, c, d, mat, null, [nm(i), nm(i + 1), nm(i + 2)]);
-    }
+    const p = rock.attributes.position, nor = rock.attributes.normal;
     // boulders round the pool
     const boulder = new THREE.IcosahedronGeometry(1, 2);
     const bp = boulder.attributes.position;
@@ -413,9 +406,24 @@ registerWonder('waterfall', {
     boulder.computeVertexNormals();
     for (let i = 0; i < 26; i++) {
       const z = (f.rnd() - 0.5) * (W + 24), x = -side * (3 + f.rnd() * 8 + (Math.abs(z) < W * 0.5 ? 5 : 0)), r = 0.5 + Math.pow(f.rnd(), 2) * 2.2;
-      b.mesh(boulder, i % 3 ? 'rock#6a645a' : 'rock#565048', new THREE.Matrix4().makeRotationY(f.rnd() * 6).scale(V(r, r, r)).setPosition(x, r * 0.25 - 0.3, z));
+      b.mesh(boulder, i % 3 ? 'rock#aeb8c6' : 'rock#8d97a6', new THREE.Matrix4().makeRotationY(f.rnd() * 6).scale(V(r, r, r)).setPosition(x, r * 0.25 - 0.3, z));
     }
-    boulder.dispose(); rock.dispose(); flat.dispose();
+    yield;
+    // shrubs rooted along the brink, on the ledges and round the pool
+    const spots = [];
+    for (let i = 0; i < p.count; i++) {
+      if ((nor.getY(i) > 0.55 && p.getY(i) > 2 && Math.abs(p.getZ(i)) > W * 0.7) && f.rnd() < 0.09) spots.push([p.getX(i), p.getY(i), p.getZ(i)]);
+    }
+    for (let i = 0; i < Math.min(130, spots.length); i++) {
+      const [x, y, z] = spots[Math.floor((i * spots.length) / Math.min(130, spots.length))], r = 0.5 + f.rnd() * f.rnd() * 1.7;
+      shrub(b, f.rnd, x, y + r * 0.25, z, r);
+      if (i % 25 === 24) yield;
+    }
+    for (let i = 0; i < 40; i++) {
+      const z = (f.rnd() < 0.5 ? -1 : 1) * (W * 0.75 + f.rnd() * 26), r = 0.4 + f.rnd() * 1.1;
+      shrub(b, f.rnd, -side * (2 + f.rnd() * 3), r * 0.3, z, r, ['leaf#56762f', 'leaf#718f3e', 'leaf#85a04a']);
+    }
+    boulder.dispose();
     yield;
     const [geo, mat] = b.part(kit);
     yield;
@@ -424,6 +432,21 @@ registerWonder('waterfall', {
     cliff.castShadow = cliff.receiveShadow = true;
     cliff.position.set(X, floor, Z);
     f.group.add(cliff);
+    // the face itself: moss and grass on whatever is flat enough, bare and dark where the water wets it
+    const face = cragged(rock, (q, m) => {
+      const spray = smooth(W * 0.55, W * 1.1, Math.abs(q.z));
+      return (smooth(0.3, 0.75, m.y) * 0.75 + (noise3(q.x * 0.13, q.y * 0.16, q.z * 0.13) - 0.45) * 1.3 + 0.12) * spray;
+    });
+    const tones = face.attributes.color;
+    for (let i = 0; i < tones.count; i++) {
+      const q = face.attributes.position, wet = 0.5 + 0.5 * smooth(W * 0.35, W * 1.2, Math.abs(q.getZ(i)));
+      tones.setXYZ(i, tones.getX(i) * wet, tones.getY(i) * wet, tones.getZ(i) * wet);
+    }
+    f.own(face);
+    const scarp = new THREE.Mesh(face, cragMaterial());
+    scarp.castShadow = scarp.receiveShadow = true;
+    scarp.position.copy(cliff.position);
+    f.group.add(scarp);
     // the water: two or three ribbons leaping from the notch and falling to the pool
     const ribbons = [[-W * 0.17, W * 0.56, 0], [W * 0.3, W * 0.22, 0.5], [-W * 0.4, W * 0.12, 1]];
     const water = [];
@@ -468,7 +491,7 @@ registerWonder('waterfall', {
     foam.position.set(footX - side, floor + 0.3, Z);
     foam.renderOrder = 2;
     f.group.add(foam);
-    const mist = particles({ count: 150, from: (i, r) => [(r() - 0.5) * 3, r() * 1.5, (r() - 0.5) * W], vel: [-side * 1.3, 1.5, 0], spread: [1.3, 1, 1.4], drag: 0.35, life: 4.5, size: [1.6, 6.5], opacity: 0.2 });
+    const mist = particles({ count: 150, from: (i, r) => [(r() - 0.5) * 3, r() * 1.5, (r() - 0.5) * W], vel: [-side * 1.3, 1.5, 0], spread: [1.3, 1, 1.4], drag: 0.35, life: 4.5, size: [1.2, 6], opacity: 0.14 });
     const splash = particles({ count: 160, map: 'spray', from: (i, r) => [(r() - 0.5) * 2, 0, (r() - 0.5) * W * 0.8], vel: [-side * 1.8, 6, 0], spread: [3, 3.5, 2], gravity: -9.8, life: 1.3, size: [0.4, 1.4], opacity: 0.7 });
     mist.at(footX, floor + 0.6, Z); splash.at(footX, floor + 0.3, Z);
     f.group.add(mist.mesh, splash.mesh);

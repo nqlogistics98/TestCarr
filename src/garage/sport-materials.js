@@ -6,7 +6,7 @@ const std = (o) => new THREE.MeshStandardMaterial(o);
 /** see-through glass: the tint is faded by opacity but reflections stay at full strength */
 function glass(color, opacity) {
   const m = new THREE.MeshPhysicalMaterial({
-    color, roughness: 0.015, metalness: 0, ior: 1.9, transparent: true, opacity, envMapIntensity: 1.5,
+    color, roughness: 0.07, metalness: 0, ior: 1.9, transparent: true, opacity, envMapIntensity: 1.5,
     side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   });
@@ -14,7 +14,9 @@ function glass(color, opacity) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       float gFres = pow(1.0 - saturate(dot(normal, geometryViewDir)), 3.0);
       float gA = clamp(diffuseColor.a + gFres * 0.45, 0.0, 0.96);
-      gl_FragColor = vec4(totalDiffuse * gA + totalSpecular + totalEmissiveRadiance, gA);`);
+      // the raw sun glint on a curved screen is a hair-thin jagged line: keep only a trace of it
+      vec3 gSpec = min(reflectedLight.directSpecular, vec3(0.08)) + reflectedLight.indirectSpecular;
+      gl_FragColor = vec4(totalDiffuse * gA + gSpec + totalEmissiveRadiance, gA);`);
   };
   m.customProgramCacheKey = () => 'sport-glass';
   return m;

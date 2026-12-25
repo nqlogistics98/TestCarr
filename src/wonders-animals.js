@@ -11,7 +11,7 @@ import { ANIMALS } from './wonders-schedule.js';
 /* ---------- colour slots: B body, D points (legs, muzzle, mane), L light parts ---------- */
 const B = new THREE.Color(1, 0, 0), D = new THREE.Color(0, 1, 0), L = new THREE.Color(0, 0, 1);
 const fixed = (hex) => { const c = C(hex); return new THREE.Color(-c.r - 1e-4, -c.g - 1e-4, -c.b - 1e-4); };
-const HORN = fixed('#b9ab8c'), EYE = fixed('#0d0a08'), HOOF = fixed('#2a241e'), IVORY = fixed('#d9d0b8');
+const HORN = fixed('#b9ab8c'), EYE = fixed('#0d0a08'), HOOF = fixed('#2a241e'), IVORY = fixed('#d9d0b8'), ANTLER = fixed('#8a7355');
 
 function dress(geo, colour, rig = [0, 0, 0, 0]) {
   const p = geo.attributes.position, col = new Float32Array(p.count * 3), w = new Float32Array(p.count * 4), q = V();
@@ -126,12 +126,12 @@ SPECIES.cow = (o = {}) => {
     { a: [0, 1.33, -0.2], b: [0, 1.31, 0.42], r: [0.09, 0.13], k: 0.1, c: B },
     { a: [0.19, 1.3, -0.66], r: [0.085], k: 0.08, c: B }, { a: [-0.19, 1.3, -0.66], r: [0.085], k: 0.08, c: B },
     { a: [0, 0.74, 0.58], b: [0, 0.9, 0.72], r: [0.14, 0.12], sx: 0.6, k: 0.1, c: B },
-    { a: [0, 1.14, 0.66], b: [0, 1.29, 1.02], r: [0.23, 0.135], sx: 0.68, k: 0.09, c: B, rig: [n0, [0.9, 0, 0, 0]] },
+    { a: [0, 1.14, 0.66], b: [0, 1.29, 1.02], r: [0.26, 0.17], sx: 0.68, k: 0.09, c: B, rig: [n0, [0.9, 0, 0, 0]] },
     { a: [0, 0.94, 0.72], b: [0, 1.17, 1.05], r: [0.09, 0.065], sx: 0.45, k: 0.07, c: zebu ? L : B, rig: [n0, n1] },
     { a: [0, 1.38, 1.11], b: [0, 1.28, 1.24], r: [0.178, 0.16], sx: 1.04, k: 0.05, c: B, rig: [HEAD, HEAD] },
     { a: [0.09, 1.36, 1.14], r: [0.085], k: 0.05, c: B, rig: [HEAD, HEAD] }, { a: [-0.09, 1.36, 1.14], r: [0.085], k: 0.05, c: B, rig: [HEAD, HEAD] },
-    { a: [0, 1.29, 1.23], b: [0, 1.07, 1.45], r: [0.135, 0.1], sx: 0.96, k: 0.045, c: o.blaze ? L : B, rig: [HEAD, HEAD] },
-    { a: [0.06, 1.035, 1.48], r: [0.085], k: 0.035, c: L, rig: [HEAD, HEAD] }, { a: [-0.06, 1.035, 1.48], r: [0.085], k: 0.035, c: L, rig: [HEAD, HEAD] },
+    { a: [0, 1.29, 1.23], b: [0, 1.07, 1.45], r: [0.155, 0.125], sx: 0.98, k: 0.045, c: o.blaze ? L : B, rig: [HEAD, HEAD] },
+    { a: [0.058, 1.04, 1.47], r: [0.082], k: 0.035, c: L, rig: [HEAD, HEAD] }, { a: [-0.058, 1.04, 1.47], r: [0.082], k: 0.035, c: L, rig: [HEAD, HEAD] },
     { a: [0, 1.0, 1.4], r: [0.088], k: 0.04, c: L, rig: [HEAD, HEAD] },
   );
   if (zebu) prims.push({ a: [0, 1.38, 0.34], b: [0, 1.56, 0.2], r: [0.2, 0.09], sx: 0.62, k: 0.14, c: B });
@@ -324,12 +324,13 @@ SPECIES.moose = (o = {}) => {
       // the broad palm with its points
       const inner = [[0.1, 1.95, 1.2], [0.3, 2.04, 1.14], [0.45, 2.1, 0.96], [0.56, 2.2, 0.8]].map(([x, y, z]) => V(s * x, y, z));
       const outer = [[0.13, 1.94, 1.25], [0.55, 2.1, 1.36], [0.82, 2.26, 1.16], [0.66, 2.3, 0.84]].map(([x, y, z]) => V(s * x, y, z));
-      extras.push(dress(ribbon(inner, outer, { thickness: 0.02 }), HORN, HEAD));
-      extras.push(limb([[s * 0.06, 1.9, 1.17], [s * 0.18, 1.99, 1.2], [s * 0.34, 2.07, 1.2]], 0.065, 0.05, HORN, HEAD));
+      const rim = (pts) => new THREE.CatmullRomCurve3(pts).getPoints(12);
+      extras.push(dress(ribbon(rim(inner), rim(outer), { thickness: 0.03 }), ANTLER, HEAD));
+      extras.push(limb([[s * 0.06, 1.9, 1.17], [s * 0.18, 1.99, 1.2], [s * 0.34, 2.07, 1.2]], 0.065, 0.05, ANTLER, HEAD));
       for (let i = 0; i < 6; i++) {
         const t = i / 5, from = V().lerpVectors(outer[1], outer[2], Math.min(1, t * 1.6));
         if (t > 0.6) from.lerpVectors(outer[2], outer[3], (t - 0.6) / 0.4);
-        extras.push(limb([[from.x, from.y, from.z], [from.x + s * 0.06, from.y + 0.09, from.z + 0.02], [from.x + s * 0.09, from.y + 0.2, from.z]], 0.026, 0.005, HORN, HEAD, { sides: 4, n: 4 }));
+        extras.push(limb([[from.x, from.y, from.z], [from.x + s * 0.06, from.y + 0.09, from.z + 0.02], [from.x + s * 0.09, from.y + 0.2, from.z]], 0.032, 0.006, ANTLER, HEAD, { sides: 4, n: 4 }));
       }
     }
   }
@@ -431,15 +432,15 @@ SPECIES.camel = (o = {}) => {
     prims.push({ a: [0, 1.72, -0.42], b: [0, 2.2, -0.5], r: [0.3, 0.14], sx: 0.6, k: 0.18, c: B }, { a: [0, 1.75, 0.28], b: [0, 2.24, 0.36], r: [0.3, 0.14], sx: 0.6, k: 0.18, c: B });
     locks(extras, [[0.04, 1.5, 0.72], [0.02, 1.22, 1.1], [0.02, 1.62, 1.42]], { count: 30, length: 0.34, width: 0.026, side: 0, colour: D, rig: neckW([0, 1.62, 0.6], [0, 2.1, 1.5]) });
     locks(extras, [[-0.06, 2.3, 0.36], [0.06, 2.3, 0.36]], { count: 14, length: 0.3, width: 0.022, side: 0, colour: D });
-  } else prims.push({ a: [0, 1.75, -0.12], b: [0, 2.17, -0.16], r: [0.38, 0.14], sx: 0.62, k: 0.2, c: B });
+  } else prims.push({ a: [0, 1.74, -0.12], b: [0, 2.06, -0.16], r: [0.42, 0.24], sx: 0.66, k: 0.22, c: B });
   prims.push(
     // the U of a camel's neck
-    { a: [0, 1.55, 0.68], b: [0, 1.36, 1.14], r: [0.21, 0.14], sx: 0.66, k: 0.09, c: B, rig: [[0, 0, 0, 0], [0.45, 0, 0, 0]] },
-    { a: [0, 1.36, 1.14], b: [0, 1.66, 1.48], r: [0.14, 0.11], sx: 0.7, k: 0.07, c: B, rig: [[0.45, 0, 0, 0], [0.75, 0, 0, 0]] },
-    { a: [0, 1.66, 1.48], b: [0, 2.15, 1.6], r: [0.11, 0.095], sx: 0.78, k: 0.06, c: B, rig: [[0.75, 0, 0, 0], t1] },
-    { a: [0, 2.2, 1.63], r: [0.115], sx: 0.9, k: 0.05, c: B, rig: [t1, t1] },
-    { a: [0, 2.19, 1.68], b: [0, 2.04, 1.98], r: [0.092, 0.058], sx: 0.85, k: 0.035, c: B, rig: [t1, t1] },
-    { a: [0, 2.02, 2.0], r: [0.052], sx: 1.1, k: 0.02, c: D, rig: [t1, t1] },
+    { a: [0, 1.55, 0.68], b: [0, 1.36, 1.14], r: [0.26, 0.19], sx: 0.66, k: 0.09, c: B, rig: [[0, 0, 0, 0], [0.45, 0, 0, 0]] },
+    { a: [0, 1.36, 1.14], b: [0, 1.66, 1.48], r: [0.19, 0.145], sx: 0.7, k: 0.07, c: B, rig: [[0.45, 0, 0, 0], [0.75, 0, 0, 0]] },
+    { a: [0, 1.66, 1.48], b: [0, 2.15, 1.6], r: [0.145, 0.12], sx: 0.78, k: 0.06, c: B, rig: [[0.75, 0, 0, 0], t1] },
+    { a: [0, 2.2, 1.63], r: [0.14], sx: 0.9, k: 0.05, c: B, rig: [t1, t1] },
+    { a: [0, 2.19, 1.68], b: [0, 2.04, 1.98], r: [0.115, 0.08], sx: 0.85, k: 0.035, c: B, rig: [t1, t1] },
+    { a: [0, 2.02, 2.0], r: [0.068], sx: 1.1, k: 0.02, c: D, rig: [t1, t1] },
   );
   const hips = legs(prims, extras, {
     x: 0.2, xh: 0.18, skinned: 2, hoofR: 1.85, hoof: fixed('#5c4a38'),
@@ -450,7 +451,7 @@ SPECIES.camel = (o = {}) => {
   extras.push(limb([[0, 1.68, -0.98], [0, 1.4, -1.08], [0, 1.0, -1.06]], 0.045, 0.022, B, (q) => [0, 0, 0, clamp01((1.66 - q.y) / 0.6)]));
   locks(extras, [[-0.02, 1.08, -1.06], [0.02, 1.08, -1.06]], { count: 8, length: 0.26, width: 0.016, side: 0, colour: D, rig: () => [0, 0, 0, 1] });
   for (const s of [-1, 1]) extras.push(ear([s * 0.08, 2.29, 1.58], [s * 0.13, 2.4, 1.54], 0.065, B, t1));
-  eyes(extras, 0.09, 2.23, 1.72, 0.022, t1);
+  eyes(extras, 0.115, 2.23, 1.72, 0.022, t1);
   return { prims, extras, hips, neck: V(...neck), tail: V(0, 1.68, -0.98), graze: 0.95, coat: two ? 'wool' : 'hair', cell: 0.052, height: 2.4 };
 };
 
@@ -458,25 +459,25 @@ SPECIES.llama = (o = {}) => {
   const prims = [], extras = [], alpaca = o.alpaca;
   const neck = [0, 1.0, 0.3];
   const t1 = [1, 0, 0, 0];
-  const fat = alpaca ? 1.18 : 1;
+  const fat = alpaca ? 1.3 : 1.06;
   prims.push(
     { a: [0, 0.92, -0.34], b: [0, 0.93, 0.22], r: [0.24 * fat, 0.25 * fat], sx: 0.82, k: 0.09, c: B },
     { a: [0, 0.98, -0.42], r: [0.2 * fat], k: 0.09, c: B },
-    { a: [0, 0.98, 0.3], b: [0, 1.5, 0.5], r: [0.15 * fat, 0.09 * fat], sx: 0.8, k: 0.09, c: B, rig: [[0, 0, 0, 0], [0.8, 0, 0, 0]] },
-    { a: [0, 1.6, 0.52], r: [0.085 * fat], k: 0.04, c: B, rig: [t1, t1] },
-    { a: [0, 1.59, 0.56], b: [0, 1.51, 0.72], r: [0.058, 0.038], k: 0.025, c: L, rig: [t1, t1] },
+    { a: [0, 0.98, 0.3], b: [0, 1.5, 0.5], r: [0.18 * fat, 0.125 * fat], sx: 0.82, k: 0.09, c: B, rig: [[0, 0, 0, 0], [0.8, 0, 0, 0]] },
+    { a: [0, 1.6, 0.52], r: [0.105 * fat], k: 0.04, c: B, rig: [t1, t1] },
+    { a: [0, 1.59, 0.56], b: [0, 1.51, 0.72], r: [0.074, 0.05], k: 0.025, c: L, rig: [t1, t1] },
   );
-  if (alpaca) prims.push({ a: [0, 1.67, 0.5], r: [0.085], k: 0.03, c: B, rig: [t1, t1] });
+  if (alpaca) prims.push({ a: [0, 1.69, 0.5], r: [0.11], k: 0.03, c: B, rig: [t1, t1] });
   const hips = legs(prims, extras, {
     x: 0.12, xh: 0.12, skinned: 1, hoofR: 1.3,
     front: [[0.9, 0.26, 0.11 * fat], [0.48, 0.27, 0.045], [0.22, 0.28, 0.033], [0.06, 0.29, 0.034]],
     hind: [[0.96, -0.38, 0.14 * fat], [0.52, -0.32, 0.05], [0.3, -0.45, 0.036], [0.06, -0.39, 0.035]],
-    colour: [B, B, D],
+    colour: [B, B, alpaca ? B : D],
   });
   extras.push(limb([[0, 1.04, -0.58], [0, 0.98, -0.66], [0, 0.82, -0.66]], 0.075, 0.035, B, [0, 0, 0, 0.3]));
   for (const s of [-1, 1]) extras.push(ear([s * 0.05, 1.67, 0.5], [s * (alpaca ? 0.085 : 0.11), alpaca ? 1.82 : 1.86, 0.49], 0.055, B, t1));
-  eyes(extras, 0.066, 1.61, 0.58, 0.014, t1);
-  return { prims, extras, hips, neck: V(...neck), tail: V(0, 1.04, -0.58), graze: 1.5, coat: 'fleece', cell: 0.033, height: 1.8 };
+  eyes(extras, alpaca ? 0.108 : 0.088, 1.61, 0.58, 0.015, t1);
+  return { prims, extras, hips, neck: V(...neck), tail: V(0, 1.04, -0.58), graze: 1.2, coat: 'fleece', cell: 0.033, height: 1.8 };
 };
 
 SPECIES.yak = (o = {}) => {
@@ -503,8 +504,8 @@ SPECIES.yak = (o = {}) => {
   });
   if (!bison && !buffalo) {
     // the yak's skirt of long hair
-    locks(extras, [[0.33, 0.98, -0.82], [0.36, 0.92, 0], [0.27, 1.0, 0.66]], { count: 60, length: 0.62, width: 0.04, side: 1, colour: D });
-    locks(extras, [[-0.33, 0.98, -0.82], [-0.36, 0.92, 0], [-0.27, 1.0, 0.66]], { count: 60, length: 0.62, width: 0.04, side: -1, colour: D, seed: 21 });
+    locks(extras, [[0.33, 0.98, -0.82], [0.36, 0.92, 0], [0.27, 1.0, 0.66]], { count: 110, length: 0.56, width: 0.026, side: 1, colour: D });
+    locks(extras, [[-0.33, 0.98, -0.82], [-0.36, 0.92, 0], [-0.27, 1.0, 0.66]], { count: 110, length: 0.56, width: 0.026, side: -1, colour: D, seed: 21 });
     locks(extras, [[0, 1.28, -0.95], [0, 1.0, -1.08], [0, 0.82, -1.08]], { count: 40, length: 0.6, width: 0.03, side: 0, fall: [0, -1, -0.15], colour: D, rig: () => [0, 0, 0, 1], seed: 5 });
   }
   if (bison) {
@@ -573,7 +574,7 @@ SPECIES.penguin = (o = {}) => {
   if (king) prims.push({ a: [0.06, 0.62, 0.04], r: [0.035], k: 0.02, c: B, rig: [t1, t1] }, { a: [-0.06, 0.62, 0.04], r: [0.035], k: 0.02, c: B, rig: [t1, t1] }, { a: [0, 0.54, 0.075], r: [0.055], k: 0.025, c: B, rig: [t1, t1] });
   extras.push(limb([[0, 0.66, 0.09], [0, 0.645, 0.16], [0, 0.625, 0.205]], 0.022, 0.005, fixed(king ? '#2a2624' : '#3a3438'), t1));
   for (const s of [-1, 1]) {
-    extras.push(limb([[s * 0.13, 0.47, 0], [s * 0.2, 0.34, -0.01], [s * 0.22, 0.2, -0.02]], 0.045, 0.012, D, [0, 0, 0, 0.6], { sz: 0.3 }));
+    extras.push(dress(tube(curveThrough([[s * 0.09, 0.5, 0], [s * 0.165, 0.39, -0.005], [s * 0.185, 0.29, -0.015], [s * 0.19, 0.2, -0.025]], 6), [0.02, 0.036, 0.044, 0.043, 0.034, 0.022, 0.006], { sides: 7, sx: 0.32 }), D, [0, 0, 0, 0.6]));
     extras.push(limb([[s * 0.07, 0.09, -0.02], [s * 0.085, 0.03, 0.05], [s * 0.1, 0.015, 0.13]], 0.038, 0.018, fixed('#4a3a3a'), [0, 0, 0, 0], { sz: 0.45 }));
     if (!king) extras.push(limb([[s * 0.04, 0.7, 0.08], [s * 0.072, 0.67, 0.05], [s * 0.07, 0.6, 0.02]], 0.012, 0.01, fixed('#d9d6d0'), t1));
   }
@@ -593,15 +594,15 @@ const COATS = {
   zebu: ['#c7c1b6', '#57514a', '#e2ddd2'], zebubrown: ['#8a5c3c', '#3a261a', '#c9a888'], highland: ['#b0601f', '#6a3414', '#c98d55'],
   bay: ['#6e3c1c', '#17100c', '#d8d0c0'], chestnut: ['#8a4520', '#713718', '#e2d8c6'], black: ['#211b18', '#0f0d0c', '#cfc8bc'],
   grey: ['#b7b2a9', '#66615a', '#e4e0d8'], palomino: ['#c2904e', '#e2d6bd', '#efe6d0'], dun: ['#a68459', '#2a1f17', '#d6c29c'],
-  blackface: ['#d8d0bf', '#1d1917', '#e8e2d2'], merino: ['#dcd5c3', '#c9bca6', '#e8e2d4'], moorit: ['#6e4c33', '#3c2a1e', '#a89070'], nightsheep: ['#2b2522', '#17130f', '#6a5e54'],
+  blackface: ['#c6bda8', '#1d1917', '#dad3c0'], merino: ['#c4b89d', '#ab9c82', '#d6cdb8'], moorit: ['#6e4c33', '#3c2a1e', '#a89070'], nightsheep: ['#2b2522', '#17130f', '#6a5e54'],
   goatbrown: ['#8c6a48', '#241c16', '#d6c9b0'], goatwhite: ['#d6d0c3', '#8a7c68', '#ece7dc'], goatblack: ['#26201c', '#100d0b', '#8a7a66'],
   red: ['#8b5833', '#3c281a', '#d9c9a6'], fallow: ['#a96f3b', '#452d1d', '#e8dcc0'], reindeer: ['#705c49', '#362a20', '#d9d0c0'], reindeerpale: ['#a69684', '#56483a', '#e6dfd2'],
-  moose: ['#3a2a1f', '#1b140f', '#968570'],
+  moose: ['#4d3929', '#2a1f17', '#a39178'],
   elephant: ['#837b72', '#655e57', '#a3998e'], asian: ['#766e66', '#59524c', '#a08778'],
   giraffe: ['#d9b672', '#3a2416', '#e9ddc2'], zebra: ['#e3ded3', '#171413', '#e3ded3'],
   camel: ['#b28d5c', '#6f5234', '#ccb18a'], camelpale: ['#c9ab7c', '#8a6c48', '#ddc8a4'], bactrian: ['#80592f', '#46301c', '#aa8c66'],
   llama: ['#c9b398', '#56402f', '#e8dfcc'], llamabrown: ['#6d4a31', '#2c1e14', '#c9b498'], llamawhite: ['#ddd7ca', '#9a8a74', '#eee9dd'],
-  yak: ['#211b18', '#0e0b0a', '#6d6057'], yakbrown: ['#4a3428', '#1f1610', '#8a7462'], bison: ['#7a5636', '#2b1a0f', '#8d6d4a'], buffalo: ['#48433e', '#24211e', '#665d54'],
+  yak: ['#3a302a', '#231c18', '#7d6e63'], yakbrown: ['#5e4333', '#33241a', '#997f6a'], bison: ['#8c6540', '#3a2416', '#9d7b55'], buffalo: ['#5e5750', '#35302b', '#7a7065'],
   roo: ['#8d7e70', '#3d322b', '#d8cdbd'], roored: ['#a45c34', '#4a2c1a', '#dcc8b0'],
   penguin: ['#e89a1c', '#14161a', '#e6e4dd'], penguinsmall: ['#14161a', '#17191e', '#e2e0d8'],
 };
@@ -717,13 +718,17 @@ const COAT = {
       float neck = (vObj.z * .55 + vObj.y * .83) * 46. + warp;
       float leg = vObj.y * 55. + warp * 2.;
       float rump = vObj.y * 30. - vObj.z * 9. + warp;
-      float u = mix(body, neck, smoothstep(.45, .65, vObj.z - (1.5 - vObj.y) * .6));
-      u = mix(u, rump, smoothstep(-.35, -.55, vObj.z));
-      u = mix(u, leg, smoothstep(.88, .7, vObj.y));
-      float w = sin(u), e = fwidth(u) * .8 + .02;
+      // one pattern or another, never a blend of two (which would leave a grey patch between them)
+      float u = body;
+      if (vObj.z - (1.5 - vObj.y) * .6 > .55 + (warp - 1.1) * .03) u = neck;
+      if (vObj.z < -.45 + (warp - 1.1) * .03) u = rump;
+      if (vObj.y < .8 + (warp - 1.1) * .04) u = leg;
+      // the width of a pixel in stripes, from the smooth position so that the joins do not count
+      float px = length(fwidth(vObj)) * 40.;
+      float w = sin(u), e = px * .8 + .02;
       float stripe = smoothstep(-e, e, w);
       // too far to count stripes: their average
-      stripe = mix(stripe, .5, smoothstep(1.4, 3., fwidth(u)));
+      stripe = mix(stripe, .5, smoothstep(1.4, 3., px));
       float light = step(.3, vColor.r);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .01, .009), stripe * light * smoothstep(.62, .78, vObj.y + abs(vObj.x) * 1.4 + step(vObj.y, .75)));
       ${FUR}`,
@@ -795,6 +800,7 @@ export function animalMaterial(spec) {
 
 /* ---------- the herd ---------- */
 const WADE = new Set(['water_buffalo']);
+const LOFTY = new Set(['llama', 'alpaca', 'camel', 'giraffe']);
 registerWonder('animals', {
   lead: 620, trail: 130,
   *create(f, params = {}) {
@@ -862,6 +868,8 @@ registerWonder('animals', {
           const up = smooth(0.62, 0.7, k) * (1 - smooth(0.9, 0.98, k));
           let graze = a.walk ? 0 : 1 - up;
           if (species === 'penguin') graze = 0;
+          // long-necked animals mostly stand with the head high; only one in three is feeding
+          if (LOFTY.has(species) && a.offset % 3 > 1) graze = 0;
           const turn = up * Math.sin(a.offset * 7.3 + Math.floor((t + a.offset) / a.cycle) * 2.4) * 0.7;
           if (a.walk && dt) {
             a.s -= Math.cos(a.yaw) * a.pace * dt;

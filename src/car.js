@@ -107,6 +107,22 @@ function glowTexture(inner, outer) {
 
 // What the lamps throw on the world: a flat cut-off, a hot spot far down the road and a soft wide
 // foreground, instead of one round disc.
+// Every player vehicle throws the same beam. The source sits well above the lamps: from their real
+// height the light would graze the asphalt and the road ahead would stay black.
+export const BEAM = 260;
+let beamMap = null;
+export function dippedBeam(spot, front = 2.3, height = 2.3) {
+  const reach = 27, drop = height + 0.35;
+  spot.color.set('#fff0d6');
+  Object.assign(spot, { distance: 140, angle: 0.66, penumbra: 0.8, decay: 0.9 });
+  spot.position.set(0, height, -front);
+  spot.target.position.set(0, -0.35, -front - reach);
+  spot.map = beamMap ||= beamTexture(0.66, Math.atan2(2.65, reach));
+  return spot;
+}
+
+// A dipped headlight as the road sees it: a flat cut-off just under the horizon, a hot band 15-60 m
+// ahead and soft light to both sides.
 function beamTexture(angle, pitch) {
   const N = 256, [c, g] = canvas(N, N), img = g.createImageData(N, N), half = Math.tan(angle), deg = 180 / Math.PI;
   for (let y = 0; y < N; y++) {
@@ -114,8 +130,8 @@ function beamTexture(angle, pitch) {
     for (let x = 0; x < N; x++) {
       const azimuth = Math.atan(((x + 0.5) / N * 2 - 1) * half) * deg;
       const under = 1 - smooth(-0.5, 0.9, elevation);
-      const fall = elevation < -3 ? Math.exp((elevation + 3) / 5.5) : 1;
-      const spread = 0.7 * Math.exp(-((azimuth / 11) ** 2)) + 0.36 * Math.exp(-((azimuth / 25) ** 2));
+      const fall = elevation < -7 ? Math.exp((elevation + 7) / 6) : 1;
+      const spread = 0.66 * Math.exp(-((azimuth / 17) ** 2)) + 0.42 * Math.exp(-((azimuth / 36) ** 2));
       // a little spill above the cut-off picks out signs and posts
       const v = Math.min(1, under * fall * spread + 0.07 * Math.exp(-((azimuth / 20) ** 2)) * (1 - smooth(1, 14, elevation)));
       const i = (y * N + x) * 4;
@@ -412,7 +428,7 @@ function rimProfile(parts, outer) {
 
 // A dished disc that stands in for the spinning spokes, smeared as a camera would see them.
 function blurMaterial(tex, radius, uniforms) {
-  const m = std({ color: '#ffffff', roughness: 0.38, metalness: 0.85, envMapIntensity: 1.9, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const m = std({ color: '#ffffff', roughness: 0.38, metalness: 0.85, envMapIntensity: 1.9, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, { uPolar: { value: tex }, uRadius: { value: radius } });
     sh.vertexShader = sh.vertexShader
@@ -484,7 +500,7 @@ function addDetails(shell) {
     add(new THREE.CircleGeometry(0.049, 28).scale(1.6, 0.8, 1), M.soot, at.clone().setZ(z + 0.014), V(0, 0, 1));
   }
   // diffuser strakes under the tail
-  for (const x of [-0.24, -0.08, 0.08, 0.24]) {
+  for (const x of [-0.27, 0.27]) {
     const fin = new THREE.BoxGeometry(0.014, 0.085, 0.3);
     fin.rotateX(-0.2).translate(x, 0.225, 1.76);
     parts.push([fin, M.bezel]);
@@ -556,7 +572,7 @@ export function loadCar() {
       shadow: new THREE.PlaneGeometry(3.6, 6.4).rotateX(-Math.PI / 2),
       glow: {
         red: glowTexture('rgba(255,40,24,1)', 'rgba(255,0,0,0)'),
-        plane: new THREE.PlaneGeometry(2.7, 2.4).rotateX(-Math.PI / 2),
+        plane: new THREE.PlaneGeometry(1.9, 1.3).rotateX(-Math.PI / 2),
       },
     };
     return asset;
@@ -585,10 +601,7 @@ export function makeCar(color, { lights = false, detail = lights, driver = true 
 
   let spot = null;
   if (lights) {
-    spot = new THREE.SpotLight('#fff0d6', 0, 110, 0.52, 0.85, 1.1);
-    spot.position.set(0, 0.68, -2.3);
-    spot.target.position.set(0, -0.35, -24);
-    spot.map = beamTexture(spot.angle, Math.atan2(0.68 + 0.35, 24 - 2.3));
+    spot = dippedBeam(new THREE.SpotLight(), 2.3);
     car.add(spot, spot.target);
   }
 
@@ -658,21 +671,40 @@ export function makeCar(color, { lights = false, detail = lights, driver = true 
         map: a.glow.red, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0,
         polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       }), false, false);
-      glow.position.set(0, 0.02, 2.75);
+      glow.position.set(0, 0.02, 2.45);
       glow.renderOrder = 3;
     }
+    // The reflection probe writes into materials, so the player's car gets its own copies of the shared
+    // ones: a second car of the same model (the showroom) must never see a texture from another canvas.
+    // The dashboard and far-lamp materials are lit up in place, so they stay shared and unreflective.
+    const own = new Map(), shared = new Set(Object.values(M)), live = [M.dash, M.lodHead, M.lodTail];
+    const copy = (m) => {
+      if (!shared.has(m) || live.includes(m)) return m;
+      if (!own.has(m)) {
+        const c = m.clone();
+        c.onBeforeCompile = m.onBeforeCompile;
+        c.customProgramCacheKey = m.customProgramCacheKey;
+        own.set(m, c);
+      }
+      return own.get(m);
+    };
     car.traverse((o) => {
-      for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial) envMaterials.add(m);
+      if (!o.material) return;
+      if (lights) o.material = Array.isArray(o.material) ? o.material.map(copy) : copy(o.material);
+      for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial && !live.includes(m)) envMaterials.add(m);
     });
+    for (const m of envMaterials) m.userData.env = m.envMapIntensity;
     built = true;
     self.built = true;
   }
-  self.ready = loadCar().then((a) => { build(a); return self; });
+  // once the model is in memory a car is complete at once, as the showroom needs it
+  if (asset) { build(asset); self.ready = Promise.resolve(self); }
+  else self.ready = loadCar().then((a) => { build(a); return self; });
 
   /* ----- motion, lamps and reflections ----- */
   const prev = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, spin: 0, time: 0, speed: 0, first: true };
   const spring = { roll: 0, vr: 0, pitch: 0, vp: 0, heave: 0, vh: 0 };
-  let brake = 0, forcedBrake = 0, clock = 0, frames = 0, rain = 0;
+  let brake = 0, forcedBrake = 0, clock = 0, frames = 0, rain = 0, motion = null, pull = 0;
 
   function step() {
     const now = performance.now() / 1000;
@@ -680,16 +712,18 @@ export function makeCar(color, { lights = false, detail = lights, driver = true 
     // a second render of the same frame (reflection probe, camera) must not count as standing still
     const same = !prev.first && car.position.x === prev.pos.x && car.position.z === prev.pos.z && wheels[0].rotation.x === prev.spin;
     if (same && raw < 0.25) return;
-    const dt = clamp(raw, 0.004, 0.05);
+    // the game says how long the frame was and how fast the car goes: wall-clock differences are too noisy
+    const dt = motion ? clamp(motion.dt, 0.001, 0.05) : clamp(raw, 0.004, 0.05);
     prev.time = now;
     clock += dt;
     const p = car.position, yaw = car.rotation.y, pitch = car.rotation.x, spin = wheels[0].rotation.x;
     const moved = prev.first ? 0 : Math.hypot(p.x - prev.pos.x, p.z - prev.pos.z);
     // a jump means the world was re-centred or the map changed
     const jumped = prev.first || moved > 12;
-    let speed = jumped ? prev.speed : moved / dt;
-    speed = prev.speed + (speed - prev.speed) * Math.min(1, dt * 8);
-    const accel = jumped ? 0 : clamp((speed - prev.speed) / dt, -12, 12);
+    let speed = motion ? motion.speed : jumped ? prev.speed : moved / dt;
+    if (!motion) speed = prev.speed + (speed - prev.speed) * Math.min(1, dt * 8);
+    pull += ((jumped ? 0 : clamp((speed - prev.speed) / dt, -8, 8)) - pull) * Math.min(1, dt * 4);
+    const accel = pull;
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const yawRate = jumped ? 0 : clamp(wrap(yaw - prev.yaw) / dt, -0.8, 0.8);
     const crest = jumped ? 0 : clamp((pitch - prev.pitch) / dt, -0.5, 0.5);
@@ -715,7 +749,8 @@ export function makeCar(color, { lights = false, detail = lights, driver = true 
 
     // smear the spokes by the angle turned during a 1/55 s exposure
     if (detail) {
-      const now55 = Math.min(Math.PI * 2, (turned / dt) / 55);
+      // no more than a soft streak: a longer smear turns the alloys into dark discs
+      const now55 = Math.min(0.42, (turned / dt) / 55);
       const arc = turned ? blur.uArc.value + (now55 - blur.uArc.value) * Math.min(1, dt * 14) : blur.uArc.value * 0.8;
       const fade = smooth(0.07, 0.2, arc);
       blur.uPhi.value = spin % (Math.PI * 2);
@@ -730,11 +765,11 @@ export function makeCar(color, { lights = false, detail = lights, driver = true 
     }
 
     if (spot) {
-      world.night = world.override ?? clamp(spot.intensity / 105, 0, 1);
+      world.night = world.override ?? clamp(spot.intensity / (BEAM * 0.95), 0, 1);
       wetness.value += (rain - wetness.value) * (jumped ? 1 : Math.min(1, dt * 0.35));
     }
     const night = world.night;
-    brake += ((forcedBrake || (accel < -2.5 ? 1 : 0)) - brake) * Math.min(1, dt * 10);
+    brake += ((forcedBrake || (!motion && accel < -2.5) ? 1 : 0) - brake) * Math.min(1, dt * 10);
     if (mats.tail) {
       // kept low on purpose: brighter red turns orange in the filmic tone curve
       mats.tail.emissiveIntensity = 0.45 + night * 0.65 + brake * 1.6;
@@ -746,7 +781,7 @@ export function makeCar(color, { lights = false, detail = lights, driver = true 
       M.lodHead.emissiveIntensity = 0.9 + night * 4;
       M.lodTail.emissiveIntensity = 0.5 + night * 0.7;
     }
-    if (glow) glow.material.opacity = smooth(0.25, 1, night) * (0.16 + brake * 0.3);
+    if (glow) glow.material.opacity = smooth(0.25, 1, night) * (0.05 + brake * 0.14);
   }
   ticker.updateMatrixWorld = function (force) {
     if (built) step();
@@ -757,20 +792,31 @@ export function makeCar(color, { lights = false, detail = lights, driver = true 
   // 0 dry .. 1 pouring: droplets gather and dry off gradually
   self.setWet = (w) => { rain = clamp(w, 0, 1); };
   self.setBrake = (b) => { forcedBrake = b ? 1 : 0; };
+  // once a frame with the same step that moved the car
+  self.drive = (dt, speed) => { motion = { dt, speed }; };
 
   /*
    * Live reflections of the scenery in paint and glass. Call once per frame before rendering.
    * One face of a small cube map is drawn every `every` calls, which spreads the cost thinly.
    */
   let probe = null, on = false, calls = 0;
+  const use = (map, gain) => {
+    for (const m of envMaterials) {
+      if (m.envMap !== map) { m.envMap = map; m.needsUpdate = true; }
+      m.envMapIntensity = gain * m.userData.env;
+    }
+  };
   self.reflect = (renderer, scene, enabled = true, every = 2) => {
     if (!built) return;
+    // The ambient light of a white sky is raised above 1; on polished paint that factor sets the roof
+    // aglow. The probe already sees the sky at that strength, so the car never multiplies it again.
+    const gain = Math.min(1, scene.environmentIntensity);
     if (!enabled) {
-      if (on) for (const m of envMaterials) { m.envMap = null; m.needsUpdate = true; }
       on = false;
+      use(scene.environment, gain); // no live probe: the sky map stands in
       return;
     }
-    if (on) for (const m of envMaterials) m.envMapIntensity = scene.environmentIntensity * (m.userData.env ??= m.envMapIntensity);
+    use(on ? probe.target.texture : scene.environment, gain);
     if (calls++ % every) return;
     if (!probe) {
       const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
@@ -804,10 +850,7 @@ export function makeCar(color, { lights = false, detail = lights, driver = true 
     probe.faces++;
     if (face === 2) {
       probe.target.texture.needsPMREMUpdate = true;
-      if (!on && probe.faces >= 6) {
-        on = true;
-        for (const m of envMaterials) { m.envMap = probe.target.texture; m.needsUpdate = true; }
-      }
+      if (probe.faces >= 6) on = true;
     }
   };
   return self;

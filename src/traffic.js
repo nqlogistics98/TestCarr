@@ -17,7 +17,10 @@ const rnd = (a, b) => a + random() * (b - a);
 const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
 // The outer lane (by the kerb) is where one drives; the inner one is for passing.
-const INNER = 1.75, OUTER = 5.25, EDGE = 6.58;
+// These are the built-in 14 m road; a destination brings its own lanes (setProfile).
+const LANES = { IN: 1.75, OUT: 5.25, EDGE: 6.58 };
+const KNOWN = new Set(['sedan', 'hatch', 'wagon', 'suv', 'pickup', 'minivan', 'van', 'kei', 'keitruck', 'boxtruck', 'semiUS', 'semiEU', 'bus', 'moto',
+  'scooter', 'bicycle', 'camper', 'lifted', 'taxi']);
 const BEHIND = 180, AHEAD = 620;
 const ROOM = 1.2; // the least space left beside a cyclist
 const BIKE_HW = 0.3;
@@ -76,9 +79,9 @@ function weighted(entries, r) {
   return entries[entries.length - 1];
 }
 
-function livery(type, r1, r2) {
-  const id = region().id;
+function livery(type, r1, r2, id, taxi) {
   if (type === 'taxi') {
+    if (taxi) return { paint: taxi[0], metal: 0.12, paint2: taxi[1] || taxi[0] };
     if (id === 'usa') return { paint: '#e9b512', metal: 0.08, paint2: '#e9b512' };
     if (id === 'japan') return r1 < 0.6 ? { paint: '#121417', metal: 0.6, paint2: '#121417' } : { paint: r1 < 0.8 ? '#1f5a44' : '#d9a52c', metal: 0.35, paint2: '#eceae4' };
     return { paint: r1 < 0.6 ? '#e8e8e4' : '#17191d', metal: 0.15, paint2: '#e8e8e4' };
@@ -188,8 +191,10 @@ export class Traffic {
     this.root = new THREE.Group();
     this.root.name = 'traffic';
     scene.add(this.root);
-    this.parkedOn = parked;
+    this.parkedOn = this.parkedWanted = parked;
     this.bicycles = bicycles;
+    this.profile = null;
+    Object.assign(this, LANES);
     this.density = density;
     this.reach = 1; // scales the distances at which simpler models take over
     this.bays = new ParkingBays(this.root);
@@ -218,7 +223,7 @@ export class Traffic {
     this.root.add(this.shadows, this.glows, this.pools);
 
     // the player's car as the traffic sees it
-    this.hero = { isHero: true, dir: 1, p: 0, s: 0, v: 0, u: OUTER, u1: OUTER, off: 0, lc: null, since: 99, think: 0, ...HERO };
+    this.hero = { isHero: true, dir: 1, p: 0, s: 0, v: 0, u: this.OUT, u1: this.OUT, off: 0, lc: null, since: 99, think: 0, ...HERO };
     this.lastS = null;
     this.key = '';
     this.clock = 0;
@@ -231,17 +236,64 @@ export class Traffic {
     };
   }
 
+  /* ---------------- the road we are on ---------------- */
+  // null: the built-in region. Otherwise a destination: { id, style: 'usa'|'europe'|'japan'|'iceland', keep: 1|-1,
+  // half, laneWidth, lanes, oneWay, mix: {type: weight}, taxi: [paint, paint2], density: 0..1, speed: m/s,
+  // locals: [{ geometry, material, kmh, share, lane: 'edge'|'road', oneWay }] }
+  setProfile(profile) {
+    this.profile = profile;
+    for (const [key, k] of this.kinds) {
+      if (!k.local) continue;
+      for (const L of k.lods) for (const mesh of L.meshes) { this.root.remove(mesh); mesh.dispose(); }
+      this.kinds.delete(key);
+    }
+    if (profile) {
+      const lw = profile.laneWidth, two = profile.lanes < 4;
+      this.OUT = two ? lw / 2 : lw * 1.5;
+      this.IN = lw / 2;
+      this.EDGE = profile.half - 0.42;
+    } else Object.assign(this, LANES);
+    this.parkedOn = !profile && this.parkedWanted;
+    this.lastS = null; // the next check() starts the road afresh
+  }
+
+  get style() { return this.profile ? this.profile.style : region().id; }
+  get keep() { return this.profile ? this.profile.keep : region().leftHand ? -1 : 1; }
+  get twoLane() { return !!this.profile && this.profile.lanes < 4; }
+  get wide() { return !this.profile || this.profile.half >= 4.5; }
+
   /* ---------------- geometry ---------------- */
+  // people's own vehicles of a destination (cyclo, ox cart, e-bike), drawn from the pack's parts
+  localKind(type) {
+    const key = `${type}:${this.profile.id}`;
+    let k = this.kinds.get(key);
+    if (k) return k;
+    const item = this.profile.locals[Number(type.slice(6))];
+    item.geometry.computeBoundingBox();
+    const box = item.geometry.boundingBox;
+    const mesh = instanced(item.geometry, item.material, 40);
+    mesh.castShadow = mesh.receiveShadow = true;
+    this.root.add(mesh);
+    const L = { meshes: [mesh], attrs: {}, capacity: 40, tris: (item.geometry.index?.count ?? item.geometry.attributes.position.count) / 3 };
+    k = {
+      key, type, local: true, region: null, lods: [L, L, L], lodWheels: [[], [], []],
+      front: max(0.5, -box.min.z), rear: max(0.5, box.max.z), hw: max(0.25, box.max.x, -box.min.x), height: box.max.y,
+    };
+    this.kinds.set(key, k);
+    return k;
+  }
+
   kind(type) {
-    const id = region().id;
+    if (type.startsWith('local:')) return this.localKind(type);
+    const id = this.style, left = this.keep < 0;
     const scene = type === 'bus' ? this.sceneName() : '';
-    const key = `${type}:${id}:${scene}`;
+    const key = `${type}:${id}:${scene}:${left ? 'l' : 'r'}`;
     let k = this.kinds.get(key);
     if (k) return k;
     const build = type === 'semiUS' ? 'tractorUS' : type === 'semiEU' ? 'tractorEU' : type;
     k = { key, type, region: id, lods: [] };
     for (const lod of [0, 1, 2]) {
-      const v = buildVehicle(build, id, scene, lod);
+      const v = buildVehicle(build, id, scene, lod, left);
       if (lod === 0) Object.assign(k, { wheels: v.wheels, front: v.front, rear: v.rear, hw: v.half, height: v.height, head: v.head, tail: v.tail, kingpin: v.kingpin });
       k.lodWheels ||= [];
       k.lodWheels.push(v.wheels);
@@ -288,12 +340,14 @@ export class Traffic {
 
   /* ---------------- population ---------------- */
   sceneName(s = this.hero.s) {
+    if (this.profile) return 'city';
     const w = biomeAt(s);
     return ['coast', 'city', 'hills'][w.indexOf(max(...w))];
   }
 
   mix(scene) {
-    const id = region().id;
+    if (this.profile) return Object.entries(this.profile.mix).filter(([type, w]) => KNOWN.has(type) && w > 0);
+    const id = this.style;
     const out = [];
     for (const [type, w] of Object.entries(MIX[id])) out.push([type, w * (SCENE_MIX[scene][type] ?? 1)]);
     if (scene === 'city') out.push(['taxi', TAXIS[id]]);
@@ -301,18 +355,20 @@ export class Traffic {
   }
 
   pickType(lane, scene) {
-    if (lane.u === EDGE) return 'bicycle';
+    if (lane.local !== undefined) return `local:${lane.local}`;
+    if (lane.u === this.EDGE) return 'bicycle';
     const list = this.mix(scene).filter(([type]) => {
       if (type === 'bicycle') return false;
-      if (lane.u === INNER) return !HEAVY.has(type) && type !== 'scooter' && type !== 'keitruck';
+      if (lane.u === this.IN && !this.twoLane) return !HEAVY.has(type) && type !== 'scooter' && type !== 'keitruck';
       return true;
     });
-    return weighted(list, random())[0];
+    return list.length ? weighted(list, random())[0] : 'hatch';
   }
 
   // desired speed; same-way traffic moves around the player's chosen pace
   desired(type, dir, lane, scene, cruise) {
-    const base = scene === 'city' ? 15 : scene === 'hills' ? 21 : 23;
+    if (type.startsWith('local:')) return (this.profile.locals[Number(type.slice(6))].kmh / 3.6) * rnd(0.9, 1.1);
+    const base = this.profile ? this.profile.speed : scene === 'city' ? 15 : scene === 'hills' ? 21 : 23;
     if (type === 'bicycle') return rnd(4, 6.5);
     if (type === 'scooter') return rnd(9.5, 13);
     if (dir < 0) {
@@ -323,19 +379,20 @@ export class Traffic {
     if (HEAVY.has(type) || type === 'keitruck') return cruise * rnd(0.66, 0.84);
     if (type === 'moto') return cruise * rnd(0.95, 1.16);
     // the passing lane moves quicker than the player, the kerb lane slower
-    return cruise * (lane === INNER ? rnd(1.04, 1.2) : rnd(0.72, 0.96));
+    return cruise * (lane === this.IN && !this.twoLane ? rnd(1.04, 1.2) : rnd(0.72, 0.96));
   }
 
   spawn(lane, s, scene, cruise) {
     const type = this.pickType(lane, scene);
     const k = this.kind(type);
     const trailer = type.startsWith('semi') ? this.kind('trailer') : null;
-    const colors = livery(type, random(), random());
+    const colors = livery(type, random(), random(), this.style, this.profile?.taxi);
     const v0 = this.desired(type, lane.dir, lane.u, scene, cruise);
     const car = {
       type, k, trailer, dir: lane.dir, s, p: s * lane.dir, u: lane.u, u1: lane.u, off: 0, lc: null,
       v: v0, v0, a: 0, hw: max(k.hw, trailer?.hw ?? 0), front: k.front, rear: k.rear,
-      paint: colors.paint, paint2: colors.paint2, trailerPaint: trailer ? livery('semi', random(), random()).paint2 : null,
+      paint: colors.paint, paint2: colors.paint2, trailerPaint: trailer ? livery('semi', random(), random(), this.style).paint2 : null,
+      edge: lane.local !== undefined && lane.u > this.OUT + 0.5,
       metal: colors.metal, seed: random(), phase: random() * 6, spin: random() * 6,
       think: random(), cooldown: rnd(1, 6), brake: 0, group: new THREE.Object3D(),
     };
@@ -366,24 +423,35 @@ export class Traffic {
   }
 
   spacing(lane, night) {
+    const p = this.profile;
+    if (lane.local !== undefined) return (320 / max(0.3, (p.locals[lane.local].share ?? 1) * (0.5 + p.density * 2))) * (night > 0.6 ? 2 : 1);
     const w = biomeAt(this.hero.s);
-    const id = region().id;
-    let d = 46 * w[1] + 95 * w[0] + 160 * w[2];
-    d *= { usa: 1, europe: 0.95, japan: 0.9, iceland: 1.5 }[id];
-    if (lane.u === INNER) d *= 1.3;
-    if (lane.u === EDGE) d = (id === 'usa' ? 420 : 240) * (w[2] > 0.6 ? 1.6 : 1) * (night > 0.6 ? 3 : 1);
+    const id = this.style;
+    let d = p ? 32 + 190 * (1 - clamp(p.density, 0, 1)) ** 1.5 : 46 * w[1] + 95 * w[0] + 160 * w[2];
+    if (!p) d *= { usa: 1, europe: 0.95, japan: 0.9, iceland: 1.5 }[id];
+    if (lane.u === this.IN && !this.twoLane) d *= 1.3;
+    if (lane.u === this.EDGE) d = (id === 'usa' ? 420 : 240) * (w[2] > 0.6 ? 1.6 : 1) * (night > 0.6 ? 3 : 1);
     return (d * (1 + night * 0.35)) / this.density;
   }
 
   lanes() {
-    const out = [];
-    for (const dir of [1, -1]) {
-      for (const u of [INNER, OUTER, EDGE]) if (u !== EDGE || this.bicycles) out.push({ dir, u, key: `${dir}:${u}` });
+    const out = [], p = this.profile;
+    const bikes = this.bicycles && (!p || (p.half >= 4.5 && p.mix.bicycle > 0));
+    for (const dir of p?.oneWay ? [1] : [1, -1]) {
+      for (const u of this.twoLane ? [this.OUT] : [this.IN, this.OUT]) out.push({ dir, u, key: `${dir}:${u}` });
+      if (bikes) out.push({ dir, u: this.EDGE, key: `${dir}:${this.EDGE}` });
     }
+    (p?.locals || []).forEach((item, local) => {
+      const u = item.lane === 'road' ? this.OUT : p.half - 0.35;
+      for (const dir of item.oneWay || p.oneWay ? [1] : [1, -1]) out.push({ dir, u, local, key: `l${local}:${dir}` });
+    });
     return out;
   }
 
-  inLane(car, lane) { return car.dir === lane.dir && abs(abs(car.u1) - lane.u) < 0.6; }
+  inLane(car, lane) {
+    if (lane.local !== undefined) return car.dir === lane.dir && car.type === `local:${lane.local}`;
+    return car.dir === lane.dir && !car.type.startsWith('local:') && abs(abs(car.u1) - lane.u) < 0.6;
+  }
 
   populate(cruise, night) {
     const s = this.hero.s;
@@ -391,11 +459,11 @@ export class Traffic {
       const mean = this.spacing(lane, night);
       // keep a little company close by when a scene opens
       let at = s - BEHIND * 0.8 + random() * mean * 0.7;
-      if (lane.u === OUTER && lane.dir > 0) at = s + 34 + random() * 30;
-      if (lane.u === INNER && lane.dir > 0) at = s + 14 + random() * 30;
+      if (lane.u === this.OUT && lane.dir > 0) at = s + 34 + random() * 30;
+      if (lane.u === this.IN && !this.twoLane && lane.dir > 0) at = s + 14 + random() * 30;
       while (at < s + AHEAD) {
         const car = this.spawn(lane, at, this.sceneName(at), cruise);
-        if (lane.dir < 0 || abs(at - s) > (lane.u === OUTER ? 24 : 12) + car.rear) this.add(car);
+        if (lane.dir < 0 || abs(at - s) > (lane.u === this.IN && !this.twoLane ? 12 : 24) + car.rear) this.add(car);
         at += mean * rnd(0.45, 1.55);
       }
     }
@@ -407,17 +475,17 @@ export class Traffic {
     this.bays.clear();
     this.gaps = {};
     const h = this.hero;
-    Object.assign(h, { u: OUTER, u1: OUTER, off: 0, lc: null, since: 99 });
+    Object.assign(h, { u: this.OUT, u1: this.OUT, off: 0, lc: null, since: 99 });
     this.trim();
     this.needsFill = true;
   }
 
   // free the vehicles of regions we have left (the current and the previous one are kept)
   trim() {
-    const id = region().id;
+    const id = this.style;
     this.recent = [id, ...(this.recent || []).filter((r) => r !== id)].slice(0, 2);
     for (const [key, k] of this.kinds) {
-      if (this.recent.includes(k.region)) continue;
+      if (k.local || this.recent.includes(k.region)) continue;
       for (const L of k.lods) {
         for (const mesh of L.meshes) {
           this.root.remove(mesh);
@@ -447,7 +515,8 @@ export class Traffic {
 
   // build every vehicle this place can show now, while the screen is still covered
   prepare() {
-    const types = new Set([...Object.keys(MIX[region().id]), ...Object.keys(PARKED_MIX[region().id]), 'taxi']);
+    const types = new Set(this.profile ? this.mix().map(([type]) => type)
+      : [...Object.keys(MIX[this.style]), ...Object.keys(PARKED_MIX[this.style]), 'taxi']);
     for (const type of types) this.kind(type);
     this.kind('trailer');
     for (const lod of [0, 1]) for (const k of ['alloy', 'steel', 'truck', 'offroad', 'moto', 'bicycle']) this.wheelMesh(k, lod);
@@ -462,22 +531,22 @@ export class Traffic {
     h.s = h.p = s;
     h.v = speed;
     this.cruise = cruise;
-    const keep = region().leftHand ? -1 : 1;
+    const keep = this.keep;
     const uBefore = h.u;
     h.since += dt;
 
     // drive by the kerb, pull out to pass something slower, then move back in
-    if (!h.lc && (h.think -= dt) < 0) {
+    if (!this.twoLane && !h.lc && (h.think -= dt) < 0) {
       h.think = 0.35;
       const lead = this.leader(h);
-      const inner = abs(h.u1 - INNER) < 1;
+      const inner = abs(h.u1 - this.IN) < 1;
       let to = null;
-      if (keepInner) to = inner ? null : INNER;
+      if (keepInner) to = inner ? null : this.IN;
       else if (!inner) {
-        if (lead && lead.gap < speed * 2.6 + 25 && lead.car.v < cruise - 2 && h.since > 2.5 && this.gapAhead(h, INNER) > lead.gap + 14) to = INNER;
-      } else if (h.since > 4.5 && this.gapAhead(h, OUTER) > speed * 2.5 + 25) to = OUTER;
+        if (lead && lead.gap < speed * 2.6 + 25 && lead.car.v < cruise - 2 && h.since > 2.5 && this.gapAhead(h, this.IN) > lead.gap + 14) to = this.IN;
+      } else if (h.since > 4.5 && this.gapAhead(h, this.OUT) > speed * 2.5 + 25) to = this.OUT;
       if (to !== null && this.free(h, to)) {
-        h.lc = { from: h.u, to, t: 0, T: to === INNER ? 3.2 : 3.8, wait: 0 };
+        h.lc = { from: h.u, to, t: 0, T: to === this.IN ? 3.2 : 3.8, wait: 0 };
         h.u1 = to;
         h.since = 0;
       }
@@ -505,7 +574,7 @@ export class Traffic {
   }
 
   check(s) {
-    const key = `${place.region}:${place.scene}`;
+    const key = this.profile ? this.profile.id : `${place.region}:${place.scene}`;
     if (key !== this.key || this.lastS === null || abs(s - this.lastS) > 60) {
       this.key = key;
       this.hero.s = this.hero.p = s;
@@ -538,7 +607,7 @@ export class Traffic {
       const gap = o.p - o.rear - (c.p + c.front);
       if (!best || gap < best.gap) best = { car: o, gap };
     });
-    if (c.type === 'bicycle') return best;
+    if (c.type === 'bicycle' || !this.wide) return best;
     // A cyclist who cannot be passed with ROOM to spare has to be followed; one still far
     // ahead is something to pull out for later, not to queue behind yet.
     for (const o of this.cars) {
@@ -631,12 +700,14 @@ export class Traffic {
   // move over for cyclists, if the lane beside allows it
   nudge(c, dt) {
     let want = 0;
-    if (c.type !== 'bicycle' && abs(c.u - OUTER) < 1.2) {
+    if (c.type !== 'bicycle' && !c.edge && abs(c.u - this.OUT) < 1.2) {
       for (const o of this.cars) {
-        if (o.dir !== c.dir || o.type !== 'bicycle') continue;
+        if (o.dir !== c.dir || (o.type !== 'bicycle' && !o.edge)) continue;
         const d = o.p - c.p;
         if (d > -c.rear - 3 && d < 90) {
-          want = min(0, o.u - BIKE_HW - ROOM - 0.03 - c.hw - c.u);
+          // generous room for a cyclist on a wide road; on a narrow lane just clear, never over the middle
+          const room = this.wide && o.type === 'bicycle' ? ROOM : 0.12;
+          want = max(min(0, o.u - (o.type === 'bicycle' ? BIKE_HW : o.hw) - room - 0.03 - c.hw - c.u), min(0, c.hw - c.u));
           break;
         }
       }
@@ -646,9 +717,9 @@ export class Traffic {
   }
 
   think(c) {
-    if (c.lc || c.cooldown > 0 || c.type === 'bicycle' || c.type === 'scooter') return;
-    const inner = abs(c.u1 - INNER) < 1;
-    const other = inner ? OUTER : INNER;
+    if (this.twoLane || c.lc || c.cooldown > 0 || c.type === 'bicycle' || c.type === 'scooter' || c.type.startsWith('local:')) return;
+    const inner = abs(c.u1 - this.IN) < 1;
+    const other = inner ? this.OUT : this.IN;
     let go = false;
     if (!inner) {
       // pull out only to get past something slower
@@ -659,7 +730,7 @@ export class Traffic {
       // make way for anything quicker, and move back once there is room
       const behind = this.follower(c);
       const pressed = behind && behind.gap < behind.car.v * 1.6 + 18 && (behind.car.isHero ? this.cruise : behind.car.v0) > c.v + 1.5;
-      const room = this.gapAhead(c, OUTER);
+      const room = this.gapAhead(c, this.OUT);
       if (pressed || c.v0 < this.cruise) go = room > c.v * 1.5 + 14;
       else go = room > c.v * 4 + 20 && random() < 0.05;
     }
@@ -737,13 +808,13 @@ export class Traffic {
       }
       // new arrivals from the far distance (not in the passing lane: quicker than the
       // player, they would only drive away again) ...
-      const passing = lane.dir > 0 && lane.u === INNER;
+      const passing = lane.dir > 0 && lane.u === this.IN && !this.twoLane && lane.local === undefined;
       if (!passing && far < h.s + AHEAD - mean * gap.front) {
         const at = h.s + AHEAD + rnd(0, 40);
         const car = this.spawn(lane, at, this.sceneName(at), this.cruise);
         // most are a little slower than the player; the inside lane barely
-        if (lane.dir > 0 && lane.u === OUTER) {
-          car.v0 = min(car.v0, max(12, this.cruise * rnd(0.62, 0.92)));
+        if (lane.dir > 0 && lane.u === this.OUT && lane.local === undefined) {
+          car.v0 = min(car.v0, max(min(12, this.cruise * 0.6), this.cruise * rnd(0.62, 0.92)));
           car.v = car.v0;
         }
         if (this.add(car)) gap.front = rnd(0.5, 1.6);
@@ -853,6 +924,7 @@ export class Traffic {
     if (i >= L.capacity) return false;
     for (const m of L.meshes) m.count = i + 1;
     mesh.setMatrixAt(i, matrix);
+    if (kindRec.local) { this.triangles += L.tris; return true; }
     const c = linear(car.paint), c2 = linear(paint2), a = L.attrs;
     a.aPaint.setXYZW(i, c.r, c.g, c.b, car.metal);
     a.aPaint2.setXYZ(i, c2.r, c2.g, c2.b);
@@ -915,7 +987,7 @@ export class Traffic {
 
   draw(camera, night) {
     const t = this.tmp, h = this.hero;
-    const keep = region().leftHand ? -1 : 1;
+    const keep = this.keep;
     this.triangles = 0;
     for (const kind of this.kinds.values()) for (const L of kind.lods) for (const m of L.meshes) m.count = 0;
     for (const w of this.wheelMeshes.values()) w.mesh.count = 0;
@@ -958,7 +1030,7 @@ export class Traffic {
       this.wheels(c.k.lodWheels[lod], lod && 1, body, c.spin);
       this.contact(body, c.k.front, c.k.rear, c.k.hw);
       this.lamps(body, c.trailer ? { head: c.k.head } : c.k, night, c.brake);
-      if (night > 0.45 && c.type !== 'bicycle' && dist < 260 && this.pools.count < 96) {
+      if (night > 0.45 && c.type !== 'bicycle' && !c.k.local && dist < 260 && this.pools.count < 96) {
         t.m2.makeScale(BIKES.has(c.type) ? 3 : 5, 1, c.type === 'scooter' ? 10 : 18);
         t.m2.setPosition(0, 0.03, -c.k.front - 0.1);
         this.pools.setMatrixAt(this.pools.count++, t.m2.premultiply(body));
@@ -1046,7 +1118,7 @@ export class Traffic {
 
     vehicleUniforms.uTime.value = t;
     vehicleUniforms.uNight.value = night;
-    vehicleUniforms.uLeft.value = region().leftHand ? 1 : 0;
+    vehicleUniforms.uLeft.value = this.keep < 0 ? 1 : 0;
     this.lightUniforms.uGlare.value = clamp((night - 0.2) * 1.4, 0, 1);
     this.lightUniforms.uPool.value = clamp((night - 0.45) * 0.55, 0, 0.28);
     this.draw(camera, night);

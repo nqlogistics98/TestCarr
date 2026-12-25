@@ -47,7 +47,7 @@ export function blueprint(d, hand = 1) {
   };
 }
 
-export function instance(d, cacheFor, color, { lights = false, rhd = false } = {}) {
+export function instance(d, cacheFor, color, { lights = false, leftHand = false, rhd = leftHand } = {}) {
   let cache = cacheFor(rhd);
   const M = materials();
   const group = new THREE.Group();
@@ -64,7 +64,10 @@ export function instance(d, cacheFor, color, { lights = false, rhd = false } = {
   for (const [key, geometry] of Object.entries(cache.geometry)) {
     const mesh = add(group, geometry, key === 'paint' ? paint : M[key], SHADOWS.has(key));
     mesh.name = key;
-    if (key === 'glass' || key === 'tinted') mesh.renderOrder = 2;
+    if (key === 'glass' || key === 'tinted') {
+      mesh.renderOrder = 2;
+      mesh.receiveShadow = false; // shadow-map steps would cut the sun glint into a zigzag
+    }
     shell[key] = mesh;
   }
   const wheels = cache.wheels.map((w) => {
@@ -119,6 +122,7 @@ export function vehicle(d) {
   const cacheFor = (rhd) => (caches[rhd ? 1 : 0] ||= blueprint(d, rhd ? -1 : 1));
   return {
     id: d.id, name: d.name, category: d.category, colors: d.colors, length: d.length, sound: d.sound, speed: d.speed, seats: d.seats,
+    chase: [Math.round((d.length * 0.75 + 4) * 10) / 10, 2.5], // follow camera: metres behind, metres above the road
     make(color = d.colors[0], opts) {
       return instance(d, cacheFor, color, opts);
     },

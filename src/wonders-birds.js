@@ -164,7 +164,7 @@ function makeBird(s, colours, lod = false) {
 // a flamingo standing in the shallows, feet at y = 0
 function wader(c) {
   const parts = [];
-  parts.push(tint(spindle([[-0.36, 0.86, 0.02, 0.02], [-0.22, 0.9, 0.09, 0.1], [0, 0.92, 0.13, 0.15], [0.16, 0.94, 0.11, 0.12], [0.25, 0.97, 0.05, 0.06]], 10), (p) => C(p.z < -0.22 ? c.tip : c.body)));
+  parts.push(tint(spindle([[-0.36, 0.86, 0.015, 0.015], [-0.3, 0.875, 0.05, 0.055], [-0.22, 0.897, 0.088, 0.1], [-0.11, 0.912, 0.117, 0.133], [0, 0.922, 0.13, 0.148], [0.09, 0.933, 0.125, 0.14], [0.17, 0.945, 0.104, 0.113], [0.22, 0.958, 0.076, 0.085], [0.26, 0.975, 0.032, 0.04]], 16), (p) => C(p.z < -0.22 ? c.tip : c.body)));
   const neck = [V(0, 0.97, 0.2), V(0, 1.1, 0.34), V(0, 1.24, 0.3), V(0, 1.36, 0.23), V(0, 1.45, 0.29)];
   const down = (q) => [clamp01((q.z - 0.19) * 3 + (q.y - 0.98) * 1.6), 0, 0, 0];
   parts.push(tint(tube(new THREE.CatmullRomCurve3(neck).getPoints(14), [0.045, 0.036, 0.03, 0.028, 0.027, 0.026, 0.025, 0.025, 0.025, 0.025, 0.025, 0.026, 0.028, 0.03, 0.032], { sides: 7 }), c.head, down));
@@ -174,7 +174,7 @@ function wader(c) {
     parts.push(tint(tube([V(k * 0.05, 0.86, -0.02), V(k * 0.05, 0.46, -0.1), V(k * 0.05, 0.02, 0.01)], [0.016, 0.014, 0.009], { sides: 5 }), c.legs));
     parts.push(tint(new THREE.SphereGeometry(0.019, 6, 5).translate(k * 0.05, 0.46, -0.1), c.legs));
   }
-  parts.push(tint(spindle([[-0.34, 0.9, 0.01, 0.01], [-0.12, 0.93, 0.142, 0.1], [0.12, 0.95, 0.125, 0.085], [0.2, 0.96, 0.02, 0.02]], 10), c.wing));
+  parts.push(tint(spindle([[-0.36, 0.885, 0.008, 0.008], [-0.24, 0.915, 0.092, 0.07], [-0.12, 0.93, 0.136, 0.098], [0, 0.942, 0.14, 0.1], [0.12, 0.95, 0.122, 0.083], [0.18, 0.957, 0.07, 0.05], [0.21, 0.962, 0.015, 0.015]], 16), c.wing));
   const geo = mergeGeometries(parts);
   parts.forEach((g) => g.dispose());
   geo.computeBoundingSphere();

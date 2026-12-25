@@ -2,7 +2,7 @@
 // gates and the decorations of its festivals. The carriageway and the room above it always stay free.
 import * as THREE from 'three';
 import {
-  V, C, TAU, registerWonder, cache, memo, smooth, lerp, clamp01, countryOf, placeOf, noise3, fbm3, airColour, particles,
+  V, C, TAU, registerWonder, cache, memo, smooth, lerp, clamp01, countryOf, placeOf, noise3, fbm3, airColour, particles, shrub, cragged, cragMaterial, mergeGeometries,
 } from './wonders-core.js';
 import { makeTrain, track } from './wonders-rail.js';
 
@@ -36,7 +36,8 @@ const ARID = 'eg jo ma ae sa om qa kw bh dz tn ly ir'.split(' ');
 
 registerWonder('tunnel', {
   lead: 900, trail: 220,
-  create(f, params = {}) {
+  // built over a few frames: the whole hill at once would be a visible stutter
+  *create(f, params = {}) {
     const L = params.length ?? Math.max(90, f.span || 140);
     const s0 = f.at, s1 = s0 + L;
     const w = f.half + 1.5, wall = 3.1, rise = 3.7;
@@ -49,54 +50,64 @@ registerWonder('tunnel', {
       const a = Math.PI * (1 - (k - 0.16) / 0.68);
       return [Math.cos(a) * w, wall + Math.sin(a) * rise];
     };
-    const outline = (d) => H * Math.pow(Math.max(0, 1 - (d / R) * (d / R)), 0.75);
+    // a broken skyline: two summits and gullies, not a dome
+    const outline = (d) => {
+      const base = H * Math.pow(Math.max(0, 1 - (d / R) * (d / R)), 0.75);
+      const y = base * (1 + fbm3(d * 0.085, 1.3, s0 * 0.01) * 0.9 + fbm3(d * 0.27, 4.1, 0) * 0.3);
+      return Math.abs(d) < w + 2 ? Math.max(y, wall + rise + 2.5) : y;
+    };
     const height = (s, d) => {
       const edge = smooth(0, 14, Math.min(s - s0, s1 - s));
       const y = outline(d) + (fbm3(s * 0.05, d * 0.07, 2) * 13 + fbm3(s * 0.17, d * 0.2, 5) * 3.5) * edge * Math.min(1, outline(d) / 5);
       return Math.abs(d) < w + 2 ? Math.max(y, wall + rise + 2.5) : y;
     };
-    const rock = (s, d, y) => {
-      const n = noise3(s * 0.08, y * 0.22, d * 0.08);
-      return n > 0.6 ? 'rock#8c8272' : n > 0.4 ? 'rock#786f62' : 'rock#696155';
-    };
     const b = roadBuilder(f);
     const P = b.P;
-    // the mountain over the top
-    const ns = Math.ceil(L / 5), nd = 30;
-    const at = (i, j) => {
+    // the mountain over the top and the broken rock faces at its two ends, each one smooth grid
+    const slabs = [];
+    const grid = (nu, nv, point, flip) => {
+      const pos = [], idx = [];
+      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const q = point(i, j); pos.push(q.x, q.y, q.z); }
+      for (let i = 0; i < nu; i++) {
+        for (let j = 0; j < nv; j++) {
+          const a = i * (nv + 1) + j, c = a + 1, d = c + nv + 1, e = d - 1;
+          if (flip) idx.push(a, d, c, a, e, d); else idx.push(a, c, d, a, d, e);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      slabs.push(g);
+    };
+    const ns = Math.ceil(L / 3.5), nd = 52;
+    grid(ns, nd, (i, j) => {
       const s = s0 + (L * i) / ns, d = -R + (2 * R * j) / nd;
-      const jag = i > 0 && i < ns && j > 0 && j < nd ? (noise3(i * 1.7, j * 1.3, 4) - 0.5) * 2.2 : 0;
+      const jag = i > 0 && i < ns && j > 0 && j < nd ? (noise3(i * 1.7, j * 1.3, 4) - 0.5) * 1.2 : 0;
       // the flanks come down to meet the ground beside the road
       const y = j === 0 || j === nd ? Math.min(0, f.groundY(s, d) - f.roadY(s)) - 0.5 : height(s, d);
       return P(s, d + jag, y);
-    };
-    for (let i = 0; i < ns; i++) {
-      for (let j = 0; j < nd; j++) {
-        const a = at(i, j), c = at(i, j + 1), d = at(i + 1, j + 1), e = at(i + 1, j);
-        const s = s0 + (L * i) / ns, off = -R + (2 * R * j) / nd;
-        const steep = Math.abs(c.y - a.y) / (2 * R / nd);
-        const mat = green && steep < 0.75 && noise3(s * 0.06, off * 0.09, 7) > 0.42 ? (noise3(s * 0.3, off * 0.3, 1) > 0.5 ? 'leaf#44602a' : 'leaf#54702e') : rock(s, off, a.y);
-        b.quad(a, c, d, e, mat);
-      }
-    }
+    });
+    yield;
     // portals: rock face round the arch, with a ring of dressed stone
     for (const [s, toward] of [[s0, -1], [s1, 1]]) {
-      const n = 48;
-      for (let i = 0; i < n; i++) {
-        const k0 = i / n, k1 = (i + 1) / n;
-        const [x0, y0] = profile(k0), [x1, y1] = profile(k1);
-        const d0 = -R + 2 * R * k0, d1 = -R + 2 * R * k1;
-        const o0 = i === 0 ? Math.min(0, f.groundY(s, d0) - f.roadY(s)) - 0.5 : outline(d0);
-        const o1 = i === n - 1 ? Math.min(0, f.groundY(s, d1) - f.roadY(s)) - 0.5 : outline(d1);
-        const a = P(s, x0, y0), c = P(s, x1, y1), d = P(s, d1, o1), e = P(s, d0, o0);
-        const mat = rock(s, (d0 + d1) / 2, (y0 + o0) / 2);
-        if (toward < 0) b.quad(a, c, d, e, mat); else b.quad(c, a, e, d, mat);
-      }
+      const n = 64, rings = 14;
+      // point (i across the arch, j from the arch out to the skyline) of the broken rock face
+      grid(n, rings, (i, j) => {
+        const k = i / n, t = j / rings;
+        const [x, y] = profile(k);
+        const d1 = -R + 2 * R * k;
+        const top = i === 0 || i === n ? Math.min(0, f.groundY(s, d1) - f.roadY(s)) - 0.5 : outline(d1);
+        const d = lerp(x, d1, t), h = lerp(y, top, t);
+        const hold = Math.sin(Math.PI * t) * Math.min(1, j / 3);
+        const relief = (Math.abs(noise3(d * 0.2, h * 0.07, s * 0.01) - 0.5) * 7 + fbm3(d * 0.35, h * 0.5, 9) * 3 - 1.4) * hold;
+        return P(s + toward * relief, d, h);
+      }, toward < 0);
       // the ground between the arch and the flanks
       for (const side of [-1, 1]) {
         const g = (d) => Math.min(0, f.groundY(s, side * d) - f.roadY(s)) - 0.5;
         const q = [P(s, side * w, g(w)), P(s, side * R, g(R)), P(s, side * R, 0), P(s, side * w, 0)];
-        if ((side > 0) === (toward < 0)) b.quad(q[0], q[1], q[2], q[3], 'rock#6e665a', { double: true }); else b.quad(q[1], q[0], q[3], q[2], 'rock#6e665a', { double: true });
+        if ((side > 0) === (toward < 0)) b.quad(q[0], q[1], q[2], q[3], 'rock#b0bccc', { double: true }); else b.quad(q[1], q[0], q[3], q[2], 'rock#b0bccc', { double: true });
       }
       const face = s + toward * 0.55;
       for (let i = 0; i < 28; i++) {
@@ -110,6 +121,7 @@ registerWonder('tunnel', {
         b.quad(P(face, u0, v0), P(face, u1, v1), P(s - toward * 0.1, u1, v1), P(s - toward * 0.1, u0, v0), mat, { double: true });
       }
     }
+    yield;
     // the lining
     const nl = Math.ceil(L / 6);
     for (let i = 0; i < nl; i++) {
@@ -120,21 +132,25 @@ registerWonder('tunnel', {
         b.quad(P(a, x1, y1), P(a, x0, y0), P(c, x0, y0), P(c, x1, y1), low ? 'concrete#b8b4a8' : i % 2 ? 'concrete#57544e' : 'concrete#504d48', { double: true });
       }
     }
+    yield;
+    const hill = mergeGeometries(slabs);
+    slabs.forEach((g) => g.dispose());
+    cragged(hill, (q, m) => (green ? smooth(0.2, 0.75, m.y) * 0.8 + 0.22 + (noise3(q.x * 0.09, q.y * 0.12, q.z * 0.09) - 0.45) * 1.8 : 0), green ? '#a19684' : '#c3a47c');
+    f.own(hill);
+    const mountain = new THREE.Mesh(hill, cragMaterial());
+    mountain.castShadow = mountain.receiveShadow = true;
+    f.group.add(mountain);
+    yield;
     // greenery clinging to the slopes
     if (green) {
-      const bush = new THREE.IcosahedronGeometry(1, 1);
-      const bp = bush.attributes.position;
-      for (let i = 0; i < bp.count; i++) { const q = V().fromBufferAttribute(bp, i); q.multiplyScalar(0.65 + noise3(q.x * 3, q.y * 3, q.z * 3) * 0.8); bp.setXYZ(i, q.x, q.y, q.z); }
-      bush.computeVertexNormals();
-      const m = new THREE.Matrix4(), q = new THREE.Quaternion();
-      for (let i = 0; i < 150; i++) {
-        const s = s0 + 3 + f.rnd() * (L - 6), d = (f.rnd() * 2 - 1) * (R - 3);
-        const y = height(s, d), r = 0.7 + f.rnd() * 1.6;
-        q.setFromEuler(new THREE.Euler(f.rnd(), f.rnd() * 6, f.rnd()));
-        b.mesh(bush, i % 3 ? 'leaf#3e5a26' : 'leaf#566c2e', m.compose(P(s, d, y - r * 0.15), q, V(r, r * 0.8, r)));
+      for (let i = 0; i < 170; i++) {
+        const s = s0 + 1 + f.rnd() * (L - 2), d = (f.rnd() * 2 - 1) * (R - 3);
+        const r = 0.7 + f.rnd() * 1.5, p = P(s, d, height(s, d) + r * 0.1);
+        if (Math.abs(d) > w + 3 || (s > s0 + 2.5 && s < s1 - 2.5)) shrub(b, f.rnd, p.x, p.y, p.z, r, ['leaf#3e5a26', 'leaf#566c2e', 'leaf#6b8638'], 36);
+        if (i % 25 === 24) yield;
       }
-      bush.dispose();
     }
+    yield;
     finish(f, b);
     // lamps along the crown, always lit
     const lamps = Math.floor(L / 9);
@@ -142,7 +158,7 @@ registerWonder('tunnel', {
     const o = new THREE.Object3D();
     for (let i = 0; i < lamps * 2; i++) {
       const s = s0 + 5 + Math.floor(i / 2) * 9, side = i % 2 ? 1 : -1;
-      o.position.copy(roadBuilder(f).P(s, side * (w - 0.55), wall + 1.7));
+      o.position.copy(roadBuilder(f).P(s, side * (w - 1.3), wall + 1.75));
       o.updateMatrix();
       lamp.setMatrixAt(i, o.matrix);
     }

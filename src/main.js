@@ -5,31 +5,42 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { roadX, roadY, biomeAt } from './road.js';
-import { REGIONS, place, region } from './regions.js';
+import { region } from './regions.js';
 import { Backdrop } from './backdrop.js';
-import { TIMES, TIME_ORDER, sky, uniforms, initSky, setTime, updateSky, makeSky, makeEnvSky, makeOcean } from './sky.js';
+import { TIMES, TIME_ORDER, sky, uniforms, initSky, setTime, updateSky, makeSky, makeEnvSky, makeOcean, skyForWater } from './sky.js';
+import { createWater } from './water.js';
 import { loadAssets } from './assets.js';
 import { World } from './world.js';
-import { makeCar } from './car.js';
+import { makeCar, loadCar, CAR_CREDIT, BEAM } from './car.js';
+import { CONCEPT, loadFleet, conceptRide, buildRide, showroomModel } from './fleet.js';
+import { createChooser, turntablePreview } from './chooser.js';
+import { CineCamera, SHOT, SHOT_NAMES } from './camera.js';
 import { Radio, STATIONS } from './audio.js';
 import { Weather, WEATHERS } from './weather.js';
 import { Effects } from './effects.js';
 import { wind } from './vegetation.js';
+import { Traffic } from './traffic.js';
+import { createHost } from './places/host.js';
+import { createJourney } from './journey.js';
+import { perf, quality, onQuality, warmUp, createEnvRefresher, MODES } from './perf.js';
+import { walkY, crossingsBetween } from './roadsurface.js';
 
 const $ = (q) => document.querySelector(q);
 
 async function main() {
-const assets = await loadAssets();
+const [assets, , fleet] = await Promise.all([loadAssets(), loadCar(), loadFleet()]);
+$('#credit').textContent = CAR_CREDIT;
 initSky(assets.skies);
 updateSky(0);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, // the composer's own target is multisampled
+   powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 
-const white = new THREE.Color('#ffffff');
+const white = new THREE.Color('#ffffff'), airTint = new THREE.Color();
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(sky.fog.clone(), 260, 1400);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
@@ -37,6 +48,15 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
 const skyMesh = makeSky();
 const ocean = makeOcean();
 scene.add(skyMesh, ocean.mesh);
+// the four first regions have real shores (surf, wet sand); destinations keep the open sheet of sea
+let water = null;
+try {
+  water = createWater({ sky: skyForWater });
+  scene.add(water.group);
+} catch (e) {
+  console.warn('shore water unavailable', e);
+}
+const waterSun = new THREE.Color();
 const sunLight = new THREE.DirectionalLight();
 const hemi = new THREE.HemisphereLight();
 scene.add(sunLight, sunLight.target, hemi);
@@ -51,22 +71,48 @@ const backdrop = new Backdrop(scene, assets);
 const hero = makeCar('#8e0f18', { lights: true });
 scene.add(hero.group);
 // a soft key so the car stays readable after dark
-const fill = new THREE.PointLight('#b9c8ff', 0, 14, 1.4);
+const fill = new THREE.PointLight('#b9c8ff', 0, 9, 1.6);
 fill.position.set(-2.5, 3.6, 3.5);
 hero.group.add(fill);
+// what the player is riding now: the concept car, or a vehicle from the garage
+let ride = conceptRide(hero);
 
-// traffic: same direction cruises slower, oncoming flows past
-const traffic = ['#c4c8ce', '#14233f', '#e9e9e6', '#16171b', '#4a5058', '#6e1117'].map((c, i) => {
-  const car = makeCar(c);
-  scene.add(car.group);
-  const dir = i % 2 ? -1 : 1;
-  return { ...car, dir, lane: dir > 0 ? 5.25 : (i % 4 === 1 ? -1.75 : -5.25), s: 60 + i * 130, v: dir > 0 ? 12 + i : 20 + i };
-});
+// two-way traffic and the vehicles parked in the bays
+const traffic = new Traffic(scene);
 
 const weather = new Weather(scene);
 const effects = new Effects(scene);
-// what effects.js throws spray from and mirrors on wet road: the player first
-const onRoad = [{ group: hero.group, v: 0 }, ...traffic];
+// what effects.js throws spray from and mirrors on wet road: the player first, then the nearest
+const onRoad = [{ group: hero.group, v: 0, lane: 0, ...ride.fx }];
+
+const host = createHost({ scene, world, backdrop, weather, ocean, traffic, assets });
+
+// street furniture of the four first regions, and the people everywhere; the drive goes on without either
+let props = null, people = null;
+try {
+  const { StreetProps } = await import('./props.js');
+  props = new StreetProps(scene, { surface: { walkY, crossingsBetween } });
+} catch (e) {
+  console.warn('street furniture unavailable', e);
+}
+try {
+  const { People, loadPeople } = await import('./people.js');
+  people = new People(scene, await loadPeople(), {
+    cyclists: false, // traffic.js rides them
+    blocked: (s, d, margin) => traffic.blocked(s, d, margin) || traffic.parkedAt(s, d, margin),
+  });
+} catch (e) {
+  console.warn('people unavailable', e);
+}
+let crowd = 0; // the latest destination wins while its faces load
+function peopleFor(route) {
+  if (!people) return;
+  const turn = ++crowd;
+  people.visible = false;
+  people.setPlace(route.builtin ? null : route)
+    .then(() => { if (turn === crowd) people.visible = true; })
+    .catch((e) => console.warn('people', e));
+}
 
 /* ---------- post-processing ---------- */
 const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
@@ -108,32 +154,28 @@ const grade = new ShaderPass({
 });
 composer.addPass(grade);
 
-// reflections on paint and wet road come from the current sky
-const pmrem = new THREE.PMREMGenerator(renderer);
+// reflections on paint and wet road come from the current sky, one cube face a frame
 const envScene = new THREE.Scene();
 envScene.add(makeEnvSky());
-let envRT = null;
-function refreshEnv() {
-  const next = pmrem.fromScene(envScene, 0, 1, 4000);
-  envRT?.dispose();
-  envRT = next;
-  scene.environment = next.texture;
-}
+const env = createEnvRefresher(renderer, envScene);
 
 /* ---------- state & controls ---------- */
-const CAMS = ['Tự động', 'Bám đuôi', 'Mũi xe', 'Flycam', 'Ngang hông', 'Sát mặt đường'];
+const CAMS = SHOT_NAMES;
+const cine = new CineCamera(camera);
 const SPEEDS = [['Thong thả', 17], ['Vừa', 26], ['Nhanh', 40]];
-const state = { tour: false, tourT: 0, cam: 0, shot: 1, shotT: 0, time: 0, timeAuto: true, timeT: 0, timeBefore: null, speed: 1, hq: true, v: 0 };
+const state = { cam: 0, time: 0, timeAuto: true, timeT: 0, timeBefore: null, speed: 1, v: 0 };
 const radio = new Radio();
 weather.thunder = () => radio.thunder();
+let s = 20, origin = 0, t = 0, last = performance.now(), uiAge = 99;
 
+// the governor scales resolution, shadows, traffic and crowds to what the machine can keep smooth
+perf.attach({ renderer, composer, bloom, sun: sunLight });
+onQuality((q) => {
+  traffic.density = q.traffic;
+  if (people) { people.share = q.people; people.reach = q.lodDistance; }
+});
 function resize() {
-  sunLight.castShadow = state.hq;
-  const ratio = Math.min(devicePixelRatio, state.hq ? 1.75 : 1);
-  renderer.setPixelRatio(ratio);
-  renderer.setSize(innerWidth, innerHeight);
-  composer.setPixelRatio(ratio);
-  composer.setSize(innerWidth, innerHeight);
+  perf.resize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -148,92 +190,25 @@ function labels() {
   set('rain', weather.label);
   $('[data-act=rain] i').textContent = weather.icon;
   set('speed', SPEEDS[state.speed][0]);
-  set('hq', state.hq ? 'Đẹp' : 'Nhẹ máy');
+  set('hq', perf.label);
   $('#station').textContent = `♪ ${STATIONS[radio.station].name}`;
-  const r = region();
-  $('.here').textContent = `${r.flag} ${r.name}${place.scene < 0 ? '' : ` · ${r.scenes[place.scene]}`}`;
-  $('#tour span').textContent = state.tour ? 'bật' : 'tắt';
-  document.querySelectorAll('#mapList button').forEach((b) => {
-    b.setAttribute('aria-pressed', String(+b.dataset.region === place.region && +b.dataset.scene === place.scene));
-  });
+  const def = host.def;
+  if (def) $('.here').textContent = `${def.flag} ${def.name}`;
   const press = (kind, active) => document.querySelectorAll(`[data-${kind}]`).forEach((b) => {
     b.setAttribute('aria-pressed', String(+b.dataset[kind] === active));
   });
-  press('weather', weather.mode - 1);
-  press('time', state.timeAuto ? -1 : state.time);
+  if (chooser?.isOpen) chooser.set({ settings: settingsNow() });
 }
+let chooser = null;
 
-/* ---------- maps ---------- */
-let changing = false;
-// Fade out, rebuild the road for the new place, fade back in.
-function goTo(regionIndex, sceneIndex) {
-  if (changing || (regionIndex === place.region && sceneIndex === place.scene)) return;
-  changing = true;
-  $('#fade').classList.add('on');
-  setTimeout(() => {
-    place.region = regionIndex;
-    place.scene = sceneIndex;
-    world.reset();
-    world.update(s, origin, 99);
-    lastShot = -1;
-    uiAge = 99;
-    labels();
-    changing = false;
-    $('#fade').classList.remove('on');
-  }, 550);
-}
-
-for (const [i, r] of REGIONS.entries()) {
-  const title = document.createElement('h3');
-  title.textContent = `${r.flag} ${r.name}`;
-  const row = document.createElement('div');
-  row.className = 'row';
-  for (const [j, name] of ['Cả hành trình', ...r.scenes].entries()) {
-    const b = document.createElement('button');
-    b.textContent = name;
-    b.dataset.region = i;
-    b.dataset.scene = j - 1;
-    b.addEventListener('click', () => { state.tour = false; goTo(i, j - 1); $('#maps').classList.remove('open'); });
-    row.append(b);
-  }
-  $('#mapList').append(title, row);
-}
 /* ---------- weather & time ---------- */
 const NIGHT = 1; // index into TIMES
-// the chooser lists the weathers by family; a key that is in none joins the first
-const SKY_GROUPS = [
-  ['Nắng & gió', ['clear', 'partly', 'broken', 'overcast', 'autumn', 'blossom']],
-  ['Mưa', ['drizzle', 'rain', 'downpour', 'storm', 'rainbow']],
-  ['Tuyết', ['lightsnow', 'snow', 'blizzard', 'frost']],
-  ['Sương & cát', ['mist', 'fog', 'sandstorm']],
-  ['Trời đêm', ['starry', 'aurora']],
-].map(([name, keys]) => [name, keys.map((key) => WEATHERS.findIndex((w) => w.key === key)).filter((i) => i >= 0)]);
-SKY_GROUPS[0][1].push(...WEATHERS.map((_, i) => i).filter((i) => !SKY_GROUPS.some(([, list]) => list.includes(i))));
-const WEATHER_ORDER = SKY_GROUPS.flatMap(([, list]) => list);
-
-function heading(text) {
-  const title = document.createElement('h3');
-  title.textContent = text;
-  $('#skyList').append(title);
-}
-// one row of choices; options are [value, text], value -1 meaning automatic
-function chips(label, options, onPick, kind) {
-  const row = document.createElement('div');
-  row.className = 'row';
-  if (label) {
-    const name = document.createElement('small');
-    name.textContent = label;
-    row.append(name);
-  }
-  for (const [value, text] of options) {
-    const b = document.createElement('button');
-    b.textContent = text;
-    b.dataset[kind] = value;
-    b.addEventListener('click', () => { onPick(value); labels(); });
-    row.append(b);
-  }
-  $('#skyList').append(row);
-}
+// the order the weathers are listed and stepped through: by family
+const WEATHER_ORDER = [
+  'clear', 'spring', 'partly', 'broken', 'overcast', 'autumn', 'blossom', 'drizzle', 'rain', 'downpour', 'storm', 'rainbow',
+  'lightsnow', 'snow', 'blizzard', 'frost', 'mist', 'fog', 'sandstorm', 'starry', 'aurora',
+].map((key) => WEATHERS.findIndex((w) => w.key === key)).filter((i) => i >= 0);
+WEATHER_ORDER.push(...WEATHERS.map((_, i) => i).filter((i) => !WEATHER_ORDER.includes(i)));
 
 // Choosing an aurora or a starry night brings the night with it; a fixed time of day comes back afterwards.
 // (Weather that changes by itself only picks these after dark, and drops them when day breaks.)
@@ -270,30 +245,169 @@ function pickWeather(index) {
 }
 const nextTime = () => TIME_ORDER[(TIME_ORDER.indexOf(state.time) + 1) % TIME_ORDER.length];
 
-const AUTO = [-1, '🔄 Tự đổi'];
-heading('Thời tiết');
-chips('', [AUTO], pickWeather, 'weather');
-for (const [name, list] of SKY_GROUPS) {
-  chips(name, list.map((i) => [i, `${WEATHERS[i].icon} ${WEATHERS[i].name}`]), pickWeather, 'weather');
+const settingsNow = () => [
+  {
+    id: 'weather', label: 'Thời tiết', value: weather.mode - 1,
+    options: [{ value: -1, label: '🔄 Tự đổi' }, ...WEATHER_ORDER.map((i) => ({ value: i, label: `${WEATHERS[i].icon} ${WEATHERS[i].name}` }))],
+  },
+  {
+    id: 'time', label: 'Thời gian', value: state.timeAuto ? -1 : state.time,
+    options: [{ value: -1, label: '🔄 Tự đổi' }, ...[2, 3, 0, 4, 1].map((i) => ({ value: i, label: TIMES[i].name }))],
+  },
+  { id: 'speed', label: 'Nhịp xe', value: state.speed, options: SPEEDS.map(([label], value) => ({ value, label })) },
+  { id: 'quality', label: 'Đồ hoạ', value: perf.mode, options: Object.entries(MODES).map(([value, label]) => ({ value, label })) },
+];
+function setting(id, value) {
+  if (id === 'weather') pickWeather(value);
+  else if (id === 'time') pickTime(value);
+  else if (id === 'speed') { state.speed = value; journey.pace = value; }
+  else if (id === 'quality') perf.setMode(value);
+  labels();
 }
-heading('Thời gian');
-chips('', [AUTO, ...[2, 3, 0, 4, 1].map((i) => [i, TIMES[i].name])], pickTime, 'time');
 
-// the two halves of the chooser
-const tabs = document.querySelectorAll('[data-tab]');
-tabs.forEach((tab) => tab.addEventListener('click', () => {
-  tabs.forEach((other) => {
-    other.setAttribute('aria-pressed', String(other === tab));
-    $(`#${other.dataset.tab}`).hidden = other !== tab;
+/* ---------- the drive ---------- */
+let lane = 0, keep = 1, braking = false;
+
+function placeOnRoad(obj, at, side, from) {
+  const dx = (roadX(at + 3) - roadX(at - 3)) / 6, dy = (roadY(at + 3) - roadY(at - 3)) / 6;
+  obj.position.set(roadX(at) + side, roadY(at), -(at - from));
+  obj.rotation.set(Math.atan(dy), -Math.atan(dx), 0, 'YXZ');
+}
+// put the car on the road and the camera on the car
+function frameCar(dt) {
+  keep = region().leftHand ? -1 : 1;
+  placeOnRoad(ride.group, s, lane, origin);
+  cine.update(dt, { s, origin, lane, keep, speed: state.v, hero: ride.group, vehicle: ride, obstacles: traffic.obstacles, half: host.dest?.half });
+}
+
+// called once a place is in: at distance `at` of its route, everything made ready behind the map
+function arrive(route, def, at) {
+  s = Math.max(12, at);
+  origin = s - 20;
+  state.v = journey.plan()?.speedAt(s) ?? 0;
+  if (state.timeAuto && !holdsNight() && route.pickTime) { state.time = route.pickTime(); state.timeT = 0; }
+  setTime(state.time, true);
+  if (!weather.mode) {
+    // a sky that belongs here
+    weather.choose(weather.pick(region().id, state.time === NIGHT ? 1 : 0), true);
+    weather.mode = 0;
+  }
+  updateSky(0, weather.state, 0);
+  scene.environment = env.refresh();
+  perf.hold(3);
+  steerSide();
+  traffic.warm(s);
+  lane = (region().leftHand ? -1 : 1) * traffic.OUT;
+  world.update(s, origin, 6);
+  props?.reset();
+  props?.update(s, origin);
+  peopleFor(route);
+  cine.reset();
+  frameCar(0.016);
+  uiAge = 99;
+  chooser?.set({ place: def.id });
+  labels();
+}
+
+const journey = createJourney({
+  places: host.places,
+  load: (def) => {
+    if (!def.builtin) people?.prepare(def).catch((e) => console.warn('people', e)); // faces load during the flight
+    return host.load(def);
+  },
+  apply: (route) => host.apply(route),
+  arrive,
+  build: () => {
+    world.update(s, origin, 1);
+    props?.update(s, origin);
+    host.update({ s, origin, dt: 0, t, camera, night: sky.night, wet: weather.state.wet, weather: weather.state });
+    return world.full(s);
+  },
+  warm: () => warmUp(renderer, scene, camera),
+  vehicle: () => ride.entry,
+  openChooser: () => chooser?.open('places'),
+  discard: host.discard,
+  flightSeconds: 7,
+});
+journey.element.hidden = true; // shown once the drive starts
+
+/* ---------- the player's vehicle ---------- */
+function mount(next) {
+  if (next === ride) return;
+  scene.remove(ride.group);
+  ride = next;
+  ride.group.add(fill);
+  scene.add(ride.group);
+  Object.assign(onRoad[0], ride.fx, { group: ride.group });
+  Object.assign(traffic.hero, ride.half);
+  if (ride.car) ride.car.paint.color.set(ride.color);
+  journey.vehicleChanged();
+}
+// the steering wheel sits where this country puts it; a model that cannot move it is built again
+function steerSide() {
+  if (ride.car) return;
+  try { mount(buildRide(ride.entry, ride.color, !!region().leftHand)); }
+  catch (e) { console.warn(`vehicle ${ride.id}`, e); }
+}
+let wanted = 0; // the latest choice wins
+async function pickVehicle(id, color, { quiet = false } = {}) {
+  const entry = fleet.find((v) => v.id === id);
+  if (!entry) return false;
+  const turn = ++wanted;
+  const paint = color ?? entry.colors[0];
+  try {
+    let next;
+    if (id === CONCEPT.id) next = { ...conceptRide(hero), color: paint };
+    else {
+      next = buildRide(entry, paint, !!region().leftHand);
+      if (!quiet) await compileRide(next);
+    }
+    if (turn !== wanted) return false;
+    if (next.car && ride.car) { ride.color = paint; hero.paint.color.set(paint); }
+    else mount(next);
+  } catch (e) {
+    console.warn(`vehicle ${id}`, e);
+    if (turn === wanted) chooser?.set({ vehicle: ride.id, color: ride.color });
+    return false;
+  }
+  try { localStorage.setItem('duong-chieu-xe', JSON.stringify({ id, color: paint })); } catch { /* file:// may refuse */ }
+  if (!quiet) { frameCar(0.016); cine.reset(); labels(); }
+  return true;
+}
+// new paint and glass compile before the vehicle takes to the road, so that the swap does not stall
+async function compileRide(next) {
+  const lamp = next.spot?.visible;
+  if (next.spot) next.spot.visible = false; // the number of lights is part of every program
+  renderer.setRenderTarget(composer.renderTarget1);
+  const done = renderer.compileAsync(next.group, camera, scene);
+  renderer.setRenderTarget(null);
+  await Promise.race([done, new Promise((resolve) => setTimeout(resolve, 4000))]);
+  if (next.spot) next.spot.visible = lamp;
+}
+
+/* ---------- the chooser ---------- */
+// On the start screen a place is simply built behind it; on the road it is a journey there.
+let picking = 0;
+function choosePlace(id) {
+  if (document.body.classList.contains('started')) {
+    journey.goTo(id);
+    return labels();
+  }
+  const turn = ++picking;
+  $('#go').disabled = true;
+  $('#go').textContent = 'Đang dựng cảnh…';
+  journey.start(id, { instant: true, at: 20 }).catch((e) => console.error(e)).finally(() => {
+    if (turn !== picking) return;
+    $('#go').textContent = '▶ Bắt đầu';
+    $('#go').disabled = false;
+    labels();
   });
-}));
-const openMaps = () => $('#maps').classList.toggle('open');
-document.querySelectorAll('[data-open=maps]').forEach((b) => b.addEventListener('click', openMaps));
-$('#closeMaps').addEventListener('click', () => $('#maps').classList.remove('open'));
-$('#tour').addEventListener('click', () => { state.tour = !state.tour; state.tourT = 0; labels(); });
+}
+const openPlaces = () => chooser?.open('places');
+document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => chooser?.open(b.dataset.open)));
 
 const actions = {
-  cam() { state.cam = (state.cam + 1) % CAMS.length; state.shotT = 0; },
+  cam() { state.cam = (state.cam + 1) % CAMS.length; cine.setMode(state.cam); },
   time() { pickTime(nextTime()); },
   music() { radio.nextStation(); },
   mute() { radio.toggleMute(); },
@@ -302,8 +416,8 @@ const actions = {
     const next = weather.mode ? WEATHER_ORDER.indexOf(weather.mode - 1) + 1 : 0;
     pickWeather(next < WEATHER_ORDER.length ? WEATHER_ORDER[next] : -1);
   },
-  speed() { state.speed = (state.speed + 1) % SPEEDS.length; },
-  hq() { state.hq = !state.hq; world.details = state.hq; resize(); },
+  speed() { state.speed = (state.speed + 1) % SPEEDS.length; journey.pace = state.speed; },
+  hq() { perf.cycleMode(); },
   full() {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen?.();
@@ -313,11 +427,12 @@ const act = (name) => { actions[name](); labels(); wake(); };
 document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b.dataset.act)));
 const KEYS = { c: 'cam', t: 'time', m: 'music', s: 'mute', r: 'rain', v: 'speed', q: 'hq', f: 'full' };
 addEventListener('keydown', (e) => {
-  const a = KEYS[e.key.toLowerCase()];
-  if (e.key === 'Escape') $('#maps').classList.remove('open');
-  if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) openMaps();
-  if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) goTo((place.region + 1) % REGIONS.length, place.scene);
-  if (a && !e.ctrlKey && !e.metaKey && document.body.classList.contains('started')) act(a);
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
+  const key = e.key.toLowerCase(), a = KEYS[key], started = document.body.classList.contains('started');
+  if (key === 'b') openPlaces();
+  if (key === 'x') chooser?.open('vehicles');
+  if (key === 'n' && started && journey.next) journey.goTo(journey.next.id);
+  if (a && started) act(a);
 });
 
 let idleTimer;
@@ -332,58 +447,19 @@ addEventListener('pointerdown', wake);
 $('#go').addEventListener('click', () => {
   radio.start();
   document.body.classList.add('started');
+  journey.element.hidden = false;
   $('#start').classList.add('gone');
   $('#go').disabled = true;
   $('#go').blur();
   wake();
 });
 
-/* ---------- camera ---------- */
-const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
-let lastShot = -1;
-
-function placeCamera(dt, s, origin, lane, t) {
-  if (state.cam === 0) {
-    if (state.shotT > 14) { state.shotT = 0; state.shot = 1 + (state.shot % (CAMS.length - 1)); }
-  } else state.shot = state.cam;
-
-  const at = (ds, dx, dy, out) => out.set(roadX(s + ds) + lane + dx, roadY(s + ds) + dy, -(s + ds - origin));
-  let fov = 60, stiff = 5;
-  switch (state.shot) {
-    case 1: at(-9.5, 0, 3.1, wantPos); at(9, 0, 1.2, wantLook); break;
-    case 2: at(-0.15, -0.38, 1.72, wantPos); at(30, -0.3, 0.7, wantLook); fov = 72; stiff = 30; break;
-    case 3: at(-30, 13 * Math.sin(t * 0.11), 15 + 3 * Math.sin(t * 0.17), wantPos); at(30, 0, 0, wantLook); fov = 55; stiff = 1.6; break;
-    case 4: at(2.5 * Math.sin(t * 0.2), 7.5, 1.5, wantPos); at(1, 0, 0.8, wantLook); fov = 48; break;
-    default: at(7.5, -2.8, 0.55, wantPos); at(-1, 0, 0.85, wantLook); fov = 55; stiff = 8;
-  }
-  if (state.shot !== lastShot) { camPos.copy(wantPos); camLook.copy(wantLook); lastShot = state.shot; }
-  else {
-    // follow in x/y smoothly; z stays rigid so speed never drags the camera behind
-    const k = 1 - Math.exp(-stiff * dt);
-    camPos.x += (wantPos.x - camPos.x) * k; camPos.y += (wantPos.y - camPos.y) * k; camPos.z = wantPos.z;
-    camLook.x += (wantLook.x - camLook.x) * k; camLook.y += (wantLook.y - camLook.y) * k; camLook.z = wantLook.z;
-  }
-  camera.position.copy(camPos);
-  camera.lookAt(camLook);
-  const aspectFov = camera.aspect < 1 ? fov + (1 - camera.aspect) * 30 : fov;
-  if (Math.abs(camera.fov - aspectFov) > 0.01) { camera.fov = aspectFov; camera.updateProjectionMatrix(); }
-}
-
-function placeOnRoad(obj, s, lane, origin, dir) {
-  const dx = (roadX(s + 3) - roadX(s - 3)) / 6, dy = (roadY(s + 3) - roadY(s - 3)) / 6;
-  obj.position.set(roadX(s) + lane, roadY(s), -(s - origin));
-  obj.rotation.set(Math.atan(dy) * dir, (dir > 0 ? 0 : Math.PI) - Math.atan(dx), 0, 'YXZ');
-}
-
 /* ---------- loop ---------- */
-let s = 20, origin = 0, t = 0, last = performance.now(), envAge = 99, uiAge = 99;
-world.update(s, origin, 99);
-
 function frame(now) {
+  perf.frame(now);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   t += dt;
-  state.shotT += dt;
 
   if (state.timeAuto && !holdsNight() && (state.timeT += dt) > 100) {
     state.timeT = 0;
@@ -397,33 +473,43 @@ function frame(now) {
   const skyMoving = updateSky(dt, wx, weather.flash);
   wind.uWind.value = wx.wind; // trees and grass bend with the gusts
 
-  state.v += (SPEEDS[state.speed][1] - state.v) * (1 - Math.exp(-dt * 0.6));
+  // the journey sets the pace of the road; the traffic ahead has a say in speed and lane
+  const lead = traffic.leader(traffic.hero);
+  const going = journey.update({
+    dt, s, leader: lead && { gap: lead.gap, v: lead.car.v }, wet: wx.wet, haze: wx.haze,
+    air: `#${scene.fog.color.getHexString()}`, idle: document.body.classList.contains('idle'),
+  });
+  const cruise = journey.plan()?.speedAt(s) ?? SPEEDS[state.speed][1];
+  const drive = traffic.drive(dt, s, going.v ?? state.v, Math.max(cruise, going.v ?? 0), cine.wantsInnerLane);
+  const speed = going.v === null ? drive.speed : Math.min(going.v, drive.speed);
+  braking = dt > 0 && speed < state.v - dt * 1.5;
+  state.v = speed;
   s += state.v * dt;
-  if (s - origin > 1500) { camPos.z += 1500; camLook.z += 1500; origin += 1500; }
+  if (s - origin > 1500) origin += 1500; // the camera is placed from s and origin every frame
   world.update(s, origin);
+  host.update({ s, origin, dt, t, camera, night: sky.night, wet: wx.wet, v: state.v, weather: wx });
+  props?.update(s, origin);
 
-  const keep = region().leftHand ? -1 : 1;
-  const lane = keep * (1.75 + Math.sin(t * 0.23) * 0.18);
-  if (state.tour && (state.tourT += dt) > 150) { state.tourT = 0; goTo((place.region + 1) % REGIONS.length, -1); }
-  placeOnRoad(hero.group, s, lane, origin, 1);
-  hero.group.position.y += Math.sin(t * 17) * 0.004;
-  for (const w of hero.wheels) w.rotation.x -= (state.v * dt) / 0.41;
-
-  for (const c of traffic) {
-    c.s += c.v * c.dir * dt;
-    if (c.s < s - 90) c.s = s + 420 + Math.random() * 500;
-    if (c.s > s + 1000) c.s = s - 80;
-    placeOnRoad(c.group, c.s, c.lane * keep, origin, c.dir);
-    for (const w of c.wheels) w.rotation.x -= (c.v * dt) / 0.41;
-  }
-
-  placeCamera(dt, s, origin, lane, t);
+  lane = drive.lane;
+  frameCar(dt);
+  ride.group.rotation.y += drive.yaw;
+  for (const w of ride.wheels) w.rotation.x -= (state.v * dt) / ride.radius;
+  ride.car?.setBrake(braking);
+  ride.car?.drive(dt, state.v);
 
   // weather greys the light and pulls the fog in; the haze colour (sand, snow, rain) comes from the sky
   const gloom = wx.storm * 0.35 * (1 - sky.night); // a stormy night is dark enough already
   scene.fog.color.copy(sky.fog).multiplyScalar(1 - gloom);
   scene.fog.near = wx.near;
   scene.fog.far = wx.far;
+  // every destination has its own air
+  const air = host.dest?.def.air;
+  if (air) {
+    if (air.tint) scene.fog.color.lerp(airTint.set(air.tint).multiplyScalar(Math.max(0.06, 1 - sky.night * 0.92)), air.mix ?? 0.25);
+    scene.fog.near *= (air.near ?? 260) / 260;
+    scene.fog.far *= (air.far ?? 1400) / 1400;
+  }
+  scene.fog.far = Math.min(scene.fog.far, quality.fogFar); // weaker machines draw less far
   sunLight.color.copy(sky.light).lerp(white, wx.cloud * 0.6);
   // a closed cloud deck hides the sun altogether, or wet road would mirror it as a blinding spot
   sunLight.intensity = sky.lightI * (1 - wx.cloud * 0.96) * (1 - THREE.MathUtils.smoothstep(wx.cloud, 0.6, 0.92));
@@ -441,57 +527,102 @@ function frame(now) {
   renderer.toneMappingExposure = sky.exposure * (1 - gloom * 0.5) * (1 + sky.night * (0.25 * wx.cloud + 0.6 * wx.storm));
   uniforms.uTime.value = grade.uniforms.uTime.value = t;
   ocean.uniforms.uScroll.value = -origin;
-  ocean.mesh.position.set(camera.position.x, 0, camera.position.z);
+  ocean.mesh.position.set(camera.position.x, ocean.mesh.position.y, camera.position.z);
   skyMesh.position.copy(camera.position);
+  if (water) {
+    const shore = !host.dest;
+    water.group.visible = shore;
+    if (shore) {
+      ocean.mesh.visible = false;
+      water.update(dt, {
+        s, origin, camera, region: region().id, sunDir: sky.sunDir, fog: scene.fog, weather: wx,
+        sunColor: waterSun.copy(sunLight.color).multiplyScalar(sunLight.intensity),
+      });
+    }
+  }
   // lamps and windows also come on in murky weather
-  world.setNight(Math.min(1, sky.night + wx.storm * 0.35 + wx.haze * 0.15), wx.wet);
+  const lampsOn = Math.min(1, sky.night + wx.storm * 0.35 + wx.haze * 0.15);
+  world.setNight(lampsOn, wx.wet);
+  props?.setNight(lampsOn, wx.wet);
+  people?.update({ s, origin, dt, t, camera, world, wx, night: lampsOn });
+  traffic.update(dt, t, s, origin, camera, lampsOn);
   backdrop.update({
     dt, t, camera, region: region().id, weights: biomeAt(s), sky, roadY: roadY(s), speed: state.v, wet: wx.wet,
     murk: wx.haze, cloud: wx.cloud,
   });
-  hero.spot.intensity = Math.max(sky.night, wx.haze * 0.6) * 110;
-  fill.intensity = sky.night * 16;
+  if (ride.spot) ride.spot.intensity = Math.max(sky.night, wx.haze * 0.6) * BEAM * ride.beam;
+  fill.intensity = sky.night * 8;
+  ride.car?.setWet(wx.rain);
   bloom.strength = 0.18 + sky.night * 0.3;
 
-  grade.uniforms.uDrops.value = state.shot === 2 ? wx.rain : wx.rain * 0.3;
+  grade.uniforms.uDrops.value = cine.shot === SHOT.HOOD ? wx.rain : wx.rain * 0.3;
 
+  onRoad.length = 1;
   onRoad[0].v = state.v;
+  onRoad[0].lane = lane;
+  onRoad.push(...traffic.list);
   effects.update({
     dt, t, camera, speed: state.v, state: wx, flash: weather.flash, night: sky.night, region: region().id, roadY: roadY(s),
     weights: biomeAt(s), cars: onRoad, flashDir: uniforms.uFlashDir.value, // the bolt lands where the sky lights up
   });
 
-  envAge += dt;
-  if (envAge > 0.4 && (skyMoving || !envRT)) { envAge = 0; refreshEnv(); }
+  if (skyMoving) env.request();
+  scene.environment = env.update(dt, weather.flash > 0.05);
   scene.environmentIntensity = sky.envI * (1 + wx.cloud * 0.25 - gloom * 0.4);
 
   if ((uiAge += dt) > 0.5) {
     uiAge = 0;
-    const w = biomeAt(s);
-    $('#place').textContent = `${region().flag} ${region().name} · ${region().scenes[w.indexOf(Math.max(...w))]} · ${(s / 1000).toFixed(1)} km · ${Math.round(state.v * 3.6)} km/h`;
-    radio.setAmbience(wx, state.v, sky.night, { coast: w[0], region: region().id });
+    const w = biomeAt(s), def = host.def, dest = host.dest;
+    $('#place').textContent = `${def.flag} ${def.country} · ${def.name} · ${Math.round(state.v * 3.6)} km/h`;
+    const sea = dest ? (dest.level > -40 && (def.water?.waves ?? 0.5) >= 0.5 ? 0.6 : 0) : w[0];
+    radio.setAmbience(wx, state.v, sky.night, { coast: sea, region: region().id });
   }
 
+  if (chooser?.isOpen || !going.render) perf.hold(1); // the turntable and the map are not the drive's load
+  if (!going.render) return; // the world map covers everything
+  ride.car?.reflect(renderer, scene, quality.level >= 2);
   composer.render();
+  perf.frameEnd();
 }
 
-// test hook: ?s=2400&time=1&cam=3&rain=1
+// test hook: ?place=vn-hoian&s=2400&time=1&cam=3&wx=rain, or ?map=japan&scene=2 for a built-in scene
 const q = new URLSearchParams(location.search);
-if (q.has('map')) {
-  place.region = Math.max(0, REGIONS.findIndex((r) => r.id === q.get('map')));
-  place.scene = q.has('scene') ? Number(q.get('scene')) : -1;
-  world.reset();
-  world.update(s, origin, 99);
-}
-if (q.has('s')) { s = Number(q.get('s')); origin = s - 20; state.v = SPEEDS[1][1]; world.update(s, origin, 99); }
 if (q.has('time')) { state.time = Number(q.get('time')) % TIMES.length; state.timeAuto = false; }
-if (q.has('cam')) state.cam = Number(q.get('cam')) % CAMS.length;
+if (q.has('cam')) { state.cam = Number(q.get('cam')) % CAMS.length; cine.setMode(state.cam); }
 const asked = WEATHERS.findIndex((w) => w.key === q.get('wx'));
 if (asked >= 0) weather.choose(asked, true);
 syncNight();
 setTime(state.time, true);
 
+let first = q.get('place') || 'usa-miami';
+if (q.has('map')) {
+  const index = ['usa', 'europe', 'japan', 'iceland'].indexOf(q.get('map'));
+  const found = host.places.find((p) => p.builtin && p.builtin[0] === index && p.builtin[1] === Math.max(0, Number(q.get('scene') || 0)));
+  if (found) first = found.id;
+}
+// the vehicle of last time, or the one a test asks for
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem('duong-chieu-xe')); } catch { /* nothing kept */ }
+if (q.has('car')) saved = { id: q.get('car'), color: q.get('color') ?? undefined };
+if (saved?.id) await pickVehicle(saved.id, saved.color, { quiet: true });
+await journey.start(first, { instant: true, at: q.has('s') ? Number(q.get('s')) : 20 });
+
+chooser = createChooser({
+  places: host.places,
+  vehicles: fleet,
+  current: { place: host.def.id, vehicle: ride.id, color: ride.color },
+  preview: turntablePreview((id, color) => showroomModel(fleet.find((v) => v.id === id), color)),
+  settings: settingsNow(),
+  estimate: (def, v) => journey.estimate(def, v ?? ride.entry),
+  onPlace: choosePlace,
+  onVehicle: (id, color) => pickVehicle(id, color),
+  onTour: (active, ids) => journey.setTour(active, ids),
+  onSetting: setting,
+});
+if (q.has('debug')) window.game = { journey, host, traffic, world, weather, scene, camera, renderer, fleet, pickVehicle, get chooser() { return chooser; }, get ride() { return ride; }, get s() { return s; }, set s(v) { s = v; origin = v - 20; } };
+
 labels();
+last = performance.now();
 renderer.setAnimationLoop(frame);
 $('#go').textContent = '▶ Bắt đầu';
 $('#go').disabled = false;

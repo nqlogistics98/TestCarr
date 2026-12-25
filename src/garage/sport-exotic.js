@@ -51,7 +51,7 @@ function exterior(ctx) {
   /* nose */
   D.grille(parts, front, -1, [[-0.26, 0.36], [0.26, 0.36], [0.34, 0.2], [-0.34, 0.2]], { pattern: 'mesh', frame: 'gloss' });
   for (const s of [1, -1]) {
-    const poly = [[0.4, 0.37], [0.71, 0.42], [0.73, 0.22], [0.47, 0.19]].map(([x, y]) => [x * s, y]);
+    const poly = [[0.39, 0.37], [0.66, 0.41], [0.67, 0.23], [0.46, 0.205]].map(([x, y]) => [x * s, y]);
     D.grille(parts, front, -1, poly, { pattern: 'h', spacing: 0.05, frame: 'gloss' });
   }
   D.headlamp(parts, front, -1, rounded([[0.46, 0.475], [0.6, 0.525], [0.8, 0.64], [0.815, 0.59], [0.72, 0.505], [0.56, 0.455]], 0.02), {
@@ -232,7 +232,7 @@ export const electric = {
       dots: [[0.62, 0.522, 0.017], [0.68, 0.55, 0.017], [0.74, 0.58, 0.015]], strips: [[[0.52, 0.505], [0.78, 0.617]]], stripWidth: 0.011,
     });
     D.grille(parts, front, -1, rounded([[-0.56, 0.33], [0.56, 0.33], [0.48, 0.2], [-0.48, 0.2]], 0.04), { pattern: 'h', spacing: 0.038, frame: 'gloss' });
-    for (const s of [1, -1]) D.one(parts, 'matte', decal(front, [[0.62, 0.42], [0.72, 0.45], [0.74, 0.22], [0.64, 0.21]].map(([x, y]) => [x * s, y]), -1, 0.005), '#050507');
+    for (const s of [1, -1]) D.one(parts, 'matte', decal(front, rounded([[0.6, 0.41], [0.68, 0.43], [0.69, 0.24], [0.62, 0.23]], 0.02).map(([x, y]) => [x * s, y]), -1, 0.009, 0.02), '#050507');
     parts.add('matte', extrude([[-0.86, -2.02], [-0.76, -2.24], [-0.5, -2.34], [0, -2.385], [0.5, -2.34], [0.76, -2.24], [0.86, -2.02]], 0.022, { bevel: 0.004 })
       .rotateX(Math.PI / 2).translate(0, 0.155, 0), '#0b0b0e');
     ctx.plates.push(D.plate(parts, front, -1, 0.4, { w: 0.3, h: 0.075 }));

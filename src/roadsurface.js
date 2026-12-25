@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { roadX, roadY, groundY, biomeAt, hash, ROAD_HALF } from './road.js';
 import { region } from './regions.js';
+import { bayEdge, bayBreaks } from './parking.js';
 import { noiseTexture, wearTexture, ironTexture } from './textures.js';
 
 import asphaltD from '../assets/road/asphalt_d.jpg';
@@ -918,15 +919,13 @@ export function createRoadSurface() {
   function chunk({ k, s0, length }) {
     const id = region().id, p = applyProfile(id);
     const step = length / ROWS, base = wrap(k, 256) * length;
+    const rowAt = (s) => ({
+      s, ds: s - s0, x: roadX(s), y: roadY(s), c: cityBlend(s), biome: biomeAt(s), base,
+      v: (s - s0) / 20 + wrap(k, 256) * (length / 20),
+      flags: [biomeAt(nearestCrossing(s))[1] > 0.5 ? 1 : 0, biomeAt(Math.floor(s / 32) * 32 + 16)[1] > 0.5 ? 1 : 0],
+    });
     const rows = [];
-    for (let i = 0; i <= ROWS; i++) {
-      const s = s0 + i * step;
-      const b = biomeAt(s), y = roadY(s), c = cityBlend(s);
-      rows.push({
-        s, ds: i * step, x: roadX(s), y, c, biome: b, base, v: (i * step) / 20 + wrap(k, 256) * (length / 20),
-        flags: [biomeAt(nearestCrossing(s))[1] > 0.5 ? 1 : 0, biomeAt(Math.floor(s / 32) * 32 + 16)[1] > 0.5 ? 1 : 0],
-      });
-    }
+    for (let i = 0; i <= ROWS; i++) rows.push(rowAt(s0 + i * step));
     const meshes = [], owned = [], detail = [];
     const add = (mesh, isDetail) => {
       mesh.receiveShadow = true;
@@ -957,7 +956,10 @@ export function createRoadSurface() {
 
     if (maxCity > 0.001) {
       const g = buffers();
-      const flat = rows.map((r) => ({ ...r, skip: false }));
+      // the pavement needs rows of its own where its kerb steps back around a parking bay
+      const breaks = bayBreaks(s0, s0 + length);
+      const flat = (breaks.length ? [...rows, ...breaks.map(rowAt)].sort((a, b) => a.s - b.s) : rows)
+        .map((r) => ({ ...r, skip: false }));
       flat.forEach((r, i) => { r.skip = i < flat.length - 1 && r.c <= 0.001 && flat[i + 1].c <= 0.001; });
       // [distance from centre, height when built, height when not built (relative to the road), zone]
       const bands = [
@@ -973,7 +975,9 @@ export function createRoadSurface() {
           strip(flat, pts.length, (r, j) => {
             const [d, up, down] = pts[side > 0 ? j : pts.length - 1 - j];
             // the gutter closes up and the carriageway widens to 7 m as the town thins away
-            const dd = d < 7 ? 7 - (7 - d) * r.c : d;
+            let dd = d < 7 ? 7 - (7 - d) * r.c : d;
+            // kerb, gutter edge and the first slabs move out behind a parking bay (a hair in front of its kerb)
+            if (d >= 6.7 && d <= 9.5) dd += Math.max(0, bayEdge(r.s, side) - ROAD_HALF - 0.012);
             let h = down + (up - down) * r.c;
             // the outer edge reaches down to the land, which falls away toward the sea between scenes
             if (d > PAVEMENT_D && j === (side > 0 ? 1 : 0)) h = Math.min(h, groundY(r.s, side * d) - r.y - 0.25);

@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { ROAD_HALF, roadX, roadY, groundY, biomeAt, hash } from './road.js';
 import { place } from './regions.js';
 import { weatherize } from './weather.js';
-import asphaltDiff from '../assets/tex/asphalt_diff.jpg';
-import asphaltNor from '../assets/tex/asphalt_nor.jpg';
+import asphaltDiff from '../assets/road/asphalt_d.jpg';
+import asphaltNor from '../assets/road/asphalt_n.jpg';
 
 const { floor, max, min, ceil } = Math;
 
@@ -72,7 +72,7 @@ function texture(url, colour) {
 }
 
 // vertex colours multiply the asphalt photograph, which is dark: hence values above one
-const SURFACE = [0.86, 0.86, 0.88], KERB = [2.8, 2.7, 2.45], APRON = [1.75, 1.68, 1.55], PAINT = [5.2, 5.1, 4.8];
+const SURFACE = [1.1, 1.14, 1.2], KERB = [3.6, 3.6, 3.4], APRON = [2.25, 2.25, 2.15], PAINT = [6.7, 6.8, 6.6];
 
 export class ParkingBays {
   constructor(parent) {

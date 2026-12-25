@@ -6,6 +6,7 @@ import { makeKit, Builder } from './kit.js';
 import { sides, flat, hash, rng, clamp01, smooth, lerp } from './terrain.js';
 import { WONDERS } from '../wonders.js';
 import { weatherize } from '../weather.js';
+import { addRoadSigns } from '../signs-road.js';
 
 export const CHUNK = 80;
 const STEP = 20;
@@ -43,6 +44,9 @@ class Frame {
     this.lists = {};
     this.cables = new Map();
     this.reserved = [];
+    // read by world.js: trees go into its forest, scanned rocks have their own level of detail
+    this.plants = [];
+    this.rocks = [];
     this.rnd = rng(seed);
   }
 
@@ -125,7 +129,7 @@ class Frame {
       mesh.name = name;
       if (part.detail) this.detail.push(mesh);
       // a lighter model of the same thing for chunks further off
-      else if (part.lod) { mesh.userData.full = part.geometry; mesh.userData.lod = part.lod; this.detail.push(mesh); }
+      else if (part.lod) { mesh.userData.near = part.geometry; mesh.userData.lod = part.lod; this.detail.push(mesh); }
       this.group.add(mesh);
       this.owned.push(mesh);
     }
@@ -320,6 +324,7 @@ export class Route {
   }
 
   autoSigns() {
+    if (addRoadSigns(this)) return; // baked national signs; the code below is the fallback
     const style = this.def.signs?.style || 'vienna';
     if (!SIGN_STYLE[style]) return this.warn(`unknown sign style ${style}`);
     const d = this.keep * (this.half + 1.3);
@@ -342,19 +347,19 @@ export class Route {
       geometry: G[k][0], material: G[k][1], unit: size(G[k][0]), width, color: color && new THREE.Color(color), detail, shared: true,
     }));
     const grass = ['grass0', 'grass1', 'grass2', 'grass3', 'grass4'];
-    // The finished game swaps these for the full vegetation library; the names stay the same.
+    // trees grow in the game's forest (vegetation.js), with its levels of detail and billboards
+    const forest = this.lib.forest;
+    const tree = (name, { width = 1, color } = {}) => (forest?.species[name] ? [{ forest: name, width, color: color && new THREE.Color(color) }] : entry([name]));
     const table = {
-      palm: entry(['palm']), broad: entry(['broad']), olive: entry(['broad'], { color: '#b9c4a8' }),
-      airy: entry(['broad'], { color: '#eaf3c4' }), bush: entry(['broad'], { width: 1.5 }),
-      fir: entry(['fir_a', 'fir_b', 'fir_c']), pine: entry(['fir_b'], { width: 0.8, color: '#c8d8c0' }),
-      cypress: entry(['cypress']), sakura: entry(['sakura']),
+      palm: tree('palm'), broad: tree('broad'), olive: tree('olive'), airy: tree('airy'), bush: tree('bush', { width: 1.15 }),
+      fir: tree('fir'), pine: tree('pine'), cypress: tree('cypress'), sakura: tree('sakura'),
       grass: entry(grass, { detail: true }), fern: entry(['fern0', 'fern1', 'fern2', 'fern3'], { detail: true }),
       rock: entry(['rock']),
       lupine: entry(grass, { detail: true, color: '#8f7ad0' }), poppy: entry(grass, { detail: true, color: '#e0583c' }),
       daisy: entry(grass, { detail: true, color: '#f4f2dc' }), yellow: entry(grass, { detail: true, color: '#e8c63c' }),
     };
     for (const [name, list] of Object.entries(table)) {
-      list.forEach((p, i) => { this.parts[`${name}~${i}`] = p; });
+      list.forEach((p, i) => { if (!p.forest) this.parts[`${name}~${i}`] = p; });
     }
     if (G.fronds) this.parts['palm~fronds'] = { geometry: G.fronds[0], material: G.fronds[1], shared: true };
     return table;
@@ -550,8 +555,14 @@ export class Route {
             return;
           }
           const item = list[pick], [a, b] = rule.h || [1, 2], h = a + (b - a) * jitter;
-          const sc = h / item.unit, wide = sc * item.width * (rule.width ?? 1);
           const tint = color || item.color;
+          if (item.forest) {
+            const leaf = typeof tint === 'string' ? new THREE.Color(tint) : tint;
+            f.plants.push(this.lib.forest.plant(item.forest, this.roadX(s) + at, fixedY - sink, -(s - s0), h,
+              { rot: turn, width: item.width * (rule.width ?? 1), color: leaf, pick: r() }));
+            return;
+          }
+          const sc = h / item.unit, wide = sc * item.width * (rule.width ?? 1);
           f.put(`${rule.kind}~${pick}`, s, at, { y: fixedY, rot: turn, scale: [wide, sc, wide], color: tint, sink });
           if (rule.kind === 'palm' && this.parts['palm~fronds']) f.put('palm~fronds', s, at, { y: fixedY, rot: turn, scale: [wide, sc, wide], color: tint, sink });
         };
@@ -714,9 +725,9 @@ export class Route {
     this.made.dispose?.();
     for (const p of Object.values(this.parts)) {
       if (p.shared) continue;
-      p.geometry.dispose();
+      p.geometry?.dispose();
       p.lod?.dispose();
-      for (const m of [p.material].flat()) if (m !== this.kit.material && m !== this.kit.signMaterial) m.dispose();
+      for (const m of [p.material].flat()) if (m && m !== this.kit.material && m !== this.kit.signMaterial) m.dispose();
     }
     for (const m of this.cables.values()) m.dispose();
     this.roadMap.dispose();

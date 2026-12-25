@@ -209,9 +209,13 @@ export function loft(rings, { closed = true, capStart = false, capEnd = false, f
 
 // round (or flattened) tube along points, each with its own radius
 export function tube(points, radii, { sides = 8, sx = 1, sz = 1, capStart = true, capEnd = true } = {}) {
+  // the cross-section is carried along the path, so a tube that curves through the vertical never twists
+  let u = null;
   const rings = points.map((p, i) => {
     const dir = V().subVectors(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
-    const u = Math.abs(dir.y) > 0.92 ? V(1, 0, 0) : V(0, 1, 0).cross(dir).normalize();
+    if (u) u.addScaledVector(dir, -u.dot(dir));
+    if (!u || u.lengthSq() < 1e-6) u = Math.abs(dir.y) > 0.92 ? V(1, 0, 0) : V(0, 1, 0).cross(dir);
+    u.normalize();
     const v = dir.clone().cross(u);
     const r = Array.isArray(radii) ? radii[Math.min(i, radii.length - 1)] : radii;
     return Array.from({ length: sides }, (_, j) => {
@@ -245,6 +249,44 @@ export function ribbon(left, right, { thickness = 0 } = {}) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   return g;
+}
+
+// a shrub of real leaves for a kit Builder: a shaded heart with leaves standing out all round it
+export function shrub(b, rnd, x, y, z, r, mats = ['leaf#3f5a28', 'leaf#587832', 'leaf#6b8a3c'], leaves = 46) {
+  const at = (u, v, k) => V(x + Math.cos(u) * Math.sqrt(1 - v * v) * k, y + Math.max(-0.25, v) * k * 0.8, z + Math.sin(u) * Math.sqrt(1 - v * v) * k);
+  for (let i = 0; i < leaves; i++) {
+    const u = rnd() * TAU, v = rnd() * 1.6 - 0.6, k = r * (0.45 + rnd() * 0.65);
+    const p = at(u, v, k), size = r * (0.26 + rnd() * 0.2);
+    const q = () => V(p.x + (rnd() - 0.5) * size * 2.2, p.y + (rnd() - 0.5) * size * 2.2, p.z + (rnd() - 0.5) * size * 2.2);
+    b.blade(q(), q(), q(), mats[i % mats.length]);
+  }
+}
+
+/* ---------- living rock ---------- */
+// One continuous surface: beds, grain, seeping streaks and the edge of the vegetation are all drawn per
+// pixel, so a cliff never breaks into flat coloured facets. `green(point, normal)` says (0..1) where
+// plants hold on.
+const stones = cache();
+export const cragMaterial = () => memo(stones, 'crag', () => solid({
+  key: 'crag', roughness: 0.95, side: THREE.DoubleSide, head: 'attribute float aGreen; varying float vGreen;', vertex: 'vGreen = aGreen;', fragmentHead: 'varying float vGreen;',
+  colour: `
+    vec3 p = vObj;
+    float bed = wNoise(vec3(p.x * .05, p.y * .85 + wNoise(p * .12) * 2.5, p.z * .05));
+    float grain = wNoise(p * .9) * .5 + wNoise(p * 2.7) * .3 * wFine(.4) + wNoise(p * 8.) * .2 * wFine(.13);
+    float seep = smoothstep(.56, .8, wNoise(vec3(p.x * .7, p.y * .06, p.z * .7)));
+    vec3 stone = diffuseColor.rgb * (.22 + .55 * bed + .6 * grain) * (1. - .4 * seep);
+    float g = smoothstep(.44, .56, vGreen + (wNoise(p * .8) - .5) * .6 + (wNoise(p * 3.1) - .5) * .35 * wFine(.35));
+    vec3 leaf = mix(vec3(.04, .085, .018), vec3(.14, .2, .05), wNoise(p * .7)) * (.55 + .9 * mix(.5, wNoise(p * 5.), wFine(.2)));
+    diffuseColor.rgb = mix(stone, leaf, g);`,
+  bump: 'h = wNoise(vObj * 1.3) * .22 + wNoise(vObj * 4.5) * .07 * wFine(.22);',
+}));
+export function cragged(geo, green = () => 0, tint = '#a19684') {
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  paint(geo, tint);
+  const p = geo.attributes.position, n = geo.attributes.normal, out = new Float32Array(p.count), q = V(), m = V();
+  for (let i = 0; i < p.count; i++) out[i] = clamp01(green(q.fromBufferAttribute(p, i), m.fromBufferAttribute(n, i)));
+  geo.setAttribute('aGreen', new THREE.BufferAttribute(out, 1));
+  return geo;
 }
 
 /* ---------- smooth skins: a union of rounded cones polygonised with surface nets ---------- */

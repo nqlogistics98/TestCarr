@@ -1,9 +1,10 @@
 // Life on the water: the boats of each waterway, whales and dolphins off the coasts that have them,
 // floating lanterns in the form each country makes them, and lighthouses.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   V, C, TAU, registerWonder, cache, memo, loft, tube, ribbon, plain, mergeGeometries, particles, sprite, airColour,
-  presence, smooth, lerp, clamp01, countryOf, noise3,
+  presence, smooth, lerp, clamp01, countryOf, noise3, cragged, cragMaterial,
 } from './wonders-core.js';
 
 const shapes = cache(), materials = cache();
@@ -690,16 +691,25 @@ registerWonder('floatinglights', {
 
 /* ================================ lighthouse ================================ */
 function rocks(radius, height, seed) {
-  const g = new THREE.IcosahedronGeometry(1, 4);
+  const ball = new THREE.IcosahedronGeometry(1, 12);
+  ball.deleteAttribute('normal'); ball.deleteAttribute('uv');
+  const g = mergeVertices(ball);
+  ball.dispose();
   const p = g.attributes.position, q = V();
   for (let i = 0; i < p.count; i++) {
     q.fromBufferAttribute(p, i);
-    const n = noise3(q.x * 2 + seed, q.y * 2, q.z * 2) * 0.55 + noise3(q.x * 5, q.y * 5 + seed, q.z * 5) * 0.25 + noise3(q.x * 11, q.y * 11, q.z * 11) * 0.12;
+    const n = noise3(q.x * 2 + seed, q.y * 2, q.z * 2) * 0.55 + noise3(q.x * 5, q.y * 5 + seed, q.z * 5) * 0.25 + noise3(q.x * 11, q.y * 11, q.z * 11) * 0.12
+      + Math.abs(noise3(q.x * 3.4, q.y * 1.1, q.z * 3.4) - 0.5) * 0.3;
     q.multiplyScalar(0.62 + n * 0.75);
     p.setXYZ(i, q.x * radius, Math.min(q.y, 0.45) * height * 1.6, q.z * radius);
   }
   g.computeVertexNormals();
-  return P(g, (a) => C('#6e655a').multiplyScalar(0.6 + 0.6 * noise3(a.x * 0.9, a.y * 2.4, a.z * 0.9)).lerp(C('#3e3830'), a.y < 0.8 ? 0.55 : 0));
+  // wet and dark along the water, grass on the flat crown
+  cragged(g, (a, m) => (m.y > 0.85 && a.y > height * 0.55 ? 0.5 + noise3(a.x * 0.3, 0, a.z * 0.3) * 0.4 : 0), '#9a8f7e');
+  const col = g.attributes.color;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < height * 0.2) col.setXYZ(i, col.getX(i) * 0.4, col.getY(i) * 0.4, col.getZ(i) * 0.4);
+  g.computeBoundingSphere();
+  return g;
 }
 
 function lighthouseGeometry(style) {
@@ -749,14 +759,13 @@ registerWonder('lighthouse', {
     const ground = f.groundY(f.at, d);
     const base = Math.max(ground, f.level + 3);
     const shape = memo(shapes, `lighthouse|${style}`, () => lighthouseGeometry(style));
-    const stone = lit('rock', { roughness: 0.95, side: THREE.FrontSide });
     const paint = lit('lighthouse', { roughness: 0.7 });
     const at = f.pos(f.at, d, base);
     const tower = new THREE.Mesh(shape.geo, paint);
     tower.position.copy(at);
     tower.rotation.y = f.facing(f.at, side);
     tower.castShadow = tower.receiveShadow = true;
-    const crag = new THREE.Mesh(memo(shapes, 'crag', () => finish([rocks(17, base - Math.min(ground, f.level) + 2, 3)])), stone);
+    const crag = new THREE.Mesh(memo(shapes, 'crag', () => rocks(17, base - Math.min(ground, f.level) + 2, 3)), cragMaterial());
     crag.position.set(at.x + side * 3, base - (base - Math.min(ground, f.level) + 2) * 0.66, at.z);
     crag.castShadow = crag.receiveShadow = true;
     f.group.add(crag, tower);

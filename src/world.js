@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ROAD_HALF, roadX, roadY, groundY, biomeAt, hash } from './road.js';
-import { canvas, toTexture, roadTexture } from './textures.js';
+import { ROAD_HALF, roadX, roadY, groundY, biomeAt, hash, route } from './road.js';
+import { canvas, toTexture } from './textures.js';
+import { createRoadSurface, lift } from './roadsurface.js';
+import { steady, quality } from './perf.js';
 import { place, region } from './regions.js';
+import { parkingBay } from './parking.js';
 import { initStructures } from './structures.js';
 import { weatherize } from './weather.js';
 import { Forest, plantMaterial, swayByHeight, clumpGeometry } from './vegetation.js';
@@ -13,7 +16,7 @@ const FLOWERS = ['lupine', 'poppy', 'daisy', 'yellow'];
 const SWARDS = ['grass_a', 'grass_b'];
 const NEAR_ONLY = ['grass0', 'grass1', 'grass2', 'grass3', 'grass4', 'fern0', 'fern1', 'fern2', 'fern3', ...SWARDS, ...FLOWERS];
 
-let M, G, structures, roads, asphalt, forest;
+let M, G, structures, surface, forest;
 const white = new THREE.Color('#ffffff');
 const rgb = (r, g, b) => new THREE.Color(r, g, b);
 
@@ -72,16 +75,14 @@ function scanned(part, crease) {
 
 function build(A, scene) {
   const T = A.tex;
-  asphalt = T.asphalt.image;
-  roads = {};
-  for (const t of [T.asphaltNor, T.asphaltRough]) t.repeat.set(2.8, 4);
+  surface = createRoadSurface();
   const [glow, gg] = canvas(128, 128);
   const r = gg.createRadialGradient(64, 64, 0, 64, 64, 64);
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.4, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)');
   gg.fillStyle = r; gg.fillRect(0, 0, 128, 128);
 
   M = {
-    road: new THREE.MeshStandardMaterial({ normalMap: T.asphaltNor, roughnessMap: T.asphaltRough, roughness: 1 }),
+    road: surface.road,
     ground: groundMaterial(T),
     rock: new THREE.MeshStandardMaterial({ map: A.models.boulder[0].map, roughness: 0.95 }),
     barrier: new THREE.MeshStandardMaterial({ map: A.models.barrier[0].map, roughness: 0.9 }),
@@ -201,7 +202,7 @@ function surfaceY(s, d) {
   const at = (a, b) => (Math.abs(b) <= ROAD_HALF ? roadY(a) - 0.05 : groundY(a, b));
   const near = at(s1, d0) + (at(s1, d1) - at(s1, d0)) * td;
   const far = at(s1 + step, d0) + (at(s1 + step, d1) - at(s1 + step, d0)) * td;
-  return near + (far - near) * ts;
+  return near + (far - near) * ts + (Math.abs(d) > ROAD_HALF ? lift(s) : 0);
 }
 
 function buildChunk(k) {
@@ -210,8 +211,10 @@ function buildChunk(k) {
   const owned = [], detail = [], rocks = [];
   const addMesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; group.add(m); owned.push(geo); return m; };
 
-  addMesh(ribbon(s0, [-ROAD_HALF, ROAD_HALF], (s) => roadY(s),
-    (s, d) => [(d + ROAD_HALF) / (2 * ROAD_HALF), (s - s0) / 20 + (k & 1023) * 4]), M.road);
+  const paved = surface.chunk({ k, s0, length: CHUNK });
+  group.add(...paved.meshes);
+  owned.push(...paved.owned);
+  detail.push(...paved.detail);
   addMesh(ribbon(s0, OFFSETS, (s, d) => (Math.abs(d) <= ROAD_HALF ? roadY(s) - 0.05 : groundY(s, d)),
     (s, d) => [(roadX(s) + d) / 6, (s - s0 + (k & 255) * CHUNK) / 6], groundLook, OFFSETS.indexOf(-ROAD_HALF)), M.ground);
 
@@ -235,7 +238,10 @@ function buildChunk(k) {
   const palm = (s, d) => tree('palm', s, d, 7.5 + rnd() * 5);
   // low shrubs scattered on both sides (negative `from` keeps them on the sea side)
   const shrubs = (count, from, to, size, color, sides = side) => {
-    for (let i = 0; i < count; i++) tree('bush', inChunk(), sides() * (from + rnd() * (to - from)), size * (0.6 + rnd() * 0.9), color, 1.15);
+    for (let i = 0; i < count; i++) {
+      const s = inChunk(), d = sides() * (from + rnd() * (to - from)), h = size * (0.6 + rnd() * 0.9);
+      if (lift(s) <= 0.15 || Math.abs(d) >= 26.2) tree('bush', s, d, h, color, 1.15);
+    }
   };
   // wild flowers grow in drifts
   const bloom = new THREE.Color(0.78, 0.76, 0.82);
@@ -381,17 +387,7 @@ function buildChunk(k) {
     meadow('lupine', 7, 26, 9, 48, 1.45);
   }
 
-  // street lamps only near towns; remote roads get marker posts
-  if (rnd() < coast + city) {
-    for (let i = 0; i < 2; i++) {
-      const s = s0 + i * 40 + 12, sd = i % 2 ? -1 : 1;
-      const rot = sd > 0 ? 0 : Math.PI, y = roadY(s) - 0.1;
-      put('pole', s, sd * 8.3, { y, rot });
-      put('lamp', s, sd * 8.3, { y, rot });
-      // the light lies along the slope of the road, or the tarmac would cut it off with a hard edge
-      put('pool', s, sd * 4.6, { y: roadY(s) + 0.04, tilt: Math.atan((roadY(s + 5) - roadY(s - 5)) / 10) });
-    }
-  }
+  // street lamps and the rest of the street furniture are props.js's work
   const barrier = coast > 0.5 && id !== 'iceland';
   for (let s = s0; barrier && s < s0 + CHUNK; s += 1.6) {
     const rot = Math.PI / 2 - Math.atan((roadX(s + 1) - roadX(s - 1)) / 2);
@@ -399,8 +395,10 @@ function buildChunk(k) {
   }
   const post = id === 'iceland' ? 'marker' : 'post';
   for (let s = s0; s < s0 + CHUNK; s += 8) {
-    if (!barrier) put(post, s, -7.6, { y: roadY(s) - 0.1 });
-    put(post, s, 7.6, { y: roadY(s) - 0.1 });
+    // no posts across the mouth of a parking bay, nor on town paving
+    if (lift(s) > 0.15) continue;
+    if (city < 0.5 && !barrier && !parkingBay(s, -1, 0.3)) put(post, s, -7.6, { y: roadY(s) - 0.1 });
+    if (city < 0.5 && !parkingBay(s, 1, 0.3)) put(post, s, 7.6, { y: roadY(s) - 0.1 });
   }
 
   const add = (object, s, d, y, rotY = 0) => {
@@ -409,7 +407,7 @@ function buildChunk(k) {
     group.add(object);
   };
   structures.populate({
-    region: id, weights: [coast, city, hills], k, s0, length: CHUNK, rnd, put, add, roadX, roadY, groundY: surfaceY,
+    region: id, weights: [coast, city, hills], k, s0, length: CHUNK, rnd, put, add, roadX, roadY: (s) => roadY(s) + lift(s), groundY: surfaceY,
   });
 
   for (const [name, items] of Object.entries(lists)) {
@@ -439,6 +437,7 @@ function buildChunk(k) {
     }
   }
   group.traverse((o) => { if (o.material) weatherize(o.material, o.material === M.road); });
+  steady(group); // instanced meshes keep their shader programs from frame to frame
   return { group, owned, detail, rocks, plants };
 }
 
@@ -452,7 +451,7 @@ export class World {
     const before = scene.onBeforeRender;
     scene.onBeforeRender = (renderer, sc, camera, target) => {
       before.call(sc, renderer, sc, camera, target);
-      forest.update(renderer, camera, this.chunks, this.details ? 1 : 0.65);
+      forest.update(renderer, camera, this.chunks, this.details ? quality.lodDistance : 0.65);
     };
     this.reset();
   }
@@ -464,9 +463,17 @@ export class World {
       c.owned.forEach((o) => o.dispose());
     }
     this.chunks.clear();
-    const id = region().id;
-    M.road.map = roads[id] ||= roadTexture(asphalt, id);
-    M.road.needsUpdate = true;
+    if (route) return;
+  }
+
+  // what a destination borrows: shared materials, parts and the forest
+  library() { return { M, G, forest }; }
+
+  // true once every chunk around the car is in place
+  full(s) {
+    const first = Math.floor(s / CHUNK) - BEHIND;
+    for (let k = first; k <= first + BEHIND + AHEAD; k++) if (!this.chunks.has(k)) return false;
+    return true;
   }
 
   // origin: distance that maps to z = 0, kept near the car to avoid float jitter.
@@ -481,15 +488,19 @@ export class World {
     }
     for (let k = first; k <= last && budget > 0; k++) {
       if (this.chunks.has(k)) continue;
-      const c = buildChunk(k);
+      const c = route ? route.buildChunk(k) : buildChunk(k);
       this.scene.add(c.group);
       this.chunks.set(k, c);
       budget--;
     }
     for (const [k, c] of this.chunks) {
       c.group.position.z = -(k * CHUNK - origin);
-      const near = this.details && k - here <= DETAIL_AHEAD && here - k <= 1;
+      const near = this.details && k - here <= Math.min(DETAIL_AHEAD, quality.detailChunks) && here - k <= 1;
       for (const m of c.detail) {
+        if (m.userData.lod) { // not detail to hide: a lighter model takes over further off
+          m.geometry = near ? m.userData.near : m.userData.lod;
+          continue;
+        }
         m.visible = near;
         // thin the grass out towards the edge of its range
         m.count = k - here > 2 ? Math.ceil(m.instanceMatrix.count * 0.6) : m.instanceMatrix.count;
@@ -500,10 +511,11 @@ export class World {
   }
 
   setNight(n, wet) {
+    route?.setNight(n, wet);
     structures.setNight(n, wet);
     M.pool.opacity = 0.03 + n * 0.45;
     M.lamp.color.setRGB(1, 0.72, 0.42).multiplyScalar(0.5 + n * 3);
     M.road.metalness = wet * 0.15;
-    M.road.normalScale.setScalar(1 - wet * 0.8);
+    surface.setNight(n);
   }
 }

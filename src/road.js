@@ -4,8 +4,14 @@ import { place, region } from './regions.js';
 export const ROAD_HALF = 7;
 export const BIOME_LEN = 1100;
 
-export const roadX = (s) => 34 * Math.sin(s / 260) + 14 * Math.sin(s / 101 + 1.3);
-export const roadY = (s) => 6 + 2.6 * Math.sin(s / 330) + 1.1 * Math.sin(s / 127 + 2);
+// the active destination (src/places/engine.js), or null for the built-in regions
+export let route = null;
+export function setRoute(r) { route = r; }
+
+export const baseX = (s) => 34 * Math.sin(s / 260) + 14 * Math.sin(s / 101 + 1.3);
+export const baseY = (s) => 6 + 2.6 * Math.sin(s / 330) + 1.1 * Math.sin(s / 127 + 2);
+export const roadX = (s) => (route ? route.roadX(s) : baseX(s));
+export const roadY = (s) => (route ? route.roadY(s) : baseY(s));
 
 const smooth = (t) => t * t * (3 - 2 * t);
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
@@ -13,6 +19,7 @@ const clamp01 = (t) => Math.min(1, Math.max(0, t));
 // Weights of [coast, city, mountains] at distance s, cross-fading between neighbours.
 export function biomeAt(s) {
   const w = [0, 0, 0];
+  if (route) return w;
   if (place.scene >= 0) { w[place.scene] = 1; return w; }
   const u = s / BIOME_LEN + 0.15;
   const i = Math.floor(u);
@@ -37,6 +44,7 @@ const TERRAIN = {
 
 // Ground height at distance s, lateral offset d (negative = sea side).
 export function groundY(s, d) {
+  if (route) return route.groundY(s, d);
   const [coast, city, hills] = biomeAt(s);
   const id = region().id, shape = TERRAIN[id];
   const y = roadY(s);

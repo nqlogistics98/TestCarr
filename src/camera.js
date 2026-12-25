@@ -18,6 +18,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (t) => t * t * (3 - 2 * t);
 const wobble = (t) => Math.sin(t * 1.31) * 0.5 + Math.sin(t * 2.93 + 1) * 0.3 + Math.sin(t * 6.7 + 2) * 0.2;
 const near = new THREE.Vector3(), far = new THREE.Vector3(), inverse = new THREE.Quaternion();
+// the car the shots were framed for: a player vehicle of another size moves them out or in
+const SEDAN = { length: 4.6, height: 1.25, chase: null, hood: [0, 1.07, -1.42] };
 
 // critically damped follow of one number
 class Spring {
@@ -80,54 +82,63 @@ export class CineCamera {
   plan(c) {
     const { s, lane, keep, speed } = c;
     const t = this.time, a = this.age, odd = this.take % 2;
+    const v = c.vehicle || SEDAN, long = Math.max(0, v.length - 4.6), tall = Math.max(0, v.height - 1.35);
+    // narrow roads bring the verge and the middle of the road in with them
+    const edge = c.half ? Math.min(EDGE, c.half + 0.15) : EDGE, between = c.half ? Math.min(BETWEEN, c.half * 0.5) : BETWEEN;
     switch (this.shot) {
       case SHOT.DRONE: {
         // alternate between a high crane view and a slow low orbit
         if (odd) {
+          // high enough to clear gates, arches and overhead wires
           return {
-            eye: [-15.5 + 5 * Math.sin(t * 0.13), clamp(lane + 4.5 * Math.sin(t * 0.17), -EDGE, EDGE), 10.2 + 1.2 * Math.sin(t * 0.11)],
-            look: [10, lane * 0.6, 0.2], fov: 46, follow: 2.2,
+            eye: [-17 - long + 5 * Math.sin(t * 0.13), clamp(lane + 3.5 * Math.sin(t * 0.17), -edge, edge), 15 + tall + 0.9 * Math.sin(t * 0.11)],
+            look: [11, lane * 0.6, 0.2], fov: 44, follow: 2.2,
           };
         }
         const ang = -2.55 + a * 0.19 * this.side;
         return {
-          eye: [8.8 * Math.cos(ang), clamp(lane + 8.8 * Math.sin(ang), -EDGE + 0.2, EDGE - 0.2), 2.9 + 1.2 * Math.sin(a * 0.21)],
-          look: [0.4, lane, 0.6], fov: 40, follow: 5,
+          eye: [(8.8 + long) * Math.cos(ang), clamp(lane + (8.8 + long) * Math.sin(ang), Math.max(-5.2, -edge + 0.2), Math.min(5.2, edge - 0.2)), 2.9 + tall + 1.2 * Math.sin(a * 0.21)],
+          look: [0.4, lane, 0.6 + tall * 0.6], fov: 40, follow: 5,
         };
       }
       case SHOT.SIDE: {
         // tracking shot: from the verge when that lane is free, else from between the oncoming lanes
-        const d = this.side > 0 ? keep * EDGE : -keep * BETWEEN;
+        const d = this.side > 0 ? keep * edge : -keep * between;
         const drift = smooth(clamp(a / LENGTH[4], 0, 1));
         return {
-          eye: [(odd ? 1 : -1) * (2.6 - 4.2 * drift), d, 0.78 + 0.35 * drift], look: [0.15, lane, 0.62], fov: 36, follow: 7,
+          eye: [(odd ? 1 : -1) * (2.6 - 4.2 * drift), d, 0.78 + 0.35 * drift + tall * 0.7], look: [0.15, lane, 0.62 + tall * 0.6],
+          fov: clamp(36 * Math.max(1, v.length / 4.6) * Math.max(1, 5 / Math.max(2.2, Math.abs(d - lane))), 36, 72), follow: 7,
         };
       }
       case SHOT.LOW: {
         const drift = smooth(clamp(a / LENGTH[5], 0, 1));
         // front three quarter from the centre line, then rear three quarter from the other side
         return odd ? {
-          eye: [6.9 - 1.3 * drift, keep * (CENTRE + 0.15 * drift), 0.42 + 0.12 * drift], look: [-0.3, lane, 0.62], fov: 40, follow: 6,
+          eye: [6.9 + long * 0.8 - 1.3 * drift, keep * (CENTRE + 0.15 * drift), 0.42 + 0.12 * drift], look: [-0.3, lane, 0.62 + tall * 0.6], fov: 40, follow: 6,
         } : {
-          eye: [-6.2 + 0.8 * drift, keep * (BETWEEN - 0.15 * drift), 0.48 + 0.16 * drift], look: [1.6, lane, 0.66], fov: 42, follow: 6,
+          eye: [-6.2 - long * 0.8 + 0.8 * drift, keep * (between - 0.15 * drift), 0.48 + 0.16 * drift], look: [1.6, lane, 0.66 + tall * 0.6], fov: 42, follow: 6,
         };
       }
       case SHOT.ROADSIDE: {
         if (!this.pass) {
-          this.pass = { s: s + Math.max(36, speed * 2.3), d: keep * this.side * EDGE, h: this.take % 3 === 0 ? 2.3 : 0.62 + (this.take % 2) * 0.5 };
+          this.pass = { s: s + Math.max(55, speed * 4.5), d: keep * this.side * edge, h: (this.take % 3 === 0 ? 2.3 : 0.62 + (this.take % 2) * 0.5) + tall * 0.7 };
         }
         const p = this.pass, gap = p.s - s;
         const dist = Math.hypot(gap, p.d - lane, p.h - 0.7);
         return {
-          eye: [gap, p.d, p.h], look: [0.3, lane, 0.6],
-          fov: clamp((2 * Math.atan(2.7 / dist) * 180) / Math.PI, 17, 50), follow: 14, fixed: true, done: gap < -24 || gap > 200,
+          // the take ends as the car arrives: following it past the lens would whip the view round
+          eye: [gap, p.d, p.h], look: [0.3, lane, 0.6 + tall * 0.6],
+          fov: clamp((2 * Math.atan(Math.max(2.7, v.length * 0.6) / dist) * 180) / Math.PI, 17, 50), follow: 14, fixed: true,
+          done: gap < 5 + long || gap > 300,
         };
       }
       default: { // chase: low behind the car, breathing gently in and out
         const breathe = Math.sin(t * 0.21);
+        const back = v.chase ? v.chase[0] : 8.6 + (v.length - 4.6) * 0.75 + tall * 1.6;
+        const up = v.chase ? v.chase[1] : 2.12 + tall * 0.85;
         return {
-          eye: [-8.6 - 0.7 * breathe - this.surge, lane + 0.55 * Math.sin(t * 0.13), 2.12 + 0.22 * Math.sin(t * 0.17 + 1)],
-          look: [5.5, lane, 0.82], fov: 46, follow: 4.2,
+          eye: [-back - 0.7 * breathe - this.surge, lane + 0.55 * Math.sin(t * 0.13), up + 0.22 * Math.sin(t * 0.17 + 1)],
+          look: [5.5, lane, 0.82 + tall * 0.5], fov: 46, follow: 4.2,
         };
       }
     }
@@ -201,9 +212,10 @@ export class CineCamera {
       // bolted to the car just above the windscreen: it takes the road as the car does
       hero.updateMatrixWorld();
       const shake = Math.min(1, speed / 30);
-      // above the base of the windscreen: the front wings frame the road
-      this.pos.set(0, 1.27 + wobble(this.time * 9) * 0.003 * shake, -0.76).applyMatrix4(hero.matrixWorld);
-      this.aim.set(wobble(this.time * 0.6) * 0.15, 0.76 + wobble(this.time * 7) * 0.02 * shake, -13).applyMatrix4(hero.matrixWorld);
+      // just ahead of the windscreen: the bonnet and front wings frame the road
+      const [hx, hy, hz] = (ctx.vehicle || SEDAN).hood || SEDAN.hood;
+      this.pos.set(hx, hy + wobble(this.time * 9) * 0.003 * shake, hz).applyMatrix4(hero.matrixWorld);
+      this.aim.set(hx * 0.6 + wobble(this.time * 0.6) * 0.15, hy - 0.42 + wobble(this.time * 7) * 0.02 * shake, hz - 12).applyMatrix4(hero.matrixWorld);
       fov = 66;
       this.spring.fov.snap(fov);
       this.cut = false;

@@ -610,6 +610,8 @@ const BELONGS = {
   iceland: /^(is|boats|gulls)/,
 };
 
+export { dress, beam, latticeTower, crest, inland, sunGap, fbm, noise, ridged, step, angle };
+
 export class Backdrop {
   constructor(scene) {
     this.root = new THREE.Group();
@@ -940,6 +942,30 @@ export class Backdrop {
     };
   }
 
+  // far scenery of a destination: build(api) with range(), skyline(), landmark()
+  setPlace(build, life = null) {
+    const old = this.layers.place;
+    if (old) {
+      this.root.remove(old.group);
+      old.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+      delete this.layers.place;
+    }
+    for (const name of ['gulls', 'petals']) {
+      if (life?.includes(name) && !this.layers[name]) this.build(name);
+      if (this.layers[name]) this.layers[name].always = life ? (life.includes(name) ? 1 : 0) : undefined;
+    }
+    if (!build) return;
+    const layer = { group: new THREE.Group(), fades: [], solid: [], fade: 1, always: 1 };
+    this.root.add(layer.group);
+    this.layers.place = layer;
+    build({
+      range: (shape, look, order = -20) => this.range(layer, shape, look, order),
+      skyline: (options) => this.skyline(layer, options),
+      landmark: (geometry, azimuth, distance, haze = 0.2, y = 0) => this.landmark(layer, geometry, azimuth, distance, haze, y),
+      dress, beam, latticeTower, crest, inland, sunGap, fbm, noise, ridged, step, angle, DEG, THREE, mergeGeometries,
+    });
+  }
+
   iceland(layer, mask, seed) {
     const basalt = (h) => { const s = h / 34, f = s - Math.floor(s); return (Math.floor(s) + step(0.35, 0.95, f)) * 34; };
     this.range(layer, {
@@ -983,12 +1009,14 @@ export class Backdrop {
     this.weights = [...weights];
     if (region !== this.region) {
       this.region = region;
-      for (const name of Object.keys(SHOW)) if (BELONGS[region].test(name) && !this.layers[name]) this.build(name);
+      for (const name of Object.keys(SHOW)) if (BELONGS[region]?.test(name) && !this.layers[name]) this.build(name);
     }
 
     const k = jumped ? 1 : 1 - Math.exp(-dt * 2.2);
     for (const [name, layer] of Object.entries(this.layers)) {
-      const target = Math.min(1, SHOW[name](region, weights, wet));
+      // layers a destination asked for stay on; the built-in ones follow region and scenery
+      const target = layer.always !== undefined ? layer.always * (name === 'gulls' ? 1 - wet : 1)
+        : Math.min(1, SHOW[name](region, weights, wet));
       layer.fade += (target - layer.fade) * k;
       if (Math.abs(target - layer.fade) < 0.004) layer.fade = target;
       const swallowed = name !== 'petals' && murk > 0.99;

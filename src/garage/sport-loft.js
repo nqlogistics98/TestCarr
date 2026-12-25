@@ -295,7 +295,7 @@ export function greenhouse(parts, C) {
     return [mix(centre, side(t), v * v * v), v * t];
   };
   const front = screenMap(z0, ws, b0, [0.985, 0.45]);
-  both('glass', patch(C, front, linspace(0, 1, 16), linspace(0, 0.965, 14)), undefined, panes);
+  both('glass', patch(C, front, linspace(0, 1, 40), linspace(0, 0.965, 26)), undefined, panes);
   // header rail above the glass and A pillar edge
   both(pillarKey, patch(C, front, linspace(0, 1, 16), [0.965, 1]), pillarColor);
   // rear window
@@ -372,7 +372,7 @@ export function windscreen(parts, C, { frame = 'gloss', color = '#0a0b0d', radiu
     const t = mix(0.985, tTop, u);
     return [mix(mix(z0, ws, u), side(t), v * v * v), v * t];
   };
-  parts.both('glass', patch(C, map, linspace(0, 1, 16), linspace(0, 1, 14)));
+  parts.both('glass', patch(C, map, linspace(0, 1, 48), linspace(0, 1, 30)));
   const P = (u, v) => C.at(...map(u, v));
   const sidePts = linspace(0, 1, 14).map((u) => P(u, 1));
   const topPts = linspace(1, 0, 14).map((v) => P(1, v));

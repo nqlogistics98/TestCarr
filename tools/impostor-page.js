@@ -33,22 +33,26 @@ const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 white.needsUpdate = true;
 
 // Soft key from the upper front plus darkening with depth, so overlapping parts stay legible.
-function material(name, { depth = 0.35, floor = 0.55 } = {}) {
+function material(name, { depth = 0.35, floor = 0.55, flat: even = false } = {}) {
   const tx = name ? textures[name] : { map: white, alpha: null };
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     vertexColors: true,
-    uniforms: { map: { value: tx.map }, mask: { value: tx.alpha || white }, depth: { value: depth }, lo: { value: floor } },
+    uniforms: {
+      map: { value: tx.map }, mask: { value: tx.alpha || white }, depth: { value: depth }, lo: { value: floor },
+      // petals are thin and let light through, so they are photographed almost without shading
+      amb: { value: even ? 0.86 : 0.62 }, key: { value: even ? 0.18 : 0.5 },
+    },
     vertexShader: `varying vec2 vUv; varying vec3 vN, vC; varying float vZ;
       void main(){ vUv = uv; vC = color; vN = normalize(normal); vZ = position.z;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: `uniform sampler2D map, mask; uniform float depth, lo; varying vec2 vUv; varying vec3 vN, vC; varying float vZ;
+    fragmentShader: `uniform sampler2D map, mask; uniform float depth, lo, amb, key; varying vec2 vUv; varying vec3 vN, vC; varying float vZ;
       void main(){
         if (texture2D(mask, vUv).g < .5) discard;
         vec3 n = normalize(vN) * (vN.z < 0. ? -1. : 1.);
         float d = max(dot(n, normalize(vec3(-.35, .65, .7))), 0.);
         float ao = mix(lo, 1.08, smoothstep(-depth, depth, vZ));
-        gl_FragColor = vec4(texture2D(map, vUv).rgb * vC * (.62 + .5 * d) * ao, 1.);
+        gl_FragColor = vec4(texture2D(map, vUv).rgb * vC * (amb + key * d) * ao, 1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -296,25 +300,27 @@ function petal(len, width, inner, outer) {
 }
 const flat = (g, color) => paint(g.index ? g.toNonIndexed() : g, color);
 
+// A Somei Yoshino flower: five notched petals, almost white, blushing towards the heart, long
+// pale stamens with yellow tips, on a reddish calyx.
 function flower(out, at, facing, size) {
   const parts = [];
   const pale = rnd();
-  const inner = tint(0.955, 0.62, 0.66 + pale * 0.08), outer = tint(0.965, range(0.55, 0.8), 0.875 + pale * 0.08);
+  const inner = tint(0.958, 0.55, 0.80 + pale * 0.1), outer = tint(0.965, range(0.35, 0.7), 0.928 + pale * 0.055);
   const turn = range(0, 6.3);
   for (let i = 0; i < 5; i++) {
-    const g = petal(size * range(0.92, 1.05), size * range(0.82, 0.95), inner, outer);
-    g.rotateX(range(-0.08, 0.22));
+    const g = petal(size * range(0.92, 1.06), size * range(0.82, 0.96), inner, outer);
+    g.rotateX(range(-0.1, 0.26));
     g.translate(0, size * 0.1, 0);
-    g.rotateZ(turn + (i / 5) * Math.PI * 2 + range(-0.08, 0.08));
+    g.rotateZ(turn + (i / 5) * Math.PI * 2 + range(-0.09, 0.09));
     parts.push(g);
   }
-  parts.push(flat(new THREE.CircleGeometry(size * 0.17, 8).translate(0, 0, size * 0.09), tint(0.96, 0.55, 0.45)));
-  for (let i = 0; i < 15; i++) {
-    const a = range(0, 6.3), r = size * range(0.1, 0.48), h = size * range(0.3, 0.62);
+  parts.push(flat(new THREE.CircleGeometry(size * 0.19, 8).translate(0, 0, size * 0.09), tint(0.95, 0.6, range(0.48, 0.62))));
+  for (let i = 0; i < 13; i++) {
+    const a = range(0, 6.3), r = size * range(0.1, 0.46), h = size * range(0.3, 0.62);
     const end = V(Math.cos(a) * r, Math.sin(a) * r, h);
-    parts.push(flat(twig([V(0, 0, size * 0.08), end.clone().multiplyScalar(0.5).add(V(0, 0, size * 0.14)), end], size * 0.012, size * 0.01, tint(0.95, 0.4, 0.8), 3).g,
-      tint(0.95, 0.4, 0.8)));
-    parts.push(flat(new THREE.SphereGeometry(size * 0.034, 5, 4).translate(end.x, end.y, end.z), tint(0.12, 0.75, range(0.45, 0.66))));
+    parts.push(flat(twig([V(0, 0, size * 0.08), end.clone().multiplyScalar(0.5).add(V(0, 0, size * 0.14)), end], size * 0.012, size * 0.01, tint(0.95, 0.4, 0.82), 3).g,
+      tint(0.95, 0.35, 0.8)));
+    parts.push(flat(new THREE.SphereGeometry(size * 0.036, 5, 4).translate(end.x, end.y, end.z), tint(0.11, 0.7, range(0.45, 0.66))));
   }
   const g = mergeGeometries(parts);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), facing.clone().normalize()));
@@ -322,48 +328,71 @@ function flower(out, at, facing, size) {
   out.push(g);
 }
 function bud(out, at, dir, size) {
-  const g = new THREE.SphereGeometry(size * 0.3, 7, 6).scale(1, 1.55, 1).translate(0, size * 0.4, 0);
-  out.push(aim(flat(g, tint(0.95, range(0.55, 0.7), range(0.56, 0.7))), at, dir));
-  out.push(aim(flat(new THREE.ConeGeometry(size * 0.2, size * 0.34, 6).rotateX(Math.PI).translate(0, size * 0.1, 0), tint(0.98, 0.45, 0.3)), at, dir));
+  const g = new THREE.SphereGeometry(size * 0.3, 7, 6).scale(1, 1.6, 1).translate(0, size * 0.42, 0);
+  out.push(aim(flat(g, tint(0.952, range(0.5, 0.68), range(0.6, 0.76))), at, dir));
+  out.push(aim(flat(new THREE.ConeGeometry(size * 0.22, size * 0.4, 6).rotateX(Math.PI).translate(0, size * 0.1, 0), tint(0.99, 0.4, 0.3)), at, dir));
 }
 
-function blossomSpray(s, { clusters, leaves = 0 }) {
-  seed = s;
-  const wood = [], petals = [], greens = [];
-  const bark = () => tint(0.04, 0.18, 0.36);
-  const stalk = tint(0.24, 0.3, 0.34);
-  const main = twig([V(0, -1, 0), V(range(-0.12, 0.12), -0.4, 0), V(range(-0.18, 0.18), 0.12, 0), V(range(-0.1, 0.1), 0.68, 0)], 0.032, 0.008, bark());
-  wood.push(main.g);
-  const shoots = [main.curve];
-  for (let i = 0; i < 8; i++) {
-    const at = main.curve.getPointAt(0.12 + i * 0.1);
-    const end = at.clone().add(V((i % 2 ? 1 : -1) * range(0.35, 0.68), range(0, 0.42), range(-0.3, 0.3)));
-    const br = twig([at, at.clone().lerp(end, 0.55).add(V(0, range(-0.04, 0.12), 0)), end], 0.015, 0.005, bark(), 5);
-    wood.push(br.g);
-    shoots.push(br.curve);
+const CHERRY_WOOD = () => tint(0.03, 0.16, range(0.17, 0.23));
+// One flower bud of the previous year opening into an umbel: 3 to 6 flowers on long stalks.
+function umbel(wood, petals, at, away, { n, reach, size, buds = 0.1 }) {
+  for (let j = 0; j < n; j++) {
+    const dir = V(range(-1, 1), range(-1, 1), range(-0.35, 1)).normalize().addScaledVector(away, 0.55).normalize();
+    const end = at.clone().addScaledVector(dir, reach * range(0.65, 1.2));
+    wood.push(twig([at, at.clone().lerp(end, 0.6).add(V(0, reach * 0.12, 0)), end], size * 0.075, size * 0.055, tint(range(0.02, 0.2), 0.3, 0.33), 3).g);
+    const s = size * range(0.86, 1.14);
+    if (rnd() < buds) bud(petals, end, dir, s);
+    else flower(petals, end, dir.clone().multiplyScalar(0.8).add(V(range(-0.45, 0.45), range(-0.45, 0.45), range(0.3, 1.25))), s);
   }
-  for (let i = 0; i < clusters; i++) {
-    const curve = shoots[i % shoots.length];
-    const t = i < shoots.length ? 1 : range(0.2, 1);
-    const at = curve.getPointAt(t);
-    const n = 3 + Math.floor(rnd() * 4);
-    for (let j = 0; j < n; j++) {
-      const dir = V(range(-1, 1), range(-1, 1), range(-0.1, 1.1)).normalize();
-      const end = at.clone().addScaledVector(dir, range(0.06, 0.15));
-      wood.push(twig([at, at.clone().lerp(end, 0.6).add(V(0, 0.02, 0)), end], 0.0045, 0.0035, stalk, 3).g);
-      const size = range(0.072, 0.1);
-      if (rnd() < 0.11) bud(petals, end, dir, size);
-      else flower(petals, end, dir.clone().add(V(range(-0.5, 0.5), range(-0.5, 0.5), range(0.1, 1.2))), size);
+}
+const cherryLayers = (wood, petals) => [[wood, null, { depth: 0.3, floor: 0.75 }], [petals, null, { depth: 0.34, floor: 0.8, flat: true }]];
+
+// A blossoming twig as it grows on a Somei Yoshino: umbels sit close along the dark wood, with
+// a stretch of bare bark here and there, so the branch shows through.
+function cherryString(s, { nodes, side: sides = 1, size = 0.066, bare = [] }) {
+  seed = s;
+  const wood = [], petals = [];
+  const main = twig([V(0, -1, 0), V(range(-0.07, 0.07), -0.48, 0), V(range(-0.11, 0.11), 0.08, 0.02), V(range(-0.08, 0.08), 0.5, 0), V(range(-0.12, 0.12), 0.8, 0)],
+    0.026, 0.008, CHERRY_WOOD(), 6);
+  wood.push(main.g);
+  const shoots = [{ curve: main.curve, from: 0.07, count: nodes }];
+  for (let i = 0; i < sides; i++) {
+    const at = main.curve.getPointAt(0.22 + i * 0.27 + range(-0.05, 0.05));
+    const d = i % 2 ? 1 : -1;
+    const end = at.clone().add(V(d * range(0.12, 0.2), range(0.18, 0.32), range(-0.12, 0.12)));
+    const br = twig([at, at.clone().lerp(end, 0.5).add(V(d * 0.05, 0, 0)), end], 0.012, 0.005, CHERRY_WOOD(), 5);
+    wood.push(br.g);
+    shoots.push({ curve: br.curve, from: 0.3, count: 4 });
+  }
+  for (const { curve, from, count } of shoots) {
+    for (let i = 0; i <= count; i++) {
+      const t = Math.min(1, from + (i / count) * (1 - from) + range(-0.035, 0.035));
+      if (bare.some(([a, b]) => t > a && t < b)) continue;
+      const at = curve.getPointAt(Math.max(0, t));
+      const across = V((i % 2 ? 1 : -1) * range(0.4, 1), range(-0.35, 0.6), range(-0.3, 0.7));
+      // a short woody spur carries the cluster away from the twig
+      const spur = at.clone().addScaledVector(across.clone().normalize(), range(0.015, 0.06));
+      wood.push(twig([at, at.clone().lerp(spur, 0.5).add(V(0, 0.012, 0)), spur], 0.0065, 0.005, CHERRY_WOOD(), 4).g);
+      umbel(wood, petals, spur, across.normalize(), { n: 4 + Math.floor(rnd() * 3), reach: range(0.07, 0.12), size });
     }
   }
-  for (let i = 0; i < leaves; i++) {
-    const at = pick(shoots).getPointAt(range(0.3, 1));
-    greens.push(aim(blade(pick(ISLAND), { len: range(0.1, 0.19), color: jitter('#c9b27a', 0.2), fold: 0.3 }), at,
-      V(range(-1, 1), range(-0.4, 1), range(-0.3, 0.3)), range(-1, 1)));
+  return cherryLayers(wood, petals);
+}
+
+// A rounded tuft of blossom seen end on, for the tips of twigs and the rim of the crown.
+function cherryTuft(s, { umbels, size = 0.12, spread = 0.5 }) {
+  seed = s;
+  const wood = [], petals = [];
+  const main = twig([V(0, -1, 0), V(range(-0.08, 0.08), -0.55, 0), V(0, -0.1, 0)], 0.028, 0.014, CHERRY_WOOD(), 5);
+  wood.push(main.g);
+  for (let i = 0; i < umbels; i++) {
+    const a = i * 2.39996 + range(-0.4, 0.4), r = spread * Math.sqrt((i + 0.5) / umbels);
+    const at = V(Math.cos(a) * r, Math.sin(a) * r * 0.92 + 0.04, range(-0.18, 0.2));
+    const from = main.curve.getPointAt(range(0.6, 1));
+    wood.push(twig([from, from.clone().lerp(at, 0.55).add(V(0, 0.04, 0)), at], 0.011, 0.006, CHERRY_WOOD(), 4).g);
+    umbel(wood, petals, at, V(Math.cos(a), Math.sin(a), 0.3).normalize(), { n: 3 + Math.floor(rnd() * 3), reach: range(0.13, 0.22), size });
   }
-  const g = [[wood, null], [petals, null, { floor: 0.78 }]];
-  if (greens.length) g.push([greens, 'island']);
-  return g;
+  return cherryLayers(wood, petals);
 }
 
 // Cypress foliage: tight upright sprigs packed into a narrow, ragged column.
@@ -545,8 +574,11 @@ const CELLS = {
   broad_b: () => leafSpray(41, { leaves: 340, boxes: SEARSIA, size: 0.165, color: '#dce8cc', tex: 'searsia' }),
   airy: () => frondSpray(13),
   olive: () => leafSpray(23, { leaves: 430, boxes: ISLAND, size: 0.15, color: '#c4d4cc', tex: 'island', gaps: 0.1 }),
-  blossom_a: () => blossomSpray(17, { clusters: 92 }),
-  blossom_b: () => blossomSpray(59, { clusters: 70, leaves: 34 }),
+  cherry_a: () => cherryString(17, { nodes: 20, side: 1 }),
+  cherry_b: () => cherryString(59, { nodes: 17, side: 2, bare: [[0.3, 0.4]] }),
+  cherry_c: () => cherryString(83, { nodes: 13, side: 2, bare: [[0.18, 0.32], [0.6, 0.68]] }),
+  cherry_t: () => cherryTuft(101, { umbels: 17 }),
+  cherry_u: () => cherryTuft(131, { umbels: 11, size: 0.12, spread: 0.55 }),
   cypress: () => cypressSpray(31),
   bush: () => leafSpray(77, { leaves: 420, boxes: SEARSIA, size: 0.17, color: '#e4eccc', tex: 'searsia', spread: 0.95 }),
   palm: () => palmFrond(19, false),
