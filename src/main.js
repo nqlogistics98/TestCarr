@@ -17,6 +17,7 @@ import { createChooser, turntablePreview } from './chooser.js';
 import { CineCamera, SHOT, SHOT_NAMES } from './camera.js';
 import { Radio, STATIONS } from './audio.js';
 import { Weather, WEATHERS } from './weather.js';
+import { primeScans } from './scans.js';
 import { Effects } from './effects.js';
 import { wind } from './vegetation.js';
 import { Traffic } from './traffic.js';
@@ -39,6 +40,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, // the composer's o
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// Asking a program for its log stalls the frame until it has linked. Only tests need the answer.
+renderer.debug.checkShaderErrors = navigator.webdriver || new URLSearchParams(location.search).has('debug');
 document.body.appendChild(renderer.domElement);
 
 const white = new THREE.Color('#ffffff'), airTint = new THREE.Color();
@@ -49,14 +52,6 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
 const skyMesh = makeSky();
 const ocean = makeOcean();
 scene.add(skyMesh, ocean.mesh);
-// the four first regions have real shores (surf, wet sand); destinations keep the open sheet of sea
-let water = null;
-try {
-  water = createWater({ sky: skyForWater });
-  scene.add(water.group);
-} catch (e) {
-  console.warn('shore water unavailable', e);
-}
 const waterSun = new THREE.Color();
 const sunLight = new THREE.DirectionalLight();
 const hemi = new THREE.HemisphereLight();
@@ -70,7 +65,20 @@ sunLight.shadow.normalBias = 0.04;
 // street lamps, lit windows, lanterns, traffic headlights, wet reflections, glare and city glow
 const lighting = new Lighting(scene);
 lighting.patchWater(ocean.mesh.material);
-water?.group.traverse((o) => { if (o.material) lighting.patchWater(o.material); });
+// the four first regions have real shores (surf, wet sand); destinations keep the open sheet of sea,
+// so the shore is only made when one of those four is first driven
+let water = null, shoreless = false;
+function makeShore() {
+  if (water || shoreless) return;
+  try {
+    water = createWater({ sky: skyForWater });
+    scene.add(water.group);
+    water.group.traverse((o) => { if (o.material) lighting.patchWater(o.material); });
+  } catch (e) {
+    shoreless = true;
+    console.warn('shore water unavailable', e);
+  }
+}
 const world = new World(scene, assets, lighting);
 const backdrop = new Backdrop(scene, assets);
 const hero = makeCar('#8e0f18', { lights: true });
@@ -110,11 +118,12 @@ try {
   console.warn('people unavailable', e);
 }
 let crowd = 0; // the latest destination wins while its faces load
+let crowdReady = null;
 function peopleFor(route) {
   if (!people) return;
   const turn = ++crowd;
   people.visible = false;
-  people.setPlace(route.builtin ? null : route)
+  crowdReady = people.setPlace(route.builtin ? null : route)
     .then(() => { if (turn === crowd) people.visible = true; })
     .catch((e) => console.warn('people', e));
 }
@@ -321,7 +330,10 @@ const journey = createJourney({
     if (!def.builtin) people?.prepare(def).catch((e) => console.warn('people', e)); // faces load during the flight
     return host.load(def);
   },
-  apply: (route) => host.apply(route),
+  apply: (route) => {
+    if (route.builtin) makeShore();
+    host.apply(route);
+  },
   arrive,
   build: () => {
     world.update(s, origin, 1);
@@ -329,7 +341,15 @@ const journey = createJourney({
     host.update({ s, origin, dt: 0, t, camera, night: sky.night, wet: weather.state.wet, weather: weather.state });
     return world.full(s);
   },
-  warm: () => { lighting.prepare(); return warmUp(renderer, scene, camera); },
+  warm: async () => {
+    lighting.prepare();
+    // The crowd's and the plants' large atlases must be on the graphics card before they are first seen
+    // on the move. Behind the world map that is waited for (not long); at start-up they go up while the
+    // start screen is still there, without holding it back.
+    const large = Promise.all([crowdReady, primeScans(renderer)]).catch((e) => console.warn('atlases', e));
+    if (document.body.classList.contains('started')) await Promise.race([large, new Promise((done) => setTimeout(done, 2500))]);
+    return warmUp(renderer, scene, camera);
+  },
   vehicle: () => ride.entry,
   openChooser: () => chooser?.open('places'),
   discard: host.discard,
@@ -435,8 +455,9 @@ const KEYS = { c: 'cam', t: 'time', m: 'music', s: 'mute', r: 'rain', v: 'speed'
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
   const key = e.key.toLowerCase(), a = KEYS[key], started = document.body.classList.contains('started');
-  if (key === 'b') openPlaces();
-  if (key === 'x') chooser?.open('vehicles');
+  // focus moves into the chooser during this keydown: without preventDefault the letter lands in its search box
+  if (key === 'b') { e.preventDefault(); openPlaces(); }
+  if (key === 'x') { e.preventDefault(); chooser?.open('vehicles'); }
   if (key === 'n' && started && journey.next) journey.goTo(journey.next.id);
   if (a && started) act(a);
 });
@@ -604,7 +625,8 @@ function frame(now) {
 
   if (chooser?.isOpen || !going.render) perf.hold(1); // the turntable and the map are not the drive's load
   if (!going.render) return; // the world map covers everything
-  ride.car?.reflect(renderer, scene, quality.level >= 2);
+  // live reflections of the scenery on the best two tiers, renewed less often on the lower of them
+  ride.car?.reflect(renderer, scene, quality.level >= 2, quality.level >= 3 ? 2 : 3);
   composer.render();
   perf.frameEnd();
 }

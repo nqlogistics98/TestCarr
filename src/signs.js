@@ -220,7 +220,7 @@ const DRESS = {
     // the house name goes on the first balcony, under the flower boxes
     const id = x.chance(0.5) ? x.next('chalet') : null;
     if (id) x.shop(p, id, 2.4, 0.48, 0, 2.86, 4.5 + 1.155, false);
-    if (id === 'eu_auberge' || (!id && x.chance(0.25))) x.add(x.hanging('eu_h_auberge'), p, (CHALET_W[v] / 3) * 0.22 + 0.22, 2.56, 4.5);
+    if (id === 'ch_gasthof' || (!id && x.chance(0.25))) x.add(x.hanging('ch_h_gasthof'), p, (CHALET_W[v] / 3) * 0.22 + 0.22, 2.56, 4.5);
   },
 
   jp(x, p, v) {
@@ -248,17 +248,19 @@ const DRESS = {
 };
 
 /* ================================================= roadside ================================================= */
-// one entry per 80 m of road, repeated; an entry is a list of plates, or a word for something bigger
+// one entry per 80 m of road, repeated; an entry is a list of plates, or a word for something bigger.
+// No advertising boards on the French coast and hill roads or in open Iceland: they are banned or very rare there.
 const ROADSIDE = {
   usa: {
     coast: [['us_sp35'], null, ['us_welcome'], 'billboard', ['us_w_ped'], ['us_g_ocean'], 'pylon', ['us_route'], 'billboard', ['us_g_downtown'], null, ['us_mile']],
-    city: [['us_sp25'], 'street', ['us_nopark'], ['us_g_downtown'], 'street', ['us_oneway'], 'poster', 'street', ['us_w_ped'], 'poster'],
+    city: [['us_sp25'], 'street', ['us_nopark'], ['us_g_nyc'], 'street', ['us_oneway'], 'poster', 'street', ['us_w_ped'], 'poster'],
     hills: [['us_sp55'], ['us_w_rocks'], 'billboard', ['us_g_exit'], ['us_w_curve'], ['us_g_overlook'], ['us_w_deer'], 'pylon', ['us_g_mesa'], ['us_mile'], 'billboard', ['us_route']],
   },
   europe: {
-    coast: [['eu_sp70'], ['eu_d_nice', 'eu_d_cannes', 'eu_d_antibes'], null, ['eu_village'], ['eu_sp50', 'eu_rappel'], 'billboard', ['eu_cross'], ['eu_village_end'], ['eu_noover'], null],
+    coast: [['eu_sp70'], ['eu_d_nice', 'eu_d_cannes', 'eu_d_antibes'], null, ['eu_village'], ['eu_sp50', 'eu_rappel'], null, ['eu_cross'], ['eu_village_end'], ['eu_noover'], null],
     city: [['eu_sp30'], 'street', ['eu_d_centre', 'eu_d_toutes'], 'poster', ['eu_cross'], 'street', ['eu_park'], 'poster', ['eu_d_paris', 'eu_d_centre'], ['eu_sp50']],
-    hills: [['eu_sp70'], ['eu_w_deer'], ['eu_d_chamonix', 'eu_d_col', 'eu_d_lac'], ['eu_w_bends'], null, 'billboard', ['eu_w_rocks'], ['eu_noover'], ['eu_village'], ['eu_village_end']],
+    // (the hill country is the Swiss scene, so its boards are Swiss)
+    hills: [['eu_sp70'], ['eu_w_deer'], ['ch_d_interlaken', 'ch_d_grindelwald', 'ch_d_schlucht'], ['eu_w_bends'], null, null, ['eu_w_rocks'], ['eu_noover'], ['ch_village'], ['ch_village_end']],
   },
   japan: {
     coast: [['jp_sp40'], 'gantry:jp_g_coast', null, ['jp_route134'], 'billboard', ['jp_w_curve', 'jp_c_rocks'], ['jp_city'], ['jp_nopark'], null, ['jp_sp50']],
@@ -266,9 +268,9 @@ const ROADSIDE = {
     hills: [['jp_sp40'], ['jp_w_deer', 'jp_c_animal'], null, ['jp_route138'], ['jp_w_rocks', 'jp_c_rocks'], 'gantry:jp_g_mount', ['jp_city2'], ['jp_w_curve'], 'billboard', ['jp_sp30']],
   },
   iceland: {
-    coast: [['is_sp90'], ['is_d_south'], null, ['is_w_bridge', 'is_c_bridge'], ['is_sight2'], null, ['is_w_sheep'], 'map', ['is_w_gravel', 'is_c_gravel'], null],
+    coast: [['is_sp90'], ['is_d_south'], null, ['is_w_bridge', 'is_c_bridge'], ['is_sight2'], null, ['is_w_sheep'], null, ['is_w_gravel', 'is_c_gravel'], null],
     city: [['is_sp30'], 'street', ['is_d_city'], 'poster', ['is_town2'], 'street', ['is_sp50'], 'poster'],
-    hills: [['is_sp90'], ['is_w_sheep'], ['is_d_high'], null, ['is_w_deer'], ['is_sight'], ['is_w_crest', 'is_c_crest'], null, ['is_town'], ['is_w_gravel', 'is_c_gravel'], 'map'],
+    hills: [['is_sp90'], ['is_w_sheep'], ['is_d_high'], null, ['is_w_deer'], ['is_sight'], ['is_w_crest', 'is_c_crest'], null, ['is_town'], ['is_w_gravel', 'is_c_gravel'], null],
   },
 };
 
@@ -310,9 +312,6 @@ function roadside(x) {
   } else if (entry === 'pylon') {
     const side = biome === 'coast' ? 1 : mod(k, 2) ? 1 : -1;
     x.put(x.pylon(x.next('pylon')), s + 6, side * 12.8, heading(s) - side * 0.5);
-  } else if (entry === 'map') {
-    const side = mod(k, 2) ? 1 : -1;
-    x.put(x.billboard('is_b_map', 2.8, 0.95), s, side * 10.6, heading(s) - side * 0.35);
   } else put(entry, s, player, 0);
 
   // the other carriageway has its own, seen from behind by the player
@@ -375,9 +374,9 @@ export function initSigns() {
 
     // [ids, how many one chunk usually takes]
     const decks = {
-      fascia: [C.FASCIA[region].map((q) => q.id).filter((id) => id !== 'jp_konbini' && !TAVERN.includes(id)), 11],
+      fascia: [C.FASCIA[region].map((q) => q.id).filter((id) => id !== 'jp_konbini' && !TAVERN.includes(id) && !id.startsWith('ch_')), 11],
       tavern: [TAVERN, 1],
-      chalet: [['eu_auberge', 'eu_fournil', 'eu_ski', 'eu_fromagerie', 'eu_caves'], 1],
+      chalet: [['ch_gasthof', 'ch_baeckerei', 'ch_sport', 'ch_kaeserei', 'ch_weinstube'], 1],
       vertical: [C.VERTICAL[region].map((q) => q.id), 3],
       poster: [C.POSTER[region].map((q) => q.id), 3],
       billboard: [C.BILLBOARD[region].map((q) => q.id).filter((id) => id !== 'is_b_map'), 1],

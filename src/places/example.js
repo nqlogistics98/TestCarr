@@ -332,7 +332,18 @@ function coveredBridge(b, sign) {
   }
   for (const z of [-L / 2 + 0.7, -2.7, 2.7, L / 2 - 0.7]) b.box(-W / 2 - 0.15, -4, z - 0.45, W / 2 + 0.15, -0.5, z + 0.45, 'stone#8f877a');
   b.at(-W / 2 - 0.12, 0, 0, -Math.PI / 2, () => b.sign(sign, 0, hump(0) + 2.3, 0, { width: 1.8, back: true, edge: 'wood#3a2414' }));
-  for (const z of [-L / 2 - 0.5, L / 2 + 0.5]) b.box(-W / 2 - 0.3, -2, z - 0.5, W / 2 + 0.3, 0.12, z + 0.5, 'stone#9a9284');
+  for (const z of [-L / 2 - 0.5, L / 2 + 0.5]) b.box(-W / 2 - 0.3, -4.5, z - 0.5, W / 2 + 0.3, 0.12, z + 0.5, 'stone#9a9284');
+}
+// the stone-lined canal it spans: a narrow quay behind the pavement and a wall up each bank (x = away
+// from the road). Kept low and narrow so that the water shows under the bridge from the driver's seat.
+function canalWalls(b) {
+  const Z = 7.5, far = 32;
+  b.box(0, -3.2, -Z, 0.8, 0.12, Z, 'stone#8f877a');
+  for (const s of [-1, 1]) {
+    b.box(0, -3.2, s * Z - 0.45, far, 0.1, s * Z + 0.45, 'stone#8f877a');
+    b.box(0, 0.1, s * Z - 0.52, far, 0.22, s * Z + 0.52, 'stone#a49c8c');
+  }
+  for (let z = -Z + 1.6; z < Z - 0.5; z += 2.36) b.box(0.52, 0.1, z - 0.1, 0.74, 0.55, z + 0.1, 'stone#a49c8c');
 }
 // three-arched gate of a Chinese assembly hall (Hội quán Phúc Kiến)
 function assemblyGate(b, sign) {
@@ -647,9 +658,10 @@ function init(assets, kit) {
     chuacau(f) {
       // over the canal, long side to the road
       f.put('vn1_chuacau', CANAL, f.half + 9, { y: f.roadY(CANAL) + 0.1, rot: f.heading(CANAL), scale: 1.2 });
+      f.put('vn1_canal', CANAL, f.half + 2.65, { y: f.roadY(CANAL), rot: f.heading(CANAL) });
       const water = f.own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
-      const pond = f.add(new THREE.Mesh(water, kit.water('#4d5c3a')), CANAL, f.half + 30, { y: f.level + 0.04 });
-      pond.scale.set(54, 1, 13);
+      const pond = f.add(new THREE.Mesh(water, kit.water('#4d5c3a')), CANAL, f.half + 96.2, { y: f.roadY(CANAL) - 0.75 });
+      pond.scale.set(185.6, 1, 16);
       for (const ds of [-9, 9]) f.put('vn1_bouga', CANAL + ds, f.half + 7, { face: 'road', y: f.roadY(CANAL) + 1.5 });
       const base = (s) => f.roadY(s) - 0.05;
       // (the stalls stand beyond the bridge, so it is in plain view on the way in)
@@ -737,6 +749,7 @@ function init(assets, kit) {
   make('gate', (b) => stoneGate(b, gateSign));
   make('hall', ancestralHall);
   make('chuacau', (b) => coveredBridge(b, bridgeSign));
+  make('canal', canalWalls);
   make('assembly', (b) => assemblyGate(b, hallSign));
 
   return {
@@ -833,9 +846,10 @@ export const PLACES = [{
         ],
       },
       {
-        at: 2450, id: 'oldtown', name: 'Đường Phan Chu Trinh, rìa phố cổ', ground: TOWN, pavement: 2.6,
-        // the little canal under Chùa Cầu
-        terrain: (s, d, ry, level) => (d > 0 && Math.abs(s - CANAL) < 9 && d > 7 ? level - 1.4 : street(s, Math.abs(d), ry, level, Math.sign(d))),
+        at: 2450, id: 'oldtown', name: 'Đường Phan Chu Trinh, rìa phố cổ', ground: TOWN, pavement: 2.6, verge: 0,
+        // the little canal under Chùa Cầu. The engine holds the ground near the road level and eases into
+        // the profile over 7 m, so ask for a much deeper bed to get a steep bank just behind the pavement.
+        terrain: (s, d, ry, level) => (d > 7 && Math.abs(s - CANAL) < 7 ? level - 16 : street(s, Math.abs(d), ry, level, Math.sign(d))),
         plants: [
           { kind: 'vn1_areca', per100: 2, d: [24, 46], scale: [0.9, 1.2] },
           { kind: 'broad', per100: 5, d: [26, 60], h: [6, 9] },

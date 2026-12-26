@@ -1088,7 +1088,7 @@ export class StreetProps {
           b.box(f, 0, 0.7, -0.01, 0.92, 0.9, 0.05, 'red');
           b.box(f, 0, 1.7, -0.06, 1.16, 0.07, 0.24, 'red', {}, 0.02);
           b.model(models.lifebuoy, f, 0, 0.74, -0.14);
-        } else if (r < 0.74) b.model(models.picnic, place(s, -10.2, Math.PI / 2, surfaceY(s, -10.2) + 0.02), 0, 0, 0, { scale: 0.8 });
+        } else if (r < 0.74) b.model(models.picnic, place(s, -11.5, Math.PI / 2, surfaceY(s, -11.5) + 0.02), 0, 0, 0, { scale: 0.7 }); // between walkers and rail
       }
       // road signs on the landward side
       const s = s0 + 30;

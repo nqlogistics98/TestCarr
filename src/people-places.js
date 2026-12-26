@@ -638,7 +638,7 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
         const back = half + pave + 0.35;        // the gap between pavement and building line
         sides.forEach((side, i) => {
           if (acts.taichi && i === 0 && chance(0.3)) this.taichi(side);
-          if (p.stools && (acts.eat || acts.sell) && chance(0.45)) this.stools(side, this.rnd() < 0.3 ? back : front - 0.25);
+          if (p.stools && (acts.eat || acts.sell) && chance(0.45)) this.stools(side, this.rnd() < 0.3 ? back : Math.max(front - 0.25, half + 1)); // never on the kerb
           // tea houses of North Africa and the Gulf are smaller and fewer than a European terrace
           if (p.cafe && acts.eat && chance(p.stools ? 0.2 : p.region === 'mea' ? 0.22 : 0.4)) this.terrace(side, front - 0.2, { tables: p.region === 'mea' ? 3 : 4 });
           if (acts.sell && chance(0.3)) {

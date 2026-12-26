@@ -240,13 +240,15 @@ function woody(kit, leafMat, fn) {
 }
 
 // ragged rock: a displaced ball, flattened underneath, green on its ledges if asked
-function crag(soup, rnd, x, y, z, rx, ry, rz, tint = '#b4a48a', { veg = 0, detail = 5, rough = 0.34 } = {}) {
+function crag(soup, rnd, x, y, z, rx, ry, rz, tint = '#b4a48a', { veg = 0, detail = 5, rough = 0.34, facet = 0.35, mottle = 0, cuts = 0 } = {}) {
   const geo = new THREE.IcosahedronGeometry(1, detail);
   const p = geo.attributes.position, seed = rnd() * 50, v = V(), c = col(tint);
   const pts = [];
+  const planes = Array.from({ length: cuts }, () => ({ n: V(rnd() - 0.5, rnd() * 0.8 - 0.25, rnd() - 0.5).normalize(), at: 0.55 + rnd() * 0.25 }));
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     const n = fbm(v.x * 1.7 + seed, v.y * 2.6 + v.z * 1.7, 3), m = fbm(v.z * 4.2 + seed * 2, v.x * 4.2 + v.y * 3, 2);
+    for (const q of planes) { const over = v.dot(q.n) - q.at; if (over > 0) v.addScaledVector(q.n, -over); } // broken faces
     // squared off like broken limestone
     const k = 1 + n * rough * 1.6 + m * rough * 0.7;
     const sq = (t) => Math.sign(t) * Math.pow(Math.abs(t), 0.8);
@@ -263,12 +265,44 @@ function crag(soup, rnd, x, y, z, rx, ry, rz, tint = '#b4a48a', { veg = 0, detai
     const n = faces[i / 3];
     for (let k = 0; k < 3; k++) {
       // half way between a faceted and a smooth surface: broken rock, not folded paper
-      const m = sum.get(key(pts[i + k])).clone().normalize().multiplyScalar(0.65).addScaledVector(n, 0.35).normalize();
+      const m = sum.get(key(pts[i + k])).clone().normalize().multiplyScalar(1 - facet).addScaledVector(n, facet).normalize();
       const g = veg ? clamp01(veg * (0.35 + m.y * 0.9 + 0.5 * noise(pts[i + k].x * 0.4 + seed, pts[i + k].z * 0.4))) : 0;
-      soup.vert(pts[i + k], m, 0, 0, c, g);
+      let tone = c;
+      if (mottle) { // darker weathering in patches and along the beds
+        const q = pts[i + k], patch = fbm(q.x * 1.3 + seed, q.z * 1.3 + q.y * 1.7, 3), bed = Math.abs(((q.y * 2.3 + patch * 1.6) % 1 + 1) % 1 - 0.5);
+        tone = c.clone().multiplyScalar(1 - mottle * clamp01(0.45 - patch * 1.4) - (bed < 0.09 ? mottle * 0.7 : 0));
+      }
+      soup.vert(pts[i + k], m, 0, 0, tone, g);
     }
   }
   geo.dispose();
+}
+
+// one block of pale karst in the kit's grained rock: pitted, a few broken faces, lichen and dust on top
+function limestone(b, rnd, x, y, z, rx, ry, rz, detail = 3) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, k = rnd() * 90, v = V();
+  const cut = [0, 1, 2].map(() => ({ n: V(rnd() - 0.5, rnd() * 0.7 - 0.2, rnd() - 0.5).normalize(), at: 0.66 + rnd() * 0.22 }));
+  const pts = [];
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    v.multiplyScalar(1 + 0.5 * fbm(v.x * 1.8 + k, v.y * 1.8 + v.z * 1.3) + 0.32 * fbm(v.z * 4.6 + k, v.x * 4.1 - v.y * 3.3));
+    for (const c of cut) { const over = v.dot(c.n) - c.at; if (over > 0) v.addScaledVector(c.n, -over); }
+    v.y = Math.max(v.y, -0.45);
+    pts.push(V(x + v.x * rx, y + v.y * ry, z + v.z * rz));
+  }
+  const n = V(), e = V(), round = new Map(), key = (q) => `${q.x.toFixed(3)},${q.y.toFixed(3)},${q.z.toFixed(3)}`, faces = [];
+  for (let i = 0; i < pts.length; i += 3) {
+    faces.push(n.subVectors(pts[i + 1], pts[i]).cross(e.subVectors(pts[i + 2], pts[i])).clone());
+    for (let j = 0; j < 3; j++) { const q = key(pts[i + j]); if (!round.has(q)) round.set(q, V()); round.get(q).add(faces[i / 3]); }
+  }
+  for (let i = 0; i < pts.length; i += 3) {
+    const face = faces[i / 3].normalize(), mid = V().add(pts[i]).add(pts[i + 1]).add(pts[i + 2]).divideScalar(3);
+    const normals = [0, 1, 2].map((j) => round.get(key(pts[i + j])).clone().normalize().multiplyScalar(0.65).addScaledVector(face, 0.35).normalize());
+    const patch = fbm(mid.x * 2.1 + k, mid.z * 2.1 + mid.y * 1.4);
+    const tone = face.y > 0.7 && patch > 0.22 ? '#a9a47e' : patch > 0.12 ? '#e2ddcc' : patch < -0.14 ? '#b0aa98' : '#ccc6b4';
+    b.tri(pts[i], pts[i + 1], pts[i + 2], `rock${tone}`, null, normals);
+  }
+  g.dispose();
 }
 
 /* ============================ parts shared by the destinations ============================ */
@@ -473,12 +507,24 @@ function house(b, rnd, {
   b.beam(V(x1 - 0.18, 0.2, zf + 0.09), V(x1 - 0.18, H, zf + 0.09), 0.09, 'metal#8a8478');
 }
 // the same house seen from far away: walls, roof, painted windows
-function farHouse(b, rnd, { w = 7, d = 7, floors = 2, fh = 3, wall = tintWall(), roof = 'tile', roofMat = 'tile#c9754a', win = 'window', base = 4 } = {}) {
+function farHouse(b, rnd, { w = 7, d = 7, floors = 2, fh = 3, wall = tintWall(), roof = 'tile', roofMat = 'tile#c9754a', win = 'window', base = 4, trim = null } = {}) {
   const H = floors * fh;
   b.box(-w / 2, -base, -d / 2, w / 2, H, d / 2, wall, { top: roof === 'flat' });
+  if (trim) { // white stone surrounds, a socle, a cornice and the thin iron balconies of a town front
+    const bays = Math.max(2, Math.round(w / 2.4)), bw = w / bays, z = d / 2;
+    const panel = (x0, y0, x1, y1, out, m) => b.quad(V(x0, y0, z + out), V(x1, y0, z + out), V(x1, y1, z + out), V(x0, y1, z + out), m);
+    panel(-w / 2, -0.5, w / 2, 1.0, 0.04, 'stone#b9ad98');
+    b.box(-w / 2 - 0.12, H - 0.22, z - 0.05, w / 2 + 0.12, H + 0.06, z + 0.18, trim);
+    for (let j = 0; j < floors; j++) for (let i = 0; i < bays; i++) {
+      const x = -w / 2 + (i + 0.5) * bw, door = j === 0 && i === (rnd() * bays | 0), y = j * fh + (door ? 0.05 : 0.95), h = door ? 2.3 : 1.45;
+      panel(x - 0.56, y - 0.12, x + 0.56, y + h + 0.14, 0.035, trim);
+      panel(x - 0.42, y, x + 0.42, y + h, 0.065, door ? 'door#5a4230' : win);
+      if (j > 0 && (i + j) % 3 !== 0) { panel(x - 0.66, y - 0.14, x + 0.66, y - 0.04, 0.2, 'metal#33363a'); panel(x - 0.66, y + 0.5, x + 0.66, y + 0.56, 0.2, 'metal#33363a'); for (const k of [-0.6, -0.2, 0.2, 0.6]) panel(x + k - 0.02, y - 0.04, x + k + 0.02, y + 0.5, 0.2, 'metal#33363a'); }
+    }
+  }
   for (let j = 0; j < floors; j++) for (let i = 0; i < 2; i++) {
     const x = -w / 4 + (i * w) / 2, y = j * fh + 0.9;
-    b.quad(V(x - 0.55, y, d / 2 + 0.03), V(x + 0.55, y, d / 2 + 0.03), V(x + 0.55, y + 1.45, d / 2 + 0.03), V(x - 0.55, y + 1.45, d / 2 + 0.03), win);
+    if (!trim) b.quad(V(x - 0.55, y, d / 2 + 0.03), V(x + 0.55, y, d / 2 + 0.03), V(x + 0.55, y + 1.45, d / 2 + 0.03), V(x - 0.55, y + 1.45, d / 2 + 0.03), win);
     b.quad(V(w / 2 + 0.03, y, x * 0.7 + 0.5), V(w / 2 + 0.03, y, x * 0.7 - 0.5), V(w / 2 + 0.03, y + 1.3, x * 0.7 - 0.5), V(w / 2 + 0.03, y + 1.3, x * 0.7 + 0.5), win);
     b.quad(V(-w / 2 - 0.03, y, x * 0.7 - 0.5), V(-w / 2 - 0.03, y, x * 0.7 + 0.5), V(-w / 2 - 0.03, y + 1.3, x * 0.7 + 0.5), V(-w / 2 - 0.03, y + 1.3, x * 0.7 - 0.5), win);
   }
@@ -3524,7 +3570,7 @@ function lxInit(assets, kit) {
     if (i < 2) for (const x of [-2.2, 2.2]) bistro(b, x, 5.0, { cloth: i ? '#c83a30' : '#2a5a9a', chair: 'metal#c8ccd0' });
     else { for (const x of [-2.4, 2.4]) { pot(b, x, 4.2, { r: 0.3, h: 0.5, mat: 'mosaic#3a6ab0' }); mass(s, rnd, { x, y: 0.95, z: 4.2, rx: 0.38, ry: 0.4, rz: 0.38, n: 9, size: 0.45, cell: LEAF.flower, colours: ['#e8385a'] }); } }
   }));
-  for (let v = 0; v < 3; v++) T.make(`far${v}`, (b) => farHouse(b, kit.rng(120 + v), { w: [8, 11, 9][v], d: 8, floors: [3, 4, 3][v], fh: 2.9, wall: tintWall(), roof: 'tile', roofMat: LX_ROOF }));
+  for (let v = 0; v < 3; v++) T.make(`far${v}`, (b) => farHouse(b, kit.rng(120 + v), { w: [8, 11, 9][v], d: 8, floors: [3, 4, 3][v], fh: 2.9, wall: tintWall(), roof: 'tile', roofMat: LX_ROOF, trim: 'stone#f2eee2' }));
   T.green('kiosk', (b, s) => {
     b.cyl(0, -0.2, 0, 1.5, 1.5, 1.35, 'paint#2a5a44', { seg: 8 });
     b.cyl(0, 1.15, 0, 1.38, 1.38, 1.3, 'shop', { seg: 8, cap: false });
@@ -3625,9 +3671,16 @@ function lxInit(assets, kit) {
       const id = f.segmentAt(s).id;
       if (id !== 'belem' && id !== 'ponte' && id !== 'baixa') return;
       for (let row = 0; row < 9; row++) {
-        const d = -(half + 38 + row * 14 + hash(i * 3.3 + row) * 5), q = s + (row % 2) * 5;
-        if (hash(i * 7.1 + row * 2.3) < (id === 'ponte' ? 0.42 : 0.7) && f.free(q, d, 5)) f.put(`lx_far${Math.abs(i + row) % 3}`, q, d, { face: 'road', color: LX_PASTEL[(hash(i + row * 5.7) * LX_PASTEL.length) | 0], rot: (hash(i * row + 1) - 0.5) * 0.4, sink: 0.5 });
+        const d = -(half + 38 + row * 14 + hash(i * 3.3 + row) * 7), q = s + (row % 2) * 5 + (hash(i * 4.9 + row) - 0.5) * 4;
+        if (hash(i * 7.1 + row * 2.3) < (id === 'ponte' ? 0.42 : 0.7) && f.free(q, d, 5)) f.put(`lx_far${Math.abs(i + row) % 3}`, q, d, { face: 'road', color: LX_PASTEL[(hash(i + row * 5.7) * LX_PASTEL.length) | 0], rot: (hash(i * row + 1) - 0.5) * 0.4, sink: 0.5, scale: [1, 0.78 + hash(i * 2.9 + row * 7.7) * 0.42, 1] });
       }
+    });
+    // the Baixa: an unbroken Pombaline frontage beside the road, open where the river square is
+    grid(f, 7.2, 6, (s, i) => {
+      const seg = f.segmentAt(s);
+      if (seg.id !== 'baixa') return;
+      const d = -(half + seg.pavement + 9), v = (hash(i * 4.1) * 5) | 0, W = [6.4, 7.2, 6, 7.6, 6.8][v];
+      if (f.free(s, d, 4)) f.put(`lx_h${v}`, s, d, { face: 'road', y: f.roadY(s) - 0.15, scale: [7.25 / W, 0.96 + hash(i * 6.3) * 0.1, 1] });
     });
     grid(f, 6.9, 2, (s, i) => {
       const seg = f.segmentAt(s);
@@ -3760,6 +3813,8 @@ function lxInit(assets, kit) {
 }
 
 const LX_QUAY = { pave: ['paving', [1.2, 1.14, 1.02]], verge: ['paving', [1.15, 1.08, 0.94]], land: ['paving', [1.05, 0.98, 0.84]], shore: ['rock', [0.8, 0.75, 0.66]] };
+// Belém and Alcântara: lawns between the riverside road and the houses, not one bare forecourt
+const LX_PARK = { ...LX_QUAY, at: (s, d) => (d < -10 && d > -36 ? ['meadow', [0.86, 1.02, 0.62]] : null) };
 const LX_STREET = { pave: ['paving', [1.18, 1.12, 1.0]], verge: ['paving', [1.1, 1.02, 0.88]], land: ['paving', [0.95, 0.86, 0.72]] };
 
 const LISBOA = {
@@ -3806,9 +3861,9 @@ const LISBOA = {
     zones: [{ from: 0, limit: 50 }, { from: 2350, limit: 40 }, { from: 3400, limit: 30 }],
     blend: 90,
     segments: [
-      { at: 0, id: 'belem', name: 'Belém', terrain: sides(lxCity, lxRiver), ground: LX_QUAY, pavement: 2.6, kerb: '#e4dccc',
+      { at: 0, id: 'belem', name: 'Belém', terrain: sides(lxCity, lxRiver), ground: LX_PARK, pavement: 2.6, kerb: '#e4dccc',
         plants: [{ kind: 'palm', every: 16, jitter: 1, d: [15, 16], side: 'right', h: [6, 8] }, { kind: 'lx_jaca', every: 21, jitter: 3, d: [9, 12], side: 'left' }, { kind: 'broad', per100: 5, d: [14, 34], side: 'left', h: [6, 9] }, { kind: 'olive', per100: 3, d: [8, 20], side: 'right', h: [3, 5] }, { kind: 'broad', per100: 6, d: [80, 220], side: 'left', h: [6, 10] }] },
-      { at: 1400, id: 'ponte', name: 'Dưới cầu 25 de Abril', terrain: sides(lxCity, lxRiver), ground: LX_QUAY, pavement: 2.6, kerb: '#e4dccc',
+      { at: 1400, id: 'ponte', name: 'Dưới cầu 25 de Abril', terrain: sides(lxCity, lxRiver), ground: LX_PARK, pavement: 2.6, kerb: '#e4dccc',
         plants: [{ kind: 'palm', every: 24, jitter: 2, d: [13, 14], side: 'right', h: [6, 8] }, { kind: 'broad', per100: 7, d: [10, 34], side: 'left', h: [6, 9] }, { kind: 'broad', per100: 8, d: [80, 220], side: 'left', h: [6, 10] }, { kind: 'pine', per100: 3, d: [70, 200], side: 'left', h: [8, 12] }] },
       { at: 2400, id: 'baixa', name: 'Baixa và quảng trường sông', terrain: sides(lxCity, lxRiver), ground: LX_QUAY, pavement: 3, kerb: '#e8e0d0',
         plants: [{ kind: 'palm', every: 30, jitter: 2, d: [18, 19], side: 'right', h: [6, 8] }] },
@@ -4058,7 +4113,14 @@ function dmInit(assets, kit) {
   for (let v = 0; v < 3; v++) T.make(`pan${v}`, (b) => saltPan(b, kit.rng(161 + v), v));
   T.make('city', (b) => oldCity(b, kit.rng(162)), 0);
   T.make('fort', fortress);
-  for (let i = 0; i < 3; i++) T.stone(`crag${i}`, (s, rnd) => { crag(s, rnd, 0, 0.1, 0, 2.2 + i * 0.9, 1.0 + i * 0.5, 1.8 + i * 0.6, ['#a8a290', '#989282', '#b4ae9c'][i], { detail: 5, rough: 0.6, veg: 0.3 }); for (let k = 0; k < 4; k++) crag(s, rnd, (rnd() - 0.5) * 7, 0, (rnd() - 0.5) * 6, 0.5 + rnd() * 0.8, 0.35 + rnd() * 0.6, 0.5 + rnd() * 0.7, ['#aaa492', '#96907e'][k % 2], { detail: 3, rough: 0.55, veg: 0.2 }); });
+  // weathered limestone breaking out of the ground: a knot of pitted, grained blocks, not one sheet
+  for (let i = 0; i < 3; i++) T.make(`crag${i}`, (b) => {
+    const rnd = kit.rng(170 + i);
+    for (let k = 0; k < 9; k++) {
+      const big = k < 2, a = k * 2.4 + rnd(), out = big ? k * 0.9 : 1 + rnd() * 2.4, q = big ? 0.9 + rnd() * 0.35 + i * 0.15 : 0.28 + rnd() * 0.5;
+      limestone(b, rnd, Math.cos(a) * out, q * 0.2, Math.sin(a) * out * 0.8, q * (0.85 + rnd() * 0.5), q * (0.65 + rnd() * 0.45), q * (0.75 + rnd() * 0.4), big ? 3 : 2);
+    }
+  });
   T.stone('isle', (s, rnd) => { crag(s, rnd, 0, -9, 0, 34, 20, 30, '#cfc4a8', { rough: 0.24 }); crag(s, rnd, 14, -10, -14, 20, 17, 18, '#bcb096', { rough: 0.3 }); });
   T.leaves('rosemary', (s, rnd) => mass(s, rnd, { y: 0.35, rx: 0.75, ry: 0.45, rz: 0.75, n: 13, size: 0.6, cell: LEAF.needle, colours: ['#5c7448', '#728a5c'] }));
   T.leaves('oleander', (s, rnd) => { mass(s, rnd, { y: 1.0, rx: 1.0, ry: 0.95, rz: 1.0, n: 14, size: 1.0, cell: LEAF.broad, colours: ['#46682e'] }); mass(s, rnd, { y: 1.45, rx: 0.95, ry: 0.65, rz: 0.95, n: 12, size: 0.62, cell: LEAF.flower, colours: ['#f27aa8', '#fbe4ec'] }); });

@@ -530,6 +530,13 @@ function createView(container, { onPick, onMore, onToggle }) {
   root.append(card, pick, title);
   container.append(root);
 
+  // the game's buttons wrap to two or three rows on narrow windows: the choice of the next stop sits above them
+  const bar2 = document.getElementById('ui');
+  const resized = bar2 && 'ResizeObserver' in window ? new ResizeObserver(() => {
+    if (bar2.offsetHeight) root.style.setProperty('--jn-ui', `${bar2.offsetHeight}px`);
+  }) : null;
+  resized?.observe(bar2);
+
   const written = new Map();
   const write = (node, text) => { if (written.get(node) !== text) { written.set(node, text); node.textContent = text; } };
   let titleTimer = 0;
@@ -560,11 +567,13 @@ function createView(container, { onPick, onMore, onToggle }) {
     title(def, detail) {
       clearTimeout(titleTimer);
       title.replaceChildren(el('small', null, `${def.flag || ''} ${def.country || ''}`), el('h2', null, def.name), el('div', null, detail), def.blurb ? el('p', null, def.blurb) : '');
-      title.classList.add('on');
-      titleTimer = setTimeout(() => title.classList.remove('on'), 6500);
+      // while the title is up the route card steps back (journey.css: only on windows where the two would collide)
+      const show = (on) => { title.classList.toggle('on', on); root.classList.toggle('jn-titling', on); };
+      show(true);
+      titleTimer = setTimeout(() => show(false), 6500);
     },
     covering(on) { document.body.classList.toggle('jn-away', on); },
-    dispose() { clearTimeout(titleTimer); map.destroy(); root.remove(); document.body.classList.remove('jn-away'); },
+    dispose() { clearTimeout(titleTimer); resized?.disconnect(); map.destroy(); root.remove(); document.body.classList.remove('jn-away'); },
   };
 }
 

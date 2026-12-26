@@ -6,6 +6,7 @@
 // metres from the road centre, "h" above it), so nothing depends on where the world origin currently is.
 import * as THREE from 'three';
 import { precipLights } from './weather.js';
+import { quality } from './perf.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -307,7 +308,7 @@ class Flutter {
   update(dt, t, amount, speed, wind, gust, road, camera, day) {
     const dummy = Flutter.m, turn = Flutter.q, pos = Flutter.p, scale = Flutter.s;
     for (const { mesh, items } of this.sets) {
-      const n = Math.floor(items.length * clamp01(amount));
+      const n = Math.floor(items.length * clamp01(amount) * quality.particles);
       mesh.visible = n > 0;
       mesh.count = n;
       // a little light shines through by day; none of that after dark
@@ -666,7 +667,7 @@ export class Effects {
     const rain = state.rain || 0;
     this.splashes.visible = rain > 0.04;
     if (this.splashes.visible) {
-      this.splashes.geometry.instanceCount = Math.floor(SPLASH * Math.min(1, rain * 1.1));
+      this.splashes.geometry.instanceCount = Math.floor(SPLASH * Math.min(1, rain * 1.1) * quality.particles);
       tint(this.splashes, 1.7, 0.22 * day + 0.022, 0.24 * day + 0.027, 0.27 * day + 0.036);
       this.splashes.material.uniforms.uAlpha.value = 0.42;
     }
@@ -773,9 +774,11 @@ export class Effects {
     const set = (mesh, alpha) => {
       mesh.visible = alpha > 0.004;
       if (!mesh.visible) return false;
-      const u = mesh.material.uniforms;
+      const u = mesh.material.uniforms, g = mesh.geometry;
       u.uAlpha.value = alpha;
       u.uTravel.value = this.travel;
+      // (the banks are big soft sheets, costly to blend: fewer of them on a struggling machine)
+      g.instanceCount = Math.ceil((g.userData.full ??= g.instanceCount) * quality.particles);
       return true;
     };
     const sandy = sand > snowy * 0.6;

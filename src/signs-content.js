@@ -59,6 +59,12 @@ export const FASCIA = {
     F('eu_fournil', 'wood', '#e8dcc0', '#53301a', '#8a2a20', 'Fournil du Glacier', 'alfa', { sub: 'PAIN AU FEU DE BOIS · DEPUIS 1952', icon: 'wheat', light: 'lamps', worn: 0.6 }),
     F('eu_auberge', 'wood', '#5b3a22', '#f2e3bd', '#f2e3bd', 'Auberge du Chamois', 'playfair', { sub: 'CHAMBRES · CUISINE DU PAYS', icon: 'mountain', light: 'lamps', worn: 0.7 }),
     F('eu_ski', 'box', '#f2f4f5', '#163c6b', '#c6322c', 'SPORT MOSER', 'righteous', { sub: 'SKI & RANDONNÉE · LOCATION', icon: 'mountain', light: 'box' }),
+    // the Swiss Alps are German-speaking here: these fronts go on the chalets only (signs.js)
+    F('ch_gasthof', 'wood', '#5b3a22', '#f2e3bd', '#f2e3bd', 'Gasthof Steinbock', 'playfair', { sub: 'ZIMMER · GUTE KÜCHE', icon: 'mountain', light: 'lamps', worn: 0.7 }),
+    F('ch_baeckerei', 'wood', '#e8dcc0', '#53301a', '#8a2a20', 'Bäckerei Alpenblick', 'alfa', { sub: 'HOLZOFENBROT · SEIT 1952', icon: 'wheat', light: 'lamps', worn: 0.6 }),
+    F('ch_sport', 'box', '#f2f4f5', '#163c6b', '#c6322c', 'SPORT OBERLAND', 'righteous', { sub: 'SKI & WANDERN · VERLEIH', icon: 'mountain', light: 'box' }),
+    F('ch_kaeserei', 'enamel', '#f2ead4', '#5a3514', '#a8801f', 'KÄSEREI TANNENHOF', 'playfair', { sub: 'Alpkäse · Butter', light: 'lamps' }),
+    F('ch_weinstube', 'wood', '#4a0f22', '#ead39a', '#ead39a', 'WEINSTUBE LATERNE', 'cormorant', { sub: 'WEINE & SPIRITUOSEN', icon: 'grape', light: 'lamps' }),
   ],
   japan: [
     F('jp_ramen', 'enamel', '#b4231b', '#fff4dc', '#ffd35a', '中華そば 月乃屋', 'yuji', { icon: 'bowl', light: 'lamps' }),
@@ -170,6 +176,7 @@ export const HANGING = {
     H('eu_h_fleurs', 'round', '#f4efe1', '#46603a', '#c65a5a', 'flower', 'Fleurs', 'dancing'),
     H('eu_h_vin', 'oval', '#4a0f22', '#ead39a', '#ead39a', 'grape', 'CAVE', 'cinzel'),
     H('eu_h_auberge', 'shield', '#5b3a22', '#f2e3bd', '#c9a25a', 'mountain', 'Auberge', 'dancing'),
+    H('ch_h_gasthof', 'shield', '#5b3a22', '#f2e3bd', '#c9a25a', 'mountain', 'Gasthof', 'dancing'),
     H('eu_h_glace', 'round', '#bfe3da', '#8c2f4a', '#e79a3c', 'icecream', 'Glaces', 'pacifico'),
   ],
   japan: [
@@ -198,6 +205,7 @@ export const ABOARD = {
     A('eu_a_glaces', ['GLACES', 'artisanales', '2 boules', '4,50 €'], { icon: 'icecream' }),
     A('eu_a_crepes', ['Crêpes &', 'gaufres', 'à emporter', 'dès 4 €'], { icon: 'sun' }),
     A('eu_a_vin', ['Vin chaud', '4 €', 'Chocolat', 'maison 5 €'], { icon: 'cup' }),
+    A('ch_a_suppe', ['HEUTE', 'Gerstensuppe', 'Fr. 9.–', 'hausgemacht'], { icon: 'cup' }),
   ],
   japan: [
     A('jp_a_teishoku', ['本日のおすすめ', 'さば塩焼き定食', '850円', 'ごはん大盛無料'], { icon: 'bowl', font: 'yusei' }),
@@ -292,6 +300,7 @@ export const ROAD = {
     R('us_w_deer', 'usWarn', 'diamond', 1.05, 1.05, { art: 'deer' }), R('us_w_ped', 'usWarn', 'diamond', 0.9, 0.9, { art: 'walker', ylg: true }),
     R('us_g_ocean', 'usGuide', 'rect', 4.4, 1.75, { lines: ['Ocean Drive', 'Bayshore Blvd'], foot: 'NEXT RIGHT', arrow: 'upright' }),
     R('us_g_downtown', 'usGuide', 'rect', 4.4, 1.75, { lines: ['Miami Beach|4', 'Downtown|7'] }),
+    R('us_g_nyc', 'usGuide', 'rect', 4.4, 1.75, { lines: ['Midtown|2', 'Uptown|6'] }),
     R('us_g_exit', 'usGuide', 'rect', 4.4, 1.9, { lines: ['Canyon Road'], foot: '1/2 MILE', tab: 'EXIT 14', arrow: 'right' }),
     R('us_g_mesa', 'usGuide', 'rect', 4.4, 1.75, { lines: ['Red Mesa|18', 'Cactus Flats|32'] }),
     R('us_g_overlook', 'usBrown', 'rect', 2.8, 1.15, { lines: ['Red Mesa Overlook', '1/2 MILE'], art: 'mountain' }),
@@ -314,12 +323,15 @@ export const ROAD = {
     R('eu_d_nice', 'euDir', 'arrowR', 1.9, 0.36, { text: 'NICE', km: '24', bg: '#1f7a45', fg: '#ffffff' }),
     R('eu_d_cannes', 'euDir', 'arrowR', 1.9, 0.36, { text: 'CANNES', km: '9', bg: '#f6f4ee', fg: '#161616' }),
     R('eu_d_antibes', 'euDir', 'arrowL', 1.9, 0.36, { text: 'Antibes', km: '12', bg: '#f6f4ee', fg: '#161616' }),
-    R('eu_d_chamonix', 'euDir', 'arrowR', 1.9, 0.36, { text: 'CHAMONIX', km: '18', bg: '#1f7a45', fg: '#ffffff' }),
-    R('eu_d_col', 'euDir', 'arrowL', 1.9, 0.36, { text: 'Col des Aravis', km: '7', bg: '#f6f4ee', fg: '#161616' }),
     R('eu_d_centre', 'euDir', 'arrowR', 1.9, 0.36, { text: 'Centre-ville', km: '', bg: '#f6f4ee', fg: '#161616' }),
     R('eu_d_toutes', 'euDir', 'arrowL', 1.9, 0.36, { text: 'Toutes directions', km: '', bg: '#f6f4ee', fg: '#161616' }),
     R('eu_d_paris', 'euDir', 'arrowR', 1.9, 0.36, { text: 'PARIS', km: '12', bg: '#1558a8', fg: '#ffffff' }),
-    R('eu_d_lac', 'euDir', 'arrowR', 1.9, 0.36, { text: 'Lac des Sapins', km: '3', bg: '#7a4a22', fg: '#ffffff' }),
+    // eu-alps, the only hill country of the European scenes, is in Switzerland
+    R('ch_d_interlaken', 'euDir', 'arrowR', 1.9, 0.36, { text: 'Interlaken', km: '12', bg: '#1558a8', fg: '#ffffff' }),
+    R('ch_d_grindelwald', 'euDir', 'arrowL', 1.9, 0.36, { text: 'Grindelwald', km: '7', bg: '#f6f4ee', fg: '#161616' }),
+    R('ch_d_schlucht', 'euDir', 'arrowR', 1.9, 0.36, { text: 'Gletscherschlucht', km: '3', bg: '#7a4a22', fg: '#ffffff' }),
+    R('ch_village', 'euTown', 'rect', 2.2, 0.75, { text: 'Oberried', foot: 'Berner Oberland', swiss: true }),
+    R('ch_village_end', 'euTown', 'rect', 2.2, 0.75, { text: 'Oberried', foot: 'Berner Oberland', swiss: true, end: true }),
   ],
   japan: [
     R('jp_sp30', 'jpSpeed', 'circle', 0.72, 0.72, { v: '30' }), R('jp_sp40', 'jpSpeed', 'circle', 0.72, 0.72, { v: '40' }),
@@ -450,6 +462,7 @@ export const TRADE = {
   eu_gelato: { h: 'eu_h_glace', a: 'eu_a_glaces' },
   eu_trattoria: { a: 'eu_a_plat' },
   eu_auberge: { h: 'eu_h_auberge', a: 'eu_a_vin' },
+  ch_gasthof: { h: 'ch_h_gasthof', a: 'ch_a_suppe' },
 
   jp_ramen: { h: 'jp_h_ramen', a: 'jp_a_teishoku', n: 'jp_neon_ramen', noren: 'nor_ramen', lantern: 'lan_ramen' },
   jp_kissa: { h: 'jp_h_coffee', a: 'jp_a_coffee' },

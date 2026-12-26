@@ -3651,22 +3651,27 @@ export function initStructures(assets) {
     return p;
   };
 
+  // Rocks, desert plants and cliffs are only modelled when a scene first asks for one: a destination
+  // never does, and the cliffs alone take a quarter of a second.
   const parts = {};
-  const part = (name, geo, mat) => { parts[`st_${name}`] = [geo, mat]; };
+  const part = (name, make, mat) => {
+    let pair;
+    Object.defineProperty(parts, `st_${name}`, { enumerable: true, configurable: true, get: () => (pair ||= [make(), mat]) });
+  };
   for (let i = 0; i < 3; i++) {
-    part(`juniper${i}`, juniper(i), scrub);
-    part(`hoodoo${i}`, hoodoo(i), rock);
-    part(`stack${i}`, seaStack(i), rock);
-    part(`basalt${i}`, basalt(i), rock);
+    part(`juniper${i}`, () => juniper(i), scrub);
+    part(`hoodoo${i}`, () => hoodoo(i), rock);
+    part(`stack${i}`, () => seaStack(i), rock);
+    part(`basalt${i}`, () => basalt(i), rock);
   }
-  part('snag0', snag(0), scrub); part('snag1', snag(1), scrub);
-  part('yucca0', yucca(0), scrub); part('yucca1', yucca(1), scrub);
-  part('pear', pricklyPear(), scrub);
-  part('butte0', butte(0), rock); part('butte1', butte(1), rock);
-  part('cliff0', cliff(0), rock); part('cliff1', cliff(1), rock);
-  part('cairn0', cairn(0), rock); part('cairn1', cairn(1), rock);
-  part('sinter0', sinter(0), rock);
-  part('tea0', teaRow(0), scrub); part('tea1', teaRow(1), scrub);
+  part('snag0', () => snag(0), scrub); part('snag1', () => snag(1), scrub);
+  part('yucca0', () => yucca(0), scrub); part('yucca1', () => yucca(1), scrub);
+  part('pear', () => pricklyPear(), scrub);
+  part('butte0', () => butte(0), rock); part('butte1', () => butte(1), rock);
+  part('cliff0', () => cliff(0), rock); part('cliff1', () => cliff(1), rock);
+  part('cairn0', () => cairn(0), rock); part('cairn1', () => cairn(1), rock);
+  part('sinter0', () => sinter(0), rock);
+  part('tea0', () => teaRow(0), scrub); part('tea1', () => teaRow(1), scrub);
 
   const falls = [waterfall(0), waterfall(1)];
   const disc = foamRing(0.001), ring = foamRing(0.45), puffGeo = new THREE.PlaneGeometry(1, 1);

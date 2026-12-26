@@ -2,6 +2,7 @@
 // snow and sand, and the wet / snow-covered look of surfaces.
 import * as THREE from 'three';
 import { place } from './regions.js';
+import { quality } from './perf.js';
 
 // cloud 0 clear .. 1 overcast; near/far are fog distances in metres; the rest are strengths 0..1.
 const BASE = {
@@ -294,7 +295,7 @@ function makePrecip(scene, count, { box, ahead, soft, taper, low = 0, order = 20
     mesh, u,
     // amount 0..1 of the pool; wind/fall in m/s; camSpeed stretches the streaks
     set(dt, t, amount, vx, vy, vz, camSpeed) {
-      const n = Math.floor(count * clamp01(amount));
+      const n = Math.floor(count * clamp01(amount) * quality.particles); // fewer on a struggling machine
       mesh.visible = n > 0;
       geo.instanceCount = n;
       if (!n) return;

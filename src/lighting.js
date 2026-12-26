@@ -10,6 +10,7 @@ import { KELVIN, TOWN_GLOW, deriveEmitters, fixedEmitters, glowEmitters, lampSpe
 import { Glows, MAX_GLOWS, SkyGlow } from './lighting-glow.js';
 import { HEAD_AT, bonboriParts, lampClock, lampLevel, luminaire } from './lighting-lamps.js';
 import { region } from './regions.js';
+import { route } from './road.js';
 
 export { KELVIN, lampSpec };
 export const EMITTER = { LAMP: 0, LOBE: 1, BEAM: 2 };
@@ -508,6 +509,13 @@ export class Lighting {
 
     camera.updateMatrixWorld();
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    // street bounce light on destinations: biomeAt() is zero there, so main.js's city term never applies.
+    // main.js sets the hemisphere light afresh every frame before this runs.
+    const street = route?.streetAt?.(origin - cz) ?? 0;
+    if (street > 0) {
+      this.hemi ||= this.scene.children.find((o) => o.isHemisphereLight);
+      if (this.hemi) this.hemi.intensity += street * 0.45 * (1 - night);
+    }
     camera.getWorldDirection(F);
     const z0 = Math.ceil((cz + 90) / BIN) * BIN, zFar = z0 - BINS * BIN;
     const mirror = (wet > 0.06 && cover < 0.6) || this.waters > 0;

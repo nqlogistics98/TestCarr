@@ -9,6 +9,7 @@ import asphaltScanNormal from '../../assets/road/asphalt_n.jpg';
 import { setRoute, baseX, baseY } from '../road.js';
 import { place as regionState, REGIONS } from '../regions.js';
 import { weatherize } from '../weather.js';
+import { createTram, hasTram } from './tram.js';
 
 // the 12 scenes of the four built-in regions, each a route of its own
 // [region, scene, id, country, flag, continent, [lat, lon], limit km/h, length m, blurb]
@@ -121,6 +122,7 @@ function roadTextures(assets) {
 
 export function createHost({ scene, world, backdrop, weather, ocean, traffic, assets }) {
   let route = null;
+  const tram = createTram(scene); // the built-in coast scene of Japan has its little train
   const host = {
     places: ALL_PLACES,
     get route() { return route; },
@@ -161,12 +163,14 @@ export function createHost({ scene, world, backdrop, weather, ocean, traffic, as
       ocean.uniforms.uTint.value.set(tint || '#000000');
       ocean.uniforms.uTintMix.value = tint ? def.water.mix ?? 0.45 : 0;
       world.reset();
+      if (!hasTram()) tram.clear();
       if (dest) traffic.setProfile(profileOf(dest));
     },
 
     // set pieces of a destination, streamed around the car
     update(frame, budget = 1) {
       if (route && !route.builtin) route.update({ ...frame, scene }, budget);
+      else if (route && hasTram()) tram.update(frame);
     },
   };
   return host;

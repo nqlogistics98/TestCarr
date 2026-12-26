@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeKit, Builder } from './kit.js';
-import { sides, flat, hash, rng, clamp01, smooth, lerp } from './terrain.js';
+import { sides, flat, hash, rng, noise, clamp01, smooth, lerp } from './terrain.js';
 import { WONDERS } from '../wonders.js';
 import { weatherize } from '../weather.js';
 import { addRoadSigns } from '../signs-road.js';
@@ -133,9 +133,14 @@ class Frame {
       mesh.castShadow = part.castShadow !== false && !part.detail;
       mesh.receiveShadow = part.receiveShadow !== false;
       mesh.name = name;
-      if (part.detail) this.detail.push(mesh);
       // a lighter model of the same thing for chunks further off
-      else if (part.lod) { mesh.userData.near = part.geometry; mesh.userData.lod = part.lod; this.detail.push(mesh); }
+      if (!part.detail && part.lod) { mesh.userData.near = part.geometry; mesh.userData.lod = part.lod; }
+      if (part.detail || part.lod) {
+        // Knee-high things (a tuft, a lupin) are a pixel or two a quarter of a kilometre off: they end,
+        // or take their light model, two stretches ahead instead of four.
+        if (knee(part.geometry, items)) mesh.userData.reach = 2;
+        this.detail.push(mesh);
+      }
       this.group.add(mesh);
       this.owned.push(mesh);
     }
@@ -153,6 +158,13 @@ class Frame {
     this.group.traverse((o) => { if (o.material) weatherize(o.material, o.userData.road === true); });
     return this;
   }
+}
+
+// true when no instance of this geometry is more than a metre and a half in any direction
+function knee(geometry, items) {
+  const box = geometry.boundingBox || (geometry.computeBoundingBox(), geometry.boundingBox);
+  const size = Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
+  return items.every((it) => size * it.m.getMaxScaleOnAxis() < 1.5);
 }
 
 /* ================================ road surface ================================ */
@@ -409,10 +421,31 @@ export class Route {
 
   segmentAt(s) { return this.mix(s).reduce((a, b) => (b[1] > a[1] ? b : a))[0]; }
 
+  // how much of the road at s runs along a street (pavements): its walls throw light into the shade
+  streetAt(s) { return this.mix(s).reduce((a, [seg, w]) => a + (seg.pavement > 0 && !seg.bridge ? w : 0), 0); }
+
+  // Far from the road, where the next segment stands much higher or lower, the change is drawn out and
+  // made ragged: a mountain that begins within 120 m shows from 700 m back as a wall across the view.
+  farMix(s, d, a) {
+    const list = this.segments, near = this.mix(s);
+    let i = 0;
+    for (let j = 1; j < list.length; j++) if (!i || Math.abs(s - list[j].at) < Math.abs(s - list[i].at)) i = j;
+    const before = list[i - 1], after = list[i];
+    if (!i || Math.abs(s - after.at) > (this.blend + 420) / 2 + 100) return near;
+    const ry = this.roadY(s), jump = Math.abs(before.terrain(s, d, ry, this.level) - after.terrain(s, d, ry, this.level));
+    const more = 360 * clamp01((jump - 18) / 80) * smooth(50, 200, a);
+    if (more < 1) return near;
+    const room = Math.min(after.at - before.at, (list[i + 1]?.at ?? this.length) - after.at);
+    const width = Math.max(this.blend, Math.min(this.blend + more, room - 80));
+    const ragged = Math.min(40, more * 0.15) * (Math.sin(a / 47 + d) * 0.7 + Math.sin(a / 19 + s / 61) * 0.3);
+    const t = smooth(after.at - width / 2, after.at + width / 2, s + ragged);
+    return [[before, 1 - t], [after, t]];
+  }
+
   groundY(s, d) {
     const a = Math.abs(d), ry = this.roadY(s);
     let y = 0;
-    for (const [seg, w] of this.mix(s)) {
+    for (const [seg, w] of a > 50 ? this.farMix(s, d, a) : this.mix(s)) {
       if (w <= 0) continue;
       let h = seg.terrain(s, d, ry, this.level);
       const pave = seg.pavement;
@@ -466,7 +499,7 @@ export class Route {
       const own = g.at?.(s, d, y, ry);
       if (own) add(own, w);
       else if (seg.pavement && a <= this.half + seg.pavement + 0.05) add(g.pave || ['paving', [0.75, 0.73, 0.7]], w);
-      else if (y < this.level + 1.3 && !seg.bridge) add(g.shore || ['sand', [0.95, 0.9, 0.82]], w);
+      else if (y < this.level + 1.3 && !seg.bridge) this.shore(add, s, d, y, g.shore || ['sand', [0.95, 0.9, 0.82]], land, w);
       else if (a < this.half + 1.6) {
         if (edge[0] === 'paving') add(edge, w);
         else { add(edge, w * 0.55); add(land, w * 0.45); }
@@ -480,6 +513,18 @@ export class Route {
       mix, steep, verge: verge / total, forest: forest / total, relief: relief / total,
       shade: y < this.level + 0.35 ? 0.6 : 1,
     };
+  }
+
+  // The strip between land and water. A far bank (the ground climbs again behind it) is not one clean
+  // beach: it is dark where the water laps and green tongues of the land reach down it in places.
+  shore(add, s, d, y, [layer, tint = [1, 1, 1]], land, w) {
+    const bare = [layer, tint];
+    if (Math.abs(d) < this.half + 14 || land[0] === 'paving' || layer === 'paving' || this.groundY(s, d + Math.sign(d) * 12) < y + 0.4) { add(bare, w); return; }
+    if (y < this.level + 0.3) { add([layer, tint.map((v) => v * 0.55)], w); return; }
+    const patch = noise(s / 23, d / 11) + 0.5 * noise(s / 7, d / 5) - 0.75;
+    const green = smooth(-0.14, 0.12, patch + (y - this.level - 0.75) * 0.3);
+    add([layer, tint.map((v) => v * (0.82 + 0.3 * noise(s / 9 + 7, d / 6)))], w * (1 - green));
+    add([land[0], (land[1] || [1, 1, 1]).map((v) => v * 0.85)], w * green);
   }
 
   // the road itself: three points across, one row every 4 m
@@ -533,6 +578,7 @@ export class Route {
     this.made.populate?.(f);
     dressStreet(f); // varied roofs, heights, side walls and back rows for the pack's houses (facades-street.js)
     this.plant(f);
+    this.farBank(f);
     this.cover(f);
     return f.realise();
   }
@@ -625,6 +671,36 @@ export class Route {
           }
         }
       });
+    }
+  }
+
+  // The far side of a river or lake: scrub crowds the water's edge in clumps, so that the bank is not a
+  // bare ruled strip. (Found by walking out from the road until the ground comes up out of the water.)
+  farBank(f) {
+    const forest = this.lib.forest, { s0 } = f;
+    if (this.level < -40 || !forest?.species.bush) return;
+    const r = rng(f.k * 57 + 11);
+    for (let s = s0 + 2; s < s0 + CHUNK; s += 4) {
+      const seg = this.segmentAt(s), land = seg.ground.land || ['meadow', [0.9, 1.05, 0.75]];
+      if (land[0] === 'paving' || !(reading(...land).green > 0.5)) continue;
+      for (const side of [-1, 1]) {
+        let prev = this.groundY(s, side * 20) - this.level;
+        for (let d = 28; d <= 236; d += 8) {
+          const up = this.groundY(s, side * d) - this.level;
+          if (prev < -0.2 && up >= 0.1) { // water behind, land ahead
+            const edge = d - 8 + (8 * -prev) / (up - prev);
+            const clump = noise(s / 26 + side * 9, edge / 40);
+            for (let n = clump > 0.56 ? 4 : clump > 0.32 ? 2 : 0; n > 0; n--) {
+              const at = side * (edge + 0.6 + r() * 5), sn = s + (r() - 0.5) * 5, y = this.groundY(sn, at);
+              if (y < this.level + 0.05 || y > this.level + 4 || !f.free(sn, at, 1.5)) continue;
+              const h = 1 + r() * r() * 3.2;
+              f.plants.push(forest.plant('bush', this.roadX(sn) + at, y - 0.2, -(sn - s0), h, { rot: r() * 6.283, width: 1.15 + r() * 0.4, pick: r() }));
+            }
+            break;
+          }
+          prev = up;
+        }
+      }
     }
   }
 
@@ -730,6 +806,9 @@ export class Route {
         budget--;
       } else if (e.live && (s < e.at - lead - 80 || s > end)) this.dropEvent(e, scene);
       if (e.live) {
+        // a set piece still far ahead shows its light models, like the chunks around it
+        const close = e.at - s < 200;
+        for (const m of e.live.frame.detail) if (m.userData.lod) m.geometry = close ? m.userData.near : m.userData.lod;
         e.live.frame.group.position.z = -(e.at - origin);
         e.live.out?.update?.({ dt, t, s, ds: s - e.at, origin, camera, night, wet, weather });
         e.live.out?.setNight?.(night, wet);

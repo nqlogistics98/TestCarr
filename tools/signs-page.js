@@ -934,6 +934,13 @@ const ROAD = {
     text(g, 'P', w / 2, h / 2 + 1, 'barlowb', h * 0.78, '#f7f7f2', {});
   },
   euTown(g, w, h, s) {
+    if (s.swiss) { // a Swiss side-road name board: plain white, black lettering, no red rim
+      panel(g, w, h, '#f6f6f1', '#141414', { border: 3, margin: 3, radius: 8 });
+      text(g, s.text, w / 2, h * 0.42, 'barlowb', h * 0.38, '#141414', { maxW: w - 40 });
+      text(g, s.foot, w / 2, h * 0.76, 'barlow', h * 0.17, '#141414', { maxW: w - 40 });
+      if (s.end) line(g, '#c31d24', 12, [[14, h - 14], [w - 14, 14]]);
+      return;
+    }
     panel(g, w, h, '#f6f6f1', '#c31d24', { border: 9, margin: 3, radius: 10 });
     text(g, s.text, w / 2, h * 0.45, 'barlowb', h * 0.33, '#141414', { maxW: w - 44 });
     rect(g, '#f2cf2e', w / 2 - 34, h * 0.68, 68, h * 0.18);

@@ -6,6 +6,7 @@ import { createRoadSurface, lift } from './roadsurface.js';
 import { steady, quality } from './perf.js';
 import { place, region } from './regions.js';
 import { parkingBay } from './parking.js';
+import { hasTram, inTramCorridor } from './places/tram.js';
 import { initStructures } from './structures.js';
 import { weatherize } from './weather.js';
 import { Forest, plantMaterial, swayByHeight } from './vegetation.js';
@@ -16,6 +17,8 @@ import { plantScans, updateScans } from './scans.js';
 
 export const CHUNK = 80;
 const AHEAD = 13, BEHIND = 2, DETAIL_AHEAD = 4;
+// the small plants a struggling machine draws fewer of
+const SOWN = /^(ground-|grass|fern|poppy|daisy|lupine|yellow)/;
 const NEAR_ONLY = ['grass0', 'grass1', 'grass2', 'grass3', 'grass4', 'fern0', 'fern1', 'fern2', 'fern3'];
 
 let lighting, M, G, structures, surface, forest;
@@ -94,8 +97,9 @@ function build(A, scene) {
     pool: [new THREE.PlaneGeometry(11, 15).rotateX(-Math.PI / 2), M.pool],
     post: [new THREE.BoxGeometry(0.09, 0.75, 0.09).translate(0, 0.37, 0), M.metal],
     marker: [new THREE.BoxGeometry(0.12, 1.1, 0.12).translate(0, 0.55, 0), M.marker],
-    ...structures.parts,
   };
+  // (copied as they are: spreading them would model every rock and cliff at once)
+  Object.defineProperties(G, Object.getOwnPropertyDescriptors(structures.parts));
   A.models.grass.forEach((p, i) => { G[`grass${i}`] = [swayByHeight(puff(scanned(p), 0, -0.1, 0)), groundPlant(p.map, '#d9d4a8')]; });
   A.models.fern.forEach((p, i) => { G[`fern${i}`] = [swayByHeight(puff(scanned(p), 0, -0.3, 0), 2), groundPlant(p.map)]; });
 }
@@ -217,8 +221,7 @@ function buildChunk(k) {
       shrubs(16, 11, 40, 1.4, undefined, inland);
       for (let i = 0; i < 8; i++) rock(inChunk(), -(24 + rnd() * 18), 0.5 + rnd() * rnd() * 3);
     } else if (scene === 'city') {
-      avenue('broad', 16, 6, 0.6);
-      for (let i = 0; i < 2; i++) if (rnd() < 0.6) palm(s0 + 8 + i * 40, side() * (10.8 + rnd()));
+      avenue('broad', 16, 6, 0.6); // this city is New York: no palms on its pavements
     } else {
       for (let i = 0; i < 26; i++) rock(inChunk(), side() * (10 + rnd() * 45), 0.4 + rnd() * rnd() * 4, redRock);
       shrubs(14, 9.5, 34, 1.1, sage);
@@ -252,7 +255,9 @@ function buildChunk(k) {
       for (let i = 0; i < 8; i++) tree('sakura', inChunk(), 11 + rnd() * 40, 5 + rnd() * 3);
       for (let i = 0; i < 8; i++) tree('fir', inChunk(), 30 + rnd() * 90, 7 + rnd() * 6, rgb(0.82, 0.95, 0.8));
       shrubs(14, 10, 40, 1.3, undefined, inland);
-      for (let i = 0; i < 14; i++) rock(inChunk(), -(16 + rnd() * 24), 0.6 + rnd() * 2.2, rgb(0.7, 0.7, 0.68));
+      // (on Shonan the coast train's sea wall stands where the nearest rocks would lie)
+      const clear = hasTram() ? 21 : 16;
+      for (let i = 0; i < 14; i++) rock(inChunk(), -(clear + rnd() * 24), 0.6 + rnd() * 2.2, rgb(0.7, 0.7, 0.68));
     } else if (scene === 'city') {
       avenue('sakura', 14, 5.5, 0.55);
     } else {
@@ -269,7 +274,12 @@ function buildChunk(k) {
     for (let i = 0; i < 4; i++) tree('broad', inChunk(), side() * (12 + rnd() * 20), 3 + rnd() * 2);
     shrubs(6, 10, 24, 1);
   } else {
-    for (let i = 0; i < 60; i++) rock(inChunk(), side() * (11 + Math.pow(rnd(), 1.4) * 80), 0.4 + rnd() * rnd() * 3.5, rnd() < 0.7 ? mossRock : darkRock);
+    // highland stones: not many, lying in groups, pale with lichen (dark identical lumps read as molehills)
+    for (let i = 0; i < 7; i++) {
+      const s = inChunk(), d = side() * (11 + Math.pow(rnd(), 1.4) * 70), tint = rnd() < 0.6 ? rgb(0.95, 1.08, 0.7) : rgb(0.82, 0.82, 0.8);
+      rock(s, d, 0.5 + rnd() * rnd() * 1.6, tint);
+      for (let j = Math.floor(rnd() * 3); j > 0; j--) rock(s + (rnd() - 0.5) * 5, d + (rnd() - 0.5) * 4, 0.2 + rnd() * 0.5, tint);
+    }
     shrubs(10, 10, 50, 0.8, rgb(1.15, 1.05, 0.7));
   }
 
@@ -293,14 +303,17 @@ function buildChunk(k) {
     group.add(object);
   };
   structures.populate({
-    region: id, weights: [coast, city, hills], k, s0, length: CHUNK, rnd, put, add, roadX, roadY: (s) => roadY(s) + lift(s), groundY: surfaceY,
+    region: id, weights: [coast, city, hills], k, s0, length: CHUNK, rnd, add, roadX, roadY: (s) => roadY(s) + lift(s), groundY: surfaceY,
+    // beach huts step back behind the coast train
+    put: hasTram() ? (name, s, d, o) => (name === 'st_uminoie' ? put(name, s, d - 6, { ...o, y: surfaceY(s, d - 6) + 0.1 }) : put(name, s, d, o)) : put,
   });
 
   // grass, weeds, flowers and stones beside the road
   // nothing grows through the paving of a town, a parking bay or the seaside footway that props.js lays
   const walk = INLAND_WALK[id];
   const nearBay = (s, d) => (Math.abs(d) < 13 && (lift(s) > 0.15 || parkingBay(s, Math.sign(d), 0.5)))
-    || (biomeAt(s)[0] > 0.5 && ((d < -8 && d > -12.7) || (walk && d > walk[0] - 0.3 && d < walk[1] + 0.3)));
+    || (biomeAt(s)[0] > 0.5 && ((d < -8 && d > -12.7) || (walk && d > walk[0] - 0.3 && d < walk[1] + 0.3)))
+    || (hasTram() && inTramCorridor(s, d));
   const solids = [];
   for (const [name, items] of Object.entries(lists)) {
     const geometry = G[name]?.[0];
@@ -394,6 +407,7 @@ export class World {
       c.owned.forEach((o) => o.dispose());
     }
     this.chunks.clear();
+    this.held = null;
     terrain.reset();
   }
 
@@ -418,10 +432,15 @@ export class World {
         this.chunks.delete(k);
       }
     }
+    // While driving, a new stretch is built in one frame and first drawn (which sends it to the graphics
+    // card) in the next: together they would be one long frame. It is a kilometre off either way.
+    if (this.held) { this.held.visible = true; this.held = null; }
+    const driving = budget === 1 && this.chunks.size > 0;
     let built = 0;
     for (let k = first; k <= last && budget > 0; k++) {
       if (this.chunks.has(k)) continue;
       const c = route ? route.buildChunk(k) : buildChunk(k);
+      if (driving) { this.held = c.group; c.group.visible = false; }
       this.scene.add(c.group);
       this.chunks.set(k, c);
       budget--;
@@ -437,12 +456,12 @@ export class World {
       const near = this.details && k - here <= Math.min(DETAIL_AHEAD, quality.detailChunks) && here - k <= 1;
       for (const m of c.detail) {
         if (m.userData.lod) { // not detail to hide: a lighter model takes over further off
-          m.geometry = near ? m.userData.near : m.userData.lod;
+          m.geometry = near && k - here <= (m.userData.reach ?? DETAIL_AHEAD) ? m.userData.near : m.userData.lod;
           continue;
         }
         m.visible = near && k - here <= (m.userData.reach ?? DETAIL_AHEAD); // small things end sooner
         // thin the grass out towards the edge of its range (and on machines that are struggling)
-        const share = (k - here > 2 ? 0.6 : 1) * (m.name.startsWith('ground-') ? quality.vegetation : 1);
+        const share = (k - here > 2 ? 0.6 : 1) * (SOWN.test(m.name) ? quality.vegetation : 1);
         m.count = Math.ceil(m.instanceMatrix.count * share);
       }
       const sharp = k - here <= 1 && here - k <= 1;

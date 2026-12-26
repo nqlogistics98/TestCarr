@@ -3,10 +3,20 @@
 // geometry of src/places/kit.js, so it serves every pack.
 import * as THREE from 'three';
 
-const ATTRS = ['position', 'normal', 'tuv', 'color', 'glow', 'surf', 'fex', 'uv'];
 const cache = new WeakMap();
 
-export const vertexCount = (g) => g.userData.signStart ?? g.attributes.position.count;
+// Draw group 0 (material 0) is the kit's walls and roofs; boards, leaf cards and whatever else a pack
+// adds come after it, each in its own group with its own material. Only the walls are read as walls.
+export const vertexCount = (g) => g.userData.signStart
+  ?? (g.groups.length > 1 && g.groups[0].start === 0 ? g.groups[0].count : g.attributes.position.count);
+
+// a group of flat cards or boards: every six corners are one quad (0 1 2, 0 2 3)
+function quads(pos, start, count) {
+  if (count % 6) return false;
+  const same = (a, b) => pos.getX(a) === pos.getX(b) && pos.getY(a) === pos.getY(b) && pos.getZ(a) === pos.getZ(b);
+  for (let v = start; v < start + count; v += 6) if (!same(v, v + 3) || !same(v + 2, v + 4)) return false;
+  return true;
+}
 
 // the upper floors a part was drawn with: [{ y, fh }] from the facade() calls
 export function upperFloors(bands = []) {
@@ -23,82 +33,93 @@ export function variant(geometry, { floors = 0, mirror = false, bands, tiles }) 
   let out = made.get(key);
   if (out) return out;
 
-  const src = ATTRS.filter((n) => geometry.attributes[n]).map((n) => [n, geometry.attributes[n]]);
-  const count = geometry.attributes.position.count, solid = vertexCount(geometry);
-  const pos = geometry.attributes.position.array, nor = geometry.attributes.normal.array;
+  const position = geometry.attributes.position, nor = geometry.attributes.normal;
+  const count = position.count;
   const uppers = upperFloors(bands || geometry.userData.bands);
   // the storey that is repeated (first upper floor) or taken out (the top one)
   const band = floors > 0 ? uppers[0] : floors < 0 && uppers.length > 1 ? uppers[uppers.length - 1] : null;
   const h = band ? floors * band.fh : 0;
   const lo = band ? band.y - 0.2 : 0, cut = band ? lo + band.fh : 0;
 
-  // list of [first source vertex, y shift per corner or null]
-  const tris = [], signs = [];
-  for (let v = 0; v < count; v += 3) {
-    const isSign = v >= solid;
-    const list = isSign ? signs : tris;
-    if (!band) { list.push([v, null]); continue; }
-    const a = pos[v * 3 + 1], b = pos[v * 3 + 4], c = pos[v * 3 + 7];
-    if (isSign) { // a board never stretches: it moves as a whole (two triangles)
-      const s = v - ((v - solid) % 6);
-      let mid = 0;
-      for (let i = 0; i < 6; i++) mid += pos[(s + i) * 3 + 1] / 6;
-      const d = mid > cut ? h : 0;
-      list.push([v, [d, d, d]]);
-      continue;
-    }
-    const min = Math.min(a, b, c), max = Math.max(a, b, c);
-    const inBand = min >= lo - 0.02 && max <= cut + 0.02;
-    if (min >= cut - 0.02) list.push([v, [h, h, h]]);
-    else if (floors < 0 && inBand) continue;
-    else if (max <= cut + 0.02) {
-      list.push([v, null]);
-      if (floors > 0 && inBand) list.push([v, [h, h, h]]);
-    } else { // spans the cut: stretched or shortened
-      list.push([v, [a, b, c].map((y) => (y > cut - 0.02 ? h : floors < 0 && y > lo ? lo - y : 0))]);
+  // per group, a list of [first source vertex, y shift per corner or null]
+  const source = geometry.groups.length ? geometry.groups : [{ start: 0, count, materialIndex: 0 }];
+  const solid = vertexCount(geometry);
+  const groups = [];
+  for (const { start, count: size, materialIndex } of source) {
+    // a kit part without groups may still have its boards at the end
+    const parts = source.length === 1 && solid < count ? [[0, solid, false], [solid, count - solid, true]]
+      : [[start, size, start >= solid && quads(position, start, size)]];
+    for (const [from, n, board] of parts) {
+      const list = [];
+      for (let v = from; v < from + n; v += 3) {
+        const q = from + Math.floor((v - from) / 6) * 6; // the quad this triangle belongs to
+        if (!band) { list.push([v, null]); continue; }
+        if (board) { // a board never stretches: it moves as a whole (two triangles)
+          let mid = 0;
+          for (let i = 0; i < 6; i++) mid += position.getY(q + i) / 6;
+          if (floors < 0 && mid > lo && mid <= cut) continue; // it hung on the storey that goes
+          const d = mid > cut ? h : 0;
+          list.push([v, [d, d, d]]);
+          continue;
+        }
+        const a = position.getY(v), b = position.getY(v + 1), c = position.getY(v + 2);
+        const min = Math.min(a, b, c), max = Math.max(a, b, c);
+        const inBand = min >= lo - 0.02 && max <= cut + 0.02;
+        if (min >= cut - 0.02) list.push([v, [h, h, h]]);
+        else if (floors < 0 && inBand) continue;
+        else if (max <= cut + 0.02) {
+          list.push([v, null]);
+          if (floors > 0 && inBand) list.push([v, [h, h, h]]);
+        } else { // spans the cut: stretched or shortened
+          list.push([v, [a, b, c].map((y) => (y > cut - 0.02 ? h : floors < 0 && y > lo ? lo - y : 0))]);
+        }
+      }
+      groups.push({ list, materialIndex: board && source.length === 1 ? 1 : materialIndex, board, from, walls: from === 0 && !board });
     }
   }
 
-  const all = tris.concat(signs), total = all.length * 3;
+  const total = groups.reduce((a, g) => a + g.list.length * 3, 0);
   const g = new THREE.BufferGeometry();
-  const surf = geometry.attributes.surf.array;
-  for (const [name, attr] of src) {
-    const size = attr.itemSize, from = attr.array, to = new Float32Array(total * size);
+  const surf = geometry.attributes.surf;
+  for (const [name, attr] of Object.entries(geometry.attributes)) {
+    const size = attr.itemSize, from = attr.array, to = new from.constructor(total * size);
     let o = 0;
-    for (const [v, shift] of all) {
-      const sign = v >= solid;
-      const swap = mirror && !sign;
-      for (let i = 0; i < 3; i++) {
-        const corner = swap && i ? 3 - i : i, at = v + corner;
-        for (let k = 0; k < size; k++) to[o + k] = from[at * size + k];
-        const dy = shift ? shift[corner] : 0;
-        if (name === 'position') {
-          to[o + 1] += dy;
-          if (mirror && !sign) to[o] = -to[o];
-          else if (mirror) {
-            // text must not come out backwards: a board keeps its own reading direction
-            const s = v - ((v - solid) % 6);
-            let cx = 0, cz = 0;
-            for (let j = 0; j < 6; j++) { cx += pos[(s + j) * 3] / 6; cz += pos[(s + j) * 3 + 2] / 6; }
-            if (Math.abs(nor[s * 3 + 2]) > Math.abs(nor[s * 3])) to[o] -= 2 * cx;
-            else { to[o] = -to[o]; to[o + 2] = 2 * cz - to[o + 2]; }
+    for (const group of groups) {
+      for (const [v, shift] of group.list) {
+        const swap = mirror && !group.board;
+        for (let i = 0; i < 3; i++) {
+          const corner = swap && i ? 3 - i : i, at = v + corner;
+          for (let k = 0; k < size; k++) to[o + k] = from[at * size + k];
+          const dy = shift ? shift[corner] : 0;
+          if (name === 'position') {
+            to[o + 1] += dy;
+            if (mirror && !group.board) to[o] = -to[o];
+            else if (mirror) {
+              // text must not come out backwards: a board keeps its own reading direction
+              const q = group.from + Math.floor((v - group.from) / 6) * 6;
+              let cx = 0, cz = 0;
+              for (let j = 0; j < 6; j++) { cx += position.getX(q + j) / 6; cz += position.getZ(q + j) / 6; }
+              if (Math.abs(nor.getZ(q)) > Math.abs(nor.getX(q))) to[o] -= 2 * cx;
+              else { to[o] = -to[o]; to[o + 2] = 2 * cz - to[o + 2]; }
+            }
+          } else if (name === 'normal') {
+            if (mirror) to[o] = -to[o];
+          } else if (name === 'tuv' && dy && group.walls && surf) {
+            const k2 = tiles[Math.floor(surf.getX(at) + 0.5)];
+            if (k2 && Math.abs(nor.getY(at)) < 0.5) to[o + 1] += dy / k2;
           }
-        } else if (name === 'normal') {
-          if (mirror) to[o] = -to[o];
-        } else if (name === 'tuv' && dy && !sign) {
-          const k2 = tiles[Math.floor(surf[at * 4] + 0.5)];
-          if (k2 && Math.abs(nor[at * 3 + 1]) < 0.5) to[o + 1] += dy / k2;
+          o += size;
         }
-        o += size;
       }
     }
-    g.setAttribute(name, new THREE.BufferAttribute(to, size));
+    g.setAttribute(name, new THREE.BufferAttribute(to, size, attr.normalized));
   }
-  if (geometry.groups.length) {
-    g.addGroup(0, tris.length * 3, 0);
-    g.addGroup(tris.length * 3, signs.length * 3, 1);
+  let start = 0;
+  for (const group of groups) {
+    if (groups.length > 1) g.addGroup(start, group.list.length * 3, group.materialIndex);
+    start += group.list.length * 3;
   }
-  g.userData = { bands: [], signStart: tris.length * 3, rise: h };
+  g.userData = { bands: [], signStart: groups[0].list.length * 3, rise: h };
   g.computeBoundingSphere();
   g.computeBoundingBox();
   made.set(key, g);

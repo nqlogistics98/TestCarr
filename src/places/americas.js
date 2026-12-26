@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
 import { standIn } from '../vegetation.js';
+import { WONDERS } from '../wonders.js';
 
 const { sides, flat, hills, mountains, coast, lake, river, cliff, valley, terraces, clamp01, smooth, lerp, fbm, noise, ridged, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -2388,7 +2389,24 @@ function rioInit(assets, kit) {
   grow(parts, kit, 'br_bamboo', { species: 'bamboo', h: 9 });
   grow(parts, kit, 'br_bouga', { species: 'azalea', h: 1.6, group: 'pink' });
 
+  // canopy cloth is thin and daylight comes through it: seen from below the colours stay bright
+  let sheer = null;
   const events = {
+    paragliders(f) {
+      const out = WONDERS.paragliders.create(f, f.params);
+      f.group.traverse((o) => {
+        if (!o.isMesh || !o.material.vertexColors) return;
+        if (!sheer) {
+          sheer = o.material.clone();
+          sheer.onBeforeCompile = (sh) => {
+            sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.45;');
+          };
+          sheer.customProgramCacheKey = () => 'rio-sheer-wing';
+        }
+        o.material = sheer;
+      });
+      return out;
+    },
     kiosk(f) {
       f.build((b) => brKiosk(b, kit.rng(600), signs.coco), f.at, -(f.half + 3.6), { face: 'road', y: f.roadY(f.at) + 0.1 });
     },
@@ -2755,7 +2773,7 @@ const PLACE_RIO = {
       { at: 120, span: 12, kind: 'kiosk', name: 'Quầy nước dừa', clear: [-13, -7] },
       { at: 330, span: 45, kind: 'volley', name: 'Sân bóng chuyền bãi biển', clear: [-32, -16] },
       { at: 520, span: 90, kind: 'umbrellas', name: 'Rừng ô trên cát' },
-      { at: 700, kind: 'paragliders', name: 'Dù lượn từ núi', params: { d: -90, count: 4, height: 55 } },
+      { at: 700, kind: 'paragliders', name: 'Dù lượn từ núi', params: { d: -46, count: 5, height: 36 } },
       { at: 880, span: 8, kind: 'surf', name: 'Giá ván lướt', clear: [-13, -8] },
       { at: 1060, span: 12, kind: 'kiosk', name: 'Quiosque chiều hè', clear: [-13, -7] },
       { at: 1260, span: 80, kind: 'umbrellas', name: 'Bãi tắm Leme' },
@@ -2793,7 +2811,14 @@ const PE_STONE = ['rubble#a89880', 'rubble#988870', 'rubble#b4a48a', 'stone#a494
 
 // a course of Inca masonry: big fitted blocks, each a slightly different, slightly bulging stone
 function incaWall(b, rnd, x0, x1, y0, y1, z, { depth = 0.7, course = 0.62, batter = 0.05 } = {}) {
-  b.box(x0, y0 - 1.5, z - depth, x1, y1, z - 0.06, 'rubble#6f6252');
+  // the core leans back with the face: an upright one stood proud of the upper courses as a black slab
+  const core = 'rubble#8a7a66', zf = z - 0.06, zt = zf - (y1 - y0) * batter, zb = Math.min(z - depth, zt - 0.05);
+  b.box(x0, y0 - 1.5, zb, x1, y0, zf, core);
+  b.quad(V(x0, y0, zf), V(x1, y0, zf), V(x1, y1, zt), V(x0, y1, zt), core);
+  b.quad(V(x0, y1, zt), V(x1, y1, zt), V(x1, y1, zb), V(x0, y1, zb), core);
+  b.quad(V(x1, y0, zf), V(x1, y0, zb), V(x1, y1, zb), V(x1, y1, zt), core);
+  b.quad(V(x0, y0, zb), V(x0, y0, zf), V(x0, y1, zt), V(x0, y1, zb), core);
+  b.quad(V(x1, y0, zb), V(x0, y0, zb), V(x0, y1, zb), V(x1, y1, zb), core);
   const rows = Math.max(1, Math.round((y1 - y0) / (course * 1.12))), step = (y1 - y0) / rows, phase = rnd() * 40;
   // the top of course k at x: it wanders, so no seam runs dead level
   const Y = (k, x) => (k <= 0 ? y0 : k >= rows ? y1 : y0 + k * step + (noise(x * 1.15 + phase, k * 7.3) - 0.5) * step * 0.55);
@@ -3032,6 +3057,60 @@ function peMototaxi(b, body, hood) {
   ball(b, 0, 0.72, -1.22, 0.085, { l: 'glass', c: '#fff6da', glow: 2 }, { seg: 8, steps: 4 });
 }
 
+// one rough block of a dry-stone wall: a box with every corner knocked askew (front, top and ends)
+function roughStone(b, rnd, x0, x1, y0, y1, z0, z1, mat, j = 0.04) {
+  const p = (x, y, z) => V(x + (rnd() - 0.5) * 2 * j, y + (rnd() - 0.5) * 2 * j, z + (rnd() - 0.5) * 2 * j);
+  const a = p(x0, y0, z1), c = p(x1, y1, z1), d = p(x0, y1, z1), e = p(x1, y0, z1), f = p(x0, y1, z0), g = p(x1, y1, z0), h = p(x0, y0, z0), i = p(x1, y0, z0);
+  b.quad(a, e, c, d, mat);
+  b.quad(d, c, g, f, mat);
+  b.quad(e, i, g, c, mat);
+  b.quad(h, a, d, f, mat);
+  return [h, i, g, f];
+}
+// courses of such blocks, no two alike, from y0 up to y1
+function dryWall(b, rnd, x0, x1, y0, y1, z0, z1, course, wide, tones, back = false) {
+  const rows = Math.max(1, Math.round((y1 - y0) / course)), step = (y1 - y0) / rows;
+  for (let row = 0; row < rows; row++) {
+    for (let x = x0, first = true; x < x1 - 0.04; first = false) {
+      let w = wide * (0.6 + rnd() * 0.8) * (first && row % 2 ? 0.6 : 1);
+      if (x1 - x - w < wide * 0.35) w = x1 - x;
+      const out = (rnd() - 0.5) * 0.09, y = y0 + row * step, mat = pick(rnd, tones);
+      const [h, i, g, f] = roughStone(b, rnd, x, x + w - 0.02, y, y + step * (0.9 + rnd() * 0.12), z0 + out, z1 + out, mat);
+      if (back) b.quad(i, h, f, g, mat);
+      x += w;
+    }
+  }
+}
+const PE_DRY = ['rubble#cdbc9e', 'rubble#b8a488', 'rubble#dccaaa', 'rubble#ab9a80', 'stone#c8b89c'];
+// a stand of Urubamba maize at harvest: jointed stalks, long drooping leaves turning straw-gold, tassels
+function maizeStand(b, rnd) {
+  const stalks = ['thatch#a89458', 'thatch#b8a468', 'leaf#8a8a42'];
+  const leaves = ['thatch#d8bc74', 'thatch#c8a85c', 'leaf#a8a048', 'leaf#84903e', 'thatch#b89850'];
+  for (let n = 0; n < 9; n++) {
+    const x = ((n % 3) - 1) * 0.56 + (rnd() - 0.5) * 0.34, z = (Math.floor(n / 3) - 1) * 0.56 + (rnd() - 0.5) * 0.34, h = 1.45 + rnd() * 0.75;
+    b.cyl(x, -0.12, z, 0.02, 0.011, h + 0.12, pick(rnd, stalks), { seg: 3 });
+    for (let k = 0; k < 6; k++) {
+      const a = k * 2.4 + rnd() * 1.3, y = h * (0.14 + 0.13 * k), len = 0.46 + rnd() * 0.3, m = pick(rnd, leaves);
+      const dx = Math.cos(a), dz = Math.sin(a), droop = -0.08 - rnd() * 0.26;
+      const at = (u, dy, w) => [V(x + dx * len * u + dz * w, y + dy, z + dz * len * u - dx * w), V(x + dx * len * u - dz * w, y + dy, z + dz * len * u + dx * w)];
+      const r = [at(0, 0, 0.012), at(0.36, 0.2, 0.048), at(0.72, 0.17, 0.034), at(1, droop, 0.003)];
+      for (let j = 0; j < 3; j++) b.quad(r[j][0], r[j][1], r[j + 1][1], r[j + 1][0], m, { double: true });
+    }
+    for (let k = 0; k < 4; k++) { // the tassel
+      const a = k * 1.6 + rnd();
+      card(b, V(x - 0.01, h - 0.02, z), V(x + 0.01, h - 0.02, z), V(x + Math.cos(a) * 0.14, h + 0.2 + rnd() * 0.14, z + Math.sin(a) * 0.14), 'thatch#dcc888');
+    }
+  }
+}
+// the same stand from far off: two crossed blades to a plant
+function maizeFar(b, rnd) {
+  const leaves = ['thatch#c8aa60', 'leaf#988c42', 'thatch#b89850'];
+  for (let n = 0; n < 9; n++) {
+    const x = ((n % 3) - 1) * 0.56 + (rnd() - 0.5) * 0.34, z = (Math.floor(n / 3) - 1) * 0.56 + (rnd() - 0.5) * 0.34, h = 1.5 + rnd() * 0.75, m = pick(rnd, leaves);
+    for (const [dx, dz] of [[0.2, 0.06], [-0.06, 0.2]]) b.quad(V(x - dx * 0.2, 0, z - dz * 0.2), V(x + dx, h * 0.6, z + dz), V(x, h + 0.1, z), V(x - dx, h * 0.6, z - dz), m, { double: true });
+  }
+}
+
 const TERR = { from: 13, step: 2.7, tread: 8.5, steps: 8 };
 const terraced = (s, a, ry) => {
   const u = Math.max(0, a - TERR.from) / TERR.tread, i = Math.min(TERR.steps, Math.floor(u)), q = u - Math.floor(u);
@@ -3064,15 +3143,20 @@ function peruInit(assets, kit) {
     b.quad(V(-0.72, -0.2, -0.45), V(0.72, -0.2, -0.45), V(0.55, 2.15, -0.45), V(-0.55, 2.15, -0.45), 'door#5a7a72');
     b.box(-1.15, 2.15, -0.5, 1.15, 2.62, 0.14, 'stone#aa9a84', { bottom: true });
   });
-  parts.pe_terr = kit.make((b) => { // a terrace retaining wall of rough fieldstone
-    b.box(-4.02, -3.2, -0.5, 4.02, 0.22, 0.05, 'rubble#a8947a');
-    const rnd = kit.rng(782);
-    for (let k = 0; k < 14; k++) { const x = -3.8 + k * 0.57; b.dome(x, 0.16, -0.22, 0.2 + rnd() * 0.12, pick(rnd, PE_STONE), { h: 0.12 + rnd() * 0.1, seg: 6, steps: 2 }); }
-  });
-  parts.pe_wallB = kit.make((b) => { // dry stone field wall
-    const rnd = kit.rng(784);
-    for (let row = 0; row < 3; row++) for (let x = -4; x < 3.9; x += 0.5) b.dome(x + (row % 2) * 0.22, row * 0.26 - 0.1, (rnd() - 0.5) * 0.14, 0.28 + rnd() * 0.08, pick(rnd, PE_STONE), { h: 0.3, seg: 6, steps: 2 });
-  });
+  { // a terrace retaining wall of rough fieldstone under flat capstones
+    const near = (b) => {
+      const rnd = kit.rng(782);
+      b.box(-4.02, -3.2, -0.5, 4.02, 0.08, -0.05, 'rubble#6c5e4c');
+      dryWall(b, rnd, -4.02, 4.02, -2.75, 0.1, -0.16, 0.05, 0.46, 0.7, PE_DRY);
+      dryWall(b, rnd, -4.02, 4.02, 0.1, 0.27, -0.52, 0.13, 0.17, 0.95, ['stone#bcac92', 'rubble#c4b298', 'stone#a89880']);
+    };
+    parts.pe_terr = kit.makeLod(near, (b) => b.box(-4.02, -3.2, -0.5, 4.02, 0.26, 0.05, 'rubble#a49076'));
+  }
+  // dry stone field wall
+  parts.pe_wallB = kit.makeLod((b) => dryWall(b, kit.rng(784), -4.02, 4.02, -0.14, 0.74, -0.22, 0.2, 0.28, 0.52, PE_DRY, true),
+    (b) => b.box(-4.02, -0.14, -0.2, 4.02, 0.72, 0.18, 'rubble#a89478'));
+  parts.pe_maize = { ...kit.makeLod((b) => maizeStand(b, kit.rng(788)), (b) => maizeFar(b, kit.rng(788))), castShadow: false }; // too fine to be worth a shadow pass
+  parts.pe_maizeF = kit.make((b) => maizeFar(b, kit.rng(789)));
   parts.pe_lamp = kit.make((b) => lamp(b, { h: 3.8, arms: 3, iron: 'metal#1e2a30' }));
   parts.pe_mtA = kit.make((b) => peMototaxi(b, '#c8201a', '#1f4a9a'));
   parts.pe_mtB = kit.make((b) => peMototaxi(b, '#1f7a5a', '#c8301e'));
@@ -3083,7 +3167,6 @@ function peruInit(assets, kit) {
   grow(parts, kit, 'pe_cactus', { species: 'prickly', h: 1.8 });
   grow(parts, kit, 'pe_retama', { species: 'azalea', h: 1.8, group: 'gold' });
   tuft(parts, kit, 'pe_ichu', 'tussock', 0.62, 0.75, '#e0c47a');
-  tuft(parts, kit, 'pe_maize', 'rice', 1.9, 0.95, '#d8d884');
   tuft(parts, kit, 'pe_quinoaR', 'poppy', 1.15, 0.8, '#d84a3a');
   tuft(parts, kit, 'pe_quinoaY', 'yellow', 1.1, 0.8, '#f2b840');
   tuft(parts, kit, 'pe_crop', 'grass_a', 0.45, 0.8, '#cfe088');
@@ -3231,8 +3314,10 @@ function peruInit(assets, kit) {
         for (let k = 0; k < 11; k++) {
           const hw = 34 - k * 1.9, y = k * 3.3, z = -k * 3.7;
           incaWall(b, rnd, -hw, hw, y, y + 3.3, z, { depth: 4, course: 1.05, batter: 0.09 });
+          // the returns at either end are fitted stone too: they are what a driver coming up sees first
+          for (const e of [-1, 1]) b.at(e * (hw + 0.08), 0, z - 2, e * Math.PI / 2, () => incaWall(b, rnd, -2, 2, y, y + 3.3, 0, { depth: 0.3, course: 1.05, batter: 0 }));
           b.box(-hw, y + 3.12, z - 4, hw, y + 3.3, z - 0.25, 'soil#a89464');
-          herbs(b, rnd, (rnd() - 0.5) * hw, y + 3.3, z - 2, 2.5, 90, ['leaf#8a9a3a', 'leaf#a8a44a'], 0.55);
+          for (let j = 0; j < 7; j++) herbs(b, rnd, (rnd() - 0.5) * hw * 1.8, y + 3.3, z - 0.7 - rnd(), 0.4, 16, ['leaf#8a9a3a', 'leaf#a8a44a'], 0.16); // low tufts, rooted
         }
         // the great stair
         for (let k = 0; k < 110; k++) b.box(-18, k * 0.33, -k * 0.37 + 1.1, -15, k * 0.33 + 0.33, -k * 0.37 + 1.5, 'stone#b8a890');
@@ -3355,6 +3440,11 @@ function peruInit(assets, kit) {
             if (f.free(s, d, 1)) f.put('pe_terr', s, d, { y: y - 0.5 + TERR.step * k, rot: rot - Math.PI / 2 });
           }
           if (id === 'valle' && f.free(s, -(h + 3), 1)) f.put('pe_wallB', s, -(h + 3), { y: f.groundY(s, -(h + 3)), rot: rot + Math.PI / 2 });
+          // Ollantaytambo is walled on both flanks: without stone the shaded risers read as black bands
+          if (id === 'ollanta') for (let k = 1; k <= TERR.steps; k++) {
+            const d = -(TERR.from + k * TERR.tread - 0.4);
+            if (f.free(s, d, 1)) f.put('pe_terr', s, d, { y: y - 0.5 + TERR.step * k, rot: rot + Math.PI / 2 });
+          }
         }
         if (id === 'ollanta') {
           for (const side of [-1, 1]) if (f.free(s, side * (h + 2.4), 1)) f.put(hash(s * 0.37 + side) > 0.66 ? 'pe_wallD' : 'pe_wall', s, side * (h + 2.4), { y: y + 0.02, face: 'road' });
@@ -3389,7 +3479,14 @@ function peruInit(assets, kit) {
 }
 
 const PE_HIGH = { land: ['meadow', [1.2, 1.0, 0.58]], verge: ['soil', [1.12, 0.84, 0.64]], rock: { above: 26, tint: [1.02, 0.82, 0.64] } };
-const PE_FARM = { land: ['soil', [1.15, 0.86, 0.66]], verge: ['soil', [1.1, 0.86, 0.66]], rock: { above: 40, tint: [1.0, 0.82, 0.64] } };
+// each terrace tread is its own small field: green barley, straw-gold stubble or turned earth
+const peFields = (s, d) => {
+  const k = Math.floor((Math.abs(d) - TERR.from) / TERR.tread);
+  if (k < 0 || k >= TERR.steps + 2) return null;
+  const h = hash(k * 7.31 + Math.floor((s + k * 37) / 54) * 3.7 + (d < 0 ? 19 : 0));
+  return h < 0.36 ? ['meadow', [0.92, 1.14, 0.62]] : h < 0.72 ? ['meadow', [1.6, 1.24, 0.62]] : null;
+};
+const PE_FARM = { land: ['soil', [1.15, 0.86, 0.66]], verge: ['soil', [1.1, 0.86, 0.66]], rock: { above: 40, tint: [1.0, 0.82, 0.64] }, at: peFields };
 const PE_STREET = { land: ['paving', [0.78, 0.68, 0.56]], verge: ['paving', [0.72, 0.64, 0.54]], pave: ['paving', [0.86, 0.76, 0.64]], relief: 0 };
 const peTown = flat({ drop: 0.05, rough: 0 });
 const peSalt = (s, a, ry, level, side) => {
@@ -3488,9 +3585,10 @@ const PLACE_CUSCO = {
       {
         at: 2100, id: 'valle', name: 'Thung lũng Urubamba', terrain: sides(peRiver, terraced), ground: PE_FARM,
         plants: [
-          { kind: 'pe_maize', per100: 130, d: [6, 13], side: 'left', scale: [0.85, 1.1] },
-          { kind: 'pe_maize', per100: 100, d: [45, 62], side: 'left' },
-          { kind: 'pe_crop', per100: 100, d: [14, 75], side: 'right' },
+          { kind: 'pe_maize', per100: 108, d: [6.6, 11.4], side: 'left', scale: [0.85, 1.1] },
+          { kind: 'pe_maizeF', per100: 80, d: [45, 62], side: 'left' },
+          { kind: 'pe_crop', per100: 260, d: [14, 75], side: 'right' },
+          { kind: 'pe_ichu', per100: 70, d: [13.5, 48], side: 'right' },
           { kind: 'pe_quinoaR', per100: 36, d: [30, 38], side: 'right' },
           { kind: 'pe_tree', per100: 5, d: [13, 16], side: 'left', scale: [0.8, 1.1] },
           { kind: 'pe_euca', per100: 3, d: [47, 66], side: 'left' },
@@ -3808,7 +3906,8 @@ function rockiesInit(assets, kit) {
         b.box(-4, 0.9, -0.14, 4, 2.0, 0.14, 'wood#6a4426', { bottom: true });
         b.sign(signs.park, 0, 1.45, 0.17, { width: 7.4 });
         limb(b, V(-4.6, 2.35, 0), V(4.6, 2.35, 0), 0.18, 0.18, 'bark#8a6a4a', 9);
-        herbs(b, kit.rng(952), 0, 0, 0.7, 2.4, 120, ['fabric#f2b818', 'fabric#e8385a', 'leaf#4d7a2a', 'leaf#6b9636'], 0.22);
+        const bed = kit.rng(952); // a low bed of flowers along the foot, clear of the lettering
+        for (let x = -2.4; x <= 2.4; x += 0.6) herbs(b, bed, x, 0, 0.7, 0.34, 18, ['fabric#f2b818', 'fabric#e8385a', 'leaf#4d7a2a', 'leaf#6b9636'], 0.13);
       }, f.at, f.half + 4.2, { face: 'driver' });
     },
     overpass(f) {
@@ -5018,6 +5117,7 @@ function newyorkInit(assets, kit) {
   for (let i = 0; i < 3; i++) parts[`ny_theatre${i}`] = kit.make((b) => nyTheatre(b, kit, i, signs.marquee[i]));
   for (let i = 0; i < 3; i++) parts[`ny_bill${i}`] = kit.make((b) => nyBillboard(b, kit, i, signs.ads));
   for (let i = 0; i < 3; i++) parts[`ny_rock${i}`] = kit.make((b) => nySchist(b, kit, i));
+  for (let i = 0; i < 4; i++) parts[`ny_shore${i}`] = kit.make((b) => nyShore(b, kit, i));
   parts.ny_hydrant = kit.make(nyHydrant);
   parts.ny_lamp = kit.make((b) => lamp(b, { h: 4.2, arms: 1, iron: 'metal#1e2420' }));
   parts.ny_bench = kit.make((b) => bench(b, { wood: 'wood#4a6a3a', iron: 'metal#24282a', w: 2.2 }));
@@ -5183,6 +5283,13 @@ function newyorkInit(assets, kit) {
           if ((id === 'brooklyn' || id === 'soho') && hash(s * 2.7 + side) > 0.8) f.put('ny_hydrant', s + 3, side * (h + 0.7), {});
           if (id === 'park' && side > 0 && s % 16 < 8 && f.free(s, h + 2.6, 0.5)) f.put('ny_lamp', s, h + 0.9);
         }
+        // both banks of the East River are wall-to-wall city, which the bridge looks straight down on
+        if (((id === 'brooklyn' && s > 700) || (id === 'soho' && s < 2460)) && s % 128 < 8) {
+          for (const side of [-1, 1]) for (let d = h + 82; d < 480; d += 61) {
+            const at = s + (hash(d * 0.7 + side) - 0.5) * 30, k = (hash(at * 0.13 + d * side) * 4) | 0;
+            f.put(`ny_shore${k}`, at, side * d, { y: f.groundY(at, side * d), rot: f.heading(at), scale: [1, 0.75 + hash(at + d) * 0.55, 1] });
+          }
+        }
         // the blocks behind the park, and the towers beyond them
         if (id === 'park' && s % 24 < 8) f.put(`ny_tower${Math.floor(hash(s * 0.17) * 4)}`, s, h + 150 + hash(s) * 40, { face: 'road', y: y - 1, scale: [1.3, 1.1 + hash(s * 3) * 0.8, 1] });
       }
@@ -5192,7 +5299,7 @@ function newyorkInit(assets, kit) {
       b.skyline({ seed: 7, count: 340, height: [30, 330], width: [18, 40], spires: 0.05, haze: 0.34, spread: 1.7, near: 1050, depth: 650,
         colours: ['#8d9aa8', '#b8aa98', '#6e7d91', '#c8c0b0', '#8a6a5a', '#a8b8c8'] });
       b.range({ r0: 2000, r1: 2600, na: 400, nr: 10, height: (x, z, th, t) => b.crest(t, x, z) * (16 + 26 * Math.max(0, b.fbm(x / 500, z / 500) + 0.25)) },
-        { rock: '#6a6e78', veg: '#5a4a2e', vegLine: 300, vegAmt: 1, haze: 0.66, bump: 0.4 }, -30);
+        { rock: '#6a6e78', veg: '#3a4a34', vegLine: 300, vegAmt: 1, haze: 0.66, bump: 0.4 }, -30);
     },
   };
 }
@@ -5201,12 +5308,38 @@ const NY_STREET = { land: ['paving', [0.62, 0.6, 0.58]], verge: ['paving', [0.7,
 const NY_PARK = { land: ['meadow', [1.05, 0.95, 0.55]], verge: ['soil', [1.0, 0.86, 0.66]], pave: ['paving', [0.86, 0.8, 0.72]], shore: ['soil', [0.9, 0.82, 0.66]] };
 const nyBlocks = flat({ drop: 0.02, rough: 0 });
 const nyEastRiver = (s, a, ry, level) => level - 6;
+// the bridge approaches are viaducts: the road climbs, the city either side stays down by the water
+const nyApproach = (s, a, ry, level) => lerp(ry - 0.02, Math.min(ry - 0.02, level + 4), smooth(30, 44, a));
+// a block of the far shore, 60 m along the water: brick and glass of different heights, floor on floor of
+// windows, the wooden water tanks of New York on the roofs and a strip of park along the quay
+function nyShore(b, kit, i) {
+  const rnd = kit.rng(1260 + i);
+  const stones = ['brick#8a4434', 'brick#a2604a', 'stone#b8a488', 'concrete#9a9a98', 'glass#5a7488', 'brick#6e3a30', 'stone#c8bca8', 'glass#46606e'];
+  let x = -30;
+  while (x < 28) {
+    const w = Math.min(rr(rnd, 9, 17), 30 - x), d = rr(rnd, 10, 18), z = rr(rnd, -8, 4), tall = rnd() < 0.22;
+    const H = tall ? rr(rnd, 34, 56) : rr(rnd, 12, 27), mat = stones[tall && rnd() < 0.6 ? (rnd() < 0.5 ? 4 : 7) : (rnd() * stones.length) | 0];
+    const x1 = x + w - 0.8;
+    b.box(x, -8, z - d / 2, x1, H, z + d / 2, mat);
+    for (let y = 3.4; y < H - 2; y += 3.4) b.box(x - 0.05, y, z - d / 2 - 0.05, x1 + 0.05, y + 1.5, z + d / 2 + 0.05, mat.startsWith('glass') ? 'concrete#b8bcc0' : 'glass#2e3a48', { top: false });
+    b.box(x - 0.2, H, z - d / 2 - 0.2, x1 + 0.2, H + 0.6, z + d / 2 + 0.2, mat.startsWith('glass') ? 'metal#7a8288' : mat);
+    const tx = x + rr(rnd, 2.2, Math.max(2.4, w - 3)), tz = z + rr(rnd, -d / 4, d / 4);
+    if (!tall && rnd() < 0.6) {
+      for (const [dx, dz] of [[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]]) b.box(tx + dx - 0.12, H + 0.6, tz + dz - 0.12, tx + dx + 0.12, H + 2.6, tz + dz + 0.12, 'metal#3a3432');
+      b.cyl(tx, H + 2.6, tz, 1.5, 1.4, 2.8, 'wood#7a5638', { seg: 9, cap: false });
+      b.cyl(tx, H + 5.4, tz, 1.55, 0.05, 1.1, 'wood#4a3a2c', { seg: 9, cap: false });
+    } else b.box(tx - 1.4, H + 0.6, tz - 1.6, tx + 1.4, H + 2.8, tz + 1.6, 'concrete#8a8884');
+    x += w;
+  }
+  b.box(-30, -8, 9, 30, 0.5, 18, 'stone#6a665e'); // the quay
+  for (let k = 0; k < 11; k++) ball(b, -27 + k * 5.4 + rr(rnd, -1.5, 1.5), rr(rnd, 2.6, 3.4), rr(rnd, 11.5, 15), rr(rnd, 2, 3.2), pick(rnd, ['leaf#6a5a20', 'leaf#8a5418', 'leaf#3e5a26', 'leaf#7a3a1c']), { seg: 6, steps: 3, sy: 0.9 });
+}
 const nyLawn = hills({ amp: 3.5, from: 16, reach: 40, scale: 60, rise: 1 });
 const nyPond = lake({ from: 14, shore: 6, width: 75, depth: 3, far: 5, farScale: 80 });
 
 const PLACE_NEWYORK = {
   id: 'us-newyork',
-  country: 'United States', name: 'New York', flag: '🇺🇸', continent: 'north-america', leftHand: false,
+  country: 'Mỹ', name: 'New York', flag: '🇺🇸', continent: 'north-america', leftHand: false,
   blurb: 'Bậc thềm Brooklyn, vòm gothic cầu Brooklyn, Manhattan trước mặt, khải hoàn môn Washington Square và Central Park lá đỏ',
   kind: ['city'],
   season: 'autumn',
@@ -5261,7 +5394,7 @@ const PLACE_NEWYORK = {
     blend: 90,
     segments: [
       {
-        at: 0, id: 'brooklyn', name: 'Brooklyn Heights', terrain: sides(nyBlocks), ground: NY_STREET, pavement: 4.5, verge: 0.2, kerb: '#b8b4ac',
+        at: 0, id: 'brooklyn', name: 'Brooklyn Heights', terrain: sides(nyApproach), ground: NY_STREET, pavement: 4.5, verge: 0.2, kerb: '#b8b4ac',
         plants: [
           { kind: 'ny_plane', every: 12, d: [7.6, 7.8], onPavement: true, scale: [0.6, 0.8], clear: 0.3 },
           { kind: 'ny_leaves', per100: 40, d: [6.6, 7.6], onPavement: true },
@@ -5272,7 +5405,7 @@ const PLACE_NEWYORK = {
         bridge: { rail: 'iron', color: '#8a8074', pier: 4000 }, plants: [],
       },
       {
-        at: 2150, id: 'soho', name: 'SoHo', terrain: sides(nyBlocks), ground: NY_STREET, pavement: 4, verge: 0.2, kerb: '#b8b4ac',
+        at: 2150, id: 'soho', name: 'SoHo', terrain: sides(nyApproach), ground: NY_STREET, pavement: 4, verge: 0.2, kerb: '#b8b4ac',
         plants: [{ kind: 'ny_ginkgo', every: 24, d: [7.6, 7.8], onPavement: true, scale: [0.6, 0.75], clear: 0.3 }],
       },
       {

@@ -69,7 +69,7 @@ const STYLES = [
   [/^sh_(shop|lane)\d/, house({ row: true, town: 100, k: [0.97, 1.04], paint: 0.35, back: 'greyTile', flanks: 'brick', pipe: '#3a3c40' })],
   [/^se_hanok/, house({ set: 0.3, k: [0.96, 1.07], paint: 0.25, back: null })],
   [/^sg_shop\d/, house({ row: true, town: 70, k: [0.97, 1.05], paint: 0.4, roof: 'sg', back: 'singapore', flanks: 'render', cables: 0 })],
-  [/^bk_shop\d/, house({ row: true, town: 100, set: 0.6, k: [0.93, 1.09], paint: 0.8, storey: true, roof: 'thai', flanks: 'viet', back: 'thai', cables: 0.6 })],
+  [/^bk_(shopb?|old)\d/, house({ row: true, town: 100, set: 0.6, k: [0.93, 1.09], paint: 0.8, storey: true, roof: 'thai', flanks: 'viet', back: 'thai', cables: 0.6 })],
   [/^kb_shop\d/, house({ row: true, town: 40, set: 0.6, k: [0.93, 1.09], paint: 0.8, roof: 'thai', flanks: 'viet', back: 'thai', chance: 0.4, cables: 0.4 })],
   [/^(gl_shop|gl_house|gw_house)/, house({ row: true, town: 40, set: 0.4, paint: 0.35, back: 'greyTile', chance: 0.4, flanks: 'render' })],
   [/^enl_(pastel|terrace|shop)\d?/, house({ row: true, town: 110, k: [0.95, 1.07], paint: 0.25, roof: 'brit', back: 'brit', flanks: 'brick', pipe: '#1c1e20' })],

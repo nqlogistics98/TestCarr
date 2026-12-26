@@ -57,9 +57,9 @@ export const BIOMES = {
     bare: { dryturf: 2, drytuft: 0.5 },
     wood: { turf: 1 },
     flowers: { share: 0.14, kinds: ['lavender', 'lavender', 'star'] },
-    extras: [stones(9, 12, { tint: BASALT }), rocks('mossrock', 1.1, 1, 40, { scale: [0.12, 1.2], herd: 5, tint: [0.66, 0.72, 0.55] }),
-      rocks('dryrock', 0.3, 4, 40, { tint: BASALT })],
-    rock: 'mossrock', rockTint: [0.62, 0.66, 0.56], density: 0.8,
+    extras: [stones(9, 12, { tint: BASALT }), rocks('mossrock', 0.55, 1, 40, { scale: [0.1, 0.75], herd: 4, tint: [0.98, 1.08, 0.82] }),
+      rocks('dryrock', 0.08, 6, 40, { tint: [0.8, 0.82, 0.84], scale: [0.15, 0.7] })],
+    rock: 'mossrock', rockTint: [0.92, 0.98, 0.84], density: 0.8,
   },
   // a black sand shore: lyme grass in clumps and nothing else
   blacksand: {

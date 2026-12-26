@@ -65,7 +65,7 @@ function footprint(geometry, sx, sy, sz) {
         const f = t / steps, y = a[1] + (b[1] - a[1]) * f;
         if (y < 0.3 || y > 2.1) continue;
         const x = a[0] + (b[0] - a[0]) * f, z = a[2] + (b[2] - a[2]) * f;
-        const cell = `${Math.round(x * 4)},${Math.round(z * 4)}`;
+        const cell = Math.round(x * 4) * 65536 + Math.round(z * 4);
         if (!seen.has(cell)) { seen.add(cell); points.push(x, z); }
       }
     }
@@ -109,6 +109,18 @@ class Ground {
   }
 }
 
+// The meshes of a chunk as the world built it, noted before its first drawing: reading them may take a few
+// frames, and by then the forest and the scans have taken some over for drawing.
+function sight(chunk) {
+  return chunk && {
+    plants: chunk.plants,
+    parts: chunk.group.children.filter((m) => m.isInstancedMesh || m.isMesh).map((mesh) => ({
+      mesh, geometry: mesh.isInstancedMesh ? mesh.userData.near || mesh.userData.full || mesh.geometry : mesh.geometry,
+      material: mesh.material, count: mesh.count,
+    })),
+  };
+}
+
 class Occupancy {
   constructor(k) {
     this.s0 = k * CHUNK - S_PAD;
@@ -135,38 +147,39 @@ class Occupancy {
   }
 
   // what stands at the roadside but is not part of the chunk (parked cars)
-  ask(k, blocked, from = 7.25, to = 11.75) {
+  *ask(k, blocked, from = 7.25, to = 11.75) {
+    let rows = 0;
     for (let s = k * CHUNK - 4; s <= (k + 1) * CHUNK + 4; s += CELL * 2) {
       for (let d = from; d <= to; d += CELL) {
         for (const at of [d, -d]) if (blocked(s, at, 0.1)) this.mark(s, at, 0.2);
       }
+      if (!(++rows % 12)) yield;
     }
-    return this;
   }
 
   // everything standing in the chunk the world built
-  read(k, chunk) {
-    if (!chunk) return this;
+  *read(k, seen) {
+    if (!seen) return;
     const s0 = k * CHUNK;
-    for (const tree of chunk.plants || []) {
+    for (const tree of seen.plants || []) {
       const s = s0 - tree.z, d = tree.x - way.x(s);
       if (Math.abs(d) > D_SPAN) continue;
       const half = tree.half || 1;
       const r = tree.height < 2.3 ? Math.min(half, 1.1) * 0.75 : (tree.variant?.radius ?? 0.4) < 0.27 ? Math.min(half * 0.8, 1.2) : 0.5;
       this.mark(s, d, r);
     }
-    for (const mesh of chunk.group.children) {
+    for (const { mesh, geometry: g, material: worn, count } of seen.parts) {
+      yield;
       if (!mesh.isInstancedMesh) {
-        if (mesh.isMesh) this.solid(mesh, s0, (ps, pd) => this.mark(ps, pd, 0.1)); // house fronts, steps and walls
+        this.solid(mesh, s0, (ps, pd) => this.mark(ps, pd, 0.1), g, worn); // house fronts, steps and walls
         continue;
       }
-      const material = [].concat(mesh.material)[0];
+      const material = [].concat(worn)[0];
       if (material.transparent && !material.depthWrite) continue; // pools of light
-      const g = mesh.userData.near || mesh.userData.full || mesh.geometry;
       if (!g.boundingBox) g.boundingBox = new THREE.Box3().setFromBufferAttribute(g.attributes.position);
       const m = mesh.instanceMatrix.array, box = g.boundingBox;
       const radius = Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z);
-      for (let i = 0; i < mesh.count; i++) {
+      for (let i = 0; i < count; i++) {
         const o = i * 16;
         const sx = Math.hypot(m[o], m[o + 2]), sy = Math.hypot(m[o + 4], m[o + 5], m[o + 6]), sz = Math.hypot(m[o + 8], m[o + 10]);
         const s = s0 - m[o + 14], d = m[o + 12] - way.x(s);
@@ -185,16 +198,15 @@ class Occupancy {
         }
       }
     }
-    return this;
   }
 
   // Walls, rails and other one-off meshes: whatever rises between knee and head above the ground.
-  solid(mesh, zero, hit) {
-    const material = [].concat(mesh.material)[0];
+  solid(mesh, zero, hit, geometry = mesh.geometry, worn = mesh.material) {
+    const material = [].concat(worn)[0];
     const water = !!material.customProgramCacheKey?.().startsWith('places-water'); // nobody stands on a pond
-    if (mesh.userData.road || mesh.name === 'kerb' || mesh.geometry.attributes.splat || (material.transparent && !water)) return;
+    if (mesh.userData.road || mesh.name === 'kerb' || geometry.attributes.splat || (material.transparent && !water)) return;
     mesh.updateMatrix();
-    const m = mesh.matrix.elements, p = mesh.geometry.attributes.position, index = mesh.geometry.index;
+    const m = mesh.matrix.elements, p = geometry.attributes.position, index = geometry.index;
     const n = index ? index.count : p.count, v = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     // ground heights on a half-metre grid: walls and pavings have thousands of vertices close together
     const heights = this.heights ||= new Map();
@@ -205,7 +217,7 @@ class Occupancy {
       return y;
     };
     // nothing to do for a mesh that stays beside the strip people use
-    const geo = mesh.geometry;
+    const geo = geometry;
     if (!geo.boundingSphere) geo.computeBoundingSphere();
     const c = e.copy(geo.boundingSphere.center).applyMatrix4(mesh.matrix);
     if (Math.abs(c.x - way.x(zero - c.z)) - geo.boundingSphere.radius * mesh.matrix.getMaxScaleOnAxis() > D_SPAN + 8) return;
@@ -311,6 +323,8 @@ export class People {
     scene.add(this.blobs);
 
     this.chunks = new Map();
+    this.waiting = new Map(); // k -> what was there when the world built it; peopled a little each frame
+    this.job = null;
     this.key = '';
     this.wx = { rain: 0, snow: 0, storm: 0, sand: 0, cover: 0, wet: 0, haze: 0 };
     this.night = 0;
@@ -395,6 +409,8 @@ export class People {
   reset() {
     for (const c of this.chunks.values()) this.drop(c);
     this.chunks.clear();
+    this.waiting.clear();
+    this.job = null;
   }
 
   drop(chunk) {
@@ -411,6 +427,37 @@ export class People {
     let people = 0, shown = 0;
     for (const c of this.chunks.values()) for (const a of c.actors) if (a.person) { people++; if (a.shown) shown++; }
     return { people, shown, instances: this.used };
+  }
+
+  // Peoples the stretches the world has built: all at once the first time (behind the map), then a few
+  // milliseconds a frame, so that the frame that builds a chunk does not also people it.
+  fill(here, world) {
+    const gone = (k, source) => k < here - BEHIND || k > here + AHEAD || (world && world.chunks.get(k) !== source);
+    for (const [k, w] of this.waiting) if (gone(k, w.source)) this.waiting.delete(k);
+    if (this.job && gone(this.job.k, this.job.source)) this.job = null;
+    const first = !this.chunks.size;
+    for (let k = here - BEHIND; k <= here + AHEAD; k++) {
+      if (this.chunks.has(k) || this.waiting.has(k) || this.job?.k === k || (world && !world.chunks.has(k))) continue;
+      const source = world?.chunks.get(k);
+      this.waiting.set(k, { source, seen: sight(source) });
+    }
+    const until = performance.now() + 2.5;
+    let paused = false;
+    do {
+      if (!this.job) {
+        if (!this.waiting.size) return;
+        const k = Math.min(...this.waiting.keys()), { source, seen } = this.waiting.get(k);
+        this.waiting.delete(k);
+        this.job = { k, source, work: this.populate(k, source, seen) };
+        if (!first) return; // start in the next frame
+      }
+      const step = this.job.work.next();
+      if (step.done) {
+        this.chunks.set(this.job.k, step.value);
+        this.job = null;
+        paused = !first; // one stretch at most per frame
+      }
+    } while (!paused && (first || performance.now() < until));
   }
 
   /* ---------- per frame ---------- */
@@ -430,12 +477,7 @@ export class People {
         this.chunks.delete(k);
       }
     }
-    let budget = this.chunks.size ? 1 : 99;
-    for (let k = here - BEHIND; k <= here + AHEAD && budget > 0; k++) {
-      if (this.chunks.has(k) || (world && !world.chunks.has(k))) continue;
-      this.chunks.set(k, this.populate(k, world?.chunks.get(k)));
-      budget--;
-    }
+    this.fill(here, world);
 
     const u = this.kit.uniforms;
     u.uNight.value = night;
@@ -591,15 +633,18 @@ export class People {
   }
 
   /* ---------- building a stretch ---------- */
-  populate(k, source) {
-    if (this.route) return this.populatePlace(k, source);
+  // Generators: they pause between pieces of work and return the chunk. `seen` is sight(source).
+  *populate(k, source, seen) {
+    if (this.route) return yield* this.populatePlace(k, source, seen);
     let seed = (k * 7349 + place.region * 977 + 31) % 100003;
     const rnd = () => hash(seed++ * 1.0137);
     const chunk = {
       k, source, actors: [], paths: new Map(), ground: new Ground(k, source),
-      occupancy: new Occupancy(k).read(k, source),
+      occupancy: new Occupancy(k),
     };
-    if (this.blocked) chunk.occupancy.ask(k, this.blocked);
+    yield* chunk.occupancy.read(k, seen);
+    if (this.blocked) yield* chunk.occupancy.ask(k, this.blocked);
+    yield;
     const s0 = k * CHUNK;
     // the same crowding rule the buildings use, so people follow the streets
     const weights = biomeAt(s0 + CHUNK / 2).map((w) => clamp01((w - 0.35) / 0.55));
@@ -613,14 +658,18 @@ export class People {
     return chunk;
   }
 
-  populatePlace(k, source) {
+  *populatePlace(k, source, seen) {
     way = this.road();
     const route = this.route, s0 = k * CHUNK;
     let seed = (k * 7349 + [...route.def.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7) + 31) % 100003;
     const rnd = () => hash(seed++ * 1.0137);
-    const chunk = { k, source, actors: [], paths: new Map(), holes: new Map(), ground: new Ground(k, source), occupancy: new Occupancy(k).read(k, source) };
-    for (const e of route.events) if (e.live && e.at - 30 < s0 + CHUNK && e.at + e.span + 30 > s0) chunk.occupancy.event(e);
-    if (this.blocked) chunk.occupancy.ask(k, this.blocked, route.half - 0.5, route.half + 5);
+    const chunk = { k, source, actors: [], paths: new Map(), holes: new Map(), ground: new Ground(k, source), occupancy: new Occupancy(k) };
+    yield* chunk.occupancy.read(k, seen);
+    for (const e of route.events) {
+      if (e.live && e.at - 30 < s0 + CHUNK && e.at + e.span + 30 > s0) { chunk.occupancy.event(e); yield; }
+    }
+    if (this.blocked) yield* chunk.occupancy.ask(k, this.blocked, route.half - 0.5, route.half + 5);
+    yield;
     const ctx = new Place(this, chunk, rnd, route, this.profile, s0, k);
     ctx.compose();
     ctx.finish();

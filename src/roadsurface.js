@@ -311,7 +311,11 @@ const ROAD_MAIN = /* glsl */`
   rough -= stain * .2;
 
   float wig = (texture2D(tNoise, vec2(z * .0140625, .37)).b - .5) * .09;
-  float joint = rsStripe(x, -3.72 + wig, .024, fwx) + rsStripe(x, 3.73 - wig, .024, fwx) + rsStripe(x, .36 + wig, .014, fwx);
+  // a paving seam opens for a stretch and then closes up again: never one ruled line to the horizon
+  wig += (n2.b - .5) * .035;
+  vec3 seam = smoothstep(vec3(.44), vec3(.6), vec3(texture2D(tNoise, vec2(z * .0046875, .81)).r,
+    texture2D(tNoise, vec2(z * .0046875, .19)).g, texture2D(tNoise, vec2(z * .0046875, .57)).r));
+  float joint = rsStripe(x, -3.72 + wig, .024, fwx) * seam.x + rsStripe(x, 3.73 - wig, .024, fwx) * seam.y + rsStripe(x, .36 + wig, .014, fwx) * seam.z;
   float zs = mod(vBase, 160.) + sl;
   joint += rsStripe(zs, 0., .035, fwz) + rsStripe(zs, 160., .035, fwz);
   // thermal cracks across the carriageway
@@ -325,7 +329,7 @@ const ROAD_MAIN = /* glsl */`
   float tar = max(smoothstep(.5, .82, wear.r), smoothstep(.66, .9, wear2.r));
   tar = max(tar, cross_);
   float hair = max(smoothstep(.08, .42, wear.r), smoothstep(.1, .42, wear2.r) * .75) * (1. - tar);
-  col *= 1. - min(joint, 1.) * .42;
+  col *= 1. - min(joint, 1.) * .36;
   col *= 1. - hair * .46;
 
   // ---- paint

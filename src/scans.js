@@ -143,17 +143,30 @@ function decorate(material, { leaf, lod, side, gain, bend }) {
   return material;
 }
 
-let textures = null;
+let textures = null, arrived = null;
 function loadTextures() {
-  const loader = new THREE.TextureLoader();
+  if (textures) return textures;
+  const loader = new THREE.TextureLoader(), waits = [];
   const load = (url, srgb) => {
-    const t = loader.load(url);
+    let done;
+    waits.push(new Promise((resolve) => { done = resolve; }));
+    const t = loader.load(url, done, undefined, done);
     t.flipY = false;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     return t;
   };
-  return textures ||= { leaf: load(leafUrl, true), solid: load(solidUrl, true), normal: load(solidNormalUrl, false) };
+  textures = { leaf: load(leafUrl, true), solid: load(solidUrl, true), normal: load(solidNormalUrl, false) };
+  arrived = Promise.all(waits);
+  return textures;
+}
+
+// Sends the large atlases to the graphics card while something still covers the screen: left to the
+// first patch that wears them, each would stop the drive for a moment a few seconds in.
+export async function primeScans(renderer) {
+  const t = loadTextures();
+  await arrived;
+  for (const x of Object.values(t)) if (x.image) renderer.initTexture(x);
 }
 
 function makeMaterial(kind, lod, side) {
@@ -224,18 +237,22 @@ function footprints(solids) {
 // in one instanced mesh. Returns (x, z) => does a crop stand there? Real grass must not grow through them.
 const SPARSE = /^(grass|fern|lupine|poppy|daisy|yellow|rock|palm|barrier|post|marker|pool|lamp|scan)/;
 const own = new THREE.Matrix4();
-function fieldsOf(group, floor) {
+// A generator (a town chunk has tens of thousands of triangles to look at), so it works from the
+// children the chunk has when it starts.
+function* fieldsOf(group, floor) {
+  const laid = group.children.slice();
   const cells = new Set();
   const key = (x, z) => Math.round(x) * 4096 + Math.round(z);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3();
   // cycle tracks, yards, boardwalks, ponds: flat things laid on the ground by a pack
-  for (const mesh of group.children) {
+  for (const mesh of laid) {
     if (!mesh.isMesh || mesh.isInstancedMesh || mesh.userData.road || mesh.geometry.getAttribute('aW0')) continue;
     const p = mesh.geometry.getAttribute('position'), index = mesh.geometry.index;
     if (!p) continue;
     const count = index ? index.count : p.count;
     mesh.updateMatrix();
     for (let t = 0; t + 2 < count && t < 90000; t += 3) {
+      if (t && t % 9000 === 0) yield;
       a.fromBufferAttribute(p, index ? index.getX(t) : t).applyMatrix4(mesh.matrix);
       b.fromBufferAttribute(p, index ? index.getX(t + 1) : t + 1).applyMatrix4(mesh.matrix);
       c.fromBufferAttribute(p, index ? index.getX(t + 2) : t + 2).applyMatrix4(mesh.matrix);
@@ -253,7 +270,7 @@ function fieldsOf(group, floor) {
       }
     }
   }
-  for (const mesh of group.children) {
+  for (const mesh of laid) {
     if (!mesh.isInstancedMesh || mesh.count < 40 || SPARSE.test(mesh.name) || /^ground-/.test(mesh.name)) continue;
     const g = mesh.geometry;
     if (!g.boundingBox) g.computeBoundingBox();
@@ -285,7 +302,7 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
   const name = biomeFor(place, segment, continent), B = BIOMES[name] || BIOMES.meadow;
   const rnd = rng(k * 911 + 53), { half, offsets, step, level } = terrain;
   const taken = footprints(solids);
-  const sown = fieldsOf(group, (x, z) => {
+  const sown = yield* fieldsOf(group, (x, z) => {
     const s = s0 - z, d = x - terrain.roadX(s);
     return terrain.surfaceY(s, d) + (lift && Math.abs(d) > half ? lift(s) : 0);
   });
@@ -464,7 +481,7 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
         const sink = hard ? (o.sink ?? 0.1) * info.h * tall : 0.03;
         const tint = o.tint || (hard && kind !== 'log' && kind !== 'stump' && kind !== 'twigs' && kind !== 'snag' ? B.rockTint : null);
         const colour = hard
-          ? [0, 1, 2].map((c) => (tint?.[c] ?? 1) * (0.84 + 0.3 * rnd()))
+          ? greyed(kind, [0, 1, 2].map((c) => (tint?.[c] ?? 1) * (0.84 + 0.3 * rnd())), tint)
           : tone(kind, soil, 0.25, o.tint);
         set(kind, sn, d, y - sink, rnd() * 6.283, sc, tall, hard ? 0.85 : 0.35, colour, soil);
       }
@@ -489,12 +506,13 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
             const big = rnd(), kind = big > 0.86 ? B.rock || 'mossrock' : 'stone';
             const sc = kind === 'stone' ? 0.7 + rnd() * 1.6 : 0.2 + rnd() * 0.4;
             const y = stand(sn, d);
-            if (on < 1.8 || y > level + 0.6 || skip?.(sn, d)) continue;
+            // (a dip in the road's own gravel shoulder is not a shore: wet stones there read as litter)
+            if (on < 4 || y > level + 0.6 || skip?.(sn, d)) continue;
             const xw = terrain.roadX(sn) + d, z = -(sn - s0);
             if (taken(xw, y, z)) continue;
             // (river stones are washed pale unless the country's rock is dark)
             const info = meta.solids[kind].variants[0], wetStone = 0.7 + rnd() * 0.5, tint = B.rockTint || [1.3, 1.26, 1.2];
-            set(kind, sn, d, Math.max(y, level - 0.04) - 0.25 * info.h * sc, rnd() * 6.283, sc, sc * (0.6 + rnd() * 0.4), 0.5, tint.map((v) => v * wetStone), [0, 0, 0]);
+            set(kind, sn, d, Math.max(y, level - 0.04) - 0.25 * info.h * sc, rnd() * 6.283, sc, sc * (0.6 + rnd() * 0.4), 0.5, greyed(kind, tint.map((v) => v * wetStone), B.rockTint), [0, 0, 0]);
           }
           break;
         }
@@ -647,9 +665,19 @@ function fill(camera, chunks) {
   }
 }
 
+// The rock scans come from brown country. Where the place's stone is limestone, granite or basalt (a
+// tint that is not warm) most of the brown is taken out, keeping the brightness.
+function greyed(kind, colour, placeTint) {
+  const t = meta.solids[kind]?.tone;
+  if (!t || !placeTint || placeTint[2] < placeTint[0] * 0.8) return colour;
+  const lum = 0.3 * t[0] + 0.6 * t[1] + 0.1 * t[2];
+  return colour.map((v, c) => v * (1 + (lum / t[c] - 1) * 0.7));
+}
+
 /* ---------- rocks the packs have set down, in scanned shapes ---------- */
 const ROCKISH = /boulder|^rock(~\d+)?$|_rock\d*$|_gran\d*$/;
 const corner = new THREE.Vector3(), stretch = new THREE.Matrix4(), placed = new THREE.Matrix4(), centre = new THREE.Vector3(), dims = new THREE.Vector3(), hue = new THREE.Color();
+const shift = new THREE.Matrix4(), faceUp = new THREE.Vector3();
 
 // a pack's tint was chosen for the pack's own picture: on a photograph it only leans the colour
 function calm(c) {
@@ -697,9 +725,18 @@ function swapRocks(group, scans) {
         const g = scans.ground(corner.x, corner.z), r = radius * 0.7;
         // (one that stands well clear of the ground was put on a wall or a ledge on purpose)
         if (corner.y - g < 0.35 + tall * 0.4) {
-          const low = Math.min(g, scans.ground(corner.x - r, corner.z), scans.ground(corner.x + r, corner.z), scans.ground(corner.x, corner.z - r), scans.ground(corner.x, corner.z + r));
-          const want = Math.min(g - tall * 0.16, low + tall * 0.08);
-          if (want < corner.y) e[13] -= corner.y - Math.max(want, corner.y - tall * 0.5);
+          const gw = scans.ground(corner.x - r, corner.z), ge = scans.ground(corner.x + r, corner.z), gn = scans.ground(corner.x, corner.z - r), gs = scans.ground(corner.x, corner.z + r);
+          const gx = (ge - gw) / Math.max(0.5, 2 * r), gz = (gs - gn) / Math.max(0.5, 2 * r);
+          if (Math.hypot(gx, gz) > 0.55) {
+            // on a steep face a level slab hangs in the air downhill: it is laid back against the face
+            turn.setFromUnitVectors(up, faceUp.set(-gx, 1, -gz).normalize());
+            placed.premultiply(shift.makeTranslation(-corner.x, -corner.y, -corner.z))
+              .premultiply(shift.makeRotationFromQuaternion(turn))
+              .premultiply(shift.makeTranslation(corner.x - faceUp.x * tall * 0.22, g - faceUp.y * tall * 0.22, corner.z - faceUp.z * tall * 0.22));
+          } else {
+            const want = Math.min(g - tall * 0.16, Math.min(g, gw, ge, gn, gs) + tall * 0.08);
+            if (want < corner.y) e[13] -= corner.y - Math.max(want, corner.y - tall * 0.5);
+          }
         }
       }
       const tag = Math.max(tall, radius * 2) > 1.7 ? 'b' : 's';
@@ -709,7 +746,7 @@ function swapRocks(group, scans) {
       const n = list.length;
       for (let k = 0; k < 16; k++) list[n + k] = e[k];
       if (mesh.instanceColor) mesh.getColorAt(i, hue); else hue.setRGB(1, 1, 1);
-      const c = calm(hue);
+      const c = greyed(kind, calm(hue), scans.rockTint);
       list[n + 16] = c[0]; list[n + 17] = c[1]; list[n + 18] = c[2];
       list[n + 19] = 0; list[n + 20] = 0; list[n + 21] = 0;
       list[n + 22] = 0; list[n + 23] = radius; list[n + 24] = 0; list[n + 25] = 0;

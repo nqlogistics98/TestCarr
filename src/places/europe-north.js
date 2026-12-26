@@ -2972,11 +2972,11 @@ async function highlandInit(assets, kit) {
       b.range({ r0: 950, r1: 1600, na: 900, nr: 30, height: (x, z, th, t) => {
         const wx = x + 80 * b.fbm(z / 300, x / 300, 3), wz = z + 80 * b.fbm(x / 300, z / 300 + 7, 3);
         return b.crest(t, x, z) * b.sunGap(th, 0.4) * (24 + 165 * dome(wx, wz, 430, 2) + 22 * b.ridged(wx / 210, wz / 210));
-      } }, { rock: '#44463c', rock2: '#57533f', veg: '#46512a', vegLine: 250, vegAmt: 1, haze: 0.26, bump: 1.0 }, -20);
+      } }, { rock: '#44463c', rock2: '#57533f', veg: '#46512a', vegLine: 250, vegAmt: 1, haze: 0.26, bump: 1.0, trees: 0 }, -20);
       b.range({ r0: 1800, r1: 2700, na: 900, nr: 36, height: (x, z, th, t) => {
         const wx = x + 150 * b.fbm(z / 420, x / 420, 3), wz = z + 150 * b.fbm(x / 420, z / 420 + 7, 3);
         return b.crest(t, x, z) * b.sunGap(th, 0.35) * (50 + 250 * dome(wx, wz, 760, 9) ** 1.3 + 48 * b.ridged(wx / 340 + 3, wz / 340));
-      } }, { rock: '#3f434a', rock2: '#524f48', veg: '#444a2c', vegLine: 265, vegAmt: 0.95, streak: 0.2, haze: 0.45, bump: 1.1 }, -30);
+      } }, { rock: '#3f434a', rock2: '#524f48', veg: '#444a2c', vegLine: 265, vegAmt: 0.95, streak: 0.2, haze: 0.45, bump: 1.1, trees: 0 }, -30);
     },
     update({ t }) { fx.update(t); },
   };
@@ -4036,7 +4036,7 @@ async function norwayInit(assets, kit) {
     for (let s = f.s0; s < f.s0 + f.length; s += 1) {
       const id = f.segmentAt(s).id;
       // guard stones along the water, snow poles over the top
-      if (id === 'fjord' && s % 4 === 1) f.put(`eno_stone${Math.floor(hash(s * 1.9) * 3)}`, s, -(h + 1.3), { rot: f.heading(s) + PI / 2 + (hash(s) - 0.5) * 0.5, y: f.roadY(s) - 0.3, scale: 0.85 + hash(s * 3.3) * 0.3 });
+      if (id === 'fjord' && s % 4 === 1 && !(s > NO_TUNNEL[0] - 2 && s < NO_TUNNEL[1] + 2)) f.put(`eno_stone${Math.floor(hash(s * 1.9) * 3)}`, s, -(h + 1.3), { rot: f.heading(s) + PI / 2 + (hash(s) - 0.5) * 0.5, y: f.roadY(s) - 0.3, scale: 0.85 + hash(s * 3.3) * 0.3 });
       if (id === 'pass' && s % 22 === 3) for (const k of [-1, 1]) f.put('eno_pole', s, k * (h + 0.9), { y: f.roadY(s) - 0.2, tilt: (hash(s + k) - 0.5) * 0.08 });
       if (id === 'valley') {
         if (s % 8 === 2 && f.free(s, h + 3.5, 1)) f.put('eno_fence', s, h + 3.5, { rot: f.heading(s) + PI / 2, y: f.roadY(s) - 0.3 });
@@ -4220,6 +4220,9 @@ async function norwayInit(assets, kit) {
 const NO_GREEN = { land: ['meadow', [0.72, 1.12, 0.55]], verge: ['meadow', [0.85, 1.1, 0.55]], shore: ['rock', [0.72, 0.72, 0.7]], rock: { above: 55, tint: [0.66, 0.68, 0.7] } };
 // the fjord and valley walls: dark gneiss in beds, streaked black where water seeps, birch on the ledges
 const NO_WALL = { ...NO_GREEN, rock: { above: 24, tint: [0.62, 0.66, 0.68] }, at: rockFace({ from: 24, rise: 20, tint: [0.62, 0.66, 0.69], bed: 11, snow: 165, green: -0.02, veg: [0.5, 0.82, 0.42], top: 160 }) };
+// inside the road tunnel there is bare concrete at the road's edge, no grass
+const NO_TUNNEL = [3200, 3320];
+const NO_FJORD = { ...NO_WALL, at: (s, d, y, ry) => (s > NO_TUNNEL[0] - 1 && s < NO_TUNNEL[1] + 1 && Math.abs(d) < 9 ? ['paving', [0.2, 0.2, 0.2]] : NO_WALL.at(s, d, y, ry)) };
 const NO_WOOD = [
   { kind: 'grass', per100: 17, d: [4, 26], h: [0.3, 0.6] },
   { kind: 'daisy', per100: 7, d: [4, 18], h: [0.2, 0.45] },
@@ -4280,7 +4283,7 @@ const NORWAY = {
         plants: [{ kind: 'grass', per100: 30, d: [6, 30], h: [0.3, 0.55] }, { kind: 'airy', per100: 4, d: [22, 60], side: 'right', h: [5, 9] }, { kind: 'fir', per100: 16, d: [46, 150], side: 'right', h: [9, 17] }],
       },
       {
-        at: 2300, id: 'fjord', name: 'Đường ven Nærøyfjord', terrain: sides(noFar, noWall), ground: NO_WALL,
+        at: 2300, id: 'fjord', name: 'Đường ven Nærøyfjord', terrain: sides(noFar, noWall), ground: NO_FJORD,
         plants: [{ kind: 'grass', per100: 20, d: [3.6, 14], h: [0.3, 0.6] }, { kind: 'fern', per100: 12, d: [5, 16], side: 'right', h: [0.5, 1] }, { kind: 'airy', per100: 10, d: [9, 40], side: 'right', h: [5, 10] }, { kind: 'fir', per100: 16, d: [22, 110], side: 'right', h: [8, 15] }, { kind: 'lupine', per100: 14, d: [3.6, 7], side: 'left', h: [0.5, 0.9] }, { kind: 'eno_boulder0', per100: 2.5, d: [6, 17], side: 'right', scale: [0.5, 1.7] }, { kind: 'eno_boulder1', per100: 2.5, d: [6, 17], side: 'right', scale: [0.4, 1.3] }, { kind: 'eno_boulder2', per100: 2, d: [8, 30], side: 'right', scale: [0.7, 2.1] }, { kind: 'eno_boulder3', per100: 1.5, d: [6, 17], side: 'right', scale: [0.5, 1.2] }],
       },
       { at: 4050, id: 'church', name: 'Lærdal · nhà thờ gỗ', terrain: sides(flat({ drop: 0.3, rough: 1.2 }), hills({ amp: 6, from: 40, reach: 90, rise: 60 })), ground: NO_GREEN, plants: [...NO_WOOD.slice(0, 3), { kind: 'fir', per100: 16, d: [46, 150], h: [9, 17] }, { kind: 'airy', per100: 4, d: [34, 70], h: [5, 9] }] },
@@ -4306,7 +4309,7 @@ const NORWAY = {
       { at: 2600, span: 130, kind: 'sisters', name: 'Thác Bảy Chị Em', lead: 800, trail: 250 },
       { at: 2880, kind: 'birds', name: 'Đại bàng biển', params: { d: -60, count: 4, height: 30, color: '#4a3a2c', size: 2 } },
       { at: 3060, kind: 'boats', name: 'Du thuyền trên vịnh', params: { type: 'ferry', d: -150, count: 1 } },
-      { at: 3200, span: 120, kind: 'tunnel', name: 'Hầm xuyên núi' },
+      { at: NO_TUNNEL[0], span: NO_TUNNEL[1] - NO_TUNNEL[0], kind: 'tunnel', name: 'Hầm xuyên núi' },
       { at: 3520, kind: 'waterfall', name: 'Thác trên vách đá', params: { d: 66, height: 110, width: 10 } },
       { at: 3760, span: 8, kind: 'viewpoint', name: 'Ngắm thác' },
       { at: 3960, span: 40, kind: 'kayaks', name: 'Kayak trong sương' },

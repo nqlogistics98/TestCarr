@@ -186,6 +186,44 @@ export function swayByHeight(geometry, amount = 6) {
 }
 
 /* ---------- card atlas ---------- */
+// Each level is the one below halved, colours weighted by their alpha so that nothing picks up the colour
+// of empty texels; empty texels then take the colour of their surroundings. Whole texels are read as one
+// number (little-endian: alpha is the top byte): ten million of them make this part of the start-up.
+function mipChain(levels) {
+  while (levels.at(-1).width > 1) {
+    const { data, width, height } = levels.at(-1);
+    const w = Math.max(1, width >> 1), h = Math.max(1, height >> 1), out = new Uint8Array(w * h * 4);
+    const from = new Uint32Array(data.buffer), to = new Uint32Array(out.buffer);
+    const down = height > 1 ? width : 0;
+    for (let y = 0; y < h; y++) {
+      let a = y * (height > 1 ? 2 : 1) * width;
+      for (let x = 0, o = y * w; x < w; x++, o++, a += 2) {
+        const p = from[a], q = from[a + 1], r = from[a + down], s = from[a + down + 1];
+        const wa = p >>> 24, wb = q >>> 24, wc = r >>> 24, wd = s >>> 24, sum = wa + wb + wc + wd;
+        if (!sum) continue; // nothing there: filled from the level above, below
+        const red = ((p & 255) * wa + (q & 255) * wb + (r & 255) * wc + (s & 255) * wd) / sum | 0;
+        const green = (((p >>> 8) & 255) * wa + ((q >>> 8) & 255) * wb + ((r >>> 8) & 255) * wc + ((s >>> 8) & 255) * wd) / sum | 0;
+        const blue = (((p >>> 16) & 255) * wa + ((q >>> 16) & 255) * wb + ((r >>> 16) & 255) * wc + ((s >>> 16) & 255) * wd) / sum | 0;
+        to[o] = red | (green << 8) | (blue << 16) | ((sum >> 2) << 24);
+      }
+    }
+    levels.push({ data: out, width: w, height: h });
+  }
+  for (let l = levels.length - 2; l >= 0; l--) {
+    const { data, width, height } = levels[l], up = levels[l + 1];
+    const own = new Uint32Array(data.buffer), over = new Uint32Array(up.data.buffer);
+    for (let y = 0, i = 0; y < height; y++) {
+      const row = Math.min(up.height - 1, y >> 1) * up.width;
+      for (let x = 0; x < width; x++, i++) {
+        const texel = own[i];
+        if (texel >>> 24 > 8) continue;
+        own[i] = (over[row + Math.min(up.width - 1, x >> 1)] & 0xffffff) | (texel & 0xff000000);
+      }
+    }
+  }
+  return levels;
+}
+
 // Mipmaps that keep cut-out foliage as dense far away as it is up close, with no dark fringes.
 export function atlasTexture(image) {
   const { width: wide, height: high } = atlas;
@@ -196,35 +234,7 @@ export function atlasTexture(image) {
   g.drawImage(image, 0, 0, wide, high);
   const levels = [{ data: new Uint8Array(g.getImageData(0, 0, wide, high).data.buffer), width: wide, height: high }];
 
-  while (levels.at(-1).width > 1) {
-    const { data, width, height } = levels.at(-1);
-    const w = Math.max(1, width >> 1), h = Math.max(1, height >> 1), out = new Uint8Array(w * h * 4);
-    const down = height > 1 ? width * 4 : 0;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const a = (y * (height > 1 ? 2 : 1) * width + x * 2) * 4, b = a + 4, c = a + down, d = c + 4, o = (y * w + x) * 4;
-        const wa = data[a + 3], wb = data[b + 3], wc = data[c + 3], wd = data[d + 3], sum = wa + wb + wc + wd;
-        for (let k = 0; k < 3; k++) {
-          out[o + k] = sum ? (data[a + k] * wa + data[b + k] * wb + data[c + k] * wc + data[d + k] * wd) / sum
-            : (data[a + k] + data[b + k] + data[c + k] + data[d + k]) / 4;
-        }
-        out[o + 3] = sum / 4;
-      }
-    }
-    levels.push({ data: out, width: w, height: h });
-  }
-  // empty texels take the colour of their surroundings
-  for (let l = levels.length - 2; l >= 0; l--) {
-    const { data, width, height } = levels[l], up = levels[l + 1];
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const o = (y * width + x) * 4;
-        if (data[o + 3] > 8) continue;
-        const q = (Math.min(up.height - 1, y >> 1) * up.width + Math.min(up.width - 1, x >> 1)) * 4;
-        data[o] = up.data[q]; data[o + 1] = up.data[q + 1]; data[o + 2] = up.data[q + 2];
-      }
-    }
-  }
+  mipChain(levels);
   // scale each level's alpha so every cell covers as much as at full size
   const hist = new Uint32Array(256);
   for (const [x, y, w, h] of Object.values(atlas.cells)) {
@@ -1508,12 +1518,13 @@ function cropGeometry({ crop, size, seed = 1, colour, cells }, far, box) {
   const b = new Builder(), dye = [], rnd = random(seed * 31 + crop.length);
   const own = !cells && colour && new THREE.Color(colour);
   // a card standing (or, for `flat`, lying) at x, z; returns nothing, fills the builder
-  const add = (cell, x, z, h, w, yaw, { y = -0.05, dyed = 0, tint = [1, 1, 1], flat = false, lean = 0.08, give = 1 } = {}) => {
+  // `dir` leans the card right over (domed plants), shaded by height over the ground, not over its foot
+  const add = (cell, x, z, h, w, yaw, { y = -0.05, dyed = 0, tint = [1, 1, 1], flat = false, lean = 0.08, give = 1, dir, over } = {}) => {
     const first = b.p.length / 3, phase = rnd();
     if (flat) card(b, cell, V(x, y, z + h / 2), V(0, 0, -1), h, w, { face: UP, tint, rows: 1 });
-    else card(b, cell, V(x, y, z), V(rnd.range(-lean, lean), 1, rnd.range(-lean, lean)), h, w, { face: dirFrom(yaw, 0), tint, rows: 1 });
+    else card(b, cell, V(x, y, z), dir || V(rnd.range(-lean, lean), 1, rnd.range(-lean, lean)), h, w, { face: dirFrom(yaw, 0), tint, rows: 1 });
     for (let i = first; i < b.p.length / 3; i++) {
-      const t = flat ? 0 : clamp01((b.p[i * 3 + 1] - y) / h);
+      const t = flat ? 0 : clamp01((b.p[i * 3 + 1] - (over ? -0.05 : y)) / (over || h));
       // shaded down among the stems, light on top; lit as ground cover, not as a wall
       const k = flat ? 1 : lerp(0.66, 1.08, t);
       for (let c = 0; c < 3; c++) b.c[i * 3 + c] *= k;
@@ -1537,18 +1548,22 @@ function cropGeometry({ crop, size, seed = 1, colour, cells }, far, box) {
       if (!far) add(cell, x + rnd.range(-0.2, 0.2), z + rnd.range(-0.2, 0.2), h * 0.88, h * 0.44, yaw + Math.PI / 2, { give: 0.5, tint: shade(rnd, [0.84, 0.82, 0.62], 0.1) });
     });
   } else if (crop === 'lav') {
-    const n = far ? 7 : 12;
+    // closed domes about 1.1 m wide: seen from above the row is a band of flower, not a line
+    const n = far ? 6 : 10;
     for (let i = 0; i < n; i++) {
-      const x = -3 + ((i + 0.5) * 6) / n + rnd.range(-0.1, 0.1), h = rnd.range(0.62, 0.8), tint = shade(rnd, [1, 1, 1], 0.14);
-      add('lavender', x, rnd.range(-0.1, 0.1), h, h * (far ? 1.7 : 1.45), face + rnd.range(-0.5, 0.5), { tint });
-      if (!far) add('lavender', x, rnd.range(-0.1, 0.1), h * 0.92, h * 1.3, rnd.range(-0.5, 0.5), { tint });
+      const x = -3.15 + ((i + 0.5) * 6.3) / n + rnd.range(-0.08, 0.08), h = rnd.range(0.6, 0.76), tint = shade(rnd, [1, 1, 1], 0.14);
+      const w = far ? 1.6 : 1.12;
+      add('lavender', x, rnd.range(-0.08, 0.08), h, w, face + rnd.range(-0.5, 0.5), { tint, over: h });
+      // the shoulders: near, spikes fan out to either side; far off they meet in a purple crown
+      for (const side of [-1, 1]) add('lavender', x + rnd.range(-0.12, 0.12), side * (far ? 0.52 : 0.04), h * 1.12, w, face, { tint, dir: V(rnd.range(-0.1, 0.1), 0.72, (far ? -side : side) * rnd.range(0.68, 0.84)), over: h });
+      // and near the car the crest closes over them: spikes turned in from both flanks
+      if (!far) for (const side of [-1, 1]) add('lavender', x + rnd.range(-0.18, 0.18), side * 0.4, 0.52, 0.8, face, { y: h * 0.54, tint, dir: V(rnd.range(-0.15, 0.15), 0.34, -side * 0.94), over: h });
     }
   } else if (crop === 'lavblock') {
     for (let r = -5.25; r <= 5.3; r += 1.75) {
       for (let i = 0; i < 7; i++) {
         const x = -5.22 + i * 1.74 + rnd.range(-0.15, 0.15), tint = shade(rnd, [1, 1, 1], 0.14);
-        add('lavender', x, r, 0.72, 1.9, face, { tint });
-        if (i % 2 === 0) add('lavender', x, r, 0.66, 1.1, 0, { tint });
+        for (const side of [-1, 1]) add('lavender', x, r + side * 0.55, 0.86, 1.95, face, { tint, dir: V(0, 0.72, -side * 0.76), over: 0.66 });
       }
     }
   } else if (crop === 'wheat') {

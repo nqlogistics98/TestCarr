@@ -221,9 +221,10 @@ export function wearTexture() {
   repair(-1.9, 55.5, 1.1, 1.3, 70, 255);
   repair(3.9, 57, 2.6, 4.2, 104, 190);
 
-  // sealed cracks: long ones beside the lane joints and in the wheel paths, a few across lanes
+  // sealed cracks: some running beside the lane joints and in the wheel paths, a few across lanes. Short and
+  // well scattered: long ones at fixed places read as ruled lines that come round again every 64 m
   for (const x of [-6.1, -3.65, -0.45, 0.55, 3.35, 6.05]) {
-    for (let i = 0; i < 3; i++) crack(tar, x + (rnd() - 0.5) * 0.5, inside(rnd() * 64), rnd() < 0.5 ? 0 : Math.PI, 3 + rnd() * 9, 0.045, 228, 0.34);
+    for (let i = 0; i < 2; i++) if (rnd() < 0.75) crack(tar, x + (rnd() - 0.5) * 1.3, inside(rnd() * 64), rnd() < 0.5 ? 0 : Math.PI, 1.5 + rnd() * 5, 0.04, 228, 0.6);
   }
   for (let i = 0; i < 16; i++) {
     const x = (rnd() - 0.5) * 12, z = 2 + rnd() * 60;

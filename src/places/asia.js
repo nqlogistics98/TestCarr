@@ -579,6 +579,14 @@ function sidesAndBack(b, w, d, h, wall, { y0 = 0, deep = 1.5 } = {}) {
   b.quad(V(-x, y0 - deep, -zf), V(-x, y0 - deep, zf), V(-x, y0 + h, zf), V(-x, y0 + h, -zf), wall);
   b.quad(V(x, y0 - deep, -zf), V(-x, y0 - deep, -zf), V(-x, y0 + h, -zf), V(x, y0 + h, -zf), wall);
 }
+// windows on the two side walls drawn by sidesAndBack: the facade stands a little proud of that wall, or
+// its recessed panes would be hidden behind it; a corner pier closes the step at the front
+function sideFacades(b, w, d, { y0, floors, fh, wall, bays, win = 'window', ww = 0.45, wh = 0.6, frame }) {
+  for (const s of [-1, 1]) {
+    b.at((s * w) / 2, 0, 0, (s * Math.PI) / 2, () => b.facade({ x0: -d / 2, x1: d / 2, y0, z: 0.2, floors, fh, bays, wall, win, ww, wh, frame, cornice: false }));
+    b.box(Math.min(s * (w / 2 - 0.05), s * (w / 2 + 0.22)), y0, d / 2 - 0.3, Math.max(s * (w / 2 - 0.05), s * (w / 2 + 0.22)), y0 + floors * fh, d / 2 + 0.02, wall);
+  }
+}
 // a flat roof with parapet
 function flatRoof(b, w, d, y, wall, { cap = 'concrete#b8b2a6', h = 0.7 } = {}) {
   b.quad(V(-w / 2, y, d / 2), V(w / 2, y, d / 2), V(w / 2, y, -d / 2), V(-w / 2, y, -d / 2), 'concrete#8f8a80');
@@ -650,8 +658,11 @@ function glassTower(b, w, d, h, { tint = '#9fb4c4', frame = 'metal#8c96a0', crow
 /* an open-fronted shop as found on Asian streets: piers, lintel, a lit room with shelves and a counter.
    Replaces the ground floor of a facade between x0 and x1, facing +z. */
 const SHOP_GOODS = ['#c8342a', '#e8b02a', '#2a6a9a', '#e8e0cc', '#3a7a4a', '#a85a2a', '#d87a9a', '#6a4a8a', '#f4f0e4', '#4a3420'];
-function shopfront(b, x0, x1, y0, z, fh, { bays = 3, wall = 'plaster', frame = 'wood#3a2418', inner = '#c8a878', depth = 1.1, seed = 0 } = {}) {
+function shopfront(b, x0, x1, y0, z, fh, { bays = 3, wall = 'plaster', frame = 'wood#3a2418', inner = '#c8a878', depth = 1.1, seed = 0, deep = false } = {}) {
   const rnd = rng(Math.round(x1 * 97 + y0 * 13 + fh * 71 + bays * 7 + seed * 131));
+  // `deep`: a shophouse room one can see into (each bay walled off, a counter standing out from the back,
+  // a door to the stairs, a folding steel gate), for streets where the drive passes close and broadside
+  if (deep) { depth = 2.8; inner = '#a8906c'; }
   const bw = (x1 - x0) / bays, top = y0 + Math.min(fh * 0.84, 2.9), back = z - depth;
   b.box(x0, top, z - 0.16, x1, y0 + fh, z + 0.02, wall);
   for (let i = 0; i <= bays; i++) { const x = x0 + i * bw; b.box(Math.max(x0, x - 0.16), y0, z - 0.16, Math.min(x1, x + 0.16), top, z + 0.05, wall); }
@@ -664,6 +675,7 @@ function shopfront(b, x0, x1, y0, z, fh, { bays = 3, wall = 'plaster', frame = '
   for (let i = 0; i < bays; i++) {
     const a = x0 + i * bw + 0.24, c = x0 + (i + 1) * bw - 0.24;
     b.box(a - 0.08, top - 0.24, z - 0.1, c + 0.08, top, z - 0.02, frame);
+    if (deep && i > 0) b.box(a - 0.3, y0, back, a - 0.18, top, z - 0.16, wall); // the wall to the next shop
     const kind = i === door ? 'door' : rnd();
     if (kind !== 'door' && kind < 0.2) {
       // the roller shutter pulled down
@@ -678,6 +690,7 @@ function shopfront(b, x0, x1, y0, z, fh, { bays = 3, wall = 'plaster', frame = '
       for (let x = a; x <= c + 0.01; x += (c - a) / 3) b.box(x - 0.03, y0 + 0.5, z - 0.1, x + 0.03, top - 0.24, z - 0.05, frame);
       continue;
     }
+    if (deep) { deepBay(b, rnd, a, c, y0, top, z, back, frame); continue; }
     // shelves of goods against the back wall
     for (const h of [1.2, 1.9]) {
       if (y0 + h > top - 0.3) break;
@@ -701,6 +714,45 @@ function shopfront(b, x0, x1, y0, z, fh, { bays = 3, wall = 'plaster', frame = '
     for (let x = a + 0.1; x < c - 0.2; x += 0.3 + rnd() * 0.16) { const h = 0.08 + rnd() * 0.16; b.box(x, y0 + 0.84, z - 0.36, x + 0.16 + rnd() * 0.08, y0 + 0.84 + h, z - 0.14, `paint${pick(rnd, SHOP_GOODS)}`); }
   }
   ball(b, (x0 + x1) / 2, top - 0.22, z - depth * 0.45, 0.1, { l: 'paint', c: '#ffe2a8', glow: 2.4 }, { seg: 6, steps: 3 });
+}
+// one open bay of a `deep` shopfront: never the same wall of shelves twice
+function deepBay(b, rnd, a, c, y0, top, z, back, frame) {
+  const w = c - a, flip = rnd() < 0.5, at = (u) => (flip ? c - u * w : a + u * w);
+  const box = (u0, u1, ya, yb, za, zb, mat) => b.box(Math.min(at(u0), at(u1)), y0 + ya, za, Math.max(at(u0), at(u1)), y0 + yb, zb, mat);
+  const goods = () => ({ l: 'paint', c: pick(rnd, SHOP_GOODS), glow: 0.1 });
+  // the door to the stairs, a strip light over the room
+  box(0.66, 0.9, 0, 2.05, back, back + 0.03, 'wood#241610');
+  box(0.66, 0.9, 2.05, 2.13, back, back + 0.06, frame);
+  box(0.2, 0.62, top - y0 - 0.34, top - y0 - 0.28, back + 0.5, back + 0.58, { l: 'paint', c: '#eef6e8', glow: 2 });
+  // one cabinet in the corner, its shelves unevenly stocked
+  const reach = 0.3 + rnd() * 0.16;
+  box(0, 0.025, 0, 1.9, back, back + 0.4, frame);
+  box(reach - 0.025, reach, 0, 1.9, back, back + 0.4, frame);
+  for (const h of [0.55, 1.05, 1.5, 1.9]) {
+    box(0, reach, h - 0.04, h, back, back + 0.4, frame);
+    if (h > 1.6) continue;
+    for (let u = 0.04; u < reach - 0.08; u += 0.09 + rnd() * 0.07) if (rnd() < 0.75) box(u, Math.min(reach - 0.03, u + 0.06 + rnd() * 0.05), h, h + 0.12 + rnd() * 0.24, back + 0.08, back + 0.3, goods());
+  }
+  // a pendant calendar or a framed picture on the bare wall
+  box(reach + 0.08, reach + 0.2, 1.35, 1.85, back, back + 0.03, `paint${pick(rnd, ['#c8342a', '#e8e0cc', '#c8a040'])}`);
+  // baskets, brooms and bags hung from the lintel
+  if (rnd() < 0.6) for (let u = 0.1; u < 0.6; u += 0.055 + rnd() * 0.06) box(u, u + 0.03 + rnd() * 0.02, top - y0 - 0.34 - (0.2 + rnd() * 0.4), top - y0 - 0.26, z - 0.22, z - 0.17, goods());
+  // the counter stands out in the room, things on it
+  const zc = z - 1.15 - rnd() * 0.3;
+  box(0.12, 0.62, 0, 0.82, zc - 0.25, zc + 0.2, frame);
+  box(0.1, 0.64, 0.82, 0.88, zc - 0.3, zc + 0.26, 'wood#a87c4c');
+  for (let u = 0.16; u < 0.54; u += 0.1 + rnd() * 0.08) if (rnd() < 0.7) box(u, u + 0.06, 0.88, 0.96 + rnd() * 0.2, zc - 0.14, zc + 0.08, goods());
+  // at the pavement: sacks and jars in one corner, or crates stacked there, and a stool
+  if (rnd() < 0.55) {
+    for (let k = 0, n = 2 + ((rnd() * 3) | 0); k < n; k++) b.lathe(at(0.08 + k * 0.13), y0, z - 0.34 - rnd() * 0.3, [[0.13, 0], [0.21, 0.22], [0.16, 0.44], [0.09, 0.5]], `fabric${pick(rnd, ['#d8c8a0', '#8a6a44', '#b4a07a', '#6a3a22'])}`, { seg: 9 });
+  } else {
+    for (let k = 0, n = 2 + ((rnd() * 2) | 0); k < n; k++) { const u = 0.04 + (k === 2 ? 0.05 + rnd() * 0.08 : k * 0.18), h = k === 2 ? 0.3 : 0, s = 0.11 + rnd() * 0.05, t = k === 2 ? 0.2 : 0.2 + rnd() * 0.1; box(u, u + s, h, h + t, z - 0.62 + rnd() * 0.08, z - 0.24, `wood${pick(rnd, ['#b8905c', '#8a6a44', '#a87c4c'])}`); }
+  }
+  if (rnd() < 0.7) b.cyl(at(0.78), y0, z - 0.55, 0.14, 0.11, 0.46, `paint${pick(rnd, ['#2a6a9a', '#c8342a', '#3a7a4a'])}`, { seg: 8 });
+  // the folding steel gate, pushed back to one side (now and then drawn half across)
+  const span = rnd() < 0.3 ? 0.46 : 0.12, step = span > 0.3 ? 0.15 : 0.07;
+  for (let x = 0; x <= span * w; x += step) box(1 - x / w - 0.008, 1 - x / w, 0, top - y0 - 0.24, z - 0.13, z - 0.1, 'metal#6a6e68');
+  for (const h of [0.3, 1.1, top - y0 - 0.5]) box(1 - span, 1, h, h + 0.035, z - 0.135, z - 0.095, 'metal#6a6e68');
 }
 
 /* ================================ helpers for the route ================================ */
@@ -1410,13 +1462,13 @@ function greatwallInit(assets, kit) {
     },
     lakewall(f) {
       // the Wall that walks down into the reservoir at Huanghuacheng and climbs out beyond
-      const path = [[3120, -15], [3145, -27], [3170, -48], [3190, -76], [3200, -108], [3215, -138], [3245, -162], [3285, -188], [3330, -215], [3370, -255], [3400, -300]];
+      const path = [[3120, -14], [3150, -18], [3180, -21], [3210, -24], [3235, -31], [3254, -46], [3266, -72], [3276, -104], [3290, -136], [3310, -164], [3330, -192], [3355, -224], [3375, -258], [3400, -300]];
       const at = [];
       for (let i = 0; i < path.length - 1; i++) for (let k = 0; k < 6; k++) at.push([lerp(path[i][0], path[i + 1][0], k / 6), lerp(path[i][1], path[i + 1][1], k / 6)]);
       const s0 = f.at, x0 = f.roadX(s0);
       const pts = at.map(([s, d]) => ({ c: V(f.roadX(s) + d - x0, 0, -(s - s0)), g: Math.max(f.groundY(s, d), GW_LAKE - 5.4), out: -1, s }));
       f.build((b) => gwWallRun(b, pts, { H: 4.6 }), s0, 0, { y: 0 });
-      for (const [s, d, house] of [[3121, -16, true], [3285, -188, false], [3400, -300, true]]) f.put(house ? 'gw_towerb' : 'gw_tower', s, d, { y: Math.max(f.groundY(s, d), GW_LAKE - 3) + 4.6, rot: 1.9 });
+      for (const [s, d, house] of [[3121, -15, true], [3211, -24, false], [3400, -300, true]]) f.put(house ? 'gw_towerb' : 'gw_tower', s, d, { y: Math.max(f.groundY(s, d), GW_LAKE - 3) + 4.6, rot: 1.9 });
     },
     lakeboats(f) {
       const list = Array.from({ length: 5 }, (_, i) => ({ part: 'gw_boat', s: f.at + i * 26 + f.rnd() * 9, d: -(30 + (i % 3) * 22 + f.rnd() * 10), y: GW_LAKE - 0.15, rot: Math.PI / 2 + (i % 2) * Math.PI + f.rnd() * 0.5, step: cruise(30, 1.2, i / 5) }));
@@ -2120,6 +2172,20 @@ function guilinInit(assets, kit) {
       }
     }
     function seg(s) { return f.segmentAt(s).id; }
+    // the far bank of the Li: groves and bamboo brakes of uneven height crowding the water, with open shingle
+    // between them (trees sown one by one along the edge read as a planted row)
+    every(f, 17, 5, (s) => {
+      if (seg(s) !== 'liriver') return;
+      const h = (n) => hash(s * 0.531 + n * 17.3);
+      if (h(0) > 0.72) return;
+      const bamboo = h(1) < 0.3, n = 3 + ((h(2) * 7) | 0), mid = s + (h(3) - 0.5) * 14, size = 0.55 + h(4) * h(4) * 1.1;
+      for (let i = 0; i < n; i++) {
+        const at = mid + (h(5 + i) - 0.5) * 13, d = -(132 + h(20 + i) * 15), y = f.groundY(at, d);
+        if (y < 0.2) continue;
+        const k = size * (0.55 + h(35 + i) * 0.75);
+        f.put(bamboo && i % 3 ? `gl_bamboo${i % 2}` : 'gl_camphorfar', at, d, { y: y - 0.4, rot: h(50 + i) * 6.3, scale: [k * (1 + h(65 + i) * 0.3), k, k * (1 + h(65 + i) * 0.3)] });
+      }
+    });
     // golden rice: squares of standing grain over every ripe plot of the ground's own patchwork
     for (let s = Math.ceil(f.s0 / 4.3) * 4.3; s < f.s0 + f.length; s += 4.3) {
       const sg = f.segmentAt(s);
@@ -2430,7 +2496,7 @@ const GUILIN = {
         plants: [
           { kind: 'gl_bamboo0', per100: 4, d: [6, 9], side: 'left', scale: [0.75, 1.05] },
           { kind: 'gl_bamboo1', per100: 3, d: [130, 160], side: 'left', scale: [0.9, 1.3] },
-          { kind: 'gl_camphorfar', per100: 30, d: [134, 250], side: 'left', scale: [0.8, 1.5], bias: 1 },
+          { kind: 'gl_camphorfar', per100: 24, d: [152, 260], side: 'left', scale: [0.8, 1.5], bias: 1 },
           { kind: 'gl_reed', per100: 40, d: [8, 13], side: 'left', scale: [0.7, 1.2], wet: true },
           { kind: 'gl_rice', per100: 150, d: [8.5, 30], side: 'right', scale: [0.8, 1.2], bias: 1 },
           { kind: 'gl_banana', per100: 2, d: [6.5, 9], side: 'right', scale: [0.8, 1.1] },
@@ -2590,7 +2656,7 @@ function shClassic(b, rnd, v, flag) {
   b.facade({ x0: -w / 2, x1: w / 2, y0: 0.2, z: d / 2, floors: 1, fh: 5, bays: Math.round(w / 3.6), wall: { l: 'stone', c: tone, glow: 0.56, glowColor: BUND_FLOOD }, win: 'archwindow', ww: 0.7, wh: 0.84, frame: 'stone#9a907a', door: Math.floor(w / 7.2), doorFill: 'door#4a3a28', cornice: false });
   b.facade({ x0: -w / 2, x1: w / 2, y0: 5.2, z: d / 2, floors, fh, bays: Math.round(w / 3), wall, win: v % 2 ? 'window' : 'archwindow', ww: 0.5, wh: 0.66, frame: 'stone#a89c84', cornice: false });
   sidesAndBack(b, w, d, H, wall, { y0: 0 });
-  for (const s of [-1, 1]) b.at((s * w) / 2, 0, 0, (s * Math.PI) / 2, () => b.facade({ x0: -d / 2, x1: d / 2, y0: 5.2, z: 0.03, floors, fh, bays: 5, wall, win: 'window', ww: 0.45, wh: 0.6, frame: 'stone#a89c84', cornice: false }));
+  sideFacades(b, w, d, { y0: 5.2, floors, fh, wall, bays: 5, frame: 'stone#a89c84' });
   for (const y of [5.2, 5.2 + fh, H - fh, H]) b.box(-w / 2 - 0.5, y - 0.22, d / 2 - 0.1, w / 2 + 0.5, y + 0.22, d / 2 + (y === H ? 0.9 : 0.45), bright, { bottom: true });
   const bays = Math.round(w / 3);
   if (v !== 3) for (let i = 1; i < bays; i += v === 2 ? 1 : 2) {
@@ -2639,6 +2705,7 @@ function shCustoms(b, clock) {
   b.facade({ x0: -16, x1: 16, y0: 0.2, z: 8, floors: 1, fh: 6, bays: 7, wall, win: 'archwindow', ww: 0.66, wh: 0.84, frame: 'stone#9a907a', door: 3, doorFill: 'door#4a3a28', cornice: false });
   b.facade({ x0: -16, x1: 16, y0: 6.2, z: 8, floors: 6, fh: 3.8, bays: 9, wall, win: 'window', ww: 0.5, wh: 0.66, frame: 'stone#a89c84' });
   sidesAndBack(b, 32, 16, 29, wall, { y0: 0 });
+  sideFacades(b, 32, 16, { y0: 6.2, floors: 6, fh: 3.8, wall, bays: 5, frame: 'stone#a89c84' });
   for (let x = -8; x <= 8; x += 3.2) b.cyl(x, 0.2, 9.2, 0.62, 0.55, 8.4, bright, { seg: 11 });
   b.box(-9.6, 8.6, 7.8, 9.6, 9.8, 10, bright, { bottom: true });
   b.box(-16.5, 29, -8.5, 16.5, 30, 8.8, bright, { bottom: true });
@@ -3115,6 +3182,7 @@ function shanghaiInit(assets, kit) {
           const n = Math.round((h1 - h0) / 3.4);
           b.facade({ x0: -w / 2, x1: w / 2, y0: h0, z: d / 2, floors: n, fh: (h1 - h0) / n, bays: Math.round(w / 3), wall, win: 'window', ww: 0.5, wh: 0.58, frame: 'stone#d8cdb0' });
           sidesAndBack(b, w, d, h1 - h0, wall, { y0: h0, deep: 0 });
+          sideFacades(b, w, d, { y0: h0, floors: n, fh: (h1 - h0) / n, wall, bays: Math.max(2, Math.round(d / 3.6)), ww: 0.5, wh: 0.58, frame: 'stone#d8cdb0' });
           b.box(-w / 2 - 0.4, h1 - 0.3, -d / 2 - 0.4, w / 2 + 0.4, h1 + 0.5, d / 2 + 0.4, { l: 'stone', c: '#e8dfc8', glow: 0.5 }, { bottom: true });
         }
       }, f.at, f.half + 30, { face: 'road', y: f.roadY(f.at) - 1.4 });
@@ -5105,7 +5173,7 @@ function bkShop(b, rnd, v, shop, blade) {
   const old = !shop, w = [8, 10, 7][v], d = 8, floors = old ? [1, 1, 2][v] : [3, 2, 4][v], h = 3.6 + floors * 3.0;
   const wall = (old ? ['plaster#efd99a', 'plaster#eee2bc', 'plaster#e6c98c'] : ['plaster#e4d4b0', 'plaster#c8d8c8', 'plaster#e0c0a8'])[v];
   b.box(-w / 2, -1.5, -d / 2, w / 2, 0.15, d / 2 + 0.1, 'stone#8d867a');
-  shopfront(b, -w / 2, w / 2, 0.15, d / 2, 3.45, { bays: 3, wall, frame: 'wood#3a2418' });
+  shopfront(b, -w / 2, w / 2, 0.15, d / 2, 3.45, { bays: 3, wall, frame: 'wood#3a2418', deep: true, seed: v + (old ? 7 : 0) });
   b.facade({ x0: -w / 2, x1: w / 2, y0: 3.6, z: d / 2, floors, fh: 3, bays: Math.round(w / 2.3), wall, win: v === 2 ? 'window' : 'shutters#3a7a68', ww: 0.66, wh: 0.66, frame: 'wood#e8e0cc' });
   sidesAndBack(b, w, d, h, wall, { y0: 0 });
   for (const s of [-1, 1]) for (let k = 0; k < floors; k++) for (const z of [-1.8, 1.8]) {
@@ -5184,9 +5252,10 @@ function bkChedi(b, gold = BK_GOLD) {
   b.lathe(0, 14.4, 0, [[0.95, 0], [1.0, 0.3], [0.72, 0.6], [0.8, 0.9], [0.55, 1.2], [0.62, 1.5], [0.4, 1.8], [0.46, 2.1], [0.28, 2.4], [0.32, 2.7], [0.16, 3.0], [0.14, 5.0], [0.3, 5.3], [0.02, 6.8]], gold, { seg: 14 });
 }
 // a prang: the Khmer-derived corn-cob tower of Thai temples
-function bkPrang(b, x, z, h, r) {
+function bkPrang(b, x, z, h, r, glaze) {
   // white stucco crusted with broken porcelain: from across the river it reads as ivory, flecked, not striped
-  const stucco = { l: 'mosaic', c: '#f2ecda', glow: 0.55 }, band = { l: 'mosaic', c: '#cbd2bc', glow: 0.5 }, rose = { l: 'mosaic', c: '#e2c8b0', glow: 0.5 }, shade = { l: 'plaster', c: '#8c8676' };
+  // (`glaze`: a tiled prang of one colour, banded in ivory)
+  const stucco = { l: 'mosaic', c: glaze || '#f2ecda', glow: glaze ? 0.3 : 0.55 }, band = { l: 'mosaic', c: glaze ? '#f2ecda' : '#cbd2bc', glow: 0.5 }, rose = { l: 'mosaic', c: glaze ? '#d8b25a' : '#e2c8b0', glow: 0.5 }, shade = { l: 'plaster', c: '#8c8676' };
   const big = h > 40;
   // the stepped terraces, each carried by a row of small guardians
   let y = 0, w = r * 2.6;
@@ -5361,6 +5430,7 @@ function bangkokInit(assets, kit) {
   P.add('wat', (b) => kbWat(b));
   P.add('arun', (b) => bkWatArun(b), { castShadow: false });
   P.add('prang', (b) => bkPrang(b, 0, 0, 24, 3.4));
+  ['#ece6d2', '#c2564a', '#3f6cb4', '#3f8c62', '#d09a2c'].forEach((glaze, i) => P.add(`prang${i}`, (b) => bkPrang(b, 0, 0, 24, 3.4, glaze)));
   P.add('yaksha', (b) => bkYaksha(b));
   P.add('yaksha2', (b) => bkYaksha(b, '#e8e4d8'));
   P.add('tuktuk', (b) => bkTuktuk(b));
@@ -5560,7 +5630,8 @@ function bangkokInit(assets, kit) {
       f.put('bk_wat', f.at - 34, f.half + 34, { face: 'road', y: f.roadY(f.at) + 0.6, scale: 1.55 });
       f.put('bk_chedi', f.at + 6, f.half + 32, { y: f.roadY(f.at) + 0.4, scale: 1.45 });
       f.put('bk_wat', f.at + 46, f.half + 40, { face: 'road', y: f.roadY(f.at) + 0.6, scale: 1.25 });
-      for (const [ds, d] of [[72, 24], [84, 24], [96, 24]]) f.put('bk_prang', f.at + ds, f.half + d, { y: f.roadY(f.at) - 0.1 });
+      // the row of small prangs inside the wall, each glazed in its own colour
+      for (let i = 0; i < 5; i++) f.put(`bk_prang${i}`, f.at + 66 + i * 9, f.half + 17, { y: f.roadY(f.at) - 0.1, scale: 0.55 });
     },
     yakshagate(f) {
       for (const [ds, part] of [[-6, 'bk_yaksha'], [6, 'bk_yaksha2']]) f.put(part, f.at + ds, f.half + 5.6, { face: 'road', y: f.roadY(f.at) - 0.1, scale: 1.15 });

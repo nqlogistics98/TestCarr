@@ -158,7 +158,8 @@ registerWonder('tunnel', {
     const o = new THREE.Object3D();
     for (let i = 0; i < lamps * 2; i++) {
       const s = s0 + 5 + Math.floor(i / 2) * 9, side = i % 2 ? 1 : -1;
-      o.position.copy(roadBuilder(f).P(s, side * (w - 1.3), wall + 1.75));
+      // just under the lining: the arch is an ellipse, so its height over the lamp follows from how far out it hangs
+      o.position.copy(roadBuilder(f).P(s, side * (w - 1.3), wall + rise * Math.sqrt(1 - ((w - 1.3) / w) ** 2) - 0.08));
       o.updateMatrix();
       lamp.setMatrixAt(i, o.matrix);
     }

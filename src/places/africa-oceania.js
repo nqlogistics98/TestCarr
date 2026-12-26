@@ -98,6 +98,23 @@ function rockMat({ key, roughness = 0.94, bed = 0.35, bedScale = 0.8, grain = 0.
     bump: 'h = wNoise(vObj * 1.2) * .16 + wNoise(vObj * 4.2) * .06 * wFine(.24) + wNoise(vObj * 13.) * .018 * wFine(.08);',
   });
 }
+// A great landmark stands clear through dry air: in fair weather the haze takes only `most` of it, so it
+// does not fade out at the draw distance of a slower machine; in real fog (a near fog) it goes like the rest
+function seenFar(mat, most = 0.4) {
+  const compile = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    compile.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `
+      vec3 clearAir = gl_FragColor.rgb;
+      #include <fog_fragment>
+      #ifdef USE_FOG
+        float thick = smoothstep(fogNear, fogFar, vFogDepth), fair = smoothstep(30., 180., fogNear);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(clearAir, fogColor, ${most.toFixed(3)}), fair * smoothstep(${most.toFixed(3)}, 1., thick));
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => `${key.call(mat)}-far${most}`;
+  return mat;
+}
 function painted(geo, colour) {
   const c = new THREE.Color(colour), n = geo.attributes.position.count, a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
@@ -197,9 +214,9 @@ function rigged(geo, colour, rig = [0, 0, 0, 0]) {
   for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'color', 'rig'].includes(name)) geo.deleteAttribute(name);
   return geo;
 }
-const horn = (pts, r0, r1, colour = '#2a241e', rig = [1, 0, 0, 0], sides = 6) => {
-  const curve = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))).getPoints(10);
-  return rigged(loftTube(curve, curve.map((_, i) => lerp(r0, r1, i / 10)), { sides }), colour, rig);
+const horn = (pts, r0, r1, colour = '#2a241e', rig = [1, 0, 0, 0], sides = 6, steps = 10) => {
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))).getPoints(steps);
+  return rigged(loftTube(curve, curve.map((_, i) => lerp(r0, r1, i / steps)), { sides }), colour, rig);
 };
 // skin() of rounded cones plus hard extras, as one geometry
 function beast(prims, extras = [], cell = 0.045) {
@@ -268,10 +285,14 @@ function column(f, parts, name, list, { speed = 1.1, loop = 60 } = {}) {
   const part = parts[name], mesh = new THREE.InstancedMesh(part.geometry, part.material, list.length);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
   f.group.add(mesh);
   f.own(mesh);
   const dummy = new THREE.Object3D();
+  // one sphere round every path, so that a herd behind the camera (or off a mirror face) is not drawn
+  const reached = new THREE.Box3();
+  for (const a of list) reached.expandByPoint(dummy.position.set(f.roadX(a.s) + a.d, f.groundY(a.s, a.d), -(a.s - f.zero)));
+  mesh.boundingSphere = reached.getBoundingSphere(new THREE.Sphere());
+  mesh.boundingSphere.radius += loop / 2 + 4;
   const place = (t) => {
     list.forEach((a, i) => {
       const run = ((t * speed + (a.phase || 0)) % loop + loop) % loop - loop / 2;
@@ -552,8 +573,31 @@ function serengetiAnimals(P, mats) {
     return beast(prims, [...extras, ...eyeDots([[-0.088, 1.1, 1.01], [0.088, 1.1, 1.01]], 0.018, H)], cell);
   };
   P.mesh('gnu', gnu(0.05), mats.walk);
-  P.mesh('gnuStand', gnu(0.05), mats.stand, { lod: gnu(0.09) });
-  P.mesh('gnuFar', gnu(0.095), mats.stand);
+  P.mesh('gnuWalkOn', gnu(0.075), mats.walk); // the outer columns, twenty metres and more away
+  P.mesh('gnuStand', gnu(0.05), mats.stand);
+  P.mesh('gnuMid', gnu(0.095), mats.stand); // standing far enough off that 2,000 triangles are plenty
+  // The herds out on the plain are a few pixels tall and hundreds strong: a simple body, head, legs,
+  // tail and horns, about 350 triangles instead of the 2,000 of a full skin.
+  const speck = () => {
+    const ball = (rx, ry, rz, y, z, c) => rigged(new THREE.IcosahedronGeometry(1, 1).scale(rx, ry, rz).translate(0, y, z), c);
+    const limb = (pts, r0, r1, c, sides = 4) => horn(pts, r0, r1, c, [0, 0, 0, 0], sides, 2);
+    const geos = [
+      ball(0.2, 0.3, 0.66, 1.04, -0.16, '#9c8e7e'), ball(0.15, 0.27, 0.33, 1.19, 0.22, '#8f8272'),
+      limb([[0, 1.18, 0.38], [0, 1.12, 0.86], [0, 0.78, 1.18]], 0.19, 0.08, '#4b4138', 6),
+      limb([[0, 1.1, -0.76], [0, 0.66, -0.9], [0, 0.4, -0.86]], 0.05, 0.035, '#2a231e', 3),
+    ];
+    for (const x of [-0.13, 0.13]) {
+      geos.push(limb([[x, 0.95, 0.32], [x, 0.5, 0.35], [x, 0, 0.37]], 0.1, 0.038, '#8a7a67'));
+      geos.push(limb([[x, 1.0, -0.55], [x, 0.54, -0.68], [x, 0, -0.57]], 0.12, 0.038, '#8a7a67'));
+      geos.push(limb([[x * 0.5, 1.3, 0.92], [x * 2.8, 1.34, 0.91], [x * 2.3, 1.5, 0.93]], 0.035, 0.008, '#4a4038', 3));
+    }
+    const out = mergeGeometries(geos);
+    geos.forEach((g) => g.dispose());
+    out.computeBoundingSphere();
+    out.computeBoundingBox();
+    return out;
+  };
+  P.mesh('gnuFar', speck(), mats.stand);
   // Thomson's gazelle: fawn, white belly, the black flank stripe, ringed horns
   const gaz = () => {
     const tan = '#b07e44', white = '#e6ddc8', black = '#201812';
@@ -859,8 +903,13 @@ async function serengetiInit(assets, kit) {
       const nearList = herdList(f, f.at - 25, f.at + 85, side * near, side * (near + 26), q.count ?? 46, 0);
       // columns heading the same way, nose to tail
       for (let i = 0; i < nearList.length; i++) { const lane = i % 4; nearList[i].d = side * (near + lane * 6 + rr(f.rnd, -1.6, 1.6)); }
-      for (let i = 0; i < 70; i++) still(f, 'gnuStand', f.at + rr(f.rnd, -60, 130), side * rr(f.rnd, near + 28, near + 120), { rot: rr(f.rnd, -0.4, 0.4), scale: rr(f.rnd, 0.85, 1.05) });
-      return column(f, parts, 'sv_gnu', nearList, { speed: 1.25, loop: 90 });
+      for (let i = 0; i < 70; i++) {
+        const s = f.at + rr(f.rnd, -60, 130), out = rr(f.rnd, near + 28, near + 120);
+        still(f, out < 62 ? 'gnuStand' : 'gnuMid', s, side * out, { rot: rr(f.rnd, -0.4, 0.4), scale: rr(f.rnd, 0.85, 1.05) });
+      }
+      const inner = column(f, parts, 'sv_gnu', nearList.filter((a, i) => i % 4 < 2), { speed: 1.25, loop: 90 });
+      const outer = column(f, parts, 'sv_gnuWalkOn', nearList.filter((a, i) => i % 4 >= 2), { speed: 1.25, loop: 90 });
+      return { update: (frame) => { inner.update(frame); outer.update(frame); } };
     },
     gazelle: (f, q) => {
       for (let i = 0; i < 24; i++) still(f, 'gazelle', f.at + rr(f.rnd, -10, 40), q.side * rr(f.rnd, 7.5, 30), { rot: rr(f.rnd, -1.2, 1.2) + (i % 3 ? 0 : 3), scale: rr(f.rnd, 0.8, 1.1) });
@@ -1887,7 +1936,7 @@ async function cairoInit(assets, kit) {
   parts.kl_autoT = parts.cr_kl_autoT;
   await kit.breathe();
 
-  const limestone = rockMat({ key: 'pyr', bed: 0.16, grain: 0.55, streak: 0.14, courses: 1.05, block: 2.1 });
+  const limestone = seenFar(rockMat({ key: 'pyr', bed: 0.16, grain: 0.55, streak: 0.14, courses: 1.05, block: 2.1 }), 0.3);
   P.mesh('khufu', pyramid(208, 134, { seed: 3 }), limestone);
   await kit.breathe();
   P.mesh('khafre', pyramid(196, 134, { seed: 7, cap: 0.22 }), limestone);
@@ -3014,21 +3063,33 @@ function jetty(b) {
 // ochre sandstone standing in ledges. `edge` gives the foot of the face, metres right of the road.
 const cutHeight = (s) => 13 + 9 * noise(s / 37, 4.2) + 3 * fbm(s / 11, 9);
 const cutFoot = (s) => 2.2 * noise(s / 23, 1.7) + 0.9 * fbm(s / 6, 2);
+// The Cape granite under the sandstone breaks into great blocks: leaning joints and flat sheet joints,
+// each block standing a little further out or in than its neighbour. joint() is 0 on a block, 1 in a crack.
+function graniteBlocks(s, y) {
+  const a = s / 3.6 + y * 0.11 + 1.3 * fbm(s / 9, y / 6), b = y / 2.1 + 0.5 * fbm(s / 7, 3.1) + 0.5 * noise(Math.floor(a) * 3.7, 0.4);
+  const edge = (t) => Math.min(t - Math.floor(t), 1 - (t - Math.floor(t)));
+  return { joint: 1 - smooth(0.02, 0.13, Math.min(edge(a), edge(b))), stand: hash(Math.floor(a) * 17.3 + Math.floor(b) * 5.9) - 0.5 };
+}
 function cutRock(f, s0, s1, half) {
-  const nu = Math.ceil((s1 - s0) / 1.4), x = (s) => f.roadX(s), y0 = (s) => f.roadY(s);
+  const nu = Math.ceil((s1 - s0) / 0.7), x = (s) => f.roadX(s), y0 = (s) => f.roadY(s);
   const face = (u, v) => {
     const s = s0 + u * (s1 - s0), H = cutHeight(s), y = -0.6 + v * (H + 0.6);
     const bed = y / 2.3 + 0.6 * fbm(s / 29, y / 9), step = Math.floor(bed) + smooth(0.6, 1, bed - Math.floor(bed));
-    const sandstone = smooth(4.2, 5.4, y + 1.5 * fbm(s / 13, 1));
+    const sandstone = smooth(4.2, 5.4, y + 1.5 * fbm(s / 13, 1)), g = graniteBlocks(s, y);
     let d = half + 3.4 + cutFoot(s) + lerp(0.2 * y, 0.55 * step * 2.3 * 0.42 + 0.14 * y, sandstone)
-      + lerp(0.5 * fbm(s / 4, y / 4), 1.5 * fbm(s / 3.1, step * 1.7) + 0.7 * fbm(s / 1.3, y / 1.1), sandstone) - 1.4 * Math.max(0, noise(s / 8.3, y / 14) - 0.55);
+      + lerp(1.1 * fbm(s / 4, y / 4) + 0.35 * fbm(s / 1.2, y / 1.0) - 0.9 * g.stand + 0.45 * g.joint, 1.5 * fbm(s / 3.1, step * 1.7) + 0.7 * fbm(s / 1.3, y / 1.1), sandstone) - 1.4 * Math.max(0, noise(s / 8.3, y / 14) - 0.55);
     if (v > 0.93) d += (v - 0.93) * 40; // the lip rolls back into the slope
     return V(x(s) + d, y0(s) + y, -(s - f.zero));
   };
-  const rock = surface(nu, 34, face, '#b4825a', { closed: false, tint: (c, p, u, v) => {
+  const rock = surface(nu, 44, face, '#b4825a', { closed: false, tint: (c, p, u, v) => {
     const s = s0 + u * (s1 - s0), y = p.y - y0(s), bed = y / 2.3 + 0.6 * fbm(s / 29, y / 9);
-    if (y + 1.5 * fbm(s / 13, 1) < 4.8) c.setStyle('#a89a90').multiplyScalar(0.9 + 0.28 * noise(s * 1.3, y * 1.7) - 0.25 * smooth(0.6, 0.8, noise(s / 1.6, y / 7)));
-    else c.multiplyScalar(0.72 + 0.56 * noise(Math.floor(bed) * 7.3, s / 31) - 0.3 * smooth(0.8, 1, bed - Math.floor(bed)) - 0.22 * smooth(0.62, 0.82, noise(s / 2.2, y / 12)));
+    if (y + 1.5 * fbm(s / 13, 1) < 4.8) {
+      // weathered grey-brown, never white: dark joints, black seepage from above, rusty and olive blooms
+      const g = graniteBlocks(s, y), run = smooth(0.55, 0.78, noise(s / 1.7, y / 9));
+      c.setStyle('#7c6c60').multiplyScalar(0.84 + 0.3 * noise(s * 0.9, y * 1.2) + 0.22 * g.stand - 0.42 * g.joint - 0.3 * run);
+      c.lerp(new THREE.Color('#8a6038'), 0.6 * smooth(0.6, 0.85, noise(s / 3.4 + 5, y / 2.2)));
+      c.lerp(new THREE.Color('#4c5434'), 0.55 * smooth(0.64, 0.86, noise(s / 2.6 + 11, y / 1.7)));
+    } else c.multiplyScalar(0.72 + 0.56 * noise(Math.floor(bed) * 7.3, s / 31) - 0.3 * smooth(0.8, 1, bed - Math.floor(bed)) - 0.22 * smooth(0.62, 0.82, noise(s / 2.2, y / 12)));
   } });
   return rock;
 }
@@ -3229,6 +3290,9 @@ async function capetownInit(assets, kit) {
         f.group.add(wall);
         for (let i = 0; i < 9; i++) { const q = f.s0 + f.rnd() * 80, d = f.half + 1.6 + cutFoot(q) + f.rnd() * 1.2; if (f.free(q, d, 0.5)) f.put(`ct_gran${i % 2}`, q, d, { y: f.roadY(q), scale: rr(f.rnd, 0.12, 0.55), rot: f.rnd() * 6 }); }
         for (let i = 0; i < 16; i++) { const q = f.s0 + f.rnd() * 80, d = f.half + 3.4 + cutFoot(q) + cutHeight(q) * 0.33 + rr(f.rnd, 0, 5); f.put(`ct_protea${i % 2}`, q, d, { y: f.roadY(q) + cutHeight(q) - rr(f.rnd, 0.4, 1.4), rot: f.rnd() * 6, scale: rr(f.rnd, 0.9, 2) }); }
+        // scrub rooted in the cracks of the granite, and dry grass along its foot
+        for (let i = 0; i < 22; i++) { const q = f.s0 + f.rnd() * 80, y = rr(f.rnd, 0.8, 5), d = f.half + 3.75 + cutFoot(q) + 0.2 * y; f.put('ct_fynbos2', q, d, { y: f.roadY(q) + y - 0.2, rot: f.rnd() * 6, scale: rr(f.rnd, 0.35, 0.85) }); }
+        for (let i = 0; i < 40; i++) { const q = f.s0 + f.rnd() * 80; f.put('ct_grass', q, f.half + 2.7 + cutFoot(q) + f.rnd() * 0.6, { rot: f.rnd() * 6, scale: rr(f.rnd, 0.6, 1.2) }); }
       }
       // granite at the water's edge below
       for (let i = 0; i < 8; i++) { const s = f.s0 + f.rnd() * 80, d = -rr(f.rnd, 20, 46); f.put(`ct_gran${i % 2}`, s, d, { y: f.level - 0.4, scale: rr(f.rnd, 1.5, 4), rot: f.rnd() * 6 }); }
@@ -4720,7 +4784,7 @@ function monolith(L, H, D, seed) {
     y -= (depth * 0.5 * smooth(0.55, 0.72, v)) * (1 - smooth(0.93, 1, v));
     y += 7 * fbm(x / 90 + seed, z / 90) * smooth(0.6, 0.85, v);
     return V(x, y - 7 * (1 - smooth(0, 0.05, v)), z);
-  }, '#c05a2c', { tint: (col, p, u, v) => {
+  }, '#b23c18', { tint: (col, p, u, v) => {
     const w = bed(p.x, p.z, p.y), rib = crease(w / 15, seed * 3.1), chute = crease(w / 52, seed * 5.7, 0.3);
     // black streaks where water runs off the top, rust and paler flakes between
     const streak = smooth(0.56, 0.78, noise(w / 8, seed + 11)) * smooth(0.12, 0.45, v) * (1 - smooth(0.66, 0.8, v));
@@ -4771,7 +4835,7 @@ async function uluruInit(assets, kit) {
   P.mesh('emu', emuSkin(), mats.walk);
   await kit.breathe();
 
-  const red = rockMat({ key: 'ulrock', bed: 0.03, grain: 0.6, streak: 0.28, streakScale: [0.16, 0.012, 0.16], scale: 0.35 });
+  const red = seenFar(rockMat({ key: 'ulrock', bed: 0.03, grain: 0.6, streak: 0.28, streakScale: [0.16, 0.012, 0.16], scale: 0.35 }), 0.16);
   const conglom = rockMat({ key: 'olga', bed: 0.14, bedScale: 0.18, grain: 0.45, streak: 0.24, streakScale: [0.3, 0.02, 0.3], lichen: 0.08, scale: 0.55 });
   P.mesh('uluru', monolith(760, 122, 420, 4), red, { castShadow: false });
   await kit.breathe();

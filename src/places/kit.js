@@ -44,6 +44,21 @@ const photo = (g, image, veil = 0) => {
   if (veil) box(g, `rgba(236,232,224,${veil})`, 0, 0, SIZE, SIZE);
 };
 
+// The rock photograph is warm brown and dark: under it pale limestone turned khaki and granite muddy.
+// Its grain is kept, nearly all its hue is taken out and it is lifted, so the pack's colour decides.
+function paleRock(g, image) {
+  g.drawImage(image, 0, 0, SIZE, SIZE);
+  const img = g.getImageData(0, 0, SIZE, SIZE), px = img.data;
+  let mean = 0;
+  for (let i = 0; i < px.length; i += 4) mean += 0.3 * px[i] + 0.6 * px[i + 1] + 0.1 * px[i + 2];
+  mean /= px.length / 4;
+  for (let i = 0; i < px.length; i += 4) {
+    const lum = 0.3 * px[i] + 0.6 * px[i + 1] + 0.1 * px[i + 2], out = 172 + (lum - mean) * 1.15;
+    for (let c = 0; c < 3; c++) px[i + c] = out + (px[i + c] - lum) * 0.18;
+  }
+  g.putImageData(img, 0, 0);
+}
+
 function pane(g, e, x, y, w, h, seed, { frame = '#e9e4d8', cols = 2, rows = 2, warm = true } = {}) {
   const r = rng(seed);
   box(g, frame, x, y, w, h);
@@ -70,7 +85,7 @@ function paintLayer(name, g, e, tex) {
   else if (name === 'concrete') photo(g, tex.concrete.image, 0.35);
   else if (name === 'paving') photo(g, tex.paving.image, 0.15);
   else if (name === 'bark') photo(g, tex.bark.image);
-  else if (name === 'rock') photo(g, tex.rock.image, 0.1);
+  else if (name === 'rock') paleRock(g, tex.rock.image);
   else if (name === 'stone') {
     photo(g, tex.concrete.image, 0.55);
     for (let row = 0; row < 8; row++) {
@@ -199,20 +214,40 @@ function paintLayer(name, g, e, tex) {
     }
     box(g, 'rgba(20,10,0,.65)', S / 2 - 3, 8, 5, S - 8);
   } else if (name === 'shop') {
-    box(g, '#4a372a', 0, 0, S, S);
-    box(g, vgrad(g, 16, S, '#5d4a3b', '#2a2019'), 12, 16, S - 24, S - 16);
-    box(e, vgrad(e, 16, S, '#ffd9a0', '#c07a38', '#6e401c'), 12, 16, S - 24, S - 16);
+    // a shop front, not a bookcase: two display windows with goods on low stands, the room behind
+    // them in shadow with a counter and hanging lamps, and a half-open glazed door between
     const goods = ['#d9a35b', '#8d3b2a', '#e8dcc0', '#40624b', '#3f5d86', '#b7543f', '#c9a227'];
-    for (let shelf = 0; shelf < 4; shelf++) {
-      const y = 58 + shelf * 42;
-      box(g, '#24180e', 18, y, S - 36, 4); box(e, '#321a06', 18, y, S - 36, 4);
-      for (let x = 22; x < S - 30; x += 8 + r() * 7) {
-        const c = goods[(r() * goods.length) | 0], h = 10 + r() * 20, w = 5 + r() * 6;
-        box(g, c, x, y - h, w, h); e.globalAlpha = 0.55; box(e, c, x, y - h, w, h); e.globalAlpha = 1;
-      }
+    box(g, '#3b2c20', 0, 0, S, S);
+    box(g, vgrad(g, 18, S, '#6a5848', '#4a3a2e', '#231a12'), 10, 18, S - 20, S - 18);
+    box(e, vgrad(e, 18, S, '#ffdcae', '#c9853f', '#5a3416'), 10, 18, S - 20, S - 18);
+    // the back wall: a few dim frames and a counter, far inside
+    for (let i = 0; i < 5; i++) box(g, 'rgba(226,206,170,.22)', 22 + i * 45 + r() * 10, 62 + r() * 24, 20 + r() * 14, 26 + r() * 18);
+    box(g, '#2a1d12', 24, 150, 74, 40); box(e, 'rgba(20,10,4,.75)', 24, 150, 74, 40); box(g, '#7a5c3c', 22, 147, 78, 6);
+    for (const x of [52, 128, 204]) { // lamps
+      box(g, '#1a1410', x - 1, 18, 2, 24);
+      for (const [ctx, col] of [[g, '#f4dcaa'], [e, '#fff0c8']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, 48, 8, Math.PI, 0); ctx.fill(); }
     }
-    for (const x of [S * 0.34, S * 0.66]) { box(g, '#3a2a1c', x, 16, 7, S - 16); box(e, '#000', x, 16, 7, S - 16); }
-    box(g, 'rgba(190,215,235,.1)', 12, 16, 60, S - 16);
+    // display stands under the windows, goods heaped unevenly on them
+    for (const [x0, x1] of [[14, 98], [158, S - 14]]) {
+      box(g, '#5a432c', x0, 196, x1 - x0, 40); box(e, 'rgba(40,20,8,.7)', x0, 196, x1 - x0, 40);
+      box(g, '#7d6040', x0, 193, x1 - x0, 5);
+      for (let x = x0 + 4; x < x1 - 12; x += 9 + r() * 13) {
+        const c = goods[(r() * goods.length) | 0], w = 8 + r() * 14, h = 8 + r() * 22;
+        g.fillStyle = c; e.globalAlpha = 0.5; e.fillStyle = c;
+        for (const ctx of [g, e]) { ctx.beginPath(); ctx.roundRect(x, 194 - h, w, h, r() < 0.5 ? w / 2 : 2); ctx.fill(); }
+        e.globalAlpha = 1;
+      }
+      box(g, 'rgba(190,215,235,.12)', x0, 30, x1 - x0, 206); // glass
+      g.fillStyle = 'rgba(214,232,250,.14)';
+      g.beginPath(); g.moveTo(x0, 190); g.lineTo(x0 + 46, 30); g.lineTo(x0 + 68, 30); g.lineTo(x0 + 14, 210); g.fill();
+      for (const x of [x0 - 4, x1 - 2]) { box(g, '#2c2016', x, 18, 6, S - 18); box(e, '#000', x, 18, 6, S - 18); }
+      box(g, '#2c2016', x0, 74, x1 - x0, 4); box(e, '#000', x0, 74, x1 - x0, 4);
+    }
+    // the door, standing open on its right leaf
+    box(g, '#2c2016', 128, 40, 26, S - 40); box(e, 'rgba(0,0,0,.8)', 128, 40, 26, S - 40);
+    box(g, 'rgba(170,200,220,.35)', 132, 48, 18, 130);
+    box(g, '#c9a227', 130, 140, 3, 12);
+    box(g, '#6e665a', 0, S - 14, S, 14); box(e, '#000', 0, S - 14, S, 14);
   }
 }
 

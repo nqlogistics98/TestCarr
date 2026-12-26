@@ -1738,7 +1738,8 @@ async function agraInit(assets, kit) {
       }
       if (id === 'tajganj' && s % 17 === 5) wire(f, s);
       if (id === 'gate' && s % 16 === 8 && f.free(s, f.half + 13, 8)) f.put('ag_wall', s, f.half + 13, { face: 'road', y: f.roadY(s) - 0.2 });
-      if (id === 'yamuna' && s % 36 === 18 && f.free(s, f.half + 19, 12)) f.put('ag_charbagh', s, f.half + 17, { face: 'road', y: f.roadY(s) - 0.35 });
+      // set back far enough that field hands near the road do not end up inside its hedged beds
+      if (id === 'yamuna' && s % 36 === 18 && f.free(s, f.half + 22, 12)) f.put('ag_charbagh', s, f.half + 20.5, { face: 'road', y: f.roadY(s) - 0.35 });
       if (id === 'yamuna' && s % 36 === 0 && f.rnd() < 0.8) f.put('ag_wall', s, f.half + 36, { face: 'road', y: f.roadY(s) - 0.3, scale: [1.6, 0.7, 1] });
       if (id === 'village' && s % 46 === 10) {
         const side = f.rnd() < 0.5 ? -1 : 1, d = side * (f.half + 13 + f.rnd() * 6);
@@ -1793,7 +1794,7 @@ async function agraInit(assets, kit) {
     mosque(f) { f.put('ag_mosque', f.at, f.half + 36, { face: 'road', y: f.roadY(f.at) - 0.3 }); },
     dhobi(f) { f.put('ag_dhobi', f.at, -(f.half + 8.6), { face: 'road', y: f.level + 0.45 }); },
     buffalo(f) { f.put('ag_buffalo', f.at, -(f.half + 17), { y: f.level - 0.75, rot: f.heading(f.at) + 0.6 }); },
-    mehtab: (f) => { f.put('ag_gardeners', f.at, f.half + 17, { face: 'road', y: f.roadY(f.at) - 0.35 }); },
+    mehtab: (f) => { f.put('ag_gardeners', f.at, f.half + 20.5, { face: 'road', y: f.roadY(f.at) - 0.35 }); },
     boats(f) { return bobbers(f, [['boat', 0, -(f.half + 24), 1.4], ['boat2', 34, -(f.half + 52), -1.7], ['boat', 66, -(f.half + 38), 1.9]]); },
     taj(f) {
       const d = -(f.half + 232), s = f.at + 130;
@@ -5243,7 +5244,9 @@ async function istanbulInit(assets, kit) {
       // the far shore of the city: green hills, a crowd of roofs, mosque silhouettes and the great bridge
       b.range({ r0: 1100, r1: 1500, na: 900, nr: 20, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.3) * (34 + 62 * Math.max(0, b.fbm(x / 340, z / 340) + 0.45)) },
         { rock: '#8a7a68', veg: '#3c5a34', vegLine: 300, vegAmt: 0.9, haze: 0.46, bump: 0.5, mist: 0.55 }, -24);
-      b.skyline({ seed: 11, count: 420, height: [8, 22], width: [8, 18], colours: ['#d8c0a8', '#c89078', '#e8dcc8', '#b87860', '#d0d0c8'], haze: 0.45, near: 880, depth: 300, spread: 2.9 });
+      // two crowds of tiled roofs, the second standing taller behind the first as the hills climb
+      b.skyline({ seed: 11, count: 560, height: [10, 24], width: [9, 18], colours: ['#d8c0a8', '#c89078', '#e8dcc8', '#b87860', '#d0d0c8'], haze: 0.4, near: 870, depth: 140, spread: 2.9, roofs: 'pitched' });
+      b.skyline({ seed: 12, count: 420, height: [22, 38], width: [9, 16], colours: ['#e8dcc8', '#c89078', '#d8b898', '#a86850', '#e0d8d0'], haze: 0.46, near: 1030, depth: 80, spread: 2.9, roofs: 'pitched' });
       // the domes and pencil minarets of the imperial mosques over the roofs, and the suspension bridge
       const { THREE: T, dress, mergeGeometries: merge } = b;
       const paint = (geo, hex, glow) => dress(geo, new T.Color(hex), glow);
