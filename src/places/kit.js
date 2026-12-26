@@ -649,6 +649,13 @@ export class Builder {
   }
 }
 
+// A light stand-in is drawn with the full model's materials. Where that is a list, three.js draws only what
+// lies in a draw group: a stand-in built without boards has none, so all of it is given to the walls.
+export function matchGroups(full, lod) {
+  if (full.groups.length && !lod.groups.length) lod.addGroup(0, lod.attributes.position.count, 0);
+  return lod;
+}
+
 /* ================================ signs ================================ */
 const ATLAS = 2048;
 export const FONT = '"Helvetica Neue", Arial, "Noto Sans", "Noto Sans CJK SC", "Noto Sans Thai", "Noto Sans Devanagari", "Noto Naskh Arabic", sans-serif';
@@ -746,7 +753,7 @@ export function makeKit(assets) {
     make(fn) { const b = new Builder(); fn(b); return b.part(this); },
     makeLod(fn, farFn) {
       const [geometry, material] = this.make(fn), [lod] = this.make(farFn);
-      return { geometry, material, lod };
+      return { geometry, material, lod: matchGroups(geometry, lod) };
     },
     colour: (c) => new THREE.Color(c),
     hash, rng, noise,

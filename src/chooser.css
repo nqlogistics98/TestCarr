@@ -111,6 +111,8 @@
 
 .chs .chs-card { position: relative; display: flex; min-width: 0; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); transition: transform .18s ease, box-shadow .18s ease; }
 .chs .chs-card[data-current] { box-shadow: inset 0 0 0 2px var(--accent); }
+/* the card Enter goes to while searching */
+.chs .chs-card[data-enter] { outline: 2px solid rgba(255, 255, 255, .8); outline-offset: 2px; }
 .chs .chs-go { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; min-width: 0; border-radius: 14px; text-align: left; }
 .chs .chs-thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 14px 14px 0 0; background: #232a42; }
 .chs .chs-thumb img, .chs .chs-thumb canvas { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .45s ease; }
@@ -213,7 +215,8 @@
   .chs .chs-fav { width: 40px; height: 40px; top: 4px; right: 4px; }
   .chs .chs-blurb { display: none; }
 
-  .chs .chs-pane-vehicles { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  /* stacked: the list keeps room for its chips, a heading and a row of tiles; a window too low for that scrolls */
+  .chs .chs-pane-vehicles { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content minmax(200px, 1fr); overflow-y: auto; }
   .chs .chs-show { grid-row: 1; gap: 8px; padding: 10px 12px; overflow: visible; border-left: 0; border-bottom: 1px solid var(--line); }
   .chs .chs-stage { flex: none; height: clamp(150px, 27vh, 300px); min-height: 0; }
   .chs .chs-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; }
@@ -254,8 +257,22 @@
   .chs .chs-swatch::before { width: 22px; height: 22px; }
   .chs .chs-vnote { display: none; }
 }
-@media (max-height: 500px) and (max-width: 760px) {
-  .chs .chs-stage { height: 120px; }
+@media (max-height: 600px) and (max-width: 760px) {
+  .chs .chs-stage { height: 112px; }
+}
+/* low but wider than high (a small phone held sideways): list and vehicle stand side by side */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 460px) and (max-width: 760px) {
+  .chs .chs-head { padding-top: 4px; padding-bottom: 4px; }
+  .chs .chs-foot { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .chs .chs-foot .chs-btn { min-height: 40px; }
+  .chs .chs-pane-vehicles { grid-template-columns: minmax(0, 1fr) minmax(240px, 44%); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+  .chs .chs-show { grid-row: auto; overflow-y: auto; padding: 8px 10px; border-left: 1px solid var(--line); border-bottom: 0; }
+  .chs .chs-stage { flex: 1 0 84px; height: auto; }
+  .chs .chs-info { gap: 4px 8px; }
+  .chs .chs-idline h3 { font-size: 16px; }
+  .chs .chs-drive { padding: 6px 10px; min-height: 40px; font-size: 13px; }
+  .chs .chs-swatch { width: 30px; height: 30px; }
+  .chs .chs-swatch::before { width: 20px; height: 20px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

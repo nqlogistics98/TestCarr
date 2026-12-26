@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
 import { standIn } from '../vegetation.js';
-import { LAYERS } from './kit.js';
+import { LAYERS, matchGroups } from './kit.js';
 
 const { sides, flat, hills, coast, lake, river, terraces, clamp01, smooth, lerp, fbm, noise, ridged, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -777,12 +777,17 @@ function farLight(parts, pattern = /_(shop|shopb|old|office|deco|house|neon)\d/,
   for (const [name, part] of Object.entries(parts)) {
     const g = part.geometry;
     if (part.lod || part.detail || !pattern.test(name) || !g?.attributes?.position) continue;
-    const at = g.index ? (i) => g.index.getX(i) : (i) => i, n = g.index ? g.index.count : g.attributes.position.count, keep = [];
+    const at = g.index ? (i) => g.index.getX(i) : (i) => i, n = g.index ? g.index.count : g.attributes.position.count, keep = [], spans = [];
     if (n < 3600) continue;
-    for (let i = 0; i + 2 < n; i += 3) {
-      const [i0, i1, i2] = [at(i), at(i + 1), at(i + 2)];
-      a.fromBufferAttribute(g.attributes.position, i0); b.fromBufferAttribute(g.attributes.position, i1); c.fromBufferAttribute(g.attributes.position, i2);
-      if (b.sub(a).cross(c.sub(a)).length() / 2 >= least) keep.push(i0, i1, i2);
+    // group by group (walls, boards), so that the light model keeps them apart like the full one
+    for (const { start, count, materialIndex } of g.groups.length ? g.groups : [{ start: 0, count: n, materialIndex: 0 }]) {
+      const from = keep.length;
+      for (let i = start; i + 2 < Math.min(n, start + count); i += 3) {
+        const [i0, i1, i2] = [at(i), at(i + 1), at(i + 2)];
+        a.fromBufferAttribute(g.attributes.position, i0); b.fromBufferAttribute(g.attributes.position, i1); c.fromBufferAttribute(g.attributes.position, i2);
+        if (b.sub(a).cross(c.sub(a)).length() / 2 >= least) keep.push(i0, i1, i2);
+      }
+      spans.push([from, keep.length - from, materialIndex]);
     }
     const out = new THREE.BufferGeometry();
     for (const [key, attr] of Object.entries(g.attributes)) {
@@ -790,6 +795,7 @@ function farLight(parts, pattern = /_(shop|shopb|old|office|deco|house|neon)\d/,
       for (let k = 0; k < keep.length; k++) for (let m = 0; m < size; m++) data[k * size + m] = attr.array[keep[k] * size + m];
       out.setAttribute(key, new THREE.BufferAttribute(data, size, attr.normalized));
     }
+    if (g.groups.length) for (const span of spans) out.addGroup(...span);
     out.userData = g.userData;
     out.computeBoundingBox(); out.computeBoundingSphere();
     part.lod = out;
@@ -810,7 +816,7 @@ function partsFor(kit, pk) {
     add: (name, fn, extra) => { const [geometry, material] = made(fn); parts[`${pk}_${name}`] = { geometry, material, ...extra }; },
     lod: (name, fn, extra) => {
       const [geometry, material] = made((b) => fn(b, false)), [lod] = kit.make((b) => fn(b, true));
-      parts[`${pk}_${name}`] = { geometry, material, lod, ...extra };
+      parts[`${pk}_${name}`] = { geometry, material, lod: matchGroups(geometry, lod), ...extra };
     },
     small: (name, fn, extra) => { const [geometry, material] = made(fn); parts[`${pk}_${name}`] = { geometry, material, detail: true, ...extra }; },
     // a soft or thin thing that must not throw shadows

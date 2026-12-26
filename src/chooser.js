@@ -18,12 +18,9 @@
 import css from './chooser.css';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { fold, searchEntry, searchEntries, matchedRanges } from './search.js';
 
 /* ---------- text ---------- */
-// lower case without Vietnamese (or any other) diacritics: "Đà Lạt" -> "da lat"
-export const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
-
 const collator = new Intl.Collator('vi');
 const number = (n, digits = 1) => n.toLocaleString('vi-VN', { maximumFractionDigits: digits });
 const duration = (min) => {
@@ -159,24 +156,11 @@ function flagNode(value) {
 }
 
 // write text into node with the matched parts wrapped in <mark>
-function highlight(node, text, tokens) {
+function highlight(node, text, terms) {
   const src = String(text).normalize('NFC');
-  let folded = '';
-  const at = []; // for each folded character, its index in src
-  for (let i = 0; i < src.length;) {
-    const ch = String.fromCodePoint(src.codePointAt(i));
-    for (const c of fold(ch)) { at.push(i); folded += c; }
-    i += ch.length;
-  }
-  at.push(src.length);
-  const hit = [];
-  for (const t of tokens) {
-    for (let i = folded.indexOf(t); i >= 0; i = folded.indexOf(t, i + t.length)) hit.push([at[i], at[i + t.length]]);
-  }
-  hit.sort((a, b) => a[0] - b[0]);
   node.textContent = '';
   let done = 0;
-  for (const [a, b] of hit) {
+  for (const [a, b] of matchedRanges(src, terms)) {
     if (b <= done) continue;
     const from = Math.max(a, done);
     node.append(src.slice(done, from), el('mark', null, src.slice(from, b)));
@@ -670,8 +654,9 @@ export function createChooser(options) {
         el('span', { class: 'chs-text' }, name, p.blurb ? el('span', { class: 'chs-blurb' }, p.blurb) : null, meta));
         const fav = el('button', { type: 'button', class: 'chs-fav', tabindex: '-1', html: ICON.star, onclick: () => toggleFavourite(p.id) });
         const card = el('div', { class: 'chs-card' }, go, fav);
-        const hay = fold([p.name, p.country, cont.label, cont.alias, ...kindsOf(p.kind), kindLabel(p.kind, kindLabels), p.blurb, ...(p.tags ?? [])].join(' '));
-        const rec = { id: p.id, place: p, card, go, fav, name, meta, hay: `${hay} ${fold(p.name).replace(/\s+/g, '')} ${fold(p.country).replace(/\s+/g, '')}`, cont: cont.key, visible: true };
+        const search = searchEntry({ name: p.name, country: p.country, blurb: p.blurb,
+          extra: [cont.label, ...cont.alias.split(' '), ...kindsOf(p.kind), kindLabel(p.kind, kindLabels), ...(p.tags ?? [])] });
+        const rec = { id: p.id, place: p, card, go, fav, name, meta, search, rank: 0, cont: cont.key, visible: true };
         cards.set(key, rec);
         records.push(rec);
         block.append(card);
@@ -715,33 +700,44 @@ export function createChooser(options) {
     filterPlaces(true);
   }
 
+  // the card Enter goes to: the best match that is shown, the first of equals
+  let best = null;
+
   function filterPlaces(toTop) {
-    const tokens = fold(state.query).split(/\s+/).filter(Boolean);
-    const matched = placeRecords.filter((rec) => tokens.every((t) => rec.hay.includes(t)));
-    const hits = new Set(matched);
-    // a search that finds nothing in the chosen continent looks everywhere instead
-    if (tokens.length && state.continent && !matched.some((r) => r.cont === state.continent)) state.continent = null;
-    if (tokens.length && state.favOnly && !matched.some((r) => favourites.has(r.id))) state.favOnly = false;
+    const { terms, rank } = searchEntries(placeRecords.map((r) => r.search), state.query);
+    placeRecords.forEach((rec, i) => { rec.rank = rank[i]; });
+    const matched = placeRecords.filter((rec) => rec.rank < Infinity);
+    const top = (list) => Math.min(Infinity, ...list.map((r) => r.rank));
+    // a search that finds nothing in the chosen continent looks everywhere instead, and so does the full
+    // name of a place or a country that is somewhere else (ranks 0 and 1)
+    if (terms.length && state.continent) {
+      const here = top(matched.filter((r) => r.cont === state.continent)), anywhere = top(matched);
+      if (here === Infinity || (anywhere <= 1 && here > anywhere)) state.continent = null;
+    }
+    if (terms.length && state.favOnly && !matched.some((r) => favourites.has(r.id))) state.favOnly = false;
     let total = 0;
+    best = null;
     for (const s of sections) {
       let inCont = 0;
       for (const c of s.countries) {
         let shown = 0;
         for (const rec of c.records) {
-          rec.visible = hits.has(rec) && (!state.continent || rec.cont === state.continent) && (!state.favOnly || favourites.has(rec.id));
+          rec.visible = rec.rank < Infinity && (!state.continent || rec.cont === state.continent) && (!state.favOnly || favourites.has(rec.id));
           rec.card.hidden = !rec.visible;
           if (rec.visible) shown++;
-          highlight(rec.name, rec.place.name, tokens);
+          if (rec.visible && terms.length && (!best || rec.rank < best.rank)) best = rec;
+          highlight(rec.name, rec.place.name, terms);
         }
         c.block.hidden = !shown;
         c.shown = shown;
-        highlight(c.title, c.country, tokens);
+        highlight(c.title, c.country, terms);
         inCont += shown;
       }
       s.section.hidden = !inCont;
       s.count.textContent = inCont;
       total += inCont;
     }
+    for (const rec of placeRecords) rec.card.toggleAttribute('data-enter', rec === best);
     for (const b of contButtons) {
       b.n.textContent = b.key === 'fav' ? matched.filter((r) => favourites.has(r.id)).length
         : b.key ? matched.filter((r) => r.cont === b.key).length : matched.length;
@@ -752,7 +748,13 @@ export function createChooser(options) {
     empty.firstChild.textContent = state.favOnly && !state.query ? 'Chưa có điểm yêu thích. Bấm ngôi sao trên một điểm đến để lưu lại.'
       : `Không tìm thấy điểm đến nào cho “${state.query.trim()}”.`;
     layout();
-    if (toTop) placeScroll.scrollTop = 0;
+    if (toTop) {
+      placeScroll.scrollTop = 0;
+      if (best) { // the list keeps its order by continent: bring the card Enter goes to into view
+        state.cursor = String(best.id);
+        bringIntoView(best.card, placeScroll);
+      }
+    }
     rove(placeRecords, state.cursor, state.place);
     live.textContent = state.query ? `${total} điểm đến` : '';
     refreshFoot();
@@ -1167,11 +1169,16 @@ export function createChooser(options) {
     const rec = state.tab === 'places' ? placeRecords.find((r) => r.id === state.place && r.visible)
       : state.tab === 'vehicles' ? vehicleRecords.find((r) => r.id === state.vehicle && r.visible) : null;
     if (!rec) return;
-    const node = rec.card ?? rec.go, box = state.tab === 'places' ? placeScroll : vehicleScroll;
+    bringIntoView(rec.card ?? rec.go, state.tab === 'places' ? placeScroll : vehicleScroll);
+  }
+
+  // scrolls a card (with its country heading, when both fit) below the sticky continent heading
+  function bringIntoView(node, box) {
     const a = node.getBoundingClientRect(), b = box.getBoundingClientRect();
     if (a.top >= b.top + 70 && a.bottom <= b.bottom) return;
     const heading = node.closest('.chs-country') ?? node;
-    box.scrollTop += heading.getBoundingClientRect().top - b.top - 50;
+    const from = a.bottom - heading.getBoundingClientRect().top <= b.height - 50 ? heading : node;
+    box.scrollTop += from.getBoundingClientRect().top - b.top - 50;
   }
 
   function open(tab = state.tab) {
@@ -1292,12 +1299,11 @@ export function createChooser(options) {
       else if (key === 'ArrowUp' && state.tab === 'places') search.focus();
       e.preventDefault();
     } else if (typing && key === 'ArrowDown') {
-      placeRecords.find((r) => r.visible)?.go.focus();
+      (best?.visible ? best : placeRecords.find((r) => r.visible))?.go.focus();
       e.preventDefault();
     } else if (typing && key === 'Enter') {
       e.preventDefault();
-      const first = state.query.trim() && placeRecords.find((r) => r.visible);
-      if (first) pickPlace(first.id, 'card');
+      if (state.query.trim() && best?.visible) pickPlace(best.id, 'card');
     } else if (!typing && key === '/' && state.tab === 'places') {
       search.focus();
       e.preventDefault();

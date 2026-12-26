@@ -49,7 +49,19 @@ export function solidMaterial(uniforms) {
         else if (vSurf.z > -19.5) totalEmissiveRadiance = vColor.rgb * (-vSurf.z - 10.) * uLamp;
         else // road sheeting throws headlights straight back
           totalEmissiveRadiance = diffuseColor.rgb * uRetro * pow(max(dot(normal, normalize(vViewPosition)), 0.), 4.)
-            * (1. - smoothstep(25., 160., length(vViewPosition)));`)}`;
+            * (1. - smoothstep(25., 160., length(vViewPosition)));`)
+      .replace('#include <aomap_fragment>', `
+        // A board stands upright in the full beam, dozens of times brighter than the road beside it. By night the
+        // direct light on its sheeting rolls off, so that it stays under the bloom and the lettering can be read.
+        if (vSurf.z <= -19.5 && uRetro > 0.) {
+          float onWhite = max(max(reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g), reflectedLight.directDiffuse.b)
+            / max(max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b), .02);
+          float held = onWhite < .2 ? onWhite : .2 + .3 * (1. - exp(-(onWhite - .2) / .3));
+          float dim = mix(1., held / max(onWhite, 1e-4), min(uRetro * 4., 1.));
+          reflectedLight.directDiffuse *= dim;
+          reflectedLight.directSpecular *= dim;
+        }
+        #include <aomap_fragment>`)}`;
   };
   m.customProgramCacheKey = () => 'signs-solid';
   return m;

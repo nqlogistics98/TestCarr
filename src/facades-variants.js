@@ -116,7 +116,8 @@ export function variant(geometry, { floors = 0, mirror = false, bands, tiles }) 
   }
   let start = 0;
   for (const group of groups) {
-    if (groups.length > 1) g.addGroup(start, group.list.length * 3, group.materialIndex);
+    // a part with a single group (a light model) keeps it: its material may still be a list
+    if (geometry.groups.length || groups.length > 1) g.addGroup(start, group.list.length * 3, group.materialIndex);
     start += group.list.length * 3;
   }
   g.userData = { bands: [], signStart: groups[0].list.length * 3, rise: h };

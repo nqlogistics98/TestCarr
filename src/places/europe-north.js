@@ -6,6 +6,7 @@ import { bodyGeometry } from '../wonders-animals.js';
 import { standIn } from '../vegetation.js';
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
+import { matchGroups } from './kit.js';
 
 const { sides, flat, hills, mountains, lake, river, valley, cliff, terraces, coast, clamp01, smooth, lerp, fbm, hash, ridged } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -840,7 +841,7 @@ async function makeParts(kit, parts, table) {
     else {
       const [geometry, material] = kit.make(def.fn);
       parts[name] = { geometry, material, detail: def.detail, castShadow: def.shadow };
-      if (def.far) [parts[name].lod] = kit.make(def.far);
+      if (def.far) parts[name].lod = matchGroups(geometry, kit.make(def.far)[0]);
     }
     await kit.breathe();
   }

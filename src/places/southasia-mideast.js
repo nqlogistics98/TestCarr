@@ -1166,17 +1166,20 @@ function farLods(parts, { minArea = 0.05, minTris = 900 } = {}) {
     if (pos.count / 3 < minTris) continue;
     const groups = src.groups.length ? src.groups : [{ start: 0, count: pos.count, materialIndex: 0 }];
     const keep = [], out = [];
-    let at = 0;
+    let at = 0, seen = 0, kept = 0; // surface area of the full model and of what stays
     for (const g of groups) {
       let n = 0;
       for (let i = g.start; i < g.start + g.count; i += 3) {
         tri.a.fromBufferAttribute(pos, i); tri.b.fromBufferAttribute(pos, i + 1); tri.c.fromBufferAttribute(pos, i + 2);
-        if (g.materialIndex === 1 || tri.getArea() >= minArea) { keep.push(i, i + 1, i + 2); n += 3; }
+        const area = tri.getArea();
+        seen += area;
+        if (g.materialIndex === 1 || area >= minArea) { keep.push(i, i + 1, i + 2); n += 3; kept += area; }
       }
       out.push([at, n, g.materialIndex]);
       at += n;
     }
-    if (keep.length > pos.count * 0.8) continue;
+    // (a herd or a camel train is all small facets: thinned out it would not be there at all)
+    if (keep.length > pos.count * 0.8 || kept < seen * 0.15) continue;
     const geo = new THREE.BufferGeometry();
     for (const [name, attr] of Object.entries(src.attributes)) {
       const k = attr.itemSize, data = new attr.array.constructor(keep.length * k);

@@ -4500,8 +4500,8 @@ function hvGate(b, plaque) {
   for (let x = -8; x < 8; x += 1.5) for (const z of [-3.2, 2.7]) b.box(x, 6.9, z, x + 0.9, 7.7, z + 0.5, brick);
   b.box(-3.4, 4.95, 3.0, 3.4, 6.25, 3.2, 'stone#d8d2c0');
   b.sign(plaque, 0, 5.6, 3.24, { width: 6.4 });
-  // the low rampart running off along the ridge
-  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) b.box(s * (8 + i * 2.2) - 1.1, -3, -1, s * (8 + i * 2.2) + 1.1, 3.2 - i * 0.45, 1, i % 2 ? stone : 'rubble#8c867a');
+  // the low rampart running off along the ridge; on the road side (+x) only its stub, the road is there
+  for (const s of [-1, 1]) for (let i = 0; i < (s < 0 ? 6 : 1); i++) b.box(s * (8 + i * 2.2) - 1.1, -3, -1, s * (8 + i * 2.2) + 1.1, 3.2 - i * 0.45, 1, i % 2 ? stone : 'rubble#8c867a');
 }
 // old hexagonal blockhouse left from the wars
 function bunker(b) {
@@ -4668,11 +4668,12 @@ function hvInit(assets, kit) {
     caphe(f) { for (let i = 0; i < 3; i++) f.put(i === 1 ? 'hv_stall2' : 'hv_eat', f.at + i * 7, -(f.half + 2.8), { face: 'road', y: f.roadY(f.at + i * 7) + 0.02 }); f.reserve(f.at - 6, f.at + 22, -10, -5); },
     bunker(f) { f.put('hv_bunker', f.at, -(f.half + 7), { y: f.roadY(f.at) - 0.2, rot: 0.4 }); f.put('hv_bunker', f.at + 34, f.half + 5.6, { y: f.groundY(f.at + 34, f.half + 6.6) - 0.2, rot: -0.3, scale: 0.85 }); f.reserve(f.at - 6, f.at + 6, -16, -5); f.reserve(f.at + 28, f.at + 40, 5, 14); },
     haivanquan(f) {
-      // the gate stands on the crest just above the road, its plaque towards the Đà Nẵng side
+      // the gate stands on the crest just above the road, its plaque towards the Đà Nẵng side; its stone
+      // footing (12.5 m to each side at this scale) ends short of the pavement
       const s = f.at + 68, y = f.roadY(s);
-      f.put('hv_gate', s, -(f.half + 9.5), { y: y + 0.2, rot: f.heading(s) + 0.3, scale: 1.25 });
+      f.put('hv_gate', s, -(f.half + 15), { y: y + 0.2, rot: f.heading(s) + 0.3, scale: 1.25 });
       f.put('hv_board', s - 34, f.half + 2.6, { y: f.roadY(s - 34) - 0.05, rot: f.heading(s - 34) - 0.35 });
-      f.reserve(s - 30, s + 26, -38, -4);
+      f.reserve(s - 30, s + 26, -44, -4);
     },
     hangrong(f) { for (let i = 0; i < 4; i++) f.put(`hv_stall${i % 3}`, f.at + i * 6, f.half + 3.4, { y: f.roadY(f.at + i * 6) - 0.02, rot: f.heading(f.at) - Math.PI / 2 }); f.put('hv_tour1', f.at + 28, -(f.half + 1.5), { y: f.roadY(f.at + 28) - 0.05, rot: f.heading(f.at) + Math.PI / 2 }); f.reserve(f.at - 6, f.at + 26, 4, 9); },
     mieu(f) { f.put('hv_shrine', f.at, -(f.half + 2.6), { face: 'road', y: f.roadY(f.at) - 0.05 }); f.put('hv_tree', f.at + 7, -(f.half + 6), { y: f.roadY(f.at + 7) - 0.3, scale: 1.1 }); f.reserve(f.at - 6, f.at + 10, -11, -4); },
@@ -4770,7 +4771,7 @@ const HAIVAN = {
           { kind: 'hv_grass', per100: 80, d: [4.6, 12], scale: [0.6, 1.1] },
           { kind: 'hv_tree', per100: 5, d: [8, 16], side: 'left', scale: [0.5, 0.8] },
         ] },
-      { at: 2650, id: 'dinh', name: 'Đỉnh đèo · Hải Vân Quan', terrain: sides(gorge(hvCliffL, [[2900, 24, -0.55, 30, 56]]), hvCliffR), ground: HV_GROUND, pavement: 1.6, verge: 1,
+      { at: 2650, id: 'dinh', name: 'Đỉnh đèo · Hải Vân Quan', terrain: sides(gorge(hvCliffL, [[2900, 31, -0.55, 30, 56]]), hvCliffR), ground: HV_GROUND, pavement: 1.6, verge: 1,
         plants: [
           { kind: 'hv_bush', per100: 36, d: [5, 20], scale: [0.5, 1.1] },
           { kind: 'hv_tree', per100: 7, d: [13, 26], side: 'left', scale: [0.5, 0.9] },
@@ -4805,7 +4806,7 @@ const HAIVAN = {
       { at: 2180, span: 100, kind: 'lau', name: 'Cỏ lau trắng' },
       { at: 2420, span: 90, kind: 'train', name: 'Tàu qua khúc cua', lead: 500, trail: 320, params: { dir: -1 } },
       { at: 2640, span: 40, kind: 'bunker', name: 'Lô cốt cũ' },
-      { at: 2838, span: 82, kind: 'haivanquan', name: 'Hải Vân Quan', lead: 900, trail: 180, clear: [-34, -5] },
+      { at: 2838, span: 82, kind: 'haivanquan', name: 'Hải Vân Quan', lead: 900, trail: 180, clear: [-44, -5] },
       { at: 3060, span: 34, kind: 'hangrong', name: 'Hàng quán đỉnh đèo', clear: [[4, 9], [-7, -3]] },
       { at: 3100, span: 100, kind: 'maydinh', name: 'Biển mây đỉnh đèo', lead: 1000 },
       { at: 3450, span: 30, kind: 'vongcanh', name: 'Nhìn về Lăng Cô', clear: [4, 12] },
