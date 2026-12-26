@@ -10,7 +10,7 @@
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
   canvas { display: block; }
   #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: 18px; text-align: center; padding: 24px;
+    justify-content: center; justify-content: safe center; overflow-y: auto; gap: 18px; text-align: center; padding: 24px;
     background: linear-gradient(180deg, rgba(20,8,40,.25), rgba(20,8,40,.7)); transition: opacity 1s; z-index: 3; }
   #start.gone { opacity: 0; pointer-events: none; }
   h1 { font-size: clamp(44px, 10vw, 110px); font-weight: 200; letter-spacing: .08em; text-shadow: 0 0 40px #ff5fa2; }
@@ -24,6 +24,12 @@
   #start .here { display: inline-block; }
   #go { padding: 15px 44px; font-size: 18px; margin-top: 10px; }
   button i { font-style: normal; }
+  /* a phone held sideways: the whole start screen has to fit under its own title */
+  @media (max-height: 440px) {
+    #start { gap: 9px; padding: 12px 24px; }
+    h1 { font-size: clamp(36px, min(10vw, 19vh), 110px); line-height: 1.1; }
+    #go { margin-top: 2px; }
+  }
   #ui { position: fixed; inset: auto 0 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
     padding: 16px 12px calc(16px + env(safe-area-inset-bottom)); transition: opacity .8s; font-size: 13px; z-index: 2; }
   #info { position: fixed; top: 18px; left: 20px; transition: opacity .8s; text-shadow: 0 1px 8px #000a; z-index: 2; }

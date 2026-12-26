@@ -121,6 +121,21 @@ export function dippedBeam(spot, front = 2.3, height = 2.3) {
   return spot;
 }
 
+// The road takes the beam at a grazing angle; what stands upright close in front of it (a pale van, a wall)
+// gets several times as much and came out a featureless white. So on upright surfaces the light these lamps
+// cast is held along a soft knee. It is the light that is held, not the colour it shows, so panels, lettering
+// and stonework keep their contrast; the road is left as it is. (The only spot light is the headlight.)
+const KNEE = '1.2', SOFT = '.4';
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+  /(getShadow\( spotShadowMap\[ i \][^\n]*\n\s*#endif\s*)(RE_Direct\([^;]*;)/, (_, shadow, lit) => `${shadow}{
+      float falling = saturate( dot( geometryNormal, directLight.direction ) ) * max( directLight.color.r, max( directLight.color.g, directLight.color.b ) );
+      if ( falling > ${KNEE} ) {
+        float upright = 1. - smoothstep( .9, .98, abs( dot( geometryNormal, viewMatrix[ 1 ].xyz ) ) ); // a bonnet counts
+        directLight.color *= mix( 1., ( ${KNEE} + ${SOFT} * log( 1. + ( falling - ${KNEE} ) / ${SOFT} ) ) / falling, upright );
+      }
+    }
+    ${lit}`);
+
 // A dipped headlight as the road sees it: a flat cut-off just under the horizon, a hot band 15-60 m
 // ahead and soft light to both sides.
 function beamTexture(angle, pitch) {

@@ -12,6 +12,7 @@ import * as C from './signs-content.js';
 import * as K from './signs-kinds.js';
 import { mergeSolid, mergeFx } from './signs-geo.js';
 import { hash } from './road.js';
+import { REGIONS, plateSpeed } from './regions.js';
 
 import atlasData from '../assets/signs/atlas.json';
 import neonData from '../assets/signs/neon.json';
@@ -262,27 +263,28 @@ const DRESS = {
 /* ================================================= roadside ================================================= */
 // one entry per 80 m of road, repeated; an entry is a list of plates, or a word for something bigger.
 // No advertising boards on the French coast and hill roads or in open Iceland: they are banned or very rare there.
+// ('us_limit' and the like: the plate for the limit of the scene being driven)
 const ROADSIDE = {
   usa: {
-    coast: [['us_sp35'], null, ['us_welcome'], 'billboard', ['us_w_ped'], ['us_g_ocean'], 'pylon', ['us_route'], 'billboard', ['us_g_downtown'], null, ['us_mile']],
-    city: [['us_sp25'], 'street', ['us_nopark'], ['us_g_nyc'], 'street', ['us_oneway'], 'poster', 'street', ['us_w_ped'], 'poster'],
-    hills: [['us_sp55'], ['us_w_rocks'], 'billboard', ['us_g_exit'], ['us_w_curve'], ['us_g_overlook'], ['us_w_deer'], 'pylon', ['us_g_mesa'], ['us_mile'], 'billboard', ['us_route']],
+    coast: [['us_limit'], null, ['us_welcome'], 'billboard', ['us_w_ped'], ['us_g_ocean'], 'pylon', ['us_route'], 'billboard', ['us_g_downtown'], null, ['us_mile']],
+    city: [['us_limit'], 'street', ['us_nopark'], ['us_g_nyc'], 'street', ['us_oneway'], 'poster', 'street', ['us_w_ped'], 'poster'],
+    hills: [['us_limit'], ['us_w_rocks'], 'billboard', ['us_g_exit'], ['us_w_curve'], ['us_g_overlook'], ['us_w_deer'], 'pylon', ['us_g_mesa'], ['us_mile'], 'billboard', ['us_route']],
   },
   europe: {
-    coast: [['eu_sp70'], ['eu_d_nice', 'eu_d_cannes', 'eu_d_antibes'], null, ['eu_village'], ['eu_sp50', 'eu_rappel'], null, ['eu_cross'], ['eu_village_end'], ['eu_noover'], null],
-    city: [['eu_sp30'], 'street', ['eu_d_centre', 'eu_d_toutes'], 'poster', ['eu_cross'], 'street', ['eu_park'], 'poster', ['eu_d_paris', 'eu_d_centre'], ['eu_sp50']],
+    coast: [['eu_limit'], ['eu_d_nice', 'eu_d_cannes', 'eu_d_antibes'], null, ['eu_village'], ['eu_limit', 'eu_rappel'], null, ['eu_cross'], ['eu_village_end'], ['eu_noover'], null],
+    city: [['eu_limit'], 'street', ['eu_d_centre', 'eu_d_toutes'], 'poster', ['eu_cross'], 'street', ['eu_park'], 'poster', ['eu_d_paris', 'eu_d_centre'], ['eu_limit']],
     // (the hill country is the Swiss scene, so its boards are Swiss)
-    hills: [['eu_sp70'], ['eu_w_deer'], ['ch_d_interlaken', 'ch_d_grindelwald', 'ch_d_schlucht'], ['eu_w_bends'], null, null, ['eu_w_rocks'], ['eu_noover'], ['ch_village'], ['ch_village_end']],
+    hills: [['eu_limit'], ['eu_w_deer'], ['ch_d_interlaken', 'ch_d_grindelwald', 'ch_d_schlucht'], ['eu_w_bends'], null, null, ['eu_w_rocks'], ['eu_noover'], ['ch_village'], ['ch_village_end']],
   },
   japan: {
-    coast: [['jp_sp40'], 'gantry:jp_g_coast', null, ['jp_route134'], 'billboard', ['jp_w_curve', 'jp_c_rocks'], ['jp_city'], ['jp_nopark'], null, ['jp_sp50']],
-    city: [['jp_sp30'], 'gantry:jp_g_city', 'street', ['jp_stop'], 'poster', ['jp_nopark'], 'gantry:jp_g_city2', 'street', ['jp_w_curve'], 'poster', ['jp_sp40']],
-    hills: [['jp_sp40'], ['jp_w_deer', 'jp_c_animal'], null, ['jp_route138'], ['jp_w_rocks', 'jp_c_rocks'], 'gantry:jp_g_mount', ['jp_city2'], ['jp_w_curve'], 'billboard', ['jp_sp30']],
+    coast: [['jp_limit'], 'gantry:jp_g_coast', null, ['jp_route134'], 'billboard', ['jp_w_curve', 'jp_c_rocks'], ['jp_city'], ['jp_nopark'], null, ['jp_limit']],
+    city: [['jp_limit'], 'gantry:jp_g_city', 'street', ['jp_stop'], 'poster', ['jp_nopark'], 'gantry:jp_g_city2', 'street', ['jp_w_curve'], 'poster', ['jp_limit']],
+    hills: [['jp_limit'], ['jp_w_deer', 'jp_c_animal'], null, ['jp_route138'], ['jp_w_rocks', 'jp_c_rocks'], 'gantry:jp_g_mount', ['jp_city2'], ['jp_w_curve'], 'billboard', ['jp_limit']],
   },
   iceland: {
-    coast: [['is_sp90'], ['is_d_south'], null, ['is_w_bridge', 'is_c_bridge'], ['is_sight2'], null, ['is_w_sheep'], null, ['is_w_gravel', 'is_c_gravel'], null],
-    city: [['is_sp30'], 'street', ['is_d_city'], 'poster', ['is_town2'], 'street', ['is_sp50'], 'poster'],
-    hills: [['is_sp90'], ['is_w_sheep'], ['is_d_high'], null, ['is_w_deer'], ['is_sight'], ['is_w_crest', 'is_c_crest'], null, ['is_town'], ['is_w_gravel', 'is_c_gravel'], null],
+    coast: [['is_limit'], ['is_d_south'], null, ['is_w_bridge', 'is_c_bridge'], ['is_sight2'], null, ['is_w_sheep'], null, ['is_w_gravel', 'is_c_gravel'], null],
+    city: [['is_limit'], 'street', ['is_d_city'], 'poster', ['is_town2'], 'street', ['is_limit'], 'poster'],
+    hills: [['is_limit'], ['is_w_sheep'], ['is_d_high'], null, ['is_w_deer'], ['is_sight'], ['is_w_crest', 'is_c_crest'], null, ['is_town'], ['is_w_gravel', 'is_c_gravel'], null],
   },
 };
 
@@ -291,6 +293,7 @@ function roadside(x) {
   const [coast, city, hills] = ctx.weights;
   const biome = city >= coast && city >= hills ? 'city' : coast >= hills ? 'coast' : 'hills';
   const list = ROADSIDE[region][biome];
+  const limit = plateSpeed(REGIONS.find((r) => r.id === region), ['coast', 'city', 'hills'].indexOf(biome));
   const player = region === 'japan' ? -1 : 1; // the side the player drives on
   const heading = (s) => -Math.atan((ctx.roadX(s + 1) - ctx.roadX(s - 1)) / 2);
   const spec = (id) => C.ROAD[region].find((r) => r.id === id);
@@ -301,7 +304,8 @@ function roadside(x) {
     const toRoad = turn ? -1 : 1; // the builder reaches towards +x from the mast, seen from the front
     x.put(x.gantry(id, -side * toRoad * 4.8), s, side * kerb(side), heading(s) + turn);
   };
-  const plates = (ids, s, side, turn) => {
+  const plates = (entry, s, side, turn) => {
+    const ids = entry.map((id) => id.replace(/_limit$/, `_sp${limit}`));
     const specs = ids.map(spec), wide = Math.max(...specs.map((q) => q.w));
     if (biome === 'city' && wide > 2.2) return arm(ids[0], s, side, turn);
     const base = wide > 2.5 ? 1.7 : specs.length > 2 ? 1.75 : 2.15;

@@ -2,6 +2,8 @@
 // Shared by tools/make-signs.mjs (which paints the atlases) and src/signs.js (which builds the signs).
 // All businesses are invented. Place names on road signs are real public places.
 
+import { REGIONS, plateSpeed } from './regions.js';
+
 // font key -> [Google Fonts family, weight]
 export const FONTS = {
   lobster: ['Lobster', 400], yellowtail: ['Yellowtail', 400], alfa: ['Alfa Slab One', 400], limelight: ['Limelight', 400],
@@ -292,10 +294,12 @@ export const NUMBERS = {
 /* --------------------------------------------------------------- road signs ---- */
 // type drives the painting; shape and size drive the geometry. Sizes are in metres.
 const R = (id, type, shape, w, h, data = {}) => ({ id, type, shape, w, h, ...data });
+// one speed plate for each limit a region's scenes are driven at (regions.js), e.g. 'eu_sp70'
+const speeds = (region, prefix, type, shape, w, h) => [...new Set(REGIONS[region].limits.map((_, scene) => plateSpeed(REGIONS[region], scene)))]
+  .map((v) => R(`${prefix}_sp${v}`, type, shape, w, h, { v: String(v) }));
 export const ROAD = {
   usa: [
-    R('us_sp25', 'usSpeed', 'rect', 0.75, 0.95, { v: '25' }), R('us_sp35', 'usSpeed', 'rect', 0.75, 0.95, { v: '35' }),
-    R('us_sp55', 'usSpeed', 'rect', 0.75, 0.95, { v: '55' }),
+    ...speeds(0, 'us', 'usSpeed', 'rect', 0.75, 0.95),
     R('us_w_rocks', 'usWarn', 'diamond', 1.05, 1.05, { art: 'rocks' }), R('us_w_curve', 'usWarn', 'diamond', 1.05, 1.05, { art: 'curve' }),
     R('us_w_deer', 'usWarn', 'diamond', 1.05, 1.05, { art: 'deer' }), R('us_w_ped', 'usWarn', 'diamond', 0.9, 0.9, { art: 'walker', ylg: true }),
     R('us_g_ocean', 'usGuide', 'rect', 4.4, 1.75, { lines: ['Ocean Drive', 'Bayshore Blvd'], foot: 'NEXT RIGHT', arrow: 'upright' }),
@@ -311,8 +315,7 @@ export const ROAD = {
     R('us_welcome', 'welcome', 'rect', 3.6, 1.8, { top: 'WELCOME TO', main: 'CORAL COVE', foot: 'A SEASIDE COMMUNITY', bg: '#1c6f74', fg: '#fdf0cf', art: 'palm' }),
   ],
   europe: [
-    R('eu_sp30', 'euSpeed', 'circle', 0.75, 0.75, { v: '30' }), R('eu_sp50', 'euSpeed', 'circle', 0.75, 0.75, { v: '50' }),
-    R('eu_sp70', 'euSpeed', 'circle', 0.75, 0.75, { v: '70' }), R('eu_rappel', 'euPlate', 'rect', 0.7, 0.24, { text: 'RAPPEL' }),
+    ...speeds(1, 'eu', 'euSpeed', 'circle', 0.75, 0.75), R('eu_rappel', 'euPlate', 'rect', 0.7, 0.24, { text: 'RAPPEL' }),
     R('eu_noover', 'euNoOvertake', 'circle', 0.75, 0.75),
     R('eu_w_deer', 'euWarn', 'triangle', 1.0, 0.9, { art: 'deer' }), R('eu_w_rocks', 'euWarn', 'triangle', 1.0, 0.9, { art: 'rocks' }),
     R('eu_w_bends', 'euWarn', 'triangle', 1.0, 0.9, { art: 'bends' }),
@@ -334,8 +337,7 @@ export const ROAD = {
     R('ch_village_end', 'euTown', 'rect', 2.2, 0.75, { text: 'Oberried', foot: 'Berner Oberland', swiss: true, end: true }),
   ],
   japan: [
-    R('jp_sp30', 'jpSpeed', 'circle', 0.72, 0.72, { v: '30' }), R('jp_sp40', 'jpSpeed', 'circle', 0.72, 0.72, { v: '40' }),
-    R('jp_sp50', 'jpSpeed', 'circle', 0.72, 0.72, { v: '50' }),
+    ...speeds(2, 'jp', 'jpSpeed', 'circle', 0.72, 0.72),
     R('jp_stop', 'jpStop', 'invtriangle', 0.92, 0.82),
     R('jp_nopark', 'jpNoPark', 'circle', 0.66, 0.66),
     R('jp_w_deer', 'jpWarn', 'diamond', 0.95, 0.95, { art: 'deer' }), R('jp_w_rocks', 'jpWarn', 'diamond', 0.95, 0.95, { art: 'rocks' }),
@@ -351,8 +353,7 @@ export const ROAD = {
     R('jp_city2', 'jpCity', 'rect', 2.0, 1.0, { pref: '山梨県', city: '富士吉田市', roma: 'Fujiyoshida City' }),
   ],
   iceland: [
-    R('is_sp30', 'isSpeed', 'circle', 0.72, 0.72, { v: '30' }), R('is_sp50', 'isSpeed', 'circle', 0.72, 0.72, { v: '50' }),
-    R('is_sp90', 'isSpeed', 'circle', 0.72, 0.72, { v: '90' }),
+    ...speeds(3, 'is', 'isSpeed', 'circle', 0.72, 0.72),
     R('is_w_sheep', 'isWarn', 'triangle', 1.0, 0.9, { art: 'sheep' }), R('is_w_deer', 'isWarn', 'triangle', 1.0, 0.9, { art: 'reindeer' }),
     R('is_w_bridge', 'isWarn', 'triangle', 1.0, 0.9, { art: 'narrow' }), R('is_w_crest', 'isWarn', 'triangle', 1.0, 0.9, { art: 'crest' }),
     R('is_w_gravel', 'isWarn', 'triangle', 1.0, 0.9, { art: 'gravel' }),

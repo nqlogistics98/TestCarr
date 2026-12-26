@@ -532,8 +532,20 @@ function createView(container, { onPick, onMore, onToggle }) {
 
   // the game's buttons wrap to two or three rows on narrow windows: the choice of the next stop sits above them
   const bar2 = document.getElementById('ui');
+  // On a short window there is no room for that choice between the route card and the buttons: while it is up
+  // the buttons give it their place along the bottom.
+  const fit = () => {
+    if (!pick.classList.contains('on')) return document.body.classList.remove('jn-nobar');
+    // the card at its full height: its "next" line is folded away while the pointer rests, and comes back with the buttons
+    const foot = card.offsetTop + card.offsetHeight + (card.querySelector('.jn-next').offsetHeight ? 0 : 40);
+    const low = !!bar2 && innerHeight - bar2.offsetHeight - pick.offsetHeight < foot + 4;
+    pick.classList.toggle('low', low); // kept while the list fades out, so that it does not jump
+    document.body.classList.toggle('jn-nobar', low);
+  };
+  addEventListener('resize', fit);
   const resized = bar2 && 'ResizeObserver' in window ? new ResizeObserver(() => {
     if (bar2.offsetHeight) root.style.setProperty('--jn-ui', `${bar2.offsetHeight}px`);
+    fit();
   }) : null;
   resized?.observe(bar2);
 
@@ -556,8 +568,9 @@ function createView(container, { onPick, onMore, onToggle }) {
       pickList.replaceChildren(...list.map((o) => el('button', { type: 'button', 'aria-pressed': String(o.def.id === chosen), onclick: () => onPick(o.def.id) },
         el('b', null, `${o.def.flag || ''} ${o.def.name}`), el('small', null, [o.def.country, o.note].filter(Boolean).join(' · ')))),
       ...(onMore ? [el('button', { type: 'button', class: 'jn-more', onclick: onMore }, el('b', null, 'Tất cả điểm đến…'), el('small', null, 'Mở bản đồ'))] : []));
+      fit();
     },
-    pick(on) { pick.classList.toggle('on', on); },
+    pick(on) { pick.classList.toggle('on', on); fit(); },
     get picking() { return pick.classList.contains('on'); },
     veil(on, air) {
       if (air) root.style.setProperty('--jn-air', air);
@@ -573,7 +586,7 @@ function createView(container, { onPick, onMore, onToggle }) {
       titleTimer = setTimeout(() => show(false), 6500);
     },
     covering(on) { document.body.classList.toggle('jn-away', on); },
-    dispose() { clearTimeout(titleTimer); resized?.disconnect(); map.destroy(); root.remove(); document.body.classList.remove('jn-away'); },
+    dispose() { clearTimeout(titleTimer); resized?.disconnect(); removeEventListener('resize', fit); map.destroy(); root.remove(); document.body.classList.remove('jn-away', 'jn-nobar'); },
   };
 }
 

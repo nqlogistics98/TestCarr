@@ -2713,8 +2713,9 @@ function dnInit(assets, kit) {
   t.make('dn_market', (b) => hanMarket(b, marketSign, rng(352)));
   t.make('dn_cham', (b) => chamMuseum(b, rng(353)));
   t.make('dn_roadsign', (b) => {
-    for (const x of [-7.6, 7.6]) b.cyl(x, -0.3, 0, 0.18, 0.18, 7.4, 'metal#b8bcc0', { seg: 9 });
-    b.beam(V(-7.6, 6.9, 0), V(7.6, 6.9, 0), 0.24, 'metal#b8bcc0');
+    // the posts stand on the pavement: the carriageway here is 17.4 m wide (four lanes), so 0.8 m beyond each kerb
+    for (const x of [-9.5, 9.5]) b.cyl(x, -0.3, 0, 0.18, 0.18, 7.4, 'metal#b8bcc0', { seg: 9 });
+    b.beam(V(-9.5, 6.9, 0), V(9.5, 6.9, 0), 0.24, 'metal#b8bcc0');
     b.sign(roadSign, 3.4, 6.2, 0.14, { width: 4.6, back: true, edge: 'metal#0f3a6a' });
   });
   t.make('dn_flag', (b) => flagPole(b, flag, 6));

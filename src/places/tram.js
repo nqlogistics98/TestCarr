@@ -13,6 +13,8 @@ export const inTramCorridor = (s, d) => d < -12.9 && d > -20.4;
 
 const LEN = 80, BED = -0.35, RAIL = BED + 0.18, WIRE = RAIL + 4.32;
 const HALT_EVERY = 1500, HALT_AT = 640; // the set stands here for a moment
+// metres of line laid ahead of the car and kept behind it: as far as the world itself is built
+const AHEAD = 1000, BEHIND = 200;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const colour = (c) => new THREE.Color(c);
@@ -334,6 +336,17 @@ export function createTram(scene) {
   const train = new THREE.Group();
   train.name = 'tram';
   let at = null, dir = 1, wait = 0, halted = -1, last = null;
+  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere();
+  // is any car of the set in the picture? (positions and camera are both those of the frame last drawn)
+  const inSight = (camera) => {
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const far = scene.fog?.far ?? AHEAD;
+    return train.children.some((car) => {
+      ball.center.copy(car.position).y += 2;
+      ball.radius = 14;
+      return ball.center.distanceTo(camera.position) < far && frustum.intersectsSphere(ball);
+    });
+  };
 
   const drop = (k, group) => {
     scene.remove(group);
@@ -346,7 +359,7 @@ export function createTram(scene) {
       scene.remove(train);
       at = null;
     },
-    update({ s, origin, dt = 0, night = 0 }) {
+    update({ s, origin, dt = 0, night = 0, camera }) {
       if (!made) {
         made = materials();
         const { cars, spacing } = carSet(made.all);
@@ -355,7 +368,7 @@ export function createTram(scene) {
       }
       const m = made.all;
       // lay the line ahead, a chunk a frame
-      const first = Math.floor((s - 100) / LEN), end = Math.floor((s + 600) / LEN);
+      const first = Math.floor((s - BEHIND) / LEN), end = Math.floor((s + AHEAD) / LEN);
       for (const [k, g] of chunks) if (k < first || k > end) drop(k, g);
       let built = false;
       for (let k = first; k <= end; k++) {
@@ -376,8 +389,11 @@ export function createTram(scene) {
         const n = Math.floor((at - HALT_AT) / HALT_EVERY), h = HALT_AT + (dir > 0 ? n + 1 : n) * HALT_EVERY;
         if (h !== halted && (next - h) * (at - h) <= 0 && at !== h) { at = h; halted = h; wait = 6; } else at = next;
       }
-      if (dir > 0 && (at < s - 70 || at > s + 540)) { dir = -1; at = s + 420; halted = -1; }
-      else if (dir < 0 && at < s - 70) { dir = 1; at = s + 260; halted = -1; }
+      // Left behind, it comes round again from the far end of the line, running the other way: only once it
+      // is out of the picture (or beyond where the world is still drawn), and never set down nearer than that
+      // end, where it is a speck in the haze. One that draws away from a slow car turns back out there too.
+      const passed = at < s - 70 && (at < s - BEHIND || !camera || !inSight(camera));
+      if (passed || (dir > 0 && at > s + AHEAD)) { dir = -dir; at = s + AHEAD; halted = -1; wait = 0; }
       const half = train.userData.spacing / 2;
       train.children.forEach((car, i) => {
         const c = at + dir * (i ? -half : half);

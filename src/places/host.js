@@ -12,20 +12,20 @@ import { weatherize } from '../weather.js';
 import { createTram, hasTram } from './tram.js';
 
 // the 12 scenes of the four built-in regions, each a route of its own
-// [region, scene, id, country, flag, continent, [lat, lon], limit km/h, length m, blurb]
+// [region, scene, id, country, flag, continent, [lat, lon], length m, blurb]; the speed limit is in regions.js
 const SCENES = [
-  [0, 0, 'usa-miami', 'Mỹ', '🇺🇸', 'north-america', [25.79, -80.13], 70, 6400, 'Đại lộ ven biển, hàng cọ và khách sạn Art Deco màu kẹo'],
-  [0, 1, 'usa-downtown', 'Mỹ', '🇺🇸', 'north-america', [40.75, -73.99], 50, 4200, 'Lái giữa rừng nhà chọc trời, taxi vàng và biển hiệu'],
-  [0, 2, 'usa-canyon', 'Mỹ', '🇺🇸', 'north-america', [36.99, -110.1], 90, 7600, 'Sa mạc đá đỏ, những khối núi mặt bàn và đường thẳng tới chân trời'],
-  [1, 0, 'eu-riviera', 'Pháp', '🇫🇷', 'europe', [43.7, 7.26], 70, 6000, 'Đường vách đá trên biển Địa Trung Hải xanh thẳm'],
-  [1, 1, 'eu-paris', 'Pháp', '🇫🇷', 'europe', [48.86, 2.35], 50, 4200, 'Đại lộ rợp cây, quán cà phê và tháp Eiffel phía xa'],
-  [1, 2, 'eu-alps', 'Thụy Sĩ', '🇨🇭', 'europe', [46.6, 7.95], 70, 6400, 'Thung lũng An-pơ, nhà gỗ và đỉnh núi phủ tuyết'],
-  [2, 0, 'jp-shonan', 'Nhật Bản', '🇯🇵', 'asia', [35.31, 139.48], 60, 5600, 'Đường biển Shonan, sóng vỗ và chuyến tàu nhỏ'],
-  [2, 1, 'jp-tokyo', 'Nhật Bản', '🇯🇵', 'asia', [35.68, 139.76], 50, 4200, 'Phố Tokyo đầy biển hiệu, đèn lồng và tháp đỏ'],
-  [2, 2, 'jp-fuji', 'Nhật Bản', '🇯🇵', 'asia', [35.5, 138.76], 60, 5800, 'Đường hoa anh đào dưới chân núi Phú Sĩ'],
-  [3, 0, 'is-blacksand', 'Iceland', '🇮🇸', 'europe', [63.4, -19.04], 80, 6600, 'Bãi cát đen, cột bazan và sóng Bắc Đại Tây Dương'],
-  [3, 1, 'is-reykjavik', 'Iceland', '🇮🇸', 'europe', [64.15, -21.94], 50, 3800, 'Những mái tôn nhiều màu của Reykjavík'],
-  [3, 2, 'is-highland', 'Iceland', '🇮🇸', 'europe', [64.6, -18.6], 80, 7000, 'Cao nguyên rêu, sông băng và khói địa nhiệt'],
+  [0, 0, 'usa-miami', 'Mỹ', '🇺🇸', 'north-america', [25.79, -80.13], 6400, 'Đại lộ ven biển, hàng cọ và khách sạn Art Deco màu kẹo'],
+  [0, 1, 'usa-downtown', 'Mỹ', '🇺🇸', 'north-america', [40.75, -73.99], 4200, 'Lái giữa rừng nhà chọc trời, taxi vàng và biển hiệu'],
+  [0, 2, 'usa-canyon', 'Mỹ', '🇺🇸', 'north-america', [36.99, -110.1], 7600, 'Sa mạc đá đỏ, những khối núi mặt bàn và đường thẳng tới chân trời'],
+  [1, 0, 'eu-riviera', 'Pháp', '🇫🇷', 'europe', [43.7, 7.26], 6000, 'Đường vách đá trên biển Địa Trung Hải xanh thẳm'],
+  [1, 1, 'eu-paris', 'Pháp', '🇫🇷', 'europe', [48.86, 2.35], 4200, 'Đại lộ rợp cây, quán cà phê và tháp Eiffel phía xa'],
+  [1, 2, 'eu-alps', 'Thụy Sĩ', '🇨🇭', 'europe', [46.6, 7.95], 6400, 'Thung lũng An-pơ, nhà gỗ và đỉnh núi phủ tuyết'],
+  [2, 0, 'jp-shonan', 'Nhật Bản', '🇯🇵', 'asia', [35.31, 139.48], 5600, 'Đường biển Shonan, sóng vỗ và chuyến tàu nhỏ'],
+  [2, 1, 'jp-tokyo', 'Nhật Bản', '🇯🇵', 'asia', [35.68, 139.76], 4200, 'Phố Tokyo đầy biển hiệu, đèn lồng và tháp đỏ'],
+  [2, 2, 'jp-fuji', 'Nhật Bản', '🇯🇵', 'asia', [35.5, 138.76], 5800, 'Đường hoa anh đào dưới chân núi Phú Sĩ'],
+  [3, 0, 'is-blacksand', 'Iceland', '🇮🇸', 'europe', [63.4, -19.04], 6600, 'Bãi cát đen, cột bazan và sóng Bắc Đại Tây Dương'],
+  [3, 1, 'is-reykjavik', 'Iceland', '🇮🇸', 'europe', [64.15, -21.94], 3800, 'Những mái tôn nhiều màu của Reykjavík'],
+  [3, 2, 'is-highland', 'Iceland', '🇮🇸', 'europe', [64.6, -18.6], 7000, 'Cao nguyên rêu, sông băng và khói địa nhiệt'],
 ];
 
 // what each of them is, for the chooser's cards
@@ -36,10 +36,10 @@ const KINDS = {
   'is-blacksand': ['coast'], 'is-reykjavik': ['town'], 'is-highland': ['highland', 'glacier'],
 };
 
-const BUILTIN = SCENES.map(([region, scene, id, country, flag, continent, geo, limit, length, blurb]) => ({
+const BUILTIN = SCENES.map(([region, scene, id, country, flag, continent, geo, length, blurb]) => ({
   id, country, flag, continent, geo, blurb, name: REGIONS[region].scenes[scene], leftHand: REGIONS[region].leftHand,
   kind: KINDS[id],
-  builtin: [region, scene], route: { length, limit },
+  builtin: [region, scene], route: { length, limit: REGIONS[region].limits[scene] },
 }));
 
 export const ALL_PLACES = [...BUILTIN, ...PLACES];

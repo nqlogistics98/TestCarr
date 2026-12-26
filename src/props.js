@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { roadX, roadY, ROAD_HALF, biomeAt, groundY, hash } from './road.js';
-import { region, place as chosen } from './regions.js';
+import { region, place as chosen, REGIONS, plateSpeed } from './regions.js';
 import { PARKING, bayEdge, bayBreaks, parkingBay } from './parking.js';
 import * as weather from './weather.js';
 import { loadPropAssets } from './props-assets.js';
@@ -91,7 +91,7 @@ const SIGNALS = {
 
 const SIGNS = {
   usa: {
-    speed: ['rect', 0.62, 0.78, (g, t) => { plate(g, '#f6f6f1', '#111'); t('SPEED', 96, 42, 36); t('LIMIT', 96, 78, 36); t('35', 96, 140, 86); }],
+    speed: ['rect', 0.62, 0.78, (g, t, v) => { plate(g, '#f6f6f1', '#111'); t('SPEED', 96, 42, 36); t('LIMIT', 96, 78, 36); t(v, 96, 140, 86); }],
     noPark: ['rect', 0.34, 0.5, (g, t) => { plate(g, '#f6f6f1', '#b3241c'); ring(g, 96, 72, 46, '#b3241c', 12); t('P', 96, 74, 62, '#111'); slash(g, 96, 72, 46, '#b3241c', 12); t('NO PARKING', 96, 150, 24, '#b3241c'); }],
     street: ['rect', 1.05, 0.24, (g, t) => { plate(g, '#0f6b3c', '#f4f4ee', 0, 72, 192, 48); t('PELICAN AVE', 96, 97, 24, '#fff'); }],
     street2: ['rect', 1.05, 0.24, (g, t) => { plate(g, '#0f6b3c', '#f4f4ee', 0, 72, 192, 48); t('MARLIN ST', 96, 97, 26, '#fff'); }],
@@ -104,7 +104,7 @@ const SIGNS = {
     turtle: ['diamond', 0.9, 0.9, (g) => { g.fillStyle = '#f2b61c'; g.fillRect(0, 0, 192, 192); poly(g, [[96, 8], [184, 96], [96, 184], [8, 96]], null, '#111', 6); walker(g, 96, 100); }],
   },
   europe: {
-    speed: ['circle', 0.66, 0.66, (g, t) => { disc(g, '#fff', '#c3211a', 24); t('30', 96, 100, 80); }],
+    speed: ['circle', 0.66, 0.66, (g, t, v) => { disc(g, '#fff', '#c3211a', 24); t(v, 96, 100, 80); }],
     noPark: ['circle', 0.56, 0.56, (g) => { disc(g, '#1c4f9c', '#c3211a', 20); slash(g, 96, 96, 80, '#c3211a', 18); }],
     street: ['rect', 0.9, 0.36, (g, t) => { plate(g, '#1d3f7a', '#e9efe2', 0, 58, 192, 76); t('RUE DES', 96, 82, 24, '#fff'); t('TILLEULS', 96, 112, 28, '#fff'); }],
     street2: ['rect', 0.9, 0.36, (g, t) => { plate(g, '#1d3f7a', '#e9efe2', 0, 58, 192, 76); t('QUAI DU', 96, 82, 24, '#fff'); t('VIEUX PORT', 96, 112, 24, '#fff'); }],
@@ -113,7 +113,7 @@ const SIGNS = {
     bus: ['rect', 0.45, 0.45, (g, t) => { plate(g, '#1c4f9c', '#fff'); t('ARRÊT', 96, 72, 40, '#fff'); t('BUS', 96, 128, 52, '#fff'); }],
   },
   japan: {
-    speed: ['circle', 0.64, 0.64, (g, t) => { disc(g, '#fff', '#c3211a', 22); t('40', 96, 100, 82, '#1c3f8c'); }],
+    speed: ['circle', 0.64, 0.64, (g, t, v) => { disc(g, '#fff', '#c3211a', 22); t(v, 96, 100, 82, '#1c3f8c'); }],
     noPark: ['circle', 0.56, 0.56, (g, t) => { disc(g, '#1c4f9c', '#c3211a', 22); slash(g, 96, 96, 80, '#c3211a', 18); t('駐車禁止', 96, 150, 24, '#fff', JP); }],
     stop: ['inverted', 0.82, 0.72, (g, t) => { g.fillStyle = '#c3211a'; g.fillRect(0, 0, 192, 192); poly(g, [[8, 14], [184, 14], [96, 180]], null, '#fff', 5); t('止まれ', 96, 62, 40, '#fff', JP); }],
     guide: ['rect', 2.2, 1.1, (g, t) => { plate(g, '#14529c', '#f4f4ee', 0, 48, 192, 96); t('湘南海岸  3km', 96, 74, 24, '#fff', JP); t('Shonan Coast', 96, 100, 15, '#fff'); t('富士山 12km', 96, 126, 22, '#fff', JP); }],
@@ -126,7 +126,7 @@ const SIGNS = {
     street: ['rect', 1.0, 0.3, (g, t) => { plate(g, '#14529c', '#f4f4ee', 0, 66, 192, 60); t('海岸通り', 96, 90, 28, '#fff', JP); t('Kaigan-dori', 96, 116, 14, '#fff'); }],
   },
   iceland: {
-    speed: ['circle', 0.66, 0.66, (g, t) => { disc(g, '#f4c51c', '#c3211a', 22); t('50', 96, 100, 80); }],
+    speed: ['circle', 0.66, 0.66, (g, t, v) => { disc(g, '#f4c51c', '#c3211a', 22); t(v, 96, 100, 80); }],
     warn: ['triangle', 0.95, 0.83, (g) => { triangle(g, '#f4c51c', '#c3211a'); rocks(g); }],
     guide: ['rect', 1.9, 0.95, (g, t) => { plate(g, '#f4c51c', '#111', 0, 48, 192, 96); t('Vík  42', 96, 80, 30); t('Reykjavík  12', 96, 116, 24); }],
     bridge: ['rect', 0.9, 0.45, (g, t) => { plate(g, '#f4c51c', '#111', 0, 48, 192, 96); t('Einbreið brú', 96, 98, 28); }],
@@ -207,7 +207,7 @@ function makeCanvas(w, h) {
   return [c, c.getContext('2d')];
 }
 
-function paintAtlas(img, id) {
+function paintAtlas(img, id, limit) {
   const [map, g] = makeCanvas(W, H), [arm, a] = makeCanvas(W, H), [nor, n] = makeCanvas(W, H), [emi, e] = makeCanvas(W, H);
   a.fillStyle = 'rgb(255,200,0)'; a.fillRect(0, 0, W, H);
   n.fillStyle = 'rgb(128,128,255)'; n.fillRect(0, 0, W, H);
@@ -251,7 +251,7 @@ function paintAtlas(img, id) {
       g.fillText(str, cx, cy, 176);
     };
     a.fillStyle = 'rgb(255,110,40)'; a.fillRect(0, 0, 192, 192);
-    draw(g, text);
+    draw(g, text, limit);
     g.restore(); a.restore();
     rect[`sign_${name}`] = [x + 1, y + 1, 190, 190];
   });
@@ -694,10 +694,12 @@ export class StreetProps {
   }
 
   useRegion(id) {
-    // one country's atlas at a time; its signs and posters are repainted on arrival
-    if (this.atlas?.id !== id) {
+    // one country's atlas at a time; its signs and posters are repainted on arrival, the speed plate
+    // with the limit of the scene being driven
+    const limit = String(plateSpeed(REGIONS.find((r) => r.id === id), chosen.scene)), key = `${id}|${limit}`;
+    if (this.atlas?.key !== key) {
       if (this.atlas) for (const t of [this.atlas.map, this.atlas.arm, this.atlas.normal, this.atlas.emissive]) t.dispose();
-      this.atlas = { id, ...paintAtlas(this.assets.images, id) };
+      this.atlas = { key, ...paintAtlas(this.assets.images, id, limit) };
     }
     const atlas = this.atlas;
     for (const m of [this.mat, this.lampMat]) {

@@ -800,14 +800,29 @@ registerWonder('lighthouse', {
     // lamp and two sweeping beams
     const lamp = new THREE.Mesh(memo(shapes, 'lamp', () => new THREE.CylinderGeometry(1.25, 1.25, 1.8, 16, 1, true)), memo(materials, 'lamp', () => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 })));
     lamp.position.copy(at).y += shape.lamp;
-    const beamGeo = memo(shapes, 'beam', () => {
-      const g = new THREE.CylinderGeometry(0.5, 9, 180, 20, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 90);
-      const p = g.attributes.position, col = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i++) col.fill(Math.pow(1 - p.getZ(i) / 180, 1.6), i * 3, i * 3 + 3);
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      return g;
-    });
-    const beamMat = memo(materials, 'beam', () => new THREE.MeshBasicMaterial({ vertexColors: true, color: '#ffe6b0', transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    const beamGeo = memo(shapes, 'beam', () => new THREE.CylinderGeometry(0.5, 9, 180, 32, 12, true).rotateX(-Math.PI / 2).translate(0, 0, 90));
+    // A shaft of lit air, not a surface: it is brightest where the eye looks through the most of it and thins
+    // to nothing at its sides, towards its far end and where it sweeps close by.
+    const beamMat = memo(materials, 'beam', () => new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: C('#ffe6b0') }, uStrength: { value: 0 } },
+      vertexShader: `
+        varying vec3 vN, vView; varying float vAlong;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.);
+          vN = normalMatrix * normal; vView = -mv.xyz; vAlong = position.z / 180.;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor; uniform float uStrength;
+        varying vec3 vN, vView; varying float vAlong;
+        void main() {
+          float through = abs(dot(normalize(vN), normalize(vView)));
+          gl_FragColor = vec4(uColor, uStrength * pow(through, 2.5) * pow(1. - vAlong, 1.6) * smoothstep(20., 80., length(vView)));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
     const beams = new THREE.Group();
     for (const turn of [0, Math.PI]) { const b = new THREE.Mesh(beamGeo, beamMat); b.rotation.y = turn; beams.add(b); }
     beams.position.copy(lamp.position);
@@ -816,7 +831,7 @@ registerWonder('lighthouse', {
       const dark = smooth(0.15, 0.6, night);
       beams.visible = dark > 0.02;
       beams.rotation.y = t * 0.55;
-      beamMat.opacity = 0.13 * dark;
+      beamMat.uniforms.uStrength.value = 0.16 * dark;
       // a flash when the beam comes round towards us
       const flash = Math.pow(Math.abs(Math.sin(t * 0.55)), 24);
       lamp.material.color.setRGB(0.2, 0.26, 0.28).lerp(C('#ffd880'), dark).multiplyScalar(1 + dark * (1.5 + flash * 5));

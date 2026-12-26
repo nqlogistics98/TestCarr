@@ -1,4 +1,4 @@
-// DESTINATION PACK: Africa and Oceania. Built from wip/places/africa-oceania/*.js (see assemble.sh there).
+// DESTINATION PACK: Africa and Oceania.
 // Every plant, building, animal, craft, vehicle and sign below belongs to its own place; the reason for
 // each set piece is recorded in that place's `authentic`.
 import * as THREE from 'three';
