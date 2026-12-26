@@ -23,6 +23,7 @@ import { wind } from './vegetation.js';
 import { Traffic } from './traffic.js';
 import { createHost } from './places/host.js';
 import { createJourney } from './journey.js';
+import { createBench } from './bench.js';
 import { Lighting } from './lighting.js';
 import { perf, quality, onQuality, warmUp, createEnvRefresher, MODES } from './perf.js';
 import { walkY, crossingsBetween } from './roadsurface.js';
@@ -451,6 +452,29 @@ const actions = {
 };
 const act = (name) => { actions[name](); labels(); wake(); };
 document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b.dataset.act)));
+// "Đo độ mượt": a clear afternoon in the Đẹp mode for everyone, then back to what the player had
+const bench = createBench({
+  renderer, perf, journey,
+  begin: () => { if (!document.body.classList.contains('started')) $('#go').click(); },
+  prepare: () => {
+    const was = { mode: perf.mode, wx: weather.mode, time: state.time, auto: state.timeAuto, id: host.def.id, at: s };
+    perf.setMode('high');
+    weather.choose(Math.max(0, WEATHERS.findIndex((w) => w.key === 'clear')), true);
+    Object.assign(state, { time: 3, timeAuto: false, timeBefore: null });
+    setTime(3, true);
+    labels();
+    return async () => {
+      weather.choose(was.wx ? was.wx - 1 : null, true);
+      Object.assign(state, { time: was.time, timeAuto: was.auto });
+      setTime(was.time, true);
+      perf.setMode(was.mode);
+      labels();
+      await journey.start(was.id, { instant: true, at: was.at });
+    };
+  },
+});
+$('#bench').addEventListener('click', () => { if (!$('#go').disabled || document.body.classList.contains('started')) bench.run(); });
+
 const KEYS = { c: 'cam', t: 'time', m: 'music', s: 'mute', r: 'rain', v: 'speed', q: 'hq', f: 'full' };
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
@@ -458,6 +482,7 @@ addEventListener('keydown', (e) => {
   // focus moves into the chooser during this keydown: without preventDefault the letter lands in its search box
   if (key === 'b') { e.preventDefault(); openPlaces(); }
   if (key === 'x') { e.preventDefault(); chooser?.open('vehicles'); }
+  if (key === 'p' && started) bench.run();
   if (key === 'n' && started && journey.next) journey.goTo(journey.next.id);
   if (a && started) act(a);
 });
@@ -482,8 +507,23 @@ $('#go').addEventListener('click', () => {
 });
 
 /* ---------- loop ---------- */
+// the small frame-rate tag: frames actually shown in the last half second
+let fpsFrames = 0, fpsSince = 0;
+function showFps(now) {
+  fpsFrames++;
+  const span = now - fpsSince;
+  if (span < 500) return;
+  if (span < 10000) { // longer: the tab was away, not a frame rate
+    const rate = (fpsFrames * 1000) / span, fps = rate < 10 ? rate.toFixed(1) : Math.round(rate), tag = $('#fps');
+    tag.textContent = `${fps} FPS`;
+    tag.style.color = rate >= 50 ? '#a8f5b0' : rate >= 30 ? '#ffd479' : '#ff9a9a';
+  }
+  fpsFrames = 0;
+  fpsSince = now;
+}
 function frame(now) {
   perf.frame(now);
+  showFps(now);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   t += dt;
