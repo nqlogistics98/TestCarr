@@ -285,7 +285,10 @@ function makePrecip(scene, count, { box, ahead, soft, taper, low = 0, order = 20
   mesh.renderOrder = order;
   mesh.visible = false;
   mesh.onBeforeRender = (renderer, _scene, camera) => {
-    renderer.getDrawingBufferSize(u.uRes.value);
+    // the pixels being drawn into: the scene's buffer may be smaller than the canvas (perf.js)
+    const target = renderer.getRenderTarget();
+    if (target) u.uRes.value.set(target.width, target.height);
+    else renderer.getDrawingBufferSize(u.uRes.value);
     camera.getWorldDirection(scratch);
     u.uCentre.value.copy(camera.position).addScaledVector(scratch, ahead);
   };

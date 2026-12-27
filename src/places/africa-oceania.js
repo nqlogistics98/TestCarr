@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as terrain from './terrain.js';
 import { standIn } from '../vegetation.js';
 import { skin, solid, tube as loftTube, clock, mergeGeometries, particles } from '../wonders-core.js';
+import { figure, hug, cloth as drape, strap, prewarm, adopt, tinted as herdCoat } from '../animals.js';
 
 const { sides, flat, hills, coast, lake, river, cliff, dunes, mountains, valley, clamp01, smooth, lerp, fbm, noise, ridged, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -185,7 +186,7 @@ function surface(nu, nv, at, colour, { closed = true, tint } = {}) {
 // A coat drawn per pixel, legs swinging from the hip (walking herds) and heads that nod.
 function coat(key, { walk = 0, pattern = '', roughness = 0.86 } = {}) {
   return solid({
-    key: `ao-coat-${key}`, roughness,
+    key: `ao-coat-${key}`, roughness, side: THREE.DoubleSide, // manes, beards and ears are single leaves
     colour: `
       float streak = wNoise(vObj * vec3(60., 20., 12.) + vSeed * 40.);
       diffuseColor.rgb *= 1. + (streak - .5) * .28 * wFine(.035);
@@ -247,7 +248,8 @@ function partsFor(kit, pk) {
   const parts = {};
   const P = {
     parts,
-    add: (name, fn, extra) => { const [geometry, material] = kit.make(fn); parts[`${pk}_${name}`] = { geometry, material, ...extra }; },
+    // (a part that holds animals gets light ones for the far chunks)
+    add: (name, fn, extra) => { const [geometry, material] = kit.make(fn); parts[`${pk}_${name}`] = adopt({ geometry, material, ...extra }); },
     lod: (name, fn, extra) => {
       const [geometry, material] = kit.make((b) => fn(b, false)), [lod] = kit.make((b) => fn(b, true));
       parts[`${pk}_${name}`] = { geometry, material, lod, ...extra };
@@ -549,46 +551,29 @@ function campSet(b, rnd) {
 function serengetiAnimals(P, mats) {
   const eyeDots = (pts, r, rig) => pts.map(([x, y, z]) => rigged(new THREE.IcosahedronGeometry(r, 1).translate(x, y, z), '#0c0906', rig));
   const H = [1, 0, 0, 0];
-  // blue wildebeest: humped shoulders, sloping back, long dark face, beard and curved horns
-  const gnu = (cell) => {
-    const body = '#9c8e7e', dark = '#453b32', leg = '#b09c80';
-    const prims = [
-      { a: [0, 1.0, -0.5], b: [0, 1.07, 0.25], r: [0.27, 0.36], sx: 0.72, k: 0.14, c: body },
-      { a: [0, 0.98, -0.66], r: [0.24], sx: 0.85, k: 0.1, c: body },
-      { a: [0, 1.27, 0.24], r: [0.23], sx: 0.55, k: 0.16, c: body },
-      { a: [0, 1.2, 0.4], b: [0, 1.14, 0.84], r: [0.22, 0.13], sx: 0.55, k: 0.1, c: ['#857869', dark], rig: [[0, 0, 0, 0], [0.7, 0, 0, 0]] },
-      { a: [0, 1.17, 0.92], b: [0, 0.8, 1.17], r: [0.13, 0.085], sx: 0.72, k: 0.05, c: dark, rig: [H, H] },
-      { a: [0, 0.76, 1.2], r: [0.09], sx: 0.95, k: 0.03, c: '#17120f', rig: [H, H] },
-      { a: [0, 1.04, 0.52], b: [0, 0.74, 0.92], r: [0.075, 0.035], sx: 0.45, k: 0.06, c: '#1d1815', rig: [[0.3, 0, 0, 0], H] },
-      { a: [0, 1.47, 0.22], b: [0, 1.32, 0.76], r: [0.06, 0.055], sx: 0.4, k: 0.05, c: '#14100e', rig: [[0, 0, 0, 0], [0.7, 0, 0, 0]] },
-      { a: [0, 1.12, -0.76], b: [0, 0.68, -0.9], r: [0.045, 0.03], k: 0.03, c: dark, rig: [[0, 0, 0, 0], [0, 0, 0, 0.5]] },
-      { a: [0, 0.7, -0.89], b: [0, 0.38, -0.86], r: [0.06, 0.03], k: 0.03, c: '#15110f', rig: [[0, 0, 0, 0.7], [0, 0, 0, 1]] },
-    ];
-    legPrims(prims, { x: 0.13, c: '#75685a', low: leg, front: [[0.92, 0.32, 0.12], [0.52, 0.35, 0.045], [0.04, 0.37, 0.04]], hind: [[0.98, -0.55, 0.14], [0.54, -0.68, 0.05], [0.04, -0.57, 0.04]] });
-    const extras = [];
-    for (const s of [-1, 1]) {
-      extras.push(horn([[s * 0.06, 1.3, 0.92], [s * 0.3, 1.27, 0.9], [s * 0.38, 1.36, 0.92], [s * 0.3, 1.5, 0.94]], 0.045, 0.008, '#4a4038'));
-      extras.push(horn([[s * 0.09, 1.24, 0.86], [s * 0.2, 1.28, 0.8], [s * 0.28, 1.27, 0.78]], 0.03, 0.006, '#4a423a'));
-    }
-    return beast(prims, [...extras, ...eyeDots([[-0.088, 1.1, 1.01], [0.088, 1.1, 1.01]], 0.018, H)], cell);
+  // Wildebeest, gazelles and lions are the shared library's animals (src/animals.js), worn in this
+  // pack's coat shader so that they walk, nod and (the leopard) carry rosettes; light ones far off.
+  const animal = (name, species, options, coatName, detail, mat, extra) => {
+    const geometry = herdCoat(species, options, coatName, detail);
+    P.mesh(name, geometry, mat, { ...(detail < 3 ? { lod: herdCoat(species, options, coatName, 3) } : {}), ...extra });
   };
-  P.mesh('gnu', gnu(0.05), mats.walk);
-  P.mesh('gnuWalkOn', gnu(0.075), mats.walk); // the outer columns, twenty metres and more away
-  P.mesh('gnuStand', gnu(0.05), mats.stand);
-  P.mesh('gnuMid', gnu(0.095), mats.stand); // standing far enough off that 2,000 triangles are plenty
+  animal('gnu', 'wildebeest', {}, 'wildebeest', 1, mats.walk);
+  animal('gnuWalkOn', 'wildebeest', {}, 'wildebeest', 2, mats.walk); // the outer columns, twenty metres and more away
+  animal('gnuStand', 'wildebeest', {}, 'wildebeest', 1, mats.stand);
+  animal('gnuMid', 'wildebeest', {}, 'wildebeest', 3, mats.stand); // standing far enough off that 900 triangles are plenty
   // The herds out on the plain are a few pixels tall and hundreds strong: a simple body, head, legs,
   // tail and horns, about 350 triangles instead of the 2,000 of a full skin.
   const speck = () => {
     const ball = (rx, ry, rz, y, z, c) => rigged(new THREE.IcosahedronGeometry(1, 1).scale(rx, ry, rz).translate(0, y, z), c);
     const limb = (pts, r0, r1, c, sides = 4) => horn(pts, r0, r1, c, [0, 0, 0, 0], sides, 2);
     const geos = [
-      ball(0.2, 0.3, 0.66, 1.04, -0.16, '#9c8e7e'), ball(0.15, 0.27, 0.33, 1.19, 0.22, '#8f8272'),
-      limb([[0, 1.18, 0.38], [0, 1.12, 0.86], [0, 0.78, 1.18]], 0.19, 0.08, '#4b4138', 6),
+      ball(0.2, 0.3, 0.66, 1.04, -0.16, '#7e746a'), ball(0.15, 0.27, 0.33, 1.19, 0.22, '#6e655c'),
+      limb([[0, 1.18, 0.38], [0, 1.12, 0.86], [0, 0.78, 1.18]], 0.19, 0.08, '#2e2824', 6),
       limb([[0, 1.1, -0.76], [0, 0.66, -0.9], [0, 0.4, -0.86]], 0.05, 0.035, '#2a231e', 3),
     ];
     for (const x of [-0.13, 0.13]) {
-      geos.push(limb([[x, 0.95, 0.32], [x, 0.5, 0.35], [x, 0, 0.37]], 0.1, 0.038, '#8a7a67'));
-      geos.push(limb([[x, 1.0, -0.55], [x, 0.54, -0.68], [x, 0, -0.57]], 0.12, 0.038, '#8a7a67'));
+      geos.push(limb([[x, 0.95, 0.32], [x, 0.5, 0.35], [x, 0, 0.37]], 0.1, 0.038, '#8c8070'));
+      geos.push(limb([[x, 1.0, -0.55], [x, 0.54, -0.68], [x, 0, -0.57]], 0.12, 0.038, '#8c8070'));
       geos.push(limb([[x * 0.5, 1.3, 0.92], [x * 2.8, 1.34, 0.91], [x * 2.3, 1.5, 0.93]], 0.035, 0.008, '#4a4038', 3));
     }
     const out = mergeGeometries(geos);
@@ -598,83 +583,11 @@ function serengetiAnimals(P, mats) {
     return out;
   };
   P.mesh('gnuFar', speck(), mats.stand);
-  // Thomson's gazelle: fawn, white belly, the black flank stripe, ringed horns
-  const gaz = () => {
-    const tan = '#b07e44', white = '#e6ddc8', black = '#201812';
-    const prims = [
-      { a: [0, 0.63, -0.2], b: [0, 0.65, 0.18], r: [0.15, 0.155], sx: 0.75, k: 0.08, c: tan },
-      { a: [0, 0.56, -0.14], b: [0, 0.57, 0.14], r: [0.115, 0.12], sx: 0.78, k: 0.04, c: white },
-      { a: [0.1, 0.6, -0.17], b: [0.1, 0.59, 0.16], r: [0.04], k: 0.012, c: black },
-      { a: [-0.1, 0.6, -0.17], b: [-0.1, 0.59, 0.16], r: [0.04], k: 0.012, c: black },
-      { a: [0, 0.62, -0.3], r: [0.11], sx: 0.8, k: 0.04, c: white },
-      { a: [0, 0.71, 0.22], b: [0, 0.93, 0.37], r: [0.075, 0.045], sx: 0.75, k: 0.06, c: tan, rig: [[0, 0, 0, 0], H] },
-      { a: [0, 0.96, 0.41], b: [0, 0.87, 0.55], r: [0.058, 0.032], k: 0.025, c: tan, rig: [H, H] },
-      { a: [0, 0.855, 0.565], r: [0.03], k: 0.012, c: black, rig: [H, H] },
-      { a: [0, 0.68, -0.34], b: [0, 0.52, -0.38], r: [0.025, 0.02], k: 0.015, c: black, rig: [[0, 0, 0, 0.6], [0, 0, 0, 1]] },
-    ];
-    legPrims(prims, { x: 0.075, c: tan, low: '#c09a64', front: [[0.58, 0.18, 0.055], [0.32, 0.19, 0.022], [0.02, 0.21, 0.018]], hind: [[0.62, -0.2, 0.07], [0.37, -0.15, 0.026], [0.19, -0.27, 0.018], [0.02, -0.22, 0.018]] });
-    const extras = [];
-    for (const s of [-1, 1]) {
-      extras.push(horn([[s * 0.03, 1.0, 0.41], [s * 0.05, 1.14, 0.36], [s * 0.055, 1.28, 0.37]], 0.015, 0.003, '#2a2018'));
-      extras.push(horn([[s * 0.04, 0.98, 0.39], [s * 0.1, 1.03, 0.35], [s * 0.13, 1.07, 0.33]], 0.022, 0.004, tan));
-    }
-    return beast(prims, [...extras, ...eyeDots([[-0.048, 0.95, 0.46], [0.048, 0.95, 0.46]], 0.012, H)], 0.027);
-  };
-  P.mesh('gazelle', gaz(), mats.stand);
-  // lions
-  const tawny = '#b98e54', pale = '#d9c093', maneC = '#6e4420';
-  const lionHead = (prims, y, z, male) => {
-    prims.push(
-      { a: [0, y, z], r: [0.155], sx: 0.95, k: 0.05, c: tawny, rig: H },
-      { a: [0, y - 0.065, z + 0.13], r: [0.085], sx: 1.15, k: 0.04, c: pale, rig: H },
-      { a: [0, y - 0.015, z + 0.19], r: [0.038], sx: 1.2, k: 0.02, c: '#8a5c48', rig: H },
-      { a: [0, y - 0.13, z + 0.1], r: [0.055], k: 0.03, c: pale, rig: H },
-      { a: [0.1, y + 0.14, z - 0.04], r: [0.052], k: 0.02, c: tawny, rig: H },
-      { a: [-0.1, y + 0.14, z - 0.04], r: [0.052], k: 0.02, c: tawny, rig: H },
-    );
-    if (male) prims.push(
-      { a: [0, y - 0.02, z - 0.15], r: [0.27], sx: 0.95, k: 0.06, c: '#8a5a2a', rig: [0.8, 0, 0, 0] },
-      { a: [0, y - 0.2, z - 0.14], b: [0, y - 0.34, z - 0.2], r: [0.23, 0.18], sx: 0.85, k: 0.06, c: maneC, rig: [0.4, 0, 0, 0] },
-    );
-    return eyeDots([[-0.072, y + 0.035, z + 0.135], [0.072, y + 0.035, z + 0.135]], 0.017, H);
-  };
-  const lionLie = (male) => {
-    const prims = [
-      { a: [0, 0.34, -0.48], b: [0, 0.45, 0.28], r: [0.26, 0.29], sx: 0.82, k: 0.14, c: tawny },
-      { a: [0, 0.5, 0.42], r: [0.25], sx: 0.8, k: 0.1, c: tawny },
-      { a: [0, 0.56, 0.48], b: [0, 0.86, 0.66], r: [0.19, 0.14], sx: 0.85, k: 0.08, c: tawny, rig: [[0, 0, 0, 0], H] },
-    ];
-    for (const s of [-1, 1]) {
-      prims.push(
-        { a: [s * 0.22, 0.3, -0.45], b: [s * 0.3, 0.14, -0.06], r: [0.18, 0.09], k: 0.06, c: tawny },
-        { a: [s * 0.3, 0.065, -0.06], b: [s * 0.3, 0.055, 0.22], r: [0.065, 0.055], k: 0.03, c: tawny },
-        { a: [s * 0.17, 0.36, 0.45], b: [s * 0.18, 0.1, 0.56], r: [0.12, 0.075], k: 0.05, c: tawny },
-        { a: [s * 0.18, 0.07, 0.56], b: [s * 0.18, 0.06, 0.98], r: [0.07, 0.065], k: 0.03, c: tawny },
-      );
-    }
-    prims.push(
-      { a: [0, 0.3, -0.72], b: [0.22, 0.07, -0.93], r: [0.045, 0.035], k: 0.03, c: tawny },
-      { a: [0.22, 0.07, -0.93], b: [0.55, 0.055, -0.66], r: [0.035, 0.03], k: 0.02, c: tawny },
-      { a: [0.55, 0.06, -0.66], b: [0.66, 0.06, -0.55], r: [0.05, 0.03], k: 0.02, c: '#3a2414' },
-    );
-    const eyes = lionHead(prims, 0.93, 0.75, male);
-    return beast(prims, eyes, 0.032);
-  };
-  P.mesh('lionM', lionLie(true), mats.stand);
-  P.mesh('lionF', lionLie(false), mats.stand);
-  const lionWalk = (cell, male) => {
-    const prims = [
-      { a: [0, 0.76, -0.42], b: [0, 0.8, 0.3], r: [0.215, 0.245], sx: 0.75, k: 0.12, c: tawny },
-      { a: [0, 0.86, 0.34], b: [0, 1.0, 0.66], r: [0.19, 0.13], sx: 0.8, k: 0.08, c: tawny, rig: [[0, 0, 0, 0], H] },
-      { a: [0, 0.82, -0.68], b: [0, 0.5, -0.94], r: [0.04, 0.028], k: 0.03, c: tawny, rig: [[0, 0, 0, 0], [0, 0, 0, 0.6]] },
-      { a: [0, 0.5, -0.94], b: [0, 0.42, -1.14], r: [0.028, 0.045], k: 0.02, c: '#3a2414', rig: [[0, 0, 0, 0.6], [0, 0, 0, 1]] },
-    ];
-    legPrims(prims, { x: 0.15, c: tawny, front: [[0.74, 0.34, 0.12], [0.4, 0.36, 0.062], [0.05, 0.4, 0.06]], hind: [[0.76, -0.48, 0.15], [0.45, -0.37, 0.065], [0.2, -0.56, 0.045], [0.05, -0.5, 0.055]] });
-    const eyes = lionHead(prims, 1.04, 0.76, male);
-    return beast(prims, eyes, cell);
-  };
-  P.mesh('lioness', lionWalk(0.032, false), mats.walk);
-  P.mesh('leopard', lionLie(false), mats.spots);
+  animal('gazelle', 'gazelle', {}, 'gazelle', 1, mats.stand);
+  animal('lionM', 'lion', { male: true, lie: true }, 'lion', 1, mats.stand);
+  animal('lionF', 'lion', { lie: true }, 'lion', 1, mats.stand);
+  animal('lioness', 'lion', {}, 'lion', 1, mats.walk);
+  animal('leopard', 'lion', { lie: true }, 'leopard', 1, mats.spots);
   // hippo: all back, ears, eyes and nostrils above the river
   const hippo = () => {
     const skinC = '#705a58', pink = '#a8766e';
@@ -779,6 +692,8 @@ async function serengetiInit(assets, kit) {
   const mats = {
     walk: coat('walk', { walk: 4.4 }), stand: coat('stand'), spots: coat('spots', { pattern: spots }), wet: coat('wet', { roughness: 0.45 }),
   };
+  await prewarm(kit, [['wildebeest', {}, 1], ['wildebeest', {}, 2], ['wildebeest', {}, 3], ['gazelle', {}, 1], ['gazelle', {}, 3],
+    ['lion', { male: true, lie: true }, 1], ['lion', { male: true, lie: true }, 3], ['lion', { lie: true }, 1], ['lion', { lie: true }, 3], ['lion', {}, 1], ['lion', {}, 3]]);
   serengetiAnimals(P, mats);
   await kit.breathe();
 
@@ -1635,71 +1550,46 @@ function mudHouse(b, v, rnd) {
     b.beam(V(x, y, z), V(x + rr(rnd, -0.6, 0.6), y + rr(rnd, -0.1, 0.3), z + rr(rnd, -0.5, 0.5)), 0.03, rnd() < 0.5 ? 'thatch#c8aa66' : 'wood#8a7048');
   }
 }
-// donkey in harness with a flat cart heaped with cut berseem clover (the donkey's legs walk)
-function donkeyCart() {
-  const grey = '#8a807a', belly = '#cdc6bc', dark = '#3a322c';
-  const prims = [
-    { a: [0, 0.82, 0.55], b: [0, 0.84, 1.15], r: [0.23, 0.25], sx: 0.78, k: 0.1, c: grey },
-    { a: [0, 0.72, 0.62], b: [0, 0.72, 1.08], r: [0.17, 0.18], sx: 0.8, k: 0.06, c: belly },
-    { a: [0, 0.92, 1.2], b: [0, 1.27, 1.45], r: [0.15, 0.1], sx: 0.6, k: 0.08, c: grey, rig: [[0, 0, 0, 0], [0.7, 0, 0, 0]] },
-    { a: [0, 1.32, 1.5], b: [0, 1.08, 1.82], r: [0.11, 0.06], sx: 0.85, k: 0.04, c: grey, rig: [1, 0, 0, 0] },
-    { a: [0, 1.06, 1.83], r: [0.072], k: 0.03, c: belly, rig: [1, 0, 0, 0] },
-    { a: [0.07, 1.4, 1.45], b: [0.13, 1.7, 1.38], r: [0.05, 0.018], k: 0.015, c: grey, rig: [1, 0, 0, 0] }, { a: [-0.07, 1.4, 1.45], b: [-0.13, 1.7, 1.38], r: [0.05, 0.018], k: 0.015, c: grey, rig: [1, 0, 0, 0] },
-    { a: [0, 1.05, 1.15], b: [0, 1.36, 1.38], r: [0.03, 0.03], sx: 0.4, k: 0.02, c: dark },
-    { a: [0, 0.88, 0.36], b: [0, 0.45, 0.24], r: [0.03, 0.028], k: 0.02, c: dark, rig: [[0, 0, 0, 0], [0, 0, 0, 0.8]] },
-  ];
-  legPrims(prims, { x: 0.12, c: grey, low: '#a89e94', front: [[0.75, 1.12, 0.09], [0.42, 1.14, 0.038], [0.04, 1.15, 0.038]], hind: [[0.82, 0.6, 0.12], [0.46, 0.54, 0.042], [0.04, 0.6, 0.038]] });
-  const extras = [];
-  const box = (x0, y0, z0, x1, y1, z1, c) => extras.push(rigged(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), c));
-  box(-0.75, 0.62, -2.1, 0.75, 0.72, 0.25, '#6a4a2c');
+// harness leather: collar, a saddle pad with its girth, and the breeching strap round the quarters
+function harnessed(b, h, { collar: [cy, cz], pad, breech, rug = '#a8301c' }) {
+  const leather = 'fabric#2e1c10', s = h.scale;
+  strap(b, h.loop(V(0, cy, cz), V(0, 0.62, 0.79), 20, 0.012, 0.8).slice(0, -1), 0.078 * s, leather, { closed: true });
+  drape(b, h, { z0: (pad - 0.12) * s, z1: (pad + 0.13) * s, a: 1.1, mat: `fabric${rug}`, trim: 'fabric#e8b41c', rows: 3, cols: 10 });
+  strap(b, h.ring(pad * s, -2.8, 2.8, 18, 0.024), 0.05 * s, leather);
+  strap(b, h.ring(breech * s, -2.2, 2.2, 14, 0.012), 0.05 * s, leather);
+}
+// donkey in harness with a flat cart heaped with cut berseem clover (the donkey walks)
+function donkeyCart(b) {
+  const look = { coat: ['#8a807a', '#3a322c', '#cdc6bc'] };
+  b.at(0, 0, 0.8, 0, () => {
+    figure(b, 'donkey', { ...look, walking: true, still: true });
+    harnessed(b, hug('donkey', look), { collar: [1.04, 0.46], pad: 0.1, breech: -0.44 });
+  });
+  b.box(-0.75, 0.62, -2.1, 0.75, 0.72, 0.25, 'wood#6a4a2c', { bottom: true });
   for (const s of [-1, 1]) {
-    box(s * 0.75 - 0.03, 0.72, -2.1, s * 0.75 + 0.03, 1.05, 0.25, '#2a7a8a');
-    box(s * 0.3 - 0.03, 0.66, 0.2, s * 0.3 + 0.03, 0.73, 1.2, '#5a3c22');
-    extras.push(rigged(new THREE.TorusGeometry(0.42, 0.055, 6, 22).rotateY(Math.PI / 2).translate(s * 0.86, 0.47, -1.1), '#20242a'));
-    for (let i = 0; i < 8; i++) extras.push(rigged(new THREE.BoxGeometry(0.03, 0.82, 0.045).rotateX((i / 8) * Math.PI).translate(s * 0.86, 0.47, -1.1), '#8a3a2a'));
+    b.box(s * 0.75 - 0.03, 0.72, -2.1, s * 0.75 + 0.03, 1.05, 0.25, 'paint#2a7a8a');
+    b.beam(V(s * 0.3, 0.7, 0.2), V(s * 0.27, 0.9, 1.35), 0.065, 'wood#5a3c22');
+    const g = new THREE.TorusGeometry(0.42, 0.055, 6, 22).rotateY(Math.PI / 2).translate(s * 0.86, 0.47, -1.1);
+    b.mesh(g, 'paint#20242a');
+    g.dispose();
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI, y = Math.cos(a) * 0.41, z = Math.sin(a) * 0.41; b.beam(V(s * 0.86, 0.47 - y, -1.1 - z), V(s * 0.86, 0.47 + y, -1.1 + z), 0.035, 'paint#8a3a2a'); }
   }
   const r = rng(5);
   for (let i = 0; i < 620; i++) {
     const x = rr(r, -0.85, 0.85), z = rr(r, -2.2, 0.15), h = 1.55 - Math.abs(x) * 0.6 - Math.abs(z + 1) * 0.28;
-    const y = rr(r, 0.75, Math.max(0.8, h));
-    const leaf = new THREE.PlaneGeometry(0.06, 0.34).rotateX(rr(r, -1.6, 1.6)).rotateY(rr(r, 0, TAU)).rotateZ(rr(r, -0.7, 0.7)).translate(x, y, z);
-    const g = rigged(leaf, ['#4f8a2c', '#62a03a', '#3e7426', '#77ac48'][i % 4]);
-    extras.push(g);
+    const p = V(x, rr(r, 0.75, Math.max(0.8, h)), z), d = V(rr(r, -1, 1), rr(r, -0.4, 1), rr(r, -1, 1)).normalize().multiplyScalar(0.17);
+    b.blade(p.clone().sub(d), p.clone().add(V(d.z * 0.18, 0.02, -d.x * 0.18)), p.clone().add(d), ['leaf#4f8a2c', 'leaf#62a03a', 'leaf#3e7426', 'leaf#77ac48'][i % 4]);
   }
-  return beast(prims, extras, 0.03);
 }
-function camelRest() {
+function camelRest(b) {
   // a saddle camel couched on the sand, waiting for riders: bright saddle cloths
-  const tan = '#c29a66', pale = '#d8bc8c';
-  const prims = [
-    { a: [0, 0.62, -0.55], b: [0, 0.66, 0.45], r: [0.36, 0.4], sx: 0.8, k: 0.14, c: tan },
-    { a: [0, 1.0, -0.12], b: [0, 1.22, -0.16], r: [0.36, 0.18], sx: 0.66, k: 0.2, c: tan },
-    { a: [0, 0.66, 0.62], b: [0, 0.52, 1.04], r: [0.25, 0.17], sx: 0.7, k: 0.08, c: tan },
-    { a: [0, 0.52, 1.04], b: [0, 0.98, 1.34], r: [0.17, 0.13], sx: 0.72, k: 0.07, c: tan, rig: [[0, 0, 0, 0], [0.5, 0, 0, 0]] },
-    { a: [0, 0.98, 1.34], b: [0, 1.5, 1.38], r: [0.13, 0.11], sx: 0.8, k: 0.06, c: tan, rig: [[0.5, 0, 0, 0], [1, 0, 0, 0]] },
-    { a: [0, 1.55, 1.42], r: [0.13], sx: 0.9, k: 0.05, c: tan, rig: [1, 0, 0, 0] },
-    { a: [0, 1.54, 1.47], b: [0, 1.42, 1.76], r: [0.105, 0.075], sx: 0.85, k: 0.035, c: pale, rig: [1, 0, 0, 0] },
-    { a: [0.08, 1.66, 1.36], r: [0.035], k: 0.02, c: tan, rig: [1, 0, 0, 0] }, { a: [-0.08, 1.66, 1.36], r: [0.035], k: 0.02, c: tan, rig: [1, 0, 0, 0] },
-  ];
-  for (const s of [-1, 1]) prims.push(
-    { a: [s * 0.24, 0.42, 0.45], b: [s * 0.27, 0.12, 0.72], r: [0.12, 0.085], k: 0.05, c: tan }, { a: [s * 0.27, 0.09, 0.72], b: [s * 0.25, 0.08, 0.32], r: [0.075, 0.07], k: 0.02, c: tan },
-    { a: [s * 0.3, 0.45, -0.5], b: [s * 0.45, 0.14, -0.1], r: [0.16, 0.09], k: 0.05, c: tan }, { a: [s * 0.45, 0.1, -0.1], b: [s * 0.42, 0.08, -0.62], r: [0.075, 0.065], k: 0.02, c: tan },
-  );
-  const extras = [-1, 1].map((s) => rigged(new THREE.IcosahedronGeometry(0.02, 1).translate(s * 0.11, 1.59, 1.5), '#100a06'));
+  const look = { coat: ['#c29a66', '#7a5c3c', '#d8bc8c'], pose: 'lie', detail: 1 };
+  figure(b, 'camel', { ...look, still: true });
+  const h = hug('camel', look);
   // the saddle: a woven rug over the hump, red with yellow and blue bands, and two wooden pommels
-  const rug = (z0, z1, c, grow) => {
-    const g = surface(14, 1, (u, v) => { const a = (u - 0.5) * 3.7; return V(Math.sin(a) * (0.36 + grow), 0.82 + Math.cos(a) * (0.5 + grow), lerp(z0, z1, v)); }, c);
-    const g2 = g.clone(), idx = g2.index.array;
-    for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; }
-    g2.computeVertexNormals();
-    for (const q of [g, g2]) { const n = q.attributes.position.count; q.setAttribute('rig', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); extras.push(q); }
-  };
-  rug(-0.55, 0.3, '#a8201c', 0.02);
-  rug(-0.5, -0.42, '#e8b41c', 0.028);
-  rug(0.16, 0.24, '#1c4a9a', 0.028);
-  rug(-0.16, -0.06, '#2a7a4a', 0.028);
-  for (const z of [-0.45, 0.2]) extras.push(rigged(new THREE.CylinderGeometry(0.035, 0.045, 0.36, 8).translate(0, 1.5, z), '#6a3c1c'));
-  return beast(prims, extras, 0.048);
+  drape(b, h, { z0: -0.64, z1: 0.36, a: 1.8, mat: 'fabric#a8201c', trim: 'fabric#e8b41c', stripe: 'fabric#1c4a9a', fringe: 0.13, rows: 9, cols: 16 });
+  strap(b, h.ring(0.2, -2.6, 2.6, 18, 0.024), 0.06, 'fabric#3a2414');
+  for (const z of [-0.5, 0.24]) b.cyl(0, h.top(z) - 0.05, z, 0.045, 0.034, 0.28, 'wood#6a3c1c', { seg: 8 });
 }
 function hantour(b) {
   // the black horse carriage of Giza and the corniche, hood folded back (the horse is put beside it)
@@ -1720,18 +1610,12 @@ function hantour(b) {
     b.lathe(s * 0.74, 1.4, 0.72, [[0.04, 0], [0.09, 0.08], [0.08, 0.24], [0.02, 0.32]], { l: 'paint', c: '#ffd98a', glow: 1.6 }, { seg: 7 });
   }
 }
-function hantourHorse() {
-  const bay = '#6e4024', dark = '#1a120c';
-  const prims = [
-    { a: [0, 1.18, -0.4], b: [0, 1.18, 0.3], r: [0.29, 0.3], sx: 0.8, k: 0.12, c: bay },
-    { a: [0, 1.3, 0.42], b: [0, 1.78, 0.84], r: [0.2, 0.11], sx: 0.58, k: 0.1, c: bay, rig: [[0, 0, 0, 0], [0.7, 0, 0, 0]] },
-    { a: [0, 1.82, 0.9], b: [0, 1.5, 1.22], r: [0.12, 0.062], sx: 0.8, k: 0.05, c: bay, rig: [1, 0, 0, 0] },
-    { a: [0, 1.46, 0.36], b: [0, 1.95, 0.82], r: [0.05, 0.035], sx: 0.45, k: 0.03, c: dark },
-    { a: [0.055, 1.92, 0.86], b: [0.085, 2.06, 0.85], r: [0.035, 0.012], k: 0.012, c: bay, rig: [1, 0, 0, 0] }, { a: [-0.055, 1.92, 0.86], b: [-0.085, 2.06, 0.85], r: [0.035, 0.012], k: 0.012, c: bay, rig: [1, 0, 0, 0] },
-    { a: [0, 1.35, -0.66], b: [0, 0.65, -0.86], r: [0.06, 0.09], sx: 0.6, k: 0.03, c: dark, rig: [[0, 0, 0, 0], [0, 0, 0, 1]] },
-  ];
-  legPrims(prims, { x: 0.15, c: bay, low: dark, front: [[1.12, 0.36, 0.11], [0.62, 0.39, 0.045], [0.05, 0.4, 0.045]], hind: [[1.2, -0.45, 0.16], [0.66, -0.6, 0.055], [0.05, -0.5, 0.045]] });
-  return beast(prims, [rigged(new THREE.TorusGeometry(0.21, 0.04, 6, 18).translate(0, 1.33, 0.46), '#2a1c10'), rigged(new THREE.ConeGeometry(0.06, 0.2, 8).translate(0, 2.14, 0.84), '#c8201c', [1, 0, 0, 0])], 0.035);
+// the bay carriage horse of the corniche, a red plume between his ears
+function hantourHorse(b) {
+  const look = { coat: ['#6e4024', '#1a120c', '#d8d0c0'] };
+  figure(b, 'horse', { ...look, still: true });
+  harnessed(b, hug('horse', look), { collar: [1.33, 0.56], pad: 0.16, breech: -0.6 });
+  b.lathe(0, 1.93, 1.04, [[0.012, 0], [0.03, 0.04], [0.055, 0.14], [0.03, 0.2], [0.002, 0.23]], 'fabric#c8201c', { seg: 9 });
 }
 
 // a pyramid as it stands today: courses of blocks, ragged edges; `cap` keeps smooth casing at the top
@@ -1886,6 +1770,7 @@ function sphinx() {
 }
 
 async function cairoInit(assets, kit) {
+  await prewarm(kit, [['donkey', {}, 0], ['camel', { lie: true }, 1], ['horse', {}, 0], ['donkey', {}, 3], ['camel', { lie: true }, 3], ['horse', {}, 3]]);
   const P = partsFor(kit, 'cr'), parts = P.parts;
   const mats = { walk: coat('crwalk', { walk: 5.2 }), stand: coat('crstand') };
   const board = boardMaker(kit);
@@ -1927,9 +1812,9 @@ async function cairoInit(assets, kit) {
   await kit.breathe();
   P.add('pigeon', (b) => pigeonTower(b, kit.rng(53)));
   for (let v = 0; v < 3; v++) P.add(`mud${v}`, (b) => mudHouse(b, v, kit.rng(61 + v)));
-  P.mesh('donkey', donkeyCart(), mats.walk);
-  P.mesh('camel', camelRest(), mats.stand);
-  P.mesh('horse', hantourHorse(), mats.stand);
+  P.add('donkey', donkeyCart);
+  P.add('camel', camelRest);
+  P.add('horse', hantourHorse);
   P.add('hantour', (b) => hantour(b));
   // stand-in the traffic system needs under the name of its own built-in auto rickshaw model
   P.add('kl_autoT', (b) => b.box(-0.6, 0.3, -1.2, 0.6, 1.7, 1.2, 'paint#141416'));
@@ -2593,15 +2478,11 @@ function stork(b) {
   // a white stork standing on its nest of sticks
   const r = rng(12);
   for (let i = 0; i < 90; i++) { const a = r() * TAU, k = r() * 0.7, p = V(Math.cos(a) * k, r() * 0.3, Math.sin(a) * k); b.beam(p, p.clone().add(V(rr(r, -0.5, 0.5), rr(r, -0.1, 0.15), rr(r, -0.5, 0.5))), 0.025, r() < 0.5 ? 'wood#6a5438' : 'wood#8a7450'); }
-  for (const s of [-1, 1]) b.beam(V(s * 0.07, 0.25, 0), V(s * 0.06, 0.75, 0.02), 0.028, 'paint#c8301c');
-  ball(b, 0, 0.9, -0.02, 0.17, 'paint#f0ece2', { seg: 10, steps: 7, sy: 1 });
-  tube(b, [V(0, 0.9, -0.1), V(0, 0.84, -0.4), V(0, 0.76, -0.56)], 0.12, 0.02, 'paint#17151a', 7);
-  tube(b, [V(0, 0.95, 0.1), V(0, 1.18, 0.2), V(0, 1.36, 0.19)], 0.07, 0.04, 'paint#f0ece2', 7);
-  ball(b, 0, 1.39, 0.2, 0.055, 'paint#f0ece2', { seg: 8, steps: 5 });
-  tube(b, [V(0, 1.39, 0.24), V(0, 1.33, 0.46)], 0.022, 0.006, 'paint#c8301c', 6);
+  figure(b, 'stork', { y: 0.22, detail: 2 });
 }
 
 async function marrakechInit(assets, kit) {
+  await prewarm(kit, [['horse', { mule: true }, 0], ['camel', { lie: true }, 1], ['horse', {}, 0], ['horse', { mule: true }, 3], ['camel', { lie: true }, 3], ['horse', {}, 3], ['stork', {}, 2], ['stork', {}, 3]]);
   const P = partsFor(kit, 'mk'), parts = P.parts;
   const mats = { walk: coat('mkwalk', { walk: 5 }), stand: coat('mkstand') };
   const board = boardMaker(kit);
@@ -2634,24 +2515,10 @@ async function marrakechInit(assets, kit) {
   await kit.breathe();
   P.add('ksar', (b) => ksar(b, kit.rng(131)));
   await kit.breathe();
-  // the mule: a bay with pale muzzle, built like the donkey of the Nile but standing under its load
-  const mule = () => {
-    const c = '#5e4434', pale = '#c4b4a0', dk = '#241a12';
-    const prims = [
-      { a: [0, 0.94, -0.36], b: [0, 0.96, 0.24], r: [0.25, 0.27], sx: 0.78, k: 0.1, c },
-      { a: [0, 1.04, 0.3], b: [0, 1.42, 0.56], r: [0.17, 0.1], sx: 0.6, k: 0.08, c, rig: [[0, 0, 0, 0], [0.7, 0, 0, 0]] },
-      { a: [0, 1.47, 0.6], b: [0, 1.2, 0.94], r: [0.115, 0.062], sx: 0.82, k: 0.04, c, rig: [1, 0, 0, 0] },
-      { a: [0, 1.18, 0.95], r: [0.075], k: 0.03, c: pale, rig: [1, 0, 0, 0] },
-      { a: [0.07, 1.56, 0.56], b: [0.13, 1.86, 0.5], r: [0.048, 0.016], k: 0.015, c, rig: [1, 0, 0, 0] }, { a: [-0.07, 1.56, 0.56], b: [-0.13, 1.86, 0.5], r: [0.048, 0.016], k: 0.015, c, rig: [1, 0, 0, 0] },
-      { a: [0, 1.2, 0.28], b: [0, 1.52, 0.5], r: [0.03, 0.03], sx: 0.4, k: 0.02, c: dk },
-      { a: [0, 1.02, -0.56], b: [0, 0.54, -0.68], r: [0.035, 0.05], k: 0.02, c: dk, rig: [[0, 0, 0, 0], [0, 0, 0, 0.8]] },
-    ];
-    legPrims(prims, { x: 0.13, c, low: dk, front: [[0.86, 0.22, 0.095], [0.48, 0.24, 0.042], [0.04, 0.25, 0.04]], hind: [[0.94, -0.34, 0.13], [0.52, -0.42, 0.048], [0.04, -0.34, 0.04]] });
-    return beast(prims, [], 0.03);
-  };
-  P.mesh('mule', mule(), mats.stand);
-  P.mesh('camel', camelRest(), mats.stand);
-  P.mesh('horse', hantourHorse(), mats.stand);
+  // the mule standing under its load: a horse's frame, a donkey's ears and mealy nose
+  P.add('mule', (b) => figure(b, 'horse', { options: { mule: true }, coat: 'mule', scale: 0.86, still: true }));
+  P.add('camel', camelRest);
+  P.add('horse', hantourHorse);
   P.add('caleche', (b) => hantour(b));
   await kit.breathe();
 

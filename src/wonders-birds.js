@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {
   V, C, TAU, registerWonder, cache, memo, loft, tube, ribbon, solid, flock, setAt, perInstance, shell,
-  mergeGeometries, presence, smooth, lerp, clamp01, countryOf,
+  mergeGeometries, presence, smooth, lerp, clamp01, countryOf, skinSteps,
 } from './wonders-core.js';
 
 /* ---------- species ---------- */
@@ -83,21 +83,52 @@ function spindle(stations, sides = 8) {
   })), { capStart: true, capEnd: true, flip: true });
 }
 
-function makeBird(s, colours, lod = false) {
+// where the head is carried, and its size
+const headOf = (s) => ({
+  at: V(0, s.body * 0.11 + (s.fly === 'party' && s.neck < 0.15 ? s.body * 0.06 : 0), s.body * 0.42 + s.neck),
+  r: s.body * (s.neck > 0.3 ? 0.062 : 0.095),
+});
+// body, neck and head as one seamless skin (the near model)
+function* skinOf(s) {
+  const L = s.body, n = s.neck, { at, r } = headOf(s), low = L * (n > 0.3 ? 0.02 : 0.1), mid = [0, low, L * 0.4 + n * 0.55];
+  const thin = L * 0.048 + 0.003;
+  const prims = [
+    { a: [0, 0, -L * 0.45], b: [0, -L * 0.012, -L * 0.08], r: [L * 0.035, L * 0.158], k: L * 0.08 },
+    { a: [0, -L * 0.012, -L * 0.08], b: [0, 0, L * 0.17], r: [L * 0.16, L * 0.172], k: L * 0.1 },
+    { a: [0, 0, L * 0.17], b: [0, L * 0.035, L * 0.34], r: [L * 0.15, L * 0.095], k: L * 0.08 },
+    { a: [0, L * 0.04, L * 0.32], b: mid, r: [L * 0.09, L * 0.05 + 0.004], k: L * 0.07 },
+    { a: mid, b: [0, at.y, at.z - r * 0.4], r: [L * 0.05 + 0.004, thin], k: L * 0.04 },
+    { a: [0, at.y, at.z - r * 0.1], b: [0, at.y - r * 0.08, at.z + r * 0.6], r: [r, r * 0.66], k: r * 0.5 },
+  ];
+  return yield* skinSteps(prims, Math.max(0.0075, Math.min(L * 0.078, thin * 1.12)));
+}
+
+function makeBird(s, colours, lod = false, skin = null) {
   const c = colours, parts = [];
   const L = s.body, half = s.span / 2, chord = s.chord;
   const sides = lod ? 5 : 9;
   const under = C(c.body), back = C(c.wing);
   // body: white birds are white all over, others dark above
   const dark = s.fly === 'hawk' || s === SPECIES.puffin;
-  parts.push(tint(spindle([[-L * 0.52, 0, L * 0.02, L * 0.02], [-L * 0.34, 0, L * 0.1, L * 0.09], [-L * 0.08, -L * 0.01, L * 0.17, L * 0.16], [L * 0.18, 0, L * 0.165, L * 0.165], [L * 0.38, L * 0.04, L * 0.085, L * 0.09]], sides),
-    (p) => (dark && p.y > 0.01 ? back : under)));
-  // neck and head
-  const n = s.neck, hx = V(0, L * 0.11 + (s.fly === 'party' && s.neck < 0.15 ? L * 0.06 : 0), L * 0.42 + n);
-  parts.push(tint(tube([V(0, L * 0.04, L * 0.34), V(0, L * (s.neck > 0.3 ? 0.02 : 0.1), L * 0.4 + n * 0.55), hx], [L * 0.09, L * 0.05 + 0.004, L * 0.048 + 0.003], { sides: lod ? 4 : 7 }),
-    s === SPECIES.goose || s === SPECIES.ibis ? c.head : c.body));
-  const hr = L * (s.neck > 0.3 ? 0.062 : 0.095);
-  parts.push(tint(new THREE.SphereGeometry(hr, lod ? 5 : 9, lod ? 4 : 7).scale(1, 0.95, 1.2).translate(hx.x, hx.y, hx.z), c.head));
+  const n = s.neck, { at: hx, r: hr } = headOf(s);
+  const throat = s === SPECIES.goose || s === SPECIES.ibis ? c.head : c.body;
+  if (skin) {
+    // the mantle of a gull, tern, goose or pigeon is the colour of its wings
+    const mantle = s === SPECIES.gull || s === SPECIES.tern || s === SPECIES.goose || s === SPECIES.pigeon;
+    const head = C(c.head), body = C(throat), cheek = c.cheek && C(c.cheek), q = new THREE.Color();
+    parts.push(tint(skin, (p) => {
+      if (p.z > hx.z - hr * 1.15 && p.y > hx.y - hr * 1.6) return cheek && p.y < hx.y + hr * 0.2 && Math.abs(p.x) > hr * 0.45 ? cheek : head;
+      if (p.z > L * 0.37) return body;
+      if (dark) return q.copy(under).lerp(back, smooth(-L * 0.01, L * 0.03, p.y));
+      return mantle ? q.copy(under).lerp(back, smooth(L * 0.04, L * 0.11, p.y) * smooth(L * 0.3, L * 0.18, p.z)) : under;
+    }));
+    for (const k of [-1, 1]) parts.push(tint(new THREE.IcosahedronGeometry(hr * 0.17, 0).translate(k * hr * 0.9, hx.y + hr * 0.16, hx.z + hr * 0.34), '#0c0a0a'));
+  } else {
+    parts.push(tint(spindle([[-L * 0.52, 0, L * 0.02, L * 0.02], [-L * 0.34, 0, L * 0.1, L * 0.09], [-L * 0.08, -L * 0.01, L * 0.17, L * 0.16], [L * 0.18, 0, L * 0.165, L * 0.165], [L * 0.38, L * 0.04, L * 0.085, L * 0.09]], sides),
+      (p) => (dark && p.y > 0.01 ? back : under)));
+    parts.push(tint(tube([V(0, L * 0.04, L * 0.34), V(0, L * (n > 0.3 ? 0.02 : 0.1), L * 0.4 + n * 0.55), hx], [L * 0.09, L * 0.05 + 0.004, L * 0.048 + 0.003], { sides: 4 }), throat));
+    parts.push(tint(new THREE.SphereGeometry(hr, 5, 4).scale(1, 0.95, 1.2).translate(hx.x, hx.y, hx.z), c.head));
+  }
   const bl = s.bill || (s.neck > 0.3 || s === SPECIES.egret ? L * 0.3 : L * 0.17);
   const droop = c.curve ? bl * 0.55 : s === SPECIES.flamingo ? bl * 0.45 : bl * 0.12;
   parts.push(tint(tube([V(0, hx.y, hx.z + hr * 0.8), V(0, hx.y - droop * 0.2, hx.z + hr + bl * 0.55), V(0, hx.y - droop, hx.z + hr + bl)],
@@ -142,6 +173,15 @@ function makeBird(s, colours, lod = false) {
       return C(c.wing);
     };
     parts.push(tint(ribbon(lead, trail, { thickness: 0.004 + chord * 0.02 }), colourOf, rigOf));
+    // separate flight feathers make the trailing edge of the near model
+    if (!lod) for (let i = 1; i < stations.length; i++) {
+      const a = trail[i - 1].clone(), b = trail[i].clone();
+      const tip = a.clone().lerp(b, 0.62);
+      tip.z -= chord * (0.06 + 0.045 * stations[i][0]);
+      tip.y -= chord * 0.015;
+      a.z += chord * 0.02; b.z += chord * 0.02;
+      parts.push(tint(ribbon([a, tip], [b, tip.clone().add(V(k * 0.004, 0, 0))], { thickness: 0.002 }), colourOf, rigOf));
+    }
     if (s.fingers && !lod) {
       // splayed primaries at the tip
       const last = stations.length - 2, root = lead[last].clone().lerp(trail[last], 0.3);
@@ -224,7 +264,7 @@ function waderMaterial() {
 /* ---------- flight ---------- */
 registerWonder('birds', {
   lead: 800, trail: 180,
-  create(f, params = {}) {
+  *create(f, params = {}) {
     const name = params.species || 'swallow';
     const s = SPECIES[name];
     const cc = countryOf(f);
@@ -265,7 +305,11 @@ registerWonder('birds', {
       return { update() {} };
     }
 
-    const near = shell(memo(shapes, `near|${key}`, () => makeBird(s, colours)));
+    if (!shapes.has(`near|${key}`)) {
+      const skin = yield* skinOf(s);
+      memo(shapes, `near|${key}`, () => makeBird(s, colours, false, skin));
+    }
+    const near = shell(shapes.get(`near|${key}`));
     const far = shell(memo(shapes, `far|${key}`, () => makeBird(s, colours, true)));
     const fly = new Float32Array(count * 4);
     const attr = perInstance(near, 'aFly', 4, fly);

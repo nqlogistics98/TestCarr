@@ -2,7 +2,7 @@
 // bulb country, the Scottish Highlands, Moscow in winter and Hallstatt. Everything here is modelled
 // in code from the real things (no brands, logos or copied designs).
 import { vehicleObject } from '../vehicles.js';
-import { bodyGeometry } from '../wonders-animals.js';
+import { bodyGeometry, figure, hug, strap, prewarm, adopt } from '../animals.js';
 import { standIn } from '../vegetation.js';
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
@@ -354,81 +354,13 @@ function farPerson(b, { x = 0, y = 0, z = 0, coat = '#34496a', legs = '#272a31',
 }
 
 /* ================================ animals ================================ */
-// A four-legged animal facing +z with its feet at y = 0.
-function beast(b, o) {
-  const { len = 1.3, r = 0.33, leg = 0.55, coat = 'fabric#8a5a34', belly = coat, legC = coat, neck = 0.45, lift = 0.6, head = 0.14, snout = 0.3, muzzle = coat, face = coat, ears = 0.12, graze = false, tail = 0.4, x = 0, z = 0, ry = 0, y = 0, extra } = o;
-  b.at(x, y, z, ry, () => {
-    const by = leg + r * 0.85;
-    blob(b, 0, by, 0, r * 0.92, r, len / 2, coat);
-    blob(b, 0, by + r * 0.08, len * 0.24, r * 0.9, r * 0.98, len * 0.26, coat);
-    blob(b, 0, by + r * 0.1, -len * 0.26, r * 0.93, r * 0.96, len * 0.25, coat);
-    blob(b, 0, by - r * 0.35, 0, r * 0.75, r * 0.7, len * 0.36, belly, { small: true });
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const top = V(sx * r * 0.55, by - r * 0.3, sz * len * 0.33);
-      const knee = V(sx * r * 0.55, leg * 0.52, sz * len * 0.33 + (sz > 0 ? 0.03 : -0.07) * leg);
-      limb(b, top, knee, r * 0.27, r * 0.14, legC, 6);
-      limb(b, knee, V(sx * r * 0.55, 0.05, sz * len * 0.33 + (sz > 0 ? 0.02 : 0)), r * 0.14, r * 0.1, legC, 6);
-      b.cyl(sx * r * 0.55, 0, sz * len * 0.33 + (sz > 0 ? 0.02 : 0), r * 0.13, r * 0.11, 0.07, 'paint#2a241e', { seg: 6 });
-    }
-    const from = V(0, by + r * 0.35, len * 0.38);
-    const to = graze ? V(0, by - r * 0.5, len * 0.38 + neck * 1.05) : V(0, by + r * 0.35 + neck * lift, len * 0.38 + neck * (1 - lift * 0.45));
-    limb(b, from, to, r * 0.55, r * 0.3, coat, 8);
-    const dir = graze ? V(0, -0.85, 0.52) : V(0, -0.28, 0.96);
-    const nose = to.clone().addScaledVector(dir.normalize(), snout);
-    blob(b, to.x, to.y + head * 0.15, to.z, head * 0.85, head, head * 1.05, face);
-    limb(b, to.clone().add(V(0, 0, 0)), nose, head * 0.72, head * 0.42, face, 8);
-    blob(b, nose.x, nose.y, nose.z, head * 0.45, head * 0.4, head * 0.4, muzzle, { small: true });
-    for (const s of [-1, 1]) {
-      blob(b, s * head * 0.72, to.y + head * 0.42, to.z + head * 0.45, head * 0.12, head * 0.12, head * 0.12, 'paint#120e0a', { small: true });
-      if (ears) {
-        const e0 = V(s * head * 0.55, to.y + head * 0.85, to.z - head * 0.2), e1 = V(s * (head * 0.55 + ears), to.y + head * 0.85 + ears * 0.35, to.z - head * 0.25);
-        b.blade(e0, e1, e0.clone().add(V(0, -ears * 0.45, 0.02)), face);
-      }
-    }
-    if (tail) limb(b, V(0, by + r * 0.45, -len * 0.48), V(0, by + r * 0.45 - tail, -len * 0.55 - tail * 0.18), r * 0.14, r * 0.06, coat, 5);
-    extra?.(b, { by, to, nose, head, r, len, from });
-  });
-}
+// The bodies are the game's one animal library (animals.js); here only who wears which coat.
 
 // curved horn of tapering pieces through the given points
 function horn(b, pts, r, mat) {
   for (let i = 0; i < pts.length - 1; i++) limb(b, pts[i], pts[i + 1], r * (1 - i / pts.length), r * (1 - (i + 1) / pts.length) + 0.004, mat, 6);
 }
 
-// The anatomical bodies of the wildlife library (one continuous skin each), painted into a static part.
-// The vertex colours say which parts are body, points (face, legs, mane) and light; slots paints them.
-function hide(b, species, options, slots, { lod = 1, graze = 0, paintAt, x = 0, y = 0, z = 0, ry = 0, scale = 1 } = {}) {
-  const g = bodyGeometry(species, options, lod), p = g.attributes.position, n = g.attributes.normal, col = g.attributes.color, rig = g.attributes.rig, idx = g.index;
-  const spec = g.userData, cols = slots.map((c) => new THREE.Color(c)), mix = new THREE.Color();
-  const pivot = spec.neck, turn = graze * (spec.graze || 1.2);
-  const point = (i) => {
-    const q = V(p.getX(i), p.getY(i), p.getZ(i)), nn = V(n.getX(i), n.getY(i), n.getZ(i));
-    const w = turn ? turn * rig.getX(i) : 0;
-    if (w) {
-      const c = Math.cos(w), s = Math.sin(w), dy = q.y - pivot.y, dz = q.z - pivot.z;
-      q.y = pivot.y + dy * c - dz * s; q.z = pivot.z + dy * s + dz * c;
-      nn.set(nn.x, nn.y * c - nn.z * s, nn.y * s + nn.z * c);
-    }
-    return [q.multiplyScalar(scale), nn];
-  };
-  b.at(x, y, z, ry, () => {
-    const count = idx ? idx.count : p.count;
-    for (let t = 0; t < count; t += 3) {
-      const ids = [0, 1, 2].map((j) => (idx ? idx.getX(t + j) : t + j));
-      let r = 0, gr = 0, bl = 0, fixed = null;
-      for (const i of ids) {
-        if (col.getX(i) < 0 || col.getY(i) < 0 || col.getZ(i) < 0) fixed = i;
-        r += col.getX(i) / 3; gr += col.getY(i) / 3; bl += col.getZ(i) / 3;
-      }
-      const tri = ids.map(point);
-      if (fixed !== null) mix.setRGB(-col.getX(fixed), -col.getY(fixed), -col.getZ(fixed));
-      else mix.setRGB(r * cols[0].r + gr * cols[1].r + bl * cols[2].r, r * cols[0].g + gr * cols[1].g + bl * cols[2].g, r * cols[0].b + gr * cols[1].b + bl * cols[2].b);
-      let tone = `#${mix.getHexString()}`;
-      if (paintAt && fixed === null) tone = paintAt(V().add(tri[0][0]).add(tri[1][0]).add(tri[2][0]).divideScalar(3 * scale), r) || tone;
-      b.tri(tri[0][0], tri[1][0], tri[2][0], `fabric${tone}`, null, [tri[0][1], tri[1][1], tri[2][1]]);
-    }
-  });
-}
 // a few hundred metres off, a beast is its bulk, four legs and a head
 function farBeast(b, { coat, point = coat, len = 1.6, r = 0.36, leg = 0.6 }) {
   blob(b, 0, leg + r * 0.85, 0, r * 0.9, r, len / 2, `fabric${coat}`, { small: true });
@@ -436,69 +368,78 @@ function farBeast(b, { coat, point = coat, len = 1.6, r = 0.36, leg = 0.6 }) {
   for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(x * r * 0.55 - 0.05, 0, z * len * 0.32 - 0.05, x * r * 0.55 + 0.05, leg + 0.1, z * len * 0.32 + 0.05, `fabric${point}`, { top: false });
 }
 
-function sheep(b, rnd, { face = '#1d1917', wool = '#d6cebb', graze = false, horns = false, x = 0, z = 0, ry = 0 } = {}) {
-  hide(b, 'sheep', horns ? { horns: true } : {}, [wool, face, '#dad3c0'], { graze: graze ? 1 : 0, x, z, ry });
+// (flocks and herds are built a little lighter than a lone beast: detail 1)
+function sheep(b, rnd, { face = '#1d1917', wool = '#d6cebb', graze = false, horns = false, x = 0, z = 0, ry = 0, detail = 1 } = {}) {
+  figure(b, 'sheep', { options: horns ? { horns: true } : {}, coat: [wool, face, '#dad3c0'], pose: graze ? 'graze' : 'stand', x, z, ry, detail });
 }
 
 // Highland cow: shaggy ginger coat, a fringe over the eyes and long upswept horns
 function highlandCow(b, rnd, { graze = false, coat = '#b0601f', x = 0, z = 0, ry = 0 } = {}) {
-  hide(b, 'cow', { highland: true }, [coat, '#6a3414', '#c98d55'], { graze: graze ? 1 : 0, x, z, ry, scale: 0.92 });
+  figure(b, 'cow', { options: { highland: true }, coat: [coat, '#6a3414', '#c98d55'], pose: graze ? 'graze' : 'stand', x, z, ry, scale: 0.92, detail: 1 });
 }
 
 // dairy cow: black-and-white (Dutch), or grey-brown with horns and a bell (Swiss)
-function cow(b, rnd, { kind = 'holstein', graze = false, x = 0, z = 0, ry = 0 } = {}) {
-  const dutch = kind === 'holstein', k = rnd() * 40;
-  const patches = (q) => (q.y > 0.5 && fbm(q.x * 2.2 + k, q.z * 1.9 + q.y * 1.7) + 0.5 * fbm(q.z * 4.1 + k, q.y * 4.6) > 0.04 ? '#161413' : null);
-  hide(b, 'cow', dutch ? {} : { horns: true }, dutch ? ['#e4e0d6', '#2a2624', '#c39a90'] : ['#7d6450', '#3d2f26', '#c4b7a4'], { graze: graze ? 1 : 0, x, z, ry, paintAt: dutch ? patches : undefined });
+function cow(b, rnd, { kind = 'holstein', graze = false, x = 0, z = 0, ry = 0, detail = 1 } = {}) {
+  const dutch = kind === 'holstein';
+  const look = { options: dutch ? { coat: 'holstein' } : { horns: true }, coat: dutch ? 'holstein' : ['#7d6450', '#3d2f26', '#c4b7a4'], pose: graze ? 'graze' : 'stand' };
+  figure(b, 'cow', { ...look, x, z, ry, detail });
   if (!dutch) {
-    const at0 = graze ? V(0, 0.42, 1.12) : V(0, 0.86, 0.98);
+    // the bell on its leather collar, fitted round the neck wherever the head has taken it
+    const h = hug('cow', { ...look, detail });
+    const turn = graze ? 0.62 : 0, mid = V(0, 1.16, 0.84).sub(V(0, 1.12, 0.55)).applyAxisAngle(V(1, 0, 0), turn).add(V(0, 1.12, 0.55));
+    const collar = h.loop(mid, V(0, 0.42, 0.9).applyAxisAngle(V(1, 0, 0), turn), 18, 0.008, 0.7);
+    const low = collar.reduce((a, p) => (p.y < a.y ? p : a));
     b.at(x, 0, z, ry, () => {
-      b.lathe(at0.x, at0.y - 0.16, at0.z, [[0.11, 0], [0.09, 0.1], [0.045, 0.18], [0.01, 0.2]], 'metal#b98a2e', { seg: 9 });
-      if (!graze) b.beam(V(-0.14, 1.12, 0.86), V(0, at0.y, at0.z), 0.05, 'fabric#4a2a14').beam(V(0.14, 1.12, 0.86), V(0, at0.y, at0.z), 0.05, 'fabric#4a2a14');
+      strap(b, collar.slice(0, -1), 0.055, 'fabric#4a2a14', { closed: true });
+      b.lathe(low.x, low.y - 0.18, low.z, [[0.085, 0], [0.072, 0.09], [0.038, 0.15], [0.008, 0.17]], 'metal#b98a2e', { seg: 10 });
     });
   }
 }
 
 function goat(b, rnd, { coat = '#c9bfae', graze = false, x = 0, z = 0, ry = 0 } = {}) {
-  hide(b, 'goat', {}, [coat, '#3a2c20', '#d6c9b0'], { graze: graze ? 1 : 0, x, z, ry });
+  figure(b, 'goat', { coat: [coat, '#3a2c20', '#d6c9b0'], pose: graze ? 'graze' : 'stand', x, z, ry, detail: 1 });
 }
 
 // red deer stag with a full head of antlers
 function stag(b, rnd, { x = 0, z = 0, ry = 0, antlers = true, graze = false } = {}) {
-  hide(b, 'deer', antlers ? { antlers: true } : {}, ['#8b5833', '#3c281a', '#d9c9a6'], { graze: graze && !antlers ? 1 : 0, x, z, ry });
+  figure(b, 'deer', { options: antlers ? { antlers: true } : {}, coat: ['#8b5833', '#3c281a', '#d9c9a6'], pose: graze && !antlers ? 'graze' : 'stand', x, z, ry, detail: 1 });
 }
 
-// the long hair the lighter body leaves off: a full tail, and a mane lying on the neck
+// the statue's long hair: a full tail, and a mane lying on the neck
 function horseHair(b, mat, k = 1, y = 0) {
   const ring = (px, py, pz, rx, rz = rx) => ({ c: V(px * k, y + py * k, pz * k), rx: rx * k, rz: rz * k });
   skinned(b, [ring(0, 1.38, -0.9, 0.05), ring(0, 1.32, -1.06, 0.095, 0.09), ring(0, 1.08, -1.14, 0.12, 0.08), ring(0, 0.78, -1.12, 0.09, 0.05), ring(0, 0.56, -1.08, 0.025)], mat, 9);
   skinned(b, [ring(0.035, 1.5, 0.42, 0.02, 0.05), ring(0.045, 1.72, 0.66, 0.035, 0.09), ring(0.045, 1.92, 0.9, 0.03, 0.08), ring(0.02, 2.02, 1.04, 0.012, 0.03)], mat, 7);
 }
-function horse(b, rnd, { coat = '#6a3a1e', mane = '#1e140e', x = 0, z = 0, ry = 0, y = 0, graze = false } = {}) {
-  hide(b, 'horse', {}, [coat, mane, '#d8d0c0'], { graze: graze ? 1 : 0, x, y, z, ry, scale: 0.94 });
-  if (!graze) b.at(x, y, z, ry, () => horseHair(b, `fabric${mane}`, 0.94));
+// a carriage horse, `still` in the shafts
+function horse(b, rnd, { coat = '#6a3a1e', mane = '#1e140e', x = 0, z = 0, ry = 0, y = 0, graze = false, still = false } = {}) {
+  figure(b, 'horse', { coat: [coat, mane, '#d8d0c0'], pose: graze ? 'graze' : 'stand', x, y, z, ry, scale: 0.94, still });
+}
+
+// harness on a carriage horse standing at (x, z): collar, girth, breeching and the two traces
+function harness(b, x, z, inner) {
+  const h = hug('horse', { coat: ['#6a3a1e', '#1e140e', '#d8d0c0'], scale: 0.94 });
+  const leather = 'fabric#1c1410';
+  b.at(x, 0, z, 0, () => {
+    const collar = h.loop(V(0, 1.33, 0.56), V(0, 0.62, 0.79), 20, 0.012, 0.8);
+    strap(b, collar.slice(0, -1), 0.085, leather, { closed: true });
+    for (const at of [0.22, -0.55]) strap(b, h.ring(at, -2.5, 2.5, 18, 0.012), 0.06, leather);
+    for (const s of [-1, 1]) {
+      const side = [0.5, 0.2, -0.15, -0.5].map((q) => V(h.flank(q, 1.13, s) + s * 0.015, 1.13, q));
+      strap(b, side, 0.045, leather);
+      b.beam(side[side.length - 1], V(s * 0.3, 1.0, -1.5), 0.028, leather);
+    }
+    b.box(inner * 0.3 - 0.03, 1.2, 0.48, inner * 0.3 + 0.03, 1.26, 0.54, 'metal#c8a23a');
+  });
 }
 
 // mute swan sitting on the water (waterline at y = 0)
-function swan(b, { x = 0, z = 0, ry = 0 } = {}) {
-  b.at(x, 0, z, ry, () => {
-    const white = 'fabric#f4f2ec';
-    blob(b, 0, 0.1, 0, 0.21, 0.17, 0.42, white);
-    blob(b, 0, 0.2, -0.22, 0.17, 0.13, 0.27, white, { small: true });
-    for (const s of [-1, 1]) b.blade(V(s * 0.16, 0.2, 0.08), V(s * 0.1, 0.34, -0.52), V(s * 0.19, 0.1, -0.3), white);
-    const neck = [V(0, 0.16, 0.34), V(0, 0.34, 0.47), V(0, 0.55, 0.43), V(0, 0.68, 0.46)];
-    for (let i = 0; i < neck.length - 1; i++) limb(b, neck[i], neck[i + 1], 0.06 - i * 0.012, 0.048 - i * 0.012, white, 7);
-    blob(b, 0, 0.69, 0.5, 0.045, 0.045, 0.072, white, { small: true });
-    limb(b, V(0, 0.685, 0.55), V(0, 0.66, 0.66), 0.026, 0.008, 'paint#e0651c', 5);
-    blob(b, 0, 0.7, 0.55, 0.02, 0.02, 0.02, 'paint#111111', { small: true });
-  });
+function swan(b, { x = 0, z = 0, ry = 0, detail = 1 } = {}) {
+  figure(b, 'swan', { x, z, ry, detail });
 }
+// mallards: the green-headed drake and his mottled brown duck
 function duck(b, { x = 0, z = 0, ry = 0, drake = true } = {}) {
-  b.at(x, 0, z, ry, () => {
-    blob(b, 0, 0.05, 0, 0.1, 0.085, 0.2, drake ? 'fabric#9a948a' : 'fabric#7a5c3c', { small: true });
-    blob(b, 0, 0.17, 0.15, 0.055, 0.06, 0.07, drake ? 'fabric#1f5a3a' : 'fabric#6a4c30', { small: true });
-    limb(b, V(0, 0.16, 0.2), V(0, 0.15, 0.27), 0.022, 0.01, 'paint#e0a020', 4);
-  });
+  figure(b, 'duck', { options: drake ? { drake: true, pale: true } : {}, coat: drake ? 'duckdrake' : 'duckhen', pose: 'swim', x, z, ry, detail: 1 });
 }
 
 /* ================================ plants ================================ */
@@ -836,8 +777,11 @@ function channel(f, s0, s1, d0, d1, y, material) {
 // make parts from a table { name: builder | [builder, farBuilder] | {fn, detail, shadow} }
 async function makeParts(kit, parts, table) {
   for (const [name, def] of Object.entries(table)) {
-    if (typeof def === 'function') parts[name] = kit.make(def);
-    else if (Array.isArray(def)) parts[name] = kit.makeLod(def[0], def[1]);
+    if (typeof def === 'function') {
+      // a part that holds animals gets light ones for the far chunks
+      const [geometry, material] = kit.make(def);
+      parts[name] = adopt({ geometry, material });
+    } else if (Array.isArray(def)) parts[name] = kit.makeLod(def[0], def[1]);
     else {
       const [geometry, material] = kit.make(def.fn);
       parts[name] = { geometry, material, detail: def.detail, castShadow: def.shadow };
@@ -1121,8 +1065,7 @@ function fountain(b) {
 // a trooper of the Household Cavalry on a black horse
 // a trooper of the Household Cavalry on a black horse, facing +z
 function horseGuard(b, rnd, { coat = '#a3121c', plume = '#f4f2ec' } = {}) {
-  b.mesh(bodyGeometry('horse', {}, 1), 'fabric#1b1614'); // one anatomical skin
-  horseHair(b, 'fabric#0e0b0a');
+  figure(b, 'horse', { coat: ['#1d1816', '#0f0c0b', '#4a4440'], still: true });
   const silver = { l: 'metal', c: '#d9dde2', rough: 0.22, metal: 0.95 }, black = { l: 'paint', c: '#0f0e0e', rough: 0.25 };
   const ring = (x, y, z, rx, rz = rx) => ({ c: V(x, y, z), rx, rz });
   // sheepskin and shabraque over the saddle
@@ -1562,13 +1505,10 @@ function tubeEntrance(b, sign) {
   for (const x of [-1.75, 1.75]) blob(b, x, 3.05, 2.2, 0.16, 0.16, 0.16, { l: 'glass', c: '#fff2d0', glow: 2.5 }, { small: true });
 }
 function pigeons(b, rnd, n = 24, r = 3.5) {
+  // a flock about its business: most pecking, a few walking or looking up
   for (let i = 0; i < n; i++) {
-    const x = (rnd() - 0.5) * r * 2, z = (rnd() - 0.5) * r * 2, a = rnd() * TAU;
-    b.at(x, 0, z, a, () => {
-      blob(b, 0, 0.12, 0, 0.07, 0.07, 0.13, rnd() < 0.7 ? 'fabric#6f757f' : 'fabric#8a8078', { small: true });
-      blob(b, 0, 0.22, 0.09, 0.04, 0.045, 0.045, 'fabric#4a5560', { small: true });
-      b.blade(V(-0.03, 0.14, -0.1), V(0.03, 0.14, -0.1), V(0, 0.1, -0.24), 'fabric#4f555e');
-    });
+    const x = (rnd() - 0.5) * r * 2, z = (rnd() - 0.5) * r * 2, a = rnd() * TAU, k = rnd(), tone = rnd();
+    figure(b, 'pigeon', { coat: tone < 0.62 ? 'pigeon' : tone < 0.86 ? 'pigeondark' : 'pigeonpied', pose: k < 0.55 ? 'graze' : k < 0.75 ? 'walk' : 'stand', x, z, ry: a, scale: 1.05, detail: i % 5 ? 3 : 2 });
   }
 }
 // bronze statue of a statesman on a stone plinth (an invented figure)
@@ -1607,6 +1547,7 @@ const ldnHeight = (s) => 5 + 2.6 * smooth(LDN_BRIDGE_A - 60, LDN_BRIDGE_A + 90, 
   + 3.6 * smooth(LDN_TOWER - 190, LDN_TOWER - 30, s) * (1 - smooth(LDN_TOWER + 110, LDN_TOWER + 290, s));
 
 async function londonInit(assets, kit) {
+  await prewarm(kit, [['horse', {}, 0], ['horse', {}, 3], ['pigeon', {}, 2], ['pigeon', {}, 3]]);
   const R = kit.rng(101), fx = effects(kit);
   const serif = kit.fonts.serif;
   const board = (lines, w, h, bg, fg = '#f4ead0', o = {}) => kit.sign({ w, h, lines, bg, fg, border: o.border ?? fg, lit: o.lit ?? 0.3, wear: 0.6, font: o.font });
@@ -1716,7 +1657,7 @@ async function londonInit(assets, kit) {
     enl_sentry: (b) => sentryBox(b),
     enl_bollard: (b) => { b.lathe(0, -0.1, 0, [[0.13, 0], [0.11, 0.2], [0.09, 0.85], [0.12, 0.95], [0.08, 1.05], [0.01, 1.1]], `metal${LDN.iron}`, { seg: 8 }); },
     enl_statue: (b) => statue(b, kit.rng(24)),
-    enl_pigeons: { fn: (b) => pigeons(b, kit.rng(25), 40, 4), detail: true },
+    enl_pigeons: { fn: (b) => pigeons(b, kit.rng(25), 30, 4), detail: true },
     enl_launch: (b) => launch(b),
     enl_tube: (b) => tubeEntrance(b, tubeSign),
     enl_sturgeon: (b) => sturgeonLamp(b),
@@ -2474,17 +2415,8 @@ function seals(b, rnd) {
   for (let i = 0; i < 7; i++) {
     const s = 1.4 + rnd() * 1.6, x = (rnd() - 0.5) * 7, z = (rnd() - 0.5) * 4;
     blob(b, x, -0.1, z, s, 0.55, s * 0.75, 'rock#4f4c42', { small: true, rot: { ry: rnd() * 3 } });
-    if (i < 5) b.at(x, 0.42, z, rnd() * TAU, () => {
-      const fur = rnd() < 0.5 ? 'fabric#8d8a84' : 'fabric#6a645c';
-      blob(b, 0, 0.18, 0, 0.27, 0.24, 0.62, fur);
-      blob(b, 0, 0.34, 0.55, 0.16, 0.16, 0.19, fur);
-      blob(b, 0, 0.32, 0.72, 0.08, 0.07, 0.08, 'fabric#56524c', { small: true });
-      for (const k of [-1, 1]) {
-        blob(b, k * 0.07, 0.4, 0.68, 0.02, 0.02, 0.02, 'paint#0c0a08', { small: true });
-        b.blade(V(k * 0.2, 0.12, 0.2), V(k * 0.45, 0.02, 0.05), V(k * 0.18, 0.08, -0.05), fur);
-        b.blade(V(0, 0.14, -0.55), V(k * 0.22, 0.2, -0.86), V(k * 0.02, 0.16, -0.78), fur);
-      }
-    });
+    // hauled out on top of the rock
+    if (i < 5) figure(b, 'seal', { coat: rnd() < 0.5 ? 'sealgrey' : 'sealbrown', x, y: 0.43, z, ry: rnd() * TAU, scale: 0.72 + rnd() * 0.2, detail: 2 });
   }
 }
 
@@ -2639,6 +2571,9 @@ const moorLand = (s, a, ry, level, side) => {
 };
 
 async function highlandInit(assets, kit) {
+  await prewarm(kit, [['sheep', {}, 2], ['sheep', { horns: true }, 2], ['sheep', {}, 1], ['sheep', { horns: true }, 1], ['cow', { highland: true }, 1], ['deer', { antlers: true }, 1], ['deer', {}, 1],
+    ['sheep', {}, 3], ['sheep', { horns: true }, 3], ['cow', { highland: true }, 3], ['deer', { antlers: true }, 3], ['deer', {}, 3], ['dog', { collie: true }],
+    ['duck', { drake: true, pale: true, swim: true }, 1], ['duck', { swim: true }, 1], ['seal', {}, 2], ['seal', {}, 3]]);
   const fx = effects(kit), serif = kit.fonts.serif;
   const inn = kit.sign({ w: 3.4, h: 0.55, bg: '#16201c', fg: '#e8cf86', border: '#e8cf86', lines: [{ t: 'LOCH INN', size: 0.34, font: serif }], lit: 0.4, wear: 0.4 });
   const tea = kit.sign({ w: 3.4, h: 0.55, bg: '#f2efe6', fg: '#1c3a5a', border: '#1c3a5a', lines: [{ t: 'TEA ROOM', size: 0.34, font: serif }], lit: 0.3, wear: 0.5 });
@@ -2667,8 +2602,8 @@ async function highlandInit(assets, kit) {
     }, detail: true, shadow: false },
     enh_wall: (b) => stoneWall(b, 8, kit.rng(32), { h: 0.85 }),
     enh_fence: (b) => fence(b, 8, { mat: 'wood#7a6a54', gap: 2, rails: [0.4, 0.75, 1.0] }),
-    enh_sheep: [(b) => sheep(b, kit.rng(33), {}), (b) => farSheep(b, {})],
-    enh_sheepg: [(b) => sheep(b, kit.rng(34), { graze: true, horns: true }), (b) => farSheep(b, { graze: true })],
+    enh_sheep: [(b) => sheep(b, kit.rng(33), { detail: 2 }), (b) => farSheep(b, {})],
+    enh_sheepg: [(b) => sheep(b, kit.rng(34), { graze: true, horns: true, detail: 2 }), (b) => farSheep(b, { graze: true })],
     enh_cottage: (b) => hcottage(b, kit.rng(35), {}),
     enh_cottage2: (b) => hcottage(b, kit.rng(36), { w: 8, door: '#1f3f66', dormers: false }),
     enh_house2: (b) => hcottage(b, kit.rng(37), { w: 10, floors: 2, door: '#2a5a3a', dormers: false }),
@@ -2833,7 +2768,7 @@ async function highlandInit(assets, kit) {
       f.build((b) => {
         person(b, { coat: '#4a5a34', legs: '#3a342a', hat: 'cap', hatColour: '#5a5040' });
         b.beam(V(0.34, 0, 0.1), V(0.28, 1.45, 0.06), 0.035, 'wood#6a4a2a');
-        beast(b, { len: 0.75, r: 0.16, leg: 0.34, coat: 'fabric#17151a', belly: 'fabric#eee8de', neck: 0.2, head: 0.09, snout: 0.14, muzzle: 'fabric#eee8de', ears: 0.08, tail: 0.3, x: -0.9, z: 0.2 });
+        figure(b, 'dog', { options: { collie: true }, coat: 'collie', x: -0.9, z: 0.2, scale: 0.84 });
       }, s - 6, f.half + 8.5, { face: 'road', y: f.groundY(s - 6, f.half + 8.5) });
       f.reserve(s - 12, s + 12, d - 11, d + 11);
     },
@@ -3380,14 +3315,7 @@ function storkNest(b, rnd) {
   b.cyl(0, -0.3, 0, 0.16, 0.11, 7.3, 'wood#6a5440', { seg: 8 });
   b.lathe(0, 6.9, 0, [[0.3, 0], [1.0, 0.15], [1.05, 0.45], [0.7, 0.5]], 'thatch#6e5a3a', { seg: 12 });
   for (let i = 0; i < 90; i++) { const a = rnd() * TAU, p = V(Math.cos(a) * 0.95, 7.05 + rnd() * 0.35, Math.sin(a) * 0.95); b.blade(p, p.clone().add(V(0.02, 0.02, 0)), p.clone().add(V((rnd() - 0.5) * 0.7, (rnd() - 0.4) * 0.3, (rnd() - 0.5) * 0.7)), 'wood#5a4428'); }
-  for (const [x, z, ry] of [[-0.3, 0.1, 0.6], [0.4, -0.2, -2]]) b.at(x, 7.4, z, ry, () => {
-    for (const k of [-0.07, 0.07]) b.beam(V(k, 0, 0), V(k, 0.5, 0), 0.03, 'paint#d8481c');
-    blob(b, 0, 0.66, 0, 0.17, 0.18, 0.34, 'fabric#f2f0ea', { small: true });
-    blob(b, 0, 0.66, -0.22, 0.14, 0.13, 0.24, 'fabric#17171a', { small: true });
-    limb(b, V(0, 0.72, 0.22), V(0, 1.14, 0.28), 0.06, 0.035, 'fabric#f2f0ea', 6);
-    blob(b, 0, 1.18, 0.3, 0.06, 0.06, 0.08, 'fabric#f2f0ea', { small: true });
-    limb(b, V(0, 1.18, 0.36), V(0, 1.08, 0.66), 0.028, 0.006, 'paint#d8481c', 5);
-  });
+  for (const [x, z, ry] of [[-0.3, 0.1, 0.6], [0.4, -0.2, -2]]) figure(b, 'stork', { x, y: 7.36, z, ry, detail: 1 });
 }
 
 // a traditional flat-bottomed sailing barge with tan sails, along x
@@ -3432,6 +3360,7 @@ function dutchBike(b, paint) {
 }
 
 async function tulipInit(assets, kit) {
+  await prewarm(kit, [['cow', { coat: 'holstein' }, 2], ['sheep', {}, 2], ['swan', {}, 1], ['stork', {}, 1], ['stork', {}, 3]]);
   const fx = effects(kit), serif = kit.fonts.serif;
   const board = (lines, w, h, bg, fg, o = {}) => kit.sign({ w, h, lines, bg, fg, border: o.border ?? fg, lit: o.lit ?? 0.25, wear: 0.4 });
   const sale = board([{ t: 'TULPEN TE KOOP', size: 0.24, font: serif }], 2.4, 0.38, '#f4f0e2', '#1f4a34');
@@ -3450,8 +3379,8 @@ async function tulipInit(assets, kit) {
     eut_house2: (b) => dutchHouse(b, kit.rng(55), { shape: 'neck', brick: '#9a5a40', floors: 3, w: 5 }),
     eut_house3: (b) => dutchHouse(b, kit.rng(56), { shape: 'point', brick: '#b08460', door: '#24406a', w: 5.8 }),
     eut_house4: (b) => dutchHouse(b, kit.rng(57), { shape: 'bell', brick: '#7a3a30', sign: cafe, w: 6.2 }),
-    eut_cow: [(b) => cow(b, kit.rng(58), { graze: true }), (b) => farBeast(b, { coat: '#d8d4ca', point: '#1c1a18' })],
-    eut_cow2: [(b) => cow(b, kit.rng(59), {}), (b) => farBeast(b, { coat: '#34302c', point: '#1c1a18' })],
+    eut_cow: [(b) => cow(b, kit.rng(58), { graze: true, detail: 2 }), (b) => farBeast(b, { coat: '#d8d4ca', point: '#1c1a18' })],
+    eut_cow2: [(b) => cow(b, kit.rng(59), { detail: 2 }), (b) => farBeast(b, { coat: '#34302c', point: '#1c1a18' })],
   });
   await makeParts(kit, parts, {
     eut_willow: [(b) => pollard(b, kit.rng(60)), (b) => { b.cyl(0, 0, 0, 0.26, 0.22, 1.9, 'bark#7a6a50', { seg: 5 }); leafCloud(b, kit.rng(60), 0, 3, 0, 1.2, 1, 1.2, 24, ['leaf#8aa84a', 'leaf#a9c06a'], 0.55); }],
@@ -3469,7 +3398,7 @@ async function tulipInit(assets, kit) {
     eut_sails: (b) => millSails(b),
     eut_farm: (b) => stolp(b, kit.rng(63)),
     eut_rowboat: (b) => rowboat(b, { hull: 'paint#1f4a34' }),
-    eut_sheep: [(b) => sheep(b, kit.rng(64), { face: '#d8d0c0', wool: '#e4ded0', graze: true }), (b) => farSheep(b, { face: '#d8d0c0', graze: true })],
+    eut_sheep: [(b) => sheep(b, kit.rng(64), { face: '#d8d0c0', wool: '#e4ded0', graze: true, detail: 2 }), (b) => farSheep(b, { face: '#d8d0c0', graze: true })],
   });
 
   const populate = (f) => {
@@ -3989,6 +3918,7 @@ const noTop = (side) => (s, a, ry, level) => {
 };
 
 async function norwayInit(assets, kit) {
+  await prewarm(kit, [['goat', {}, 1], ['goat', {}, 3], ['sheep', {}, 2]]);
   const fx = effects(kit), serif = kit.fonts.serif;
   const board = (lines, w, h, bg, fg, o = {}) => kit.sign({ w, h, lines, bg, fg, border: o.border ?? fg, lit: o.lit ?? 0.2, wear: 0.4 });
   const fruit = board([{ t: 'MORELLER · BRINGEBÆR', size: 0.17, font: serif }, { t: '40 kr', size: 0.2 }], 1.8, 0.62, '#f4f0e2', '#7a1420');
@@ -4023,7 +3953,7 @@ async function norwayInit(assets, kit) {
     eno_stabbur: (b) => stabbur(b, kit.rng(79)),
     eno_goat: (b) => goat(b, kit.rng(80), {}),
     eno_goat2: (b) => goat(b, kit.rng(81), { coat: '#6a5a4a', graze: true }),
-    eno_sheep: [(b) => sheep(b, kit.rng(82), { face: '#d8d0c0', wool: '#e0dacb', graze: true }), (b) => farSheep(b, { face: '#d8d0c0', graze: true })],
+    eno_sheep: [(b) => sheep(b, kit.rng(82), { face: '#d8d0c0', wool: '#e0dacb', graze: true, detail: 2 }), (b) => farSheep(b, { face: '#d8d0c0', graze: true })],
     eno_boat: (b) => rowboat(b, { hull: 'wood#6a4428', len: 4.6, beam: 1.4 }),
     eno_fence: (b) => fence(b, 8, { mat: 'wood#8a7a64', gap: 1.3, rails: [0.35, 0.65, 0.95] }),
     eno_pole: (b) => { b.cyl(0, -0.3, 0, 0.06, 0.04, 3.1, 'wood#7a5636', { seg: 6 }); b.cyl(0, 2.3, 0, 0.055, 0.055, 0.35, { l: 'paint', c: '#e8641c', glow: 0.4 }, { seg: 6 }); },
@@ -4531,6 +4461,7 @@ const almDown = (s, a, ry, level, side) => ry - 0.35 - smooth(9, 130, a) * 60 + 
 const almUp = (s, a, ry, level, side) => ry - 0.35 + smooth(9, 60, a) * 8 * (0.6 + fbm(s / 60, a / 40)) + smooth(70, 300, a) * 110 * ridged(s / 210 + 2, a / 180) + 1.6 * fbm(s / 22, a / 19) * smooth(8, 20, a);
 
 async function swissInit(assets, kit) {
+  await prewarm(kit, [['cow', { horns: true }, 2], ['cow', { horns: true }, 1], ['goat', {}, 1], ['goat', {}, 3]]);
   const fx = effects(kit), serif = kit.fonts.serif;
   const board = (lines, w, h, bg, fg, o = {}) => kit.sign({ w, h, lines, bg, fg, border: o.border ?? fg, lit: o.lit ?? 0.2, wear: 0.35 });
   const way = board([{ t: 'Trümmelbachfälle  40 min', size: 0.24 }, { t: 'Stechelberg  1 h 10', size: 0.24 }], 1.3, 0.55, '#f6c400', '#141414', { border: '#f6c400' });
@@ -4545,7 +4476,7 @@ async function swissInit(assets, kit) {
   await makeParts(kit, parts, table);
   await makeParts(kit, parts, {
     ech_stadel: (b) => stadel(b, kit.rng(94)),
-    ech_cow: [(b) => cow(b, kit.rng(95), { kind: 'swiss', graze: true }), (b) => farBeast(b, { coat: '#7d6450', point: '#4a3a2e' })],
+    ech_cow: [(b) => cow(b, kit.rng(95), { kind: 'swiss', graze: true, detail: 2 }), (b) => farBeast(b, { coat: '#7d6450', point: '#4a3a2e' })],
     ech_cow2: [(b) => cow(b, kit.rng(96), { kind: 'swiss' }), (b) => farBeast(b, { coat: '#7d6450', point: '#4a3a2e' })],
     ech_cowflowers: [(b) => { cow(b, kit.rng(97), { kind: 'swiss' }); b.at(0, -0.17, 0.12, 0, () => crown(b, kit.rng(98))); }, (b) => farBeast(b, { coat: '#7d6450', point: '#4a3a2e' })],
     ech_goat: (b) => goat(b, kit.rng(99), {}),
@@ -5238,6 +5169,7 @@ const overRiver = (s, a, ry, level) => {
 };
 
 async function pragueInit(assets, kit) {
+  await prewarm(kit, [['swan', {}, 2], ['horse', {}, 0], ['horse', {}, 2]]);
   const fx = effects(kit), serif = kit.fonts.serif;
   const board = (lines, w, h, bg, fg, o = {}) => kit.sign({ w, h, lines, bg, fg, border: o.border ?? fg, lit: o.lit ?? 0.3, wear: 0.35 });
   const shop = (t, bg, fg) => board([{ t, size: 0.34, font: serif }], 4.6, 0.55, bg, fg);
@@ -5288,7 +5220,7 @@ async function pragueInit(assets, kit) {
     ecz_tram: (b) => pragueTram(b),
     ecz_saint: (b) => saint(b, kit.rng(122)),
     ecz_bal: (b) => { b.box(-0.13, 0, -0.13, 0.13, 0.9, 0.13, 'stone#b0a48a'); b.box(-0.22, 0.9, -1.55, 0.22, 1.1, 1.55, 'stone#c0b498'); for (const z of [-1.1, -0.55, 0.55, 1.1]) b.cyl(0, 0, z, 0.09, 0.07, 0.9, 'stone#b0a48a', { seg: 7 }); },
-    ecz_swan: (b) => swan(b, {}),
+    ecz_swan: (b) => swan(b, { detail: 2 }),
     ecz_quay: (b) => b.box(-0.7, -5.5, -2.1, 0.7, 0, 2.1, 'stone#8a806c'),
     ecz_flank: (b) => b.box(-0.6, -1.5, -3.2, 0.6, 0, 3.2, 'stone#8a7e66'),
     ecz_pier: (b) => { b.box(-7.6, -10, -2.2, 7.6, 0, 2.2, 'stone#8a7e66'); for (const k of [-1, 1]) extrude(b, [[k * 7.4, -10], [k * 10.4, -10], [k * 7.4, -4]], -1.8, 1.8, 'stone#6e624c'); },
@@ -5413,13 +5345,15 @@ async function pragueInit(assets, kit) {
       // the carriage that waits on the square
       const s = f.at, d = f.half + 4.4;
       f.build((b) => {
-        horse(b, f.rnd, { x: -0.55, z: 1.7 }); horse(b, f.rnd, { x: 0.55, z: 1.7 });
+        for (const x of [-0.55, 0.55]) { horse(b, f.rnd, { x, z: 1.7, still: true }); harness(b, x, 1.7, -x); }
         b.box(-0.85, 0.7, -2.3, 0.85, 1.25, 0.2, 'paint#1c1c22', { bottom: true });
         b.box(-0.8, 1.25, -2.3, 0.8, 1.9, -1.9, 'paint#7a1a22');
         for (const x of [-0.95, 0.95]) for (const [z, r] of [[-1.7, 0.62], [0.0, 0.45]]) { b.mesh(new THREE.TorusGeometry(r, 0.05, 6, 18).rotateY(PI / 2).translate(x, r, z), 'paint#c8a23a'); for (let k = 0; k < 4; k++) { const a = (k / 4) * PI; b.beam(V(x, r - Math.sin(a) * r, z - Math.cos(a) * r), V(x, r + Math.sin(a) * r, z + Math.cos(a) * r), 0.035, 'paint#c8a23a'); } }
         person(b, { y: 1.0, z: -0.15, pose: 'sit', coat: '#22222a', hat: 'brim', hatColour: '#111114' });
         for (const x of [-0.4, 0.4]) person(b, { x, y: 0.85, z: -1.4, pose: 'sit', coat: at(f.rnd, coats) });
-        for (const x of [-0.5, 0.5]) b.beam(V(x, 1.0, 0.2), V(x, 0.95, 1.6), 0.05, 'wood#2a1a10');
+        // the pole between the pair, and the reins back to the coachman's hands
+        b.beam(V(0, 0.9, 0.2), V(0, 1.02, 2.3), 0.07, 'wood#2a1a10').beam(V(-0.55, 1.02, 2.3), V(0.55, 1.02, 2.3), 0.05, 'wood#2a1a10');
+        for (const x of [-0.55, 0.55]) b.beam(V(x * 0.3, 1.72, 0.05), V(x, 1.5, 2.45), 0.014, 'fabric#241812').beam(V(x, 1.5, 2.45), V(x, 1.42, 3.0), 0.014, 'fabric#241812');
       }, s, d, { rot: f.heading(s), y: road(f, s) - 0.16 });
       f.reserve(s - 4, s + 5, f.half + 2, f.half + 7);
     },

@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { createBloom, createFinish, sharpness } from './post.js';
 import { roadX, roadY, biomeAt } from './road.js';
 import { region } from './regions.js';
 import { Backdrop } from './backdrop.js';
@@ -51,6 +49,12 @@ scene.fog = new THREE.Fog(sky.fog.clone(), 260, 1400);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 6000);
 
 const skyMesh = makeSky();
+// The sky is drawn after everything solid, and only where nothing else is: its shader is long and land
+// and buildings cover most of the screen. (It is pushed to the far plane for that. A camera that does not
+// reach that far, the car's mirror probe, leaves it out as before.)
+skyMesh.renderOrder = 1000;
+skyMesh.material.vertexShader = skyMesh.material.vertexShader
+  .replace('vec4(position,1.); }', 'vec4(position,1.); if (gl_Position.z <= gl_Position.w) gl_Position.z = gl_Position.w; }');
 const ocean = makeOcean();
 scene.add(skyMesh, ocean.mesh);
 const waterSun = new THREE.Color();
@@ -100,6 +104,17 @@ const effects = new Effects(scene);
 const onRoad = [{ group: hero.group, v: 0, lane: 0, ...ride.fx }];
 
 const host = createHost({ scene, world, backdrop, weather, ocean, traffic, assets });
+// new materials of a stretch or a set piece compile off the frame, before it is first drawn (the result
+// is waited for only so long: a late program then compiles as it always did)
+const compileAhead = (object) => {
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(composer.readBuffer); // the same output as the real scene pass
+  const done = renderer.compileAsync(object, camera, scene);
+  renderer.setRenderTarget(was);
+  return Promise.race([done, new Promise((resolve) => setTimeout(resolve, 600))]).catch((e) => console.warn('compile', e));
+};
+world.compile = compileAhead;
+host.compile = compileAhead;
 
 // street furniture of the four first regions, and the people everywhere; the drive goes on without either
 let props = null, people = null;
@@ -133,40 +148,9 @@ function peopleFor(route) {
 const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.4, 1.6);
+const bloom = createBloom(0.5, 0.4, 1.6);
 composer.addPass(bloom);
-composer.addPass(new OutputPass());
-const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uDrops: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uDrops; varying vec2 vUv;
-    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-    void main(){
-      vec2 uv = vUv;
-      float glint = 0.;
-      if (uDrops > .01) {
-        // raindrops on the lens, each bending the view behind it
-        for (int i = 0; i < 2; i++) {
-          vec2 grid = i == 0 ? vec2(17., 10.) : vec2(31., 18.);
-          vec2 g = vUv * grid + float(i) * 7.3, id = floor(g);
-          float life = fract(uTime * .22 + h(id + 2.) * 7.);
-          vec2 d = fract(g) - .5 - (vec2(h(id + 1.3), h(id + 4.1)) - .5) * .5;
-          float m = smoothstep(.24, .12, length(d * vec2(1., 1.15))) * step(h(id), uDrops * .22) * (1. - life);
-          uv -= d * m * .09;
-          glint += m * smoothstep(.02, .2, d.y) * .12;
-        }
-      }
-      vec2 q = uv - .5;
-      float k = dot(q,q) * .0025;
-      vec3 c = vec3(texture2D(tDiffuse, uv - q*k).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv + q*k).b) + glint;
-      float l = dot(c, vec3(.2126,.7152,.0722));
-      c = mix(vec3(l), c, .94);
-      c = mix(c, c*c*(3.-2.*c), .22);
-      c *= 1. - smoothstep(.2, .75, dot(q,q)*1.6) * .5;
-      c += (fract(sin(dot(vUv*vec2(1231.,871.)+uTime, vec2(12.9,78.2)))*43758.5)-.5) * .022;
-      gl_FragColor = vec4(c, 1.);
-    }`,
-});
+const grade = createFinish(bloom); // tone mapping, sharpening, raindrops and the film look
 composer.addPass(grade);
 
 // reflections on paint and wet road come from the current sky, one cube face a frame
@@ -189,6 +173,7 @@ onQuality((q) => {
   traffic.density = q.traffic;
   lighting.setQuality(q.level >= 3 ? 2 : q.level >= 1 ? 1 : 0);
   if (people) { people.share = q.people; people.reach = q.lodDistance; }
+  grade.uniforms.uSharp.value = sharpness(q.upscale);
 });
 function resize() {
   perf.resize(innerWidth, innerHeight);
@@ -284,6 +269,17 @@ function setting(id, value) {
 /* ---------- the drive ---------- */
 let lane = 0, keep = 1, braking = false;
 
+// The shadow box moves in whole texels of its map: moved freely, every shadow edge would crawl as the
+// car drives.
+const across = new THREE.Vector3(), over = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+function steadyShadow(toSun, centre) {
+  const box = sunLight.shadow.camera, texel = (box.right - box.left) / sunLight.shadow.mapSize.x;
+  across.crossVectors(UP, toSun).normalize();
+  over.crossVectors(toSun, across);
+  const x = centre.dot(across), y = centre.dot(over);
+  centre.addScaledVector(across, Math.round(x / texel) * texel - x).addScaledVector(over, Math.round(y / texel) * texel - y);
+}
+
 function placeOnRoad(obj, at, side, from) {
   const dx = (roadX(at + 3) - roadX(at - 3)) / 6, dy = (roadY(at + 3) - roadY(at - 3)) / 6;
   obj.position.set(roadX(at) + side, roadY(at), -(at - from));
@@ -340,7 +336,8 @@ const journey = createJourney({
     world.update(s, origin, 1);
     props?.update(s, origin);
     host.update({ s, origin, dt: 0, t, camera, night: sky.night, wet: weather.state.wet, weather: weather.state });
-    return world.full(s);
+    // the stretches first, then the set pieces of the whole route, one a frame
+    return world.full(s) && host.prepare(s);
   },
   warm: async () => {
     lighting.prepare();
@@ -349,6 +346,9 @@ const journey = createJourney({
     // start screen is still there, without holding it back.
     const large = Promise.all([crowdReady, primeScans(renderer)]).catch((e) => console.warn('atlases', e));
     if (document.body.classList.contains('started')) await Promise.race([large, new Promise((done) => setTimeout(done, 2500))]);
+    // the car's mirror probe, all six faces, before the compile: its paint then already has the programs
+    // that reflect the probe, instead of building them a few seconds into the drive
+    for (let face = 0; face < 7; face++) ride.car?.reflect(renderer, scene, quality.level >= 2, 1);
     return warmUp(renderer, scene, camera);
   },
   vehicle: () => ride.entry,
@@ -522,8 +522,8 @@ function showFps(now) {
   fpsSince = now;
 }
 function frame(now) {
-  perf.frame(now);
-  showFps(now);
+  if (!perf.frame(now)) return; // a fast screen: every other refresh, for a steady sixty
+  showFps(now); // counts the frames that are drawn
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   t += dt;
@@ -553,7 +553,7 @@ function frame(now) {
   state.v = speed;
   s += state.v * dt;
   if (s - origin > 1500) origin += 1500; // the camera is placed from s and origin every frame
-  world.update(s, origin);
+  world.update(s, origin, 1, true); // new stretches are built over several frames
   host.update({ s, origin, dt, t, camera, night: sky.night, wet: wx.wet, v: state.v, weather: wx });
   props?.update(s, origin);
 
@@ -584,7 +584,9 @@ function frame(now) {
   sunLight.target.position.set(roadX(s + 30), roadY(s + 30), -(s + 30 - origin));
   sunLight.position.copy(sky.sunDir);
   sunLight.position.y = Math.max(sunLight.position.y, 0.24);
-  sunLight.position.normalize().multiplyScalar(180).add(sunLight.target.position);
+  sunLight.position.normalize();
+  steadyShadow(sunLight.position, sunLight.target.position);
+  sunLight.position.multiplyScalar(180).add(sunLight.target.position);
   hemi.color.copy(sky.fog).lerp(white, 0.4);
   hemi.groundColor.set('#4a3d30');
   // walls across a city street bounce light into its shadows; a clouded night still needs to be readable

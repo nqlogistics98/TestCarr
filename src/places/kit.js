@@ -477,6 +477,41 @@ export class Builder {
       this.tri(P(-w / 2, y, -d / 2), P(-w / 2, y, d / 2), P(-w / 2, yt, 0), wall);
     }
     if (ridge) this.beam(P(-hw, yt + 0.06, 0), P(hw, yt + 0.06, 0), 0.22, mat);
+    const layer = spec(mat).l;
+    if (w >= 3 && d >= 2.5 && over >= 0.15 && layer !== 'thatch' && this.high(x, ye, z)) {
+      // barge boards close the slot between the two skins of the roof, seen from either end
+      for (const sx of [1, -1]) {
+        const at = (dz, py) => P(sx * (hw + 0.015), py, dz);
+        for (const [z0, y0, z1, y1] of [[hd, ye, 0, yt], [0, yt, -hd, ye]]) {
+          const q = [at(z0, y0 - 0.15), at(z1, y1 - 0.15), at(z1, y1 + 0.015), at(z0, y0 + 0.015)];
+          if (sx > 0) this.quad(...q, under); else this.quad(q[1], q[0], q[3], q[2], under);
+        }
+      }
+      for (const sg of [1, -1]) {
+        const a = P(-hw * sg, ye, hd * sg), b = P(hw * sg, ye, hd * sg);
+        if (layer === 'tile') this.tileEnds(a, b, V(0, 0, sg), mat); // barrel tiles end in their round mouths
+        this.eave(a, b);
+      }
+    }
+    return this;
+  }
+
+  // where a roof drips: src/facades-street.js hangs gutters there, in countries that have them
+  eave(a, b) { (this.eaves || (this.eaves = [])).push([a.clone().applyMatrix4(this.matrix), b.clone().applyMatrix4(this.matrix)]); }
+
+  // is this point of the current frame up at roof height, not on a stall or a kennel?
+  high(x, y, z) { return V(x, y, z).applyMatrix4(this.matrix).y > 2.4; }
+
+  // the round ends of barrel tiles along an eave, from left to right as seen from outside
+  tileEnds(a, b, out, mat) {
+    const len = a.distanceTo(b), n = Math.min(60, Math.round(len / 0.3));
+    if (n < 2) return this;
+    const dir = V().subVectors(b, a).divideScalar(len);
+    for (let i = 0; i < n; i++) {
+      const c = a.clone().lerp(b, (i + 0.5) / n).addScaledVector(out, 0.035);
+      const at = (s, y) => c.clone().addScaledVector(dir, s).setY(c.y + y);
+      this.quad(at(-0.055, -0.075), at(0.055, -0.075), at(0.105, 0.035), at(-0.105, 0.035), mat);
+    }
     return this;
   }
 
@@ -506,6 +541,15 @@ export class Builder {
         }
       }
       if (ridge) this.beam(at(1, 0), at(1, 0.5), 0.16, mat).beam(at(1, 0.5), at(1, 1), 0.16, mat);
+      // the eave: end tiles along a tiled roof, and a note of where it drips
+      const layer = spec(mat).l, side0 = side % 2 ? d : w;
+      if (side0 >= 3 && this.high(x, base, z)) {
+        const dir = V().subVectors(b, a).normalize(), out = V(-dir.z, 0, dir.x);
+        if (layer === 'tile' || (layer === 'darktile' && lift > 0)) {
+          for (let i = 0; i < seg; i++) this.tileEnds(at(i / seg, 0), at((i + 1) / seg, 0), out, mat);
+        }
+        if (!lift && !sag) this.eave(at(0, 0), at(1, 0));
+      }
     }
     if (ridge) this.beam(V(x - rl, y + rise + 0.08, z), V(x + rl, y + rise + 0.08, z), 0.24, mat);
     return this;
@@ -552,7 +596,38 @@ export class Builder {
     this.quad(P(x0, y1, depth), P(x1, y1, depth), P(x1, y1), P(x0, y1), reveal);
     this.quad(P(x0, y0), P(x1, y0), P(x1, y0, depth), P(x0, y0, depth), reveal);
     if (sill) this.box(x0 - 0.08, y0 - 0.09, z - 0.02, x1 + 0.08, y0, z + 0.09, frame || wall);
+    // a doorway has a surround standing proud of the wall (unless the pack framed it its own way)
+    if (!frame && spec(fill).l === 'door' && y1 - y0 > 1.6) {
+      const trim = spec(wall).l === 'wood' ? 'wood#4e3826' : 'stone#b4aa96';
+      for (const [a, b] of [[x0 - 0.08, x0], [x1, x1 + 0.08]]) this.box(a, y0, z - 0.01, b, y1, z + 0.04, trim);
+      this.box(x0 - 0.11, y1, z - 0.01, x1 + 0.11, y1 + 0.1, z + 0.07, trim, { bottom: true });
+    }
     return this;
+  }
+
+  // a stone step in front of every door that reaches the ground, however the pack drew it
+  steps() {
+    if (this.stepped) return;
+    this.stepped = true;
+    const door = NAMES.indexOf('door'), found = new Map();
+    let walls = 0;
+    for (let t = 0; t < this.p.length / 9; t++) {
+      const layer = Math.floor(this.s[t * 12] + 0.5);
+      if (layer < 6 || layer === 9) walls++; // plaster, brick, stone, rubble, wood, tile ... concrete
+      if (layer !== door || Math.abs(this.n[t * 9 + 1]) > 0.1) continue;
+      const a = t * 9, xs = [this.p[a], this.p[a + 3], this.p[a + 6]], ys = [this.p[a + 1], this.p[a + 4], this.p[a + 7]], zs = [this.p[a + 2], this.p[a + 5], this.p[a + 8]];
+      const lo = Math.min(...ys), hi = Math.max(...ys), dx = Math.max(...xs) - Math.min(...xs), dz = Math.max(...zs) - Math.min(...zs), w = Math.hypot(dx, dz);
+      if (lo < -0.2 || lo > 0.45 || hi - lo < 1.6 || hi - lo > 3.6 || w < 0.7 || w > 2.4) continue;
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+      found.set(`${Math.round(cx * 10)},${Math.round(cz * 10)},${Math.round(this.n[a] * 8)},${Math.round(this.n[a + 2] * 8)}`, { cx, cz, lo, w, ry: Math.atan2(this.n[a], this.n[a + 2]) });
+    }
+    if (walls < 40 || !found.size) return;
+    const stack = this.stack;
+    this.stack = [new THREE.Matrix4()];
+    for (const { cx, cz, lo, w, ry } of found.values()) {
+      this.at(cx, 0, cz, ry, () => this.box(-w / 2 - 0.1, lo - 0.2, -0.05, w / 2 + 0.1, lo + 0.07, 0.36, 'stone#a49c8c'));
+    }
+    this.stack = stack;
   }
 
   // A whole front facing +z at depth z, floor by floor, with real recesses.
@@ -629,6 +704,7 @@ export class Builder {
 
   // [geometry, material], ready for parts or a one-off mesh
   part(kit) {
+    this.steps();
     const signs = this.sp.length / 3, n = this.p.length / 3;
     const g = new THREE.BufferGeometry();
     const attr = (name, data, size) => g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
@@ -641,6 +717,7 @@ export class Builder {
     attr('surf', pad(this.s, 4), 4);
     g.computeBoundingSphere();
     g.computeBoundingBox();
+    if (this.eaves) g.userData.eaves = this.eaves;
     if (!signs) return [g, kit.material];
     attr('uv', new Array(n * 2).fill(0).concat(this.suv), 2);
     g.addGroup(0, n, 0);

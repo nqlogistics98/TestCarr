@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { vehiclePart, vehicleRow } from '../vehicles.js';
 import * as terrain from './terrain.js';
 import { standIn, standWood } from '../vegetation.js';
+import { figure, hug, cloth as drape, strap, prewarm, adopt } from '../animals.js';
 
 const { sides, flat, clamp01, smooth, lerp, fbm, noise, ridged, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -433,51 +434,17 @@ const SHIRTS = ['#7ea6d0', '#e9e6de', '#2f3440', '#c24a4a', '#6c8c5a', '#d9a0b4'
 const HELMETS = ['#c8322a', '#1f5fae', '#e8e6e0', '#1a1a1e', '#e88ab0', '#3f8a5a', '#f0b41c', '#8c8f96'];
 const BODIES = ['#b81d22', '#1c2430', '#15161a', '#2450a0', '#8c9096', '#d8d6d0', '#6a1a2a'];
 // water buffalo: broad grey-black body, long sweeping crescent horns
-function buffalo(b, { graze = true } = {}) {
-  const hide = 'paint#3f3a37', pale = 'paint#575049';
-  limb(b, V(0, 1.02, -0.72), V(0, 1.08, 0.55), 0.47, hide, 0.95, 1);
-  blob(b, 0, 1.2, 0.45, 0.44, 0.45, 0.5, hide);
-  blob(b, 0, 1.08, -0.68, 0.48, 0.46, 0.42, hide);
-  for (const [x, z] of [[0.3, 0.55], [-0.3, 0.55], [0.3, -0.7], [-0.3, -0.7]]) { limb(b, V(x, 0.95, z), V(x, 0.45, z + 0.04), 0.13, hide); limb(b, V(x, 0.45, z + 0.04), V(x, 0.09, z), 0.075, pale); b.cyl(x, 0, z, 0.1, 0.085, 0.1, 'paint#1c1a19', { seg: 8 }); }
-  const head = graze ? V(0, 0.55, 1.45) : V(0, 1.38, 1.3);
-  limb(b, V(0, 1.15, 0.7), head.clone().add(V(0, 0.08, -0.15)), 0.22, hide, 0.85, 1);
-  limb(b, head, head.clone().add(V(0, -0.2, 0.32)), 0.15, hide, 1, 0.85);
-  blob(b, head.x, head.y - 0.24, head.z + 0.4, 0.13, 0.1, 0.1, pale);
-  for (const s of [-1, 1]) {
-    let prev = head.clone().add(V(s * 0.12, 0.14, -0.02));
-    for (let i = 1; i <= 5; i++) {
-      const t = i / 5, q = head.clone().add(V(s * (0.12 + 0.62 * Math.sin(t * 1.9)), 0.14 + 0.22 * Math.sin(t * 2.6), -0.02 - 0.5 * t * t));
-      limb(b, prev, q, 0.055 * (1 - t * 0.75), 'paint#8a8272');
-      prev = q;
-    }
-    b.blade(head.clone().add(V(s * 0.16, 0.06, -0.06)), head.clone().add(V(s * 0.42, 0.02, -0.12)), head.clone().add(V(s * 0.2, -0.06, -0.04)), hide);
-    blob(b, head.x + s * 0.12, head.y + 0.02, head.z + 0.1, 0.028, 0.028, 0.02, 'paint#0c0a08');
-  }
-  limb(b, V(0, 1.2, -1.02), V(0, 0.55, -1.16), 0.045, hide);
-  blob(b, 0, 0.45, -1.17, 0.06, 0.13, 0.06, 'paint#171412');
-}
+function buffalo(b, { graze = true } = {}) { figure(b, 'buffalo', { pose: graze ? 'graze' : 'stand', detail: 1 }); }
 function fowl(b, x, z, ry, kind, rnd) {
-  b.at(x, 0, z, ry, () => {
-    const c = kind === 'duck' ? pick(rnd, ['#e8e2d4', '#7a5c3c', '#5a4a38']) : pick(rnd, ['#8a3c1c', '#c88a3c', '#222018', '#e8dcc4']);
-    blob(b, 0, 0.22, 0, 0.11, 0.11, 0.17, `paint${c}`);
-    limb(b, V(0, 0.26, 0.1), V(0, 0.4, 0.17), 0.035, `paint${c}`);
-    blob(b, 0, 0.42, 0.19, 0.045, 0.045, 0.055, `paint${c}`);
-    b.blade(V(0, 0.42, 0.23), V(0.015, 0.4, 0.23), V(0, 0.4, 0.3), 'paint#e8a020');
-    b.blade(V(0, 0.24, -0.14), V(0, 0.42, -0.26), V(0, 0.2, -0.2), `paint${c}`);
-    if (kind !== 'duck') b.blade(V(0, 0.46, 0.16), V(0, 0.53, 0.19), V(0, 0.46, 0.23), 'paint#c8261c');
-    for (const s of [-0.04, 0.04]) b.beam(V(s, 0, 0), V(s, 0.14, 0), 0.014, 'paint#d8942c');
-  });
+  if (kind === 'duck') figure(b, 'duck', { coat: pick(rnd, ['duckwhite', 'duckhen', 'duckkhaki']), x, z, ry, detail: 2 });
+  else {
+    // a few hens and among them the red rooster
+    const coat = pick(rnd, ['cock', 'henbrown', 'henblack', 'henwhite']);
+    figure(b, 'chicken', { options: coat === 'cock' ? { cock: true } : {}, coat, x, z, ry, detail: 1 });
+  }
 }
-function pig(b, x, z, ry) {
-  b.at(x, 0, z, ry, () => {
-    const c = 'paint#2e2a28';
-    limb(b, V(0, 0.4, -0.3), V(0, 0.4, 0.22), 0.23, c);
-    limb(b, V(0, 0.42, 0.3), V(0, 0.3, 0.55), 0.13, c);
-    blob(b, 0, 0.28, 0.66, 0.075, 0.07, 0.05, 'paint#5a4844');
-    for (const [dx, dz] of [[0.13, 0.2], [-0.13, 0.2], [0.13, -0.28], [-0.13, -0.28]]) limb(b, V(dx, 0.3, dz), V(dx, 0.04, dz), 0.05, c);
-    for (const s of [-1, 1]) b.blade(V(s * 0.07, 0.53, 0.36), V(s * 0.17, 0.62, 0.34), V(s * 0.13, 0.5, 0.45), c);
-  });
-}
+// the black sway-bellied pig of the hill villages
+function pig(b, x, z, ry) { figure(b, 'pig', { x, z, ry, detail: 1 }); }
 
 /* ============================ Vietnamese buildings and street things ============================ */
 const PASTEL = ['#ecd9a4', '#cfe2d0', '#f2ccb0', '#c9d8ec', '#f2e8d2', '#e8bba4', '#dcd0e8', '#f4d77e'];
@@ -902,7 +869,12 @@ function toolbox(assets, kit, seed) {
   const R = kit.rng(seed);
   const t = {
     kit, parts, leafMat, rockMat, R,
-    make(name, fn) { parts[name] = kit.make(fn); return parts[name]; },
+    make(name, fn) {
+      // a part that holds animals gets light ones for the far chunks
+      const made = kit.make(fn);
+      parts[name] = made[0].userData.farPart ? adopt({ geometry: made[0], material: made[1] }) : made;
+      return parts[name];
+    },
     lod(name, fn, far) { parts[name] = kit.makeLod(fn, far); return parts[name]; },
     small(name, fn) { const [geometry, material] = kit.make(fn); parts[name] = { geometry, material, detail: true }; return parts[name]; },
     leaves(name, fn, detail = false) { const s = new Soup(); fn(s); parts[name] = leafOnly(s, leafMat, detail); return parts[name]; },
@@ -1946,7 +1918,8 @@ function fallsTexture() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-function spInit(assets, kit) {
+async function spInit(assets, kit) {
+  await prewarm(kit, [['buffalo', {}, 1], ['buffalo', {}, 3], ['pig', {}, 1], ['pig', {}, 3], ['chicken', {}, 1], ['chicken', { cock: true }, 1], ['chicken', {}, 3], ['chicken', { cock: true }, 3]]);
   const t = toolbox(assets, kit, 140);
   const { parts, R, leafMat, rockMat } = t;
   const flag = flagSign(kit);
@@ -3971,19 +3944,19 @@ function strawberry(b, rnd) {
     for (let z = -8.6; z < 9; z += 0.72) { blob(b, x, 0.47, z, 0.3, 0.16, 0.3, 'leaf#3c7022', dot); if (rnd() < 0.7) blob(b, x + range(rnd, -0.3, 0.3), 0.4, z + range(rnd, -0.2, 0.2), 0.055, 0.07, 0.055, 'paint#d8201c'); }
   }
 }
+// a small carriage pony in harness: collar with its brass hames, saddle pad, girth, breeching, reins
 function horse(b, coat) {
-  const mat = `fabric${coat}`;
-  limb(b, V(0, 1.2, -0.65), V(0, 1.25, 0.6), 0.33, mat, 1, 1.15);
-  blob(b, 0, 1.25, -0.6, 0.36, 0.4, 0.4, mat); blob(b, 0, 1.27, 0.55, 0.34, 0.42, 0.34, mat);
-  limb(b, V(0, 1.38, 0.62), V(0, 1.98, 1.06), 0.17, mat);
-  limb(b, V(0, 2.0, 1.08), V(0, 1.72, 1.52), 0.13, mat);
-  for (const s of [-1, 1]) b.beam(V(s * 0.08, 2.08, 1.04), V(s * 0.12, 2.3, 1.0), 0.06, mat);
-  for (let i = 0; i < 9; i++) { const t = i / 8; b.blade(V(0, 2.12 - t * 0.55, 1.02 - t * 0.55), V(0.02, 2.0 - t * 0.55, 0.96 - t * 0.55), V(0.14, 1.78 - t * 0.5, 0.82 - t * 0.5), 'fabric#1c120c'); }
-  b.beam(V(0, 1.45, -0.95), V(0.05, 0.75, -1.2), 0.11, 'fabric#1c120c');
-  for (const [x, z, k] of [[-0.2, 0.55, 0.12], [0.2, 0.55, -0.1], [-0.2, -0.65, -0.12], [0.2, -0.65, 0.1]]) {
-    limb(b, V(x, 1.05, z), V(x, 0.55, z + k), 0.11, mat); limb(b, V(x, 0.55, z + k), V(x, 0.08, z + k * 0.4), 0.065, mat);
-    b.cyl(x, 0, z + k * 0.4, 0.085, 0.07, 0.1, 'paint#1a1410', { seg: 7 });
+  const look = { coat: [coat, '#1c120c', '#d8d0c0'], scale: 0.93 }, h = hug('horse', look), leather = 'fabric#2a1a10';
+  figure(b, 'horse', { ...look, still: true });
+  const collar = h.loop(V(0, 1.33, 0.56), V(0, 0.62, 0.79), 20, 0.012, 0.8);
+  strap(b, collar.slice(0, -1), 0.085, leather, { closed: true });
+  drape(b, h, { z0: -0.06, z1: 0.22, a: 1.15, mat: 'fabric#a82a1c', trim: 'fabric#e0b02c', rows: 4, cols: 12 });
+  for (const at of [0.2, -0.55]) strap(b, h.ring(at, -2.6, 2.6, 18, 0.022), 0.055, leather);
+  for (const s of [-1, 1]) {
+    strap(b, [0.5, 0.2, -0.15, -0.52].map((q) => V(h.flank(q, 1.08, s) + s * 0.016, 1.08, q)), 0.042, leather);
+    b.beam(V(s * 0.085, 1.42, 1.3), V(s * 0.22, 1.56, 0.3), 0.014, leather);
   }
+  b.lathe(0, h.top(0.5) + 0.02, 0.5, [[0.035, 0], [0.05, 0.05], [0.02, 0.1], [0.028, 0.13]], 'metal#c8a040', { seg: 8 });
 }
 // Đà Lạt's tourist carriage round the lake: horse, driver and a canopied two-wheeler
 function carriage(b, rnd) {
@@ -4090,7 +4063,8 @@ function lights(b, L = 12) {
   for (let i = 1; i <= 16; i++) { const x = -L / 2 + i * L / 16, q = V(x, 3.5 - Math.sin(Math.PI * i / 16) * 0.55, 0); b.beam(p, q, 0.012, 'paint#1a1a1a'); blob(b, x - L / 32, (p.y + q.y) / 2 - 0.1, 0, 0.07, 0.09, 0.07, { l: 'paint', c: i % 2 ? '#ffd070' : '#ffaa40', glow: 2.8 }); p = q; }
 }
 
-function dlInit(assets, kit) {
+async function dlInit(assets, kit) {
+  await prewarm(kit, [['horse', {}, 0], ['horse', {}, 3]]);
   const t = toolbox(assets, kit, 510);
   const { parts, leafMat } = t;
   const flag = flagSign(kit);

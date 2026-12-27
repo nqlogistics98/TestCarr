@@ -167,6 +167,19 @@ function knee(geometry, items) {
   return items.every((it) => size * it.m.getMaxScaleOnAxis() < 1.5);
 }
 
+// the bytes a built set piece holds in its own buffers
+function weigh(frame) {
+  let bytes = 0;
+  for (const o of frame.owned) {
+    if (o.isBufferGeometry) {
+      for (const a of Object.values(o.attributes)) bytes += (a.data?.array || a.array).byteLength;
+      bytes += o.index?.array.byteLength || 0;
+    } else if (o.instanceMatrix) bytes += o.instanceMatrix.array.byteLength;
+  }
+  return bytes;
+}
+const AHEAD_BYTES = 120e6; // the most that set pieces built ahead may hold
+
 /* ================================ road surface ================================ */
 function roadTexture(road, half, tex) {
   const width = half * 2, W = 1024, H = Math.min(2048, Math.round((W * 20) / width)), ppm = W / width;
@@ -552,35 +565,50 @@ export class Route {
   }
 
   /* ---------- chunks ---------- */
-  buildChunk(k) {
-    const t0 = performance.now(), chunk = this.makeChunk(k);
-    this.timing.chunk = Math.max(this.timing.chunk, Math.round(performance.now() - t0));
-    return chunk;
-  }
-
-  makeChunk(k) {
+  // One stretch in stages (see world.js): `into` is already in the scene, hidden. Returned early
+  // (return()), it frees what it had made. timing.chunk: the longest stage, in milliseconds.
+  *chunkSteps(k, into) {
+    let t0 = performance.now();
+    const mark = () => { this.timing.chunk = Math.max(this.timing.chunk, Math.round(performance.now() - t0)); };
     const s0 = k * CHUNK, f = new Frame(this, s0, k * 101 + 7), half = this.half;
+    if (into) f.group = into;
     f.s0 = s0; f.k = k; f.length = CHUNK;
-    const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; f.group.add(m); f.owned.push(geo); return m; };
-    mesh(this.roadStrip(k), this.roadMaterial).userData.road = true;
-    mesh(this.terrain.geometry(k), this.lib.M.ground);
+    let done = false;
+    try {
+      const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; f.group.add(m); f.owned.push(geo); return m; };
+      mesh(this.roadStrip(k), this.roadMaterial).userData.road = true;
+      mesh(this.terrain.geometry(k), this.lib.M.ground);
+      mark(); yield; t0 = performance.now();
 
-    for (const e of this.events) {
-      if (!e.clear || e.at + e.span < s0 - 5 || e.at > s0 + CHUNK + 5) continue;
-      for (const [d0, d1] of Array.isArray(e.clear[0]) ? e.clear : [e.clear]) f.reserve(e.at - 4, e.at + e.span + 4, d0, d1);
+      for (const e of this.events) {
+        if (!e.clear || e.at + e.span < s0 - 5 || e.at > s0 + CHUNK + 5) continue;
+        for (const [d0, d1] of Array.isArray(e.clear[0]) ? e.clear : [e.clear]) f.reserve(e.at - 4, e.at + e.span + 4, d0, d1);
+      }
+      this.bridge(f);
+      this.kerb(f);
+      const seg = this.segmentAt(s0 + CHUNK / 2);
+      f.seg = seg;
+      f.mix = (s) => this.mix(s);
+      f.segmentAt = (s) => this.segmentAt(s);
+      this.made.populate?.(f);
+      mark(); yield; t0 = performance.now();
+      dressStreet(f); // varied roofs, heights, side walls and back rows for the pack's houses (facades-street.js)
+      mark(); yield; t0 = performance.now();
+      this.plant(f);
+      this.farBank(f);
+      mark(); yield; t0 = performance.now();
+      this.cover(f);
+      mark(); yield; t0 = performance.now();
+      f.realise();
+      mark();
+      done = true;
+      return f;
+    } finally {
+      if (!done) { // dropped half built
+        f.coverJob?.cancel();
+        f.owned.forEach((o) => o.dispose());
+      }
     }
-    this.bridge(f);
-    this.kerb(f);
-    const seg = this.segmentAt(s0 + CHUNK / 2);
-    f.seg = seg;
-    f.mix = (s) => this.mix(s);
-    f.segmentAt = (s) => this.segmentAt(s);
-    this.made.populate?.(f);
-    dressStreet(f); // varied roofs, heights, side walls and back rows for the pack's houses (facades-street.js)
-    this.plant(f);
-    this.farBank(f);
-    this.cover(f);
-    return f.realise();
   }
 
   // grass, weeds, flowers and stones beside the road
@@ -769,6 +797,20 @@ export class Route {
   }
 
   /* ---------- set pieces ---------- */
+  // Builds one set piece that lies ahead of `s` and keeps it until its turn: called once a frame behind
+  // the loading map, so that none has to be built (a third of a second for the largest) during the drive.
+  // True when there is nothing left to build, or enough is held.
+  prepare(s) {
+    const e = this.events.find((q) => !q.live && !q.ready && q.at + q.span + q.trail > s);
+    if (!e) return true;
+    let held = 0;
+    for (const q of this.events) held += q.ready?.bytes || 0;
+    if (held > AHEAD_BYTES) return true; // the rest are built on the way, as their turn comes
+    e.ready = this.buildEvent(e);
+    e.ready.bytes = weigh(e.ready.frame);
+    return false;
+  }
+
   buildEvent(e) {
     const t0 = performance.now();
     const f = new Frame(this, e.at, Math.round(e.at) * 13 + 3);
@@ -788,22 +830,33 @@ export class Route {
   }
 
   dropEvent(e, scene) {
-    const { frame, out } = e.live;
-    scene.remove(frame.group);
-    out?.dispose?.();
-    frame.owned.forEach((o) => o.dispose());
+    this.discard(e.live);
+    scene.remove(e.live.frame.group);
     e.live = null;
   }
 
+  discard({ frame, out }) {
+    out?.dispose?.();
+    frame.owned.forEach((o) => o.dispose());
+  }
+
   // call every frame; budget limits how many set pieces may be built in one go
-  update({ scene, dt, t, s, origin, camera, night, wet, weather }, budget = 1) {
+  update({ scene, dt, t, s, origin, camera, night, wet, weather, compile }, budget = 1) {
     this.kit.update(t, night, wet);
     for (const e of this.events) {
       const lead = e.lead, end = e.at + e.span + e.trail;
       if (!e.live && s > e.at - lead && s < end && budget > 0) {
-        e.live = this.buildEvent(e);
-        scene.add(e.live.frame.group);
+        e.live = e.ready || this.buildEvent(e);
+        e.ready = null;
+        const group = e.live.frame.group;
+        scene.add(group);
         budget--;
+        // still far down the road: first compile its new materials off the frame, then show it
+        if (compile && e.at - s > 250) {
+          group.visible = false;
+          group.position.z = -(e.at - origin);
+          compile(group).then(() => { group.visible = true; });
+        }
       } else if (e.live && (s < e.at - lead - 80 || s > end)) this.dropEvent(e, scene);
       if (e.live) {
         // a set piece still far ahead shows its light models, like the chunks around it
@@ -846,7 +899,10 @@ export class Route {
   }
 
   dispose(scene) {
-    for (const e of this.events) if (e.live) this.dropEvent(e, scene);
+    for (const e of this.events) {
+      if (e.live) this.dropEvent(e, scene);
+      if (e.ready) { this.discard(e.ready); e.ready = null; }
+    }
     this.made.dispose?.();
     for (const p of Object.values(this.parts)) {
       if (p.shared) continue;

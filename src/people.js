@@ -303,7 +303,9 @@ export class People {
     this.blocked = blocked;
     this.scene = scene;
     this.classic = kit;
-    this.kits = new Map();
+    this.kits = new Map();   // casts of destinations: the one in use, and the one being flown to
+    this.loading = Promise.resolve();
+    this.wanted = this.ahead = '';
     this.route = null;
     this.profile = null;
     this.mesh = this.batch(kit);
@@ -356,12 +358,40 @@ export class People {
   // load (and keep) the cast and dress of a destination, ahead of arriving there
   prepare(def) {
     const profile = profileFor(def);
+    this.ahead = profile.key;
+    const kit = this.request(profile);
+    this.trim();
+    return kit;
+  }
+
+  // Casts are built one at a time: each takes tens of megabytes, and one that nobody wants any more
+  // by the time its turn comes is not built at all (it resolves to null).
+  request(profile) {
     let entry = this.kits.get(profile.key);
     if (!entry) {
-      entry = { profile, kit: loadPeople({ cast: profile.cast, motions: profile.motions, wear: profile.wear }) };
+      entry = { profile, dropped: false, kit: null };
+      entry.kit = this.loading.then(() => (entry.dropped ? null : loadPeople({ cast: profile.cast, motions: profile.motions, wear: profile.wear })));
+      this.loading = entry.kit.catch(() => {});
+      entry.kit.catch(() => { if (this.kits.get(profile.key) === entry) this.kits.delete(profile.key); }); // try again next time
       this.kits.set(profile.key, entry);
     }
     return entry.kit;
+  }
+
+  // Frees every cast but the one on the road and the ones asked for. Done when a cast is asked for,
+  // not only when one arrives: a player who changes destination again and again must not pile them up.
+  trim() {
+    for (const [key, entry] of this.kits) {
+      if (key === this.profile?.key || key === this.wanted || key === this.ahead) continue;
+      this.kits.delete(key);
+      entry.dropped = true;
+      entry.kit.then((k) => {
+        if (!k || k === this.kit) return;
+        const sheet = k.material.map?.image;
+        k.dispose();
+        if (sheet?.getContext) sheet.width = sheet.height = 1; // tens of megabytes: not left to the collector
+      }, () => {});
+    }
   }
 
   // route: a destination from places/engine.js loadRoute(), or null for the four classic regions
@@ -371,11 +401,22 @@ export class People {
     this.reset();
     this.chunks.clear();
     this.pending = true;
-    const kit = route ? await this.prepare(route.def) : this.classic;
+    const profile = route ? profileFor(route.def) : null;
+    // (a route is a whole destination: only the latest one is held on to while its cast loads)
+    this.coming = route;
+    route = null;
+    this.route = null;
+    this.wanted = profile?.key || '';
+    this.ahead = '';
+    const loading = profile ? this.request(profile) : this.classic;
+    this.trim();
+    const kit = await loading;
     if (ticket !== this.ticket) return;
+    const next = this.coming;
+    this.coming = null;
     this.pending = false;
-    this.route = route || null;
-    this.profile = route ? profileFor(route.def) : null;
+    this.route = next || null;
+    this.profile = profile;
     if (kit !== this.kit) {
       const old = this.mesh;
       this.scene.remove(old);
@@ -384,11 +425,7 @@ export class People {
       this.mesh = this.batch(kit);
     }
     this.key = '';
-    for (const [key, entry] of this.kits) {
-      if (key === this.profile?.key) continue;
-      this.kits.delete(key);
-      entry.kit.then((k) => k !== this.kit && k.dispose());
-    }
+    this.trim();
   }
 
   road() {

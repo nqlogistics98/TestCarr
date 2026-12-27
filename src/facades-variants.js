@@ -120,7 +120,9 @@ export function variant(geometry, { floors = 0, mirror = false, bands, tiles }) 
     if (geometry.groups.length || groups.length > 1) g.addGroup(start, group.list.length * 3, group.materialIndex);
     start += group.list.length * 3;
   }
-  g.userData = { bands: [], signStart: groups[0].list.length * 3, rise: h };
+  // the eaves go up or down with the roof, and to the other hand in a mirrored build
+  const eaves = geometry.userData.eaves?.map((line) => line.map((p) => new THREE.Vector3(mirror ? -p.x : p.x, p.y + h, p.z)));
+  g.userData = { bands: [], signStart: groups[0].list.length * 3, rise: h, eaves };
   g.computeBoundingSphere();
   g.computeBoundingBox();
   made.set(key, g);

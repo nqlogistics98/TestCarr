@@ -2064,6 +2064,39 @@ function vending(T, hex) {
   return prefab(B);
 }
 
+// boards round a window standing proud of the wall, with a deeper sill. The faces that give them
+// depth are near-only detail, so that a street far off costs what it did when they were painted on.
+function casing(B, f, a, c, b, e, o) {
+  const D = B.detail, sill = 0.15, head = 0.11, side = 0.07;
+  B.rect(f, a - 0.16, c - 0.11, b + 0.16, c, 'white', o, sill);
+  B.rect(f, a - 0.15, e, b + 0.15, e + 0.18, 'white', o, head);
+  for (const [x0, x1] of [[a - 0.11, a], [b, b + 0.11]]) B.rect(f, x0, c, x1, e, 'white', o, side);
+  const flat = (x0, x1, y, z, up) => {
+    const q = [f.at(x0, y, z), f.at(x1, y, z), f.at(x1, y, 0), f.at(x0, y, 0)];
+    if (up) D.quad(q[0], q[1], q[2], q[3], 'white', o); else D.quad(q[3], q[2], q[1], q[0], 'white', o);
+  };
+  flat(a - 0.16, b + 0.16, c, sill, true);
+  flat(a - 0.16, b + 0.16, c - 0.11, sill, false);
+  flat(a - 0.15, b + 0.15, e, head, false);
+  flat(a - 0.15, b + 0.15, e + 0.18, head, true);
+  D.quad(f.at(a, c, side), f.at(a, c, 0), f.at(a, e, 0), f.at(a, e, side), 'white', o);
+  D.quad(f.at(b, c, 0), f.at(b, c, side), f.at(b, e, side), f.at(b, e, 0), 'white', o);
+}
+
+// verge boards up both gable ends of a roof made by Build.roof (same arguments)
+function verges(B, axis, cx, y, cz, w, d, rise, over, o) {
+  const span = axis === 'x' ? d : w, len = axis === 'x' ? w : d;
+  const hs = span / 2 + over, hl = len / 2 + over + 0.025, eave = y - (over * rise) / (span / 2), top = y + rise;
+  const P = axis === 'x' ? (a, py, b) => V(cx + b, py, cz + a) : (a, py, b) => V(cx - a, py, cz + b);
+  for (const end of [-1, 1]) {
+    for (const side of [-1, 1]) {
+      const q = [P(side * hs, eave - 0.2, end * hl), P(0, top - 0.2, end * hl), P(0, top + 0.03, end * hl), P(side * hs, eave + 0.03, end * hl)];
+      B.quad(q[0], q[1], q[2], q[3], 'white', o);
+      B.quad(q[1], q[0], q[3], q[2], 'white', o);
+    }
+  }
+}
+
 function isHouse(T, variant, e = 0) {
   // 4 and 5 are houses 1 and 3 with a shop sign
   const v = variant < 4 ? variant : variant === 4 ? 1 : 3;
@@ -2073,9 +2106,7 @@ function isHouse(T, variant, e = 0) {
   const windowed = (f, x, y, bw) => {
     B.bay(f, x, y, bw, fh, 'winCorr', WALL, 0.1);
     const [u0, u1, v0, v1] = B.T.winCorr.open, a = x + u0 * bw, b = x + u1 * bw, c = y + v0 * fh, e = y + v1 * fh;
-    for (const [x0, y0, x1, y1] of [[a - 0.12, c - 0.12, b + 0.12, c], [a - 0.12, e, b + 0.12, e + 0.16], [a - 0.12, c, a, e], [b, c, b + 0.12, e]]) {
-      B.rect(f, x0, y0, x1, y1, 'white', white, 0.05);
-    }
+    casing(B, f, a, c, b, e, white);
   };
   const f = B.face(V(-w / 2, 0.3, z), V(1, 0, 0)), bays = Math.round(w / 2.6), bw = w / bays;
   for (let j = 0; j < floors; j++) {
@@ -2098,6 +2129,7 @@ function isHouse(T, variant, e = 0) {
   for (const [x, zz] of [[-w / 2, z], [w / 2, z], [-w / 2, -z], [w / 2, -z]]) B.box(x - 0.09, 0.3, zz - 0.09, x + 0.09, H + 0.3, zz + 0.09, 'white', white);
   const span = axis === 'x' ? d : w;
   B.roof(axis, 0, H + 0.3, 0, w, d, span * 0.33, 0.35, 'tin', col(roofColor), 'corrugated', WALL);
+  verges(B, axis, 0, H + 0.3, 0, w, d, span * 0.33, 0.35, white);
   if (v === 2) B.rect(f, w / 2 - 0.5, H + 0.35, w / 2 + 0.5, H + 1.4, 'winCorr', { tint: 1, cell: B.nextCell() }, 0.04);
   B.box(w * 0.18, H + 0.8, -0.9, w * 0.18 + 0.55, H + span * 0.33 + 0.9, -0.35, 'white', col('#cfcdc6'));
   const D = B.detail;
@@ -2120,7 +2152,7 @@ function timburHouse(T, v) {
   const windowed = (f, x, y, bw, h = fh) => {
     B.bay(f, x, y, bw, h, 'winCorr', WALL, 0.1);
     const a = x + u0 * bw, b = x + u1 * bw, c = y + v0 * h, e = y + v1 * h;
-    for (const [x0, y0, x1, y1] of [[a - 0.11, c - 0.11, b + 0.11, c], [a - 0.14, e, b + 0.14, e + 0.18], [a - 0.11, c, a, e], [b, c, b + 0.11, e]]) B.rect(f, x0, y0, x1, y1, 'white', white, 0.05);
+    casing(B, f, a, c, b, e, white);
   };
   const f = B.face(V(-w / 2, base, z), V(1, 0, 0)), bays = v ? 3 : 4, bw = w / bays, door = v ? 1 : 1;
   for (let j = 0; j < floors; j++) {
@@ -2143,6 +2175,7 @@ function timburHouse(T, v) {
   backWall(B, B.face(V(w / 2, base, -z), V(-1, 0, 0)), w, 0, floors, fh, wall, 'winCorr', bays);
   for (const [x, zz] of [[-w / 2, z], [w / 2, z], [-w / 2, -z], [w / 2, -z]]) B.box(x - 0.09, base, zz - 0.09, x + 0.09, H, zz + 0.09, 'white', white);
   B.roof('x', 0, H, 0, w, d, rise, 0.4, 'tin', roofColor, wall, WALL);
+  verges(B, 'x', 0, H, 0, w, d, rise, 0.4, white);
   // windows high in both gables
   for (const s of [B.face(V(w / 2 + 0.01, H, 1.2), V(0, 0, -1)), B.face(V(-w / 2 - 0.01, H, -1.2), V(0, 0, 1))]) B.rect(s, 0.6, 0.35, 1.8, 1.55, 'winCorr', { cell: B.nextCell() }, 0.04);
   // the front gable, standing proud of the roof
@@ -2150,6 +2183,7 @@ function timburHouse(T, v) {
   B.box(gx - gw / 2, H - 0.1, 0.2, gx + gw / 2, H + gh, gz, wall, WALL, { top: false, back: false });
   windowed(B.face(V(gx - 0.95, H - 0.05, gz + 0.005), V(1, 0, 0)), 0, 0, 1.9, gh);
   B.roof('z', gx, H + gh, (gz + 0.2) / 2, gw, gz - 0.2, gw * 0.36, 0.3, 'tin', roofColor, wall, WALL);
+  verges(B, 'z', gx, H + gh, (gz + 0.2) / 2, gw, gz - 0.2, gw * 0.36, 0.3, white);
   // steps and rails up to the door
   const dx = -w / 2 + (door + 0.5) * bw, n = Math.round(base / 0.18);
   for (let i = 0; i < n; i++) B.box(dx - 0.85, -1, z, dx + 0.85, base - i * (base / n), z + 0.35 + i * 0.28, 'concrete', col('#97938a'), { back: false });

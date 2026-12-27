@@ -7,7 +7,9 @@ import * as THREE from 'three';
 /* ---------- settings ---------- */
 export const MODES = { auto: 'Tự động', high: 'Đẹp', smooth: 'Mượt' };
 
-// pixelRatio: cap on device pixel ratio; minScale: lowest dynamic resolution inside the tier;
+// pixelRatio: most scene pixels per CSS pixel; minScale: lowest dynamic resolution inside the tier;
+// canvasRatio: density of the canvas the last pass writes (default pixelRatio); floorRatio: lowest scene
+// density on a high-density screen; pixels: the most the 3D scene is ever drawn with;
 // vegetation / traffic / people / particles: share of the full count; lodDistance: factor on the
 // distances where vegetation switches to cheaper models; fogFar: metres, hides the shorter horizon.
 export const TIERS = [
@@ -17,13 +19,13 @@ export const TIERS = [
     vegetation: 0.65, lodDistance: 0.75, traffic: 0.65, people: 0.55, particles: 0.55, chunksAhead: 11, detailChunks: 2, fogFar: 1100, envInterval: 1.5 },
   { key: 'medium', name: 'Cân bằng', pixelRatio: 1.5, minScale: 0.7, samples: 4, shadowSize: 2048, shadowRange: 48, bloomScale: 1,
     vegetation: 0.85, lodDistance: 0.9, traffic: 0.85, people: 0.8, particles: 0.8, chunksAhead: 12, detailChunks: 3, fogFar: 1250, envInterval: 0.8 },
-  { key: 'high', name: 'Đẹp', pixelRatio: 1.75, minScale: 0.75, samples: 4, shadowSize: 2048, shadowRange: 55, bloomScale: 1,
+  { key: 'high', name: 'Đẹp', pixelRatio: 1.75, canvasRatio: 2, floorRatio: 1.2, pixels: 3.7e6, minScale: 0.75, samples: 4, shadowSize: 2048, shadowRange: 55, bloomScale: 1,
     vegetation: 1, lodDistance: 1, traffic: 1, people: 1, particles: 1, chunksAhead: 13, detailChunks: 4, fogFar: 1400, envInterval: 0.4 },
 ];
 const TOP = TIERS.length - 1;
 
 // The settings in force. Updated in place, so modules may simply read it each frame.
-export const quality = { ...TIERS[TOP], level: TOP, scale: 1, mode: 'high' };
+export const quality = { ...TIERS[TOP], level: TOP, scale: 1, mode: 'high', upscale: 1 };
 const listeners = new Set();
 
 // fn(quality) runs now and again after every change. Returns a function that unsubscribes.
@@ -33,8 +35,8 @@ export function onQuality(fn) {
   return () => listeners.delete(fn);
 }
 
-function publish(level, scale, mode) {
-  Object.assign(quality, TIERS[level], { level, scale, mode });
+function publish(level, scale, mode, extra) {
+  Object.assign(quality, TIERS[level], { level, scale, mode }, extra);
   for (const fn of listeners) fn(quality);
 }
 
@@ -42,6 +44,48 @@ function publish(level, scale, mode) {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const VSYNC = 1000 / 60;
 const STEP = 0.1;
+const round2 = (v) => Math.round(v * 100) / 100;
+
+// The canvas density of a tier in a window, and the range the dynamic resolution may move in (a share of
+// the canvas density). A high-density screen gets its own canvas (the last pass scales up and sharpens),
+// and the 3D scene is held to the tier's pixel budget, but never below the floor.
+export function resolution(tier, dpr = 1, width = 0, height = 0) {
+  const canvas = Math.min(dpr, tier.canvasRatio ?? tier.pixelRatio);
+  const floor = canvas >= 1.5 && tier.floorRatio ? tier.floorRatio : canvas * tier.minScale;
+  let most = Math.min(canvas, tier.pixelRatio);
+  if (tier.pixels && width > 0 && height > 0) most = Math.min(most, Math.sqrt(tier.pixels / (width * height)));
+  most = Math.max(most, floor);
+  return { canvas, min: round2(floor / canvas), max: round2(Math.min(1, most / canvas)) };
+}
+
+// Multisampling: at a high pixel density two samples look like four and cost much less.
+export const samplesFor = (tier, ratio) => (ratio >= 1.35 ? Math.min(2, tier.samples) : tier.samples);
+
+// A steady sixty on a faster screen. Fed every animation-frame callback, it estimates the screen's
+// refresh period and says which callbacks to draw: without this a 120 Hz screen gets 120, 80 and 60
+// from one second to the next, which is seen as stutter.
+export function createPacer(target = VSYNC) {
+  const gaps = [];
+  let seen = 0, drawn = 0, period = target, count = 0;
+  const every = () => Math.max(1, Math.floor(target / period + 0.1)); // 120 Hz -> 2, 144 -> 2, 240 -> 4
+  return {
+    tick(now, pace = true) {
+      const gap = now - seen;
+      seen = now;
+      if (gap > 2 && gap < 100) {
+        gaps.push(gap);
+        if (gaps.length > 90) gaps.shift();
+        // (a low percentile: a busy frame only ever lengthens a gap, it does not shorten one)
+        if (++count % 10 === 0) period = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length * 0.15)];
+      }
+      if (pace && every() > 1 && now - drawn < (every() - 0.5) * period) return false;
+      drawn = now;
+      return true;
+    },
+    get period() { return period; },
+    get every() { return every(); },
+  };
+}
 
 // Mean without the slowest few: single hitches must not move the quality.
 function trimmed(a) {
@@ -52,20 +96,25 @@ function trimmed(a) {
   return sum / n;
 }
 
-export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel = TOP, dpr = 1 } = {}) {
+// bounds(level) -> { canvas, min, max }: see resolution(). minLevel = maxLevel keeps the content as it is
+// and moves the resolution alone (the Đẹp mode).
+export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel = TOP, dpr = 1, bounds } = {}) {
   const intervals = [], cpus = [];
   let span = 0, settle = 2000, good = 0, wait = 4000;
   let trial = null;  // an upgrade on probation: { level, scale, age }
   let fall = null;   // a run of downgrades: { level, scale, frameMs, steps }
   const g = { level, scale, cap: VSYNC, frameMs: 0, cpuMs: 0 };
-  const ratio = (l) => Math.min(dpr, TIERS[l].pixelRatio);
+  const limits = bounds || ((l) => ({ canvas: Math.min(dpr, TIERS[l].pixelRatio), min: TIERS[l].minScale, max: 1 }));
+  let full = scale >= limits(level).max - 0.005; // at the most the window allows: stays there on resize
   const move = (l, s) => {
+    const b = limits(l);
     g.level = l;
-    g.scale = Math.round(clamp(s, TIERS[l].minScale, 1) * 100) / 100;
+    g.scale = round2(clamp(s, b.min, b.max));
+    full = g.scale >= b.max - 0.005;
     settle = 800;
   };
   // another tier at (nearly) the same number of pixels, so a step changes one thing at a time
-  const toTier = (l) => move(l, (g.scale * ratio(g.level)) / ratio(l));
+  const toTier = (l) => move(l, (g.scale * limits(g.level).canvas) / limits(l).canvas);
 
   function slower(frameMs, cpuMs) {
     good = 0;
@@ -77,8 +126,7 @@ export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel 
     }
     fall ||= { level: g.level, scale: g.scale, frameMs, steps: 0 };
     const useless = fall.steps >= 5 && frameMs > fall.frameMs * 0.94;
-    const tier = TIERS[g.level];
-    const canScale = g.scale > tier.minScale + 0.005, canDrop = g.level > minLevel;
+    const canScale = g.scale > limits(g.level).min + 0.005, canDrop = g.level > minLevel;
     if (useless || (!canScale && !canDrop && frameMs > fall.frameMs * 0.94)) {
       // Nothing we turn down helps (30 Hz display, power saving, another program): stop degrading.
       g.cap = frameMs * 1.02;
@@ -100,7 +148,7 @@ export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel 
     good += passed;
     if (trial || good < wait) return false;
     const before = { level: g.level, scale: g.scale, age: 0 };
-    if (g.scale < 0.995) move(g.level, g.scale + STEP); // pixels cost the processor nothing
+    if (g.scale < limits(g.level).max - 0.005) move(g.level, g.scale + STEP); // pixels cost the processor nothing
     else if (g.level < maxLevel && cpuMs < g.cap * 0.65) toTier(g.level + 1);
     else return false;
     trial = before;
@@ -129,6 +177,8 @@ export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel 
     return false;
   };
   g.hold = (ms) => { settle = Math.max(settle, ms); intervals.length = cpus.length = span = 0; };
+  // the window changed size, and with it what the pixel budget allows
+  g.refit = () => { trial = fall = null; move(g.level, full ? limits(g.level).max : g.scale); };
   return g;
 }
 
@@ -427,15 +477,17 @@ function startLevel(renderer) {
 }
 
 function createPerf() {
-  let renderer, composer, bloom, sun, governor, width = 1, height = 1, canvasRatio = 0;
-  let mode = 'auto', last = 0, started = 0, cpu = 0, changes = 0;
+  let renderer, composer, bloom, sizeBloom, sun, governor, width = 1, height = 1, canvasRatio = 0;
+  let mode = 'auto', last = 0, started = 0, cpu = 0, changes = 0, fixed = false, frames = 0;
   let frameEma = VSYNC, cpuEma = 4;
+  const pacer = createPacer();
   const modeListeners = new Set();
   const dpr = () => (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
+  const bounds = (level) => resolution(TIERS[level], dpr(), width, height);
 
   function applyRenderer() {
     if (!renderer) return;
-    const cap = Math.min(dpr(), quality.pixelRatio);
+    const cap = bounds(quality.level).canvas;
     if (cap !== canvasRatio || renderer.domElement.width !== Math.floor(width * cap) || renderer.domElement.height !== Math.floor(height * cap)) {
       canvasRatio = cap;
       renderer.setPixelRatio(cap);
@@ -446,11 +498,15 @@ function createPerf() {
       const ratio = cap * quality.scale;
       composer.setPixelRatio(ratio);
       composer.setSize(width, height);
-      bloom?.setSize(width * ratio * quality.bloomScale, height * ratio * quality.bloomScale);
+      // The glow is blurred anyway: it has one size whatever the render resolution, so it never swells
+      // or shrinks when that moves.
+      const glow = Math.min(cap, 1.5) * quality.bloomScale;
+      sizeBloom?.(Math.round(width * glow), Math.round(height * glow));
       // Multisampling is only needed where the scene is drawn. With an even number of swapping passes
       // that is always the same buffer.
       const swaps = composer.passes.filter((p) => p.enabled && p.needsSwap).length;
-      for (const [rt, samples] of [[composer.readBuffer, quality.samples], [composer.writeBuffer, swaps % 2 ? quality.samples : 0]]) {
+      const wanted = samplesFor(quality, ratio);
+      for (const [rt, samples] of [[composer.readBuffer, wanted], [composer.writeBuffer, swaps % 2 ? wanted : 0]]) {
         if (rt.samples !== samples) { rt.samples = samples; rt.dispose(); }
       }
     }
@@ -474,20 +530,24 @@ function createPerf() {
 
   function set(level, scale) {
     changes++;
-    publish(level, scale, mode);
+    // how far the picture is stretched on its way to the screen: the last pass sharpens to match
+    publish(level, scale, mode, { upscale: dpr() / (bounds(level).canvas * scale) });
     applyRenderer();
   }
 
-  function start(next) {
+  function start(next, asked) {
     mode = next;
     const guess = renderer ? startLevel(renderer) : TOP;
     if (next === 'high') {
-      governor = null;
-      set(TOP, 1);
+      // the content stays whole; only the resolution gives way (screenshot tools get the full picture)
+      const full = bounds(TOP).max;
+      governor = navigator.webdriver && !asked ? null : createGovernor({ level: TOP, scale: full, minLevel: TOP, maxLevel: TOP, bounds });
+      set(TOP, full);
     } else {
       const max = next === 'smooth' ? 1 : TOP;
       const level = Math.min(guess, max);
-      governor = createGovernor({ level, scale: level === 0 ? 0.75 : level === 1 ? 0.85 : 1, maxLevel: max, dpr: dpr() });
+      const scale = level === 0 ? 0.75 : level === 1 ? 0.85 : bounds(level).max;
+      governor = createGovernor({ level, scale, maxLevel: max, bounds });
       set(governor.level, governor.scale);
     }
     for (const fn of modeListeners) fn(mode);
@@ -499,30 +559,44 @@ function createPerf() {
     attach({ renderer: r, composer: c, bloom: b, sun: s, mode: wanted } = {}) {
       renderer = r; composer = c; bloom = b; sun = s;
       width = innerWidth; height = innerHeight;
+      if (bloom) { // sized here, not by the composer with the scene (see applyRenderer)
+        sizeBloom = bloom.setSize.bind(bloom);
+        bloom.setSize = () => {};
+      }
       const asked = new URLSearchParams(location.search).get('q');
       if (typeof window !== 'undefined') window.__perf = api; // read by tools/perf.mjs
       document.addEventListener('visibilitychange', () => governor?.hold(1500));
       if (/^[0-3]$/.test(asked)) { // a fixed tier, for testing and measuring
-        governor = null; mode = 'high';
-        set(Number(asked), 1);
+        governor = null; mode = 'high'; fixed = true;
+        set(Number(asked), bounds(Number(asked)).max);
         return;
       }
       // automated browsers (screenshot tools) get the full picture unless they ask otherwise
-      start(MODES[asked] ? asked : MODES[wanted] ? wanted : navigator.webdriver ? 'high' : 'auto');
+      if (MODES[asked]) start(asked, true);
+      else start(MODES[wanted] ? wanted : navigator.webdriver ? 'high' : 'auto');
     },
     resize(w = innerWidth, h = innerHeight) {
       width = w; height = h;
-      governor?.hold(500);
-      applyRenderer();
+      if (governor) {
+        governor.refit();
+        governor.hold(500);
+        set(governor.level, governor.scale);
+      } else set(quality.level, bounds(quality.level).max); // the full picture, as this window allows it
     },
-    // first thing in the animation loop (pass the timestamp it receives)
+    // First thing in the animation loop (pass the timestamp it receives). False: skip this one, so that a
+    // fast screen shows a steady sixty (the "Mượt" mode runs as fast as the screen does).
     frame(now) {
+      if (!pacer.tick(now, mode !== 'smooth' && !fixed)) return false;
+      frames++;
       started = performance.now();
       const interval = last ? now - last : 0;
       last = now;
       if (interval > 0 && interval <= 1500) frameEma += (interval - frameEma) * 0.05;
       if (governor?.sample(interval, cpu)) set(governor.level, governor.scale);
+      return true;
     },
+    // frames drawn so far, and when the last one began: for the on-screen measurement
+    get drawn() { return { frames, at: last }; },
     // last thing in the animation loop
     frameEnd() {
       cpu = performance.now() - started;
@@ -545,8 +619,11 @@ function createPerf() {
     get label() { return MODES[mode]; },        // 'Tự động' | 'Đẹp' | 'Mượt'
     get tierName() { return quality.name; },    // what is in force right now
     get stats() {
+      const ratio = bounds(quality.level).canvas * quality.scale;
       return {
-        mode, level: quality.level, tier: quality.key, scale: quality.scale, pixelRatio: Math.min(dpr(), quality.pixelRatio) * quality.scale,
+        mode, level: quality.level, tier: quality.key, scale: quality.scale, pixelRatio: ratio,
+        samples: composer ? composer.readBuffer.samples : samplesFor(quality, ratio),
+        refresh: Math.round(1000 / pacer.period), paced: mode !== 'smooth' && !fixed && pacer.every > 1, dynamic: !!governor,
         frameMs: Math.round(frameEma * 10) / 10, fps: Math.round(1000 / frameEma), cpuMs: Math.round(cpuEma * 10) / 10, changes,
       };
     },

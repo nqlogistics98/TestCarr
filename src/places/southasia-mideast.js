@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
 import { LAYERS } from './kit.js';
+import { figure, hug, cloth as saddleCloth, strap, prewarm, adopt } from '../animals.js';
 
 const { sides, flat, hills, mountains, lake, river, valley, terraces, dunes, coast, cliff, noise, fbm, ridged, smooth, lerp, clamp01, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -501,167 +502,78 @@ function person(b, o = {}) {
 /* ====================================================================================
    ANIMALS. Front = +z.
    ==================================================================================== */
+// shapes a place needs, worked out a few milliseconds at a time while it loads (near and far)
+const herd = (kit, ...list) => prewarm(kit, list.flatMap(([name, options = {}]) => [[name, options, 1], [name, options, 3]].concat(name === 'horse' && !options.mule ? [[name, options, 0]] : [])));
+const ZEBU = { zebu: true, bull: true }, RIVER = { river: true };
+// The bodies are the game's one animal library (animals.js). Here: which of them, in which coat.
 const BEASTS = {
-  cow: { L: 1.45, R: 0.36, H: 0.82, neck: [0.42, 0.55], head: [0.14, 0.16, 0.26], leg: 0.085, coat: '#d8d2c6', hump: 0.2, horns: 'up', ears: 'droop', tail: 'tuft' },
-  buffalo: { L: 1.6, R: 0.45, H: 0.72, neck: [0.45, 0.2], head: [0.17, 0.18, 0.3], leg: 0.11, coat: '#28262a', horns: 'back', ears: 'side', tail: 'tuft' },
-  camel: { L: 1.55, R: 0.42, H: 1.35, neck: [1.0, 0.75], head: [0.12, 0.13, 0.27], leg: 0.085, coat: '#c29a68', hump: 0.42, ears: 'small', tail: 'short', camel: true },
-  donkey: { L: 1.05, R: 0.27, H: 0.72, neck: [0.42, 0.7], head: [0.11, 0.12, 0.25], leg: 0.062, coat: '#8a7f74', ears: 'long', tail: 'tuft', mane: '#3a322c' },
-  horse: { L: 1.4, R: 0.34, H: 0.98, neck: [0.66, 0.85], head: [0.12, 0.13, 0.3], leg: 0.075, coat: '#7a4a28', ears: 'small', tail: 'long', mane: '#2a1a10' },
-  mule: { L: 1.25, R: 0.31, H: 0.86, neck: [0.52, 0.75], head: [0.11, 0.13, 0.28], leg: 0.07, coat: '#4a3326', ears: 'long', tail: 'long', mane: '#1d140e' },
-  goat: { L: 0.66, R: 0.19, H: 0.46, neck: [0.25, 0.8], head: [0.07, 0.08, 0.15], leg: 0.038, coat: '#3a332e', horns: 'goat', ears: 'side', tail: 'up' },
-  sheep: { L: 0.72, R: 0.25, H: 0.38, neck: [0.2, 0.5], head: [0.07, 0.085, 0.14], leg: 0.042, coat: '#ddd3bd', ears: 'side', tail: 'short', woolly: true, face: '#5a4636' },
-  yak: { L: 1.55, R: 0.47, H: 0.66, neck: [0.34, 0.1], head: [0.17, 0.2, 0.27], leg: 0.11, coat: '#241c18', hump: 0.24, horns: 'wide', ears: 'side', tail: 'bush', shaggy: true },
-  dog: { L: 0.58, R: 0.15, H: 0.36, neck: [0.18, 0.8], head: [0.075, 0.08, 0.13], leg: 0.032, coat: '#b08050', ears: 'side', tail: 'up' },
+  cow: { species: 'cow', options: { zebu: true, bull: true }, coat: '#d8d2c6' },
+  buffalo: { species: 'buffalo', options: { river: true }, coat: '#2e2b2a' },
+  camel: { species: 'camel', coat: '#c29a68' },
+  donkey: { species: 'donkey', coat: '#8a7f74' },
+  horse: { species: 'horse', coat: '#7a4a28', mane: '#2a1a10' },
+  mule: { species: 'horse', options: { mule: true }, coat: '#4a3326', mane: '#1d140e', s: 0.9 },
+  goat: { species: 'goat', options: { desert: true }, coat: '#3a332e', s: 0.9 },
+  sheep: { species: 'sheep', coat: '#ddd3bd', face: '#5a4636' },
+  yak: { species: 'yak', coat: '#2a201c' },
+  dog: { species: 'dog', coat: '#b08050', s: 0.82 },
 };
 
+// pose: 'stand' | 'walk' | 'lie' | 'graze'; detail 1 in a train or a yard, 2 in a large flock
 function beast(b, kind, o = {}) {
-  const k = BEASTS[kind], { x = 0, y = 0, z = 0, ry = 0, s = 1, pose = 'stand', coat = k.coat, seed = 1 } = o;
-  const r = rng(seed * 5.3 + 1), lie = pose === 'lie';
-  b.at(x, y, z, ry, () => {
-    const L = k.L * s, R = k.R * s, H = (lie ? k.R * 0.25 : k.H) * s;
-    const fur = `fabric${coat}`, dark = `fabric${hex(shade(coat, 0.72))}`;
-    const cy = H + R * 0.82;
-    // body: rump, belly, chest as one smooth mass
-    tube(b, [V(0, cy + R * 0.06, -L * 0.5), V(0, cy + R * 0.02, -L * 0.3), V(0, cy - R * 0.1, 0), V(0, cy + R * 0.04, L * 0.26), V(0, cy + R * 0.1, L * 0.43)],
-      [R * 0.62, R * 0.94, R * 0.98, R * 0.96, R * 0.62], fur, { seg: 12 });
-    if (k.hump) ball(b, 0, cy + R * (k.camel ? 0.78 : 0.72), k.camel ? -L * 0.04 : L * 0.24, R * (k.camel ? 0.62 : 0.55), k.hump * s * 1.15, R * (k.camel ? 1.05 : 0.72), fur, { seg: 12, rings: 7 });
-    // legs
-    for (const [side, front] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-      const hx = side * R * 0.58, hz = front * L * 0.33;
-      const lr = k.leg * s;
-      if (lie) {
-        limb(b, [V(hx, cy - R * 0.4, hz), V(hx * 1.3, lr, hz + front * 0.3 * s), V(hx * 1.3, lr, hz + front * 0.3 * s - 0.3 * s)], [lr * 1.6, lr, lr * 0.8], fur);
-        continue;
-      }
-      const step = pose === 'walk' ? (side * front) * 0.16 * s : 0;
-      const top = V(hx, cy - R * 0.25, hz), knee = V(hx, H * 0.5, hz + step * 0.5 + (front > 0 ? 0.02 : -0.09) * s), foot = V(hx, 0.05 * s, hz + step);
-      limb(b, [top, V(hx, H * 0.86, hz + step * 0.15), knee, foot], [lr * (k.shaggy ? 1.6 : 2.1), lr * 1.35, lr * 0.85, lr * 0.66], fur);
-      b.cyl(foot.x, 0, foot.z + 0.01, lr * (k.camel ? 1.5 : 0.95), lr * 0.8, 0.09 * s, 'paint#2a221d', { seg: 7 });
-    }
-    // neck and head
-    const [nl, up] = k.neck.map((v, i) => (i ? v : v * s));
-    const base = V(0, cy + R * (k.camel ? -0.15 : 0.35), L * 0.43);
-    const dir = V(0, Math.sin(up), Math.cos(up));
-    let top;
-    if (k.camel) {
-      // the long S-shaped neck of the dromedary
-      const a = base.clone(), m = base.clone().add(V(0, -0.06 * s, 0.42 * s)), c = base.clone().add(V(0, 0.45 * s, 0.68 * s)), d = base.clone().add(V(0, 0.92 * s, 0.7 * s));
-      tube(b, [a, m, c, d], [R * 0.55, R * 0.38, R * 0.27, R * 0.23], fur, { seg: 9 });
-      top = d;
-    } else {
-      top = base.clone().addScaledVector(dir, nl);
-      tube(b, [base.clone().add(V(0, -R * 0.2, -0.05)), base.clone().lerp(top, 0.5), top], [R * 0.66, R * 0.43, R * 0.34], fur, { seg: 9 });
-    }
-    const [hw, hh, hl] = k.head.map((v) => v * s);
-    const hz = top.z + hl * 0.55, hy = top.y + (k.camel ? 0.02 : -0.02) * s;
-    const face = k.face ? `fabric${k.face}` : fur;
-    tube(b, [V(0, hy + hh * 0.2, hz - hl * 0.8), V(0, hy, hz), V(0, hy - hh * 0.55, hz + hl * 0.85)], [hw * 1.05, hw * 0.95, hw * 0.55], face, { seg: 8 });
-    ball(b, 0, hy - hh * 0.6, hz + hl * 0.92, hw * 0.55, hh * 0.45, hw * 0.45, dark, { seg: 7, rings: 4 });
-    for (const side of [-1, 1]) {
-      ball(b, side * hw * 0.86, hy + hh * 0.2, hz - hl * 0.15, 0.022 * s, 0.022 * s, 0.022 * s, 'paint#14100e', { seg: 5, rings: 3 });
-      const e = V(side * hw * 0.8, hy + hh * 0.65, hz - hl * 0.62);
-      if (k.ears === 'long') limb(b, [e, e.clone().add(V(side * 0.06 * s, 0.24 * s, -0.04 * s))], [0.045 * s, 0.022 * s], fur);
-      else if (k.ears === 'droop') limb(b, [e, e.clone().add(V(side * 0.17 * s, -0.08 * s, 0))], [0.035 * s, 0.04 * s], fur);
-      else limb(b, [e, e.clone().add(V(side * 0.09 * s, 0.05 * s, -0.03 * s))], [0.032 * s, 0.014 * s], fur);
-      if (k.horns) {
-        const h0 = V(side * hw * 0.6, hy + hh * 0.8, hz - hl * 0.55);
-        const path = {
-          up: [[0, 0, 0], [0.14, 0.08, -0.02], [0.17, 0.24, -0.04]],
-          back: [[0, 0, 0], [0.28, 0.06, -0.12], [0.44, 0.1, -0.36], [0.4, 0.14, -0.56]],
-          wide: [[0, 0, 0], [0.24, 0.06, 0], [0.34, 0.26, 0.05], [0.28, 0.36, 0.08]],
-          goat: [[0, 0, 0], [0.04, 0.13, -0.07], [0.1, 0.18, -0.19]],
-        }[k.horns].map(([px, py, pz]) => h0.clone().add(V(side * px * s, py * s, pz * s)));
-        tube(b, path, path.map((_, i) => (0.045 - i * 0.011) * s * (kind === 'goat' ? 0.6 : 1)), 'paint#5c5348', { seg: 6 });
-      }
-    }
-    if (kind === 'goat') b.blade(V(-0.02, hy - hh, hz + hl * 0.4), V(0.02, hy - hh, hz + hl * 0.4), V(0, hy - hh - 0.14 * s, hz + hl * 0.3), fur);
-    if (k.mane) for (let i = 0; i < 12; i++) {
-      const p = base.clone().lerp(top, i / 11).add(V(0, R * (0.42 - i * 0.008), -0.04 * s));
-      b.blade(p, p.clone().add(V(0, -0.02, 0.1 * s)), p.clone().add(V((r() - 0.5) * 0.09, 0.13 * s, -0.03)), `fabric${k.mane}`);
-    }
-    // tail
-    const t0 = V(0, cy + R * 0.3, -L * 0.52);
-    if (k.tail === 'tuft' || k.tail === 'short') {
-      const end = t0.clone().add(V(0.02, k.tail === 'short' ? -0.35 * s : -0.8 * s, -0.12 * s));
-      limb(b, [t0, t0.clone().add(V(0, -0.2 * s, -0.11 * s)), end], [0.035 * s, 0.025 * s, 0.018 * s], fur);
-      ball(b, end.x, end.y - 0.07 * s, end.z, 0.045 * s, 0.12 * s, 0.045 * s, dark, { seg: 6, rings: 4 });
-    } else if (k.tail === 'up') limb(b, [t0, t0.clone().add(V(0, 0.16 * s, -0.08 * s))], [0.04 * s, 0.016 * s], fur);
-    else {
-      const bush = k.tail === 'bush', n = bush ? 50 : 36;
-      for (let i = 0; i < n; i++) {
-        const p = t0.clone().add(V((r() - 0.5) * 0.08 * s, -r() * 0.1 * s, -0.04 * s));
-        b.blade(p, p.clone().add(V(0.035 * s, 0, 0)), p.clone().add(V((r() - 0.5) * (bush ? 0.42 : 0.22) * s, -(0.45 + r() * 0.35) * s, -(0.14 + r() * 0.2) * s)), `fabric${k.mane || coat}`);
-      }
-    }
-    if (k.shaggy) for (let i = 0; i < 260; i++) {
-      const u = r() * 2 - 1, side = r() < 0.5 ? -1 : 1, a = 0.1 + r() * 0.75;
-      const p = V(side * R * Math.cos(a) * 0.98, cy - R * Math.sin(a) * 0.9, u * L * 0.45);
-      b.blade(p.clone().add(V(0, 0, -0.04 * s)), p.clone().add(V(0, 0, 0.04 * s)), p.clone().add(V(side * 0.05 * s, -(0.25 + r() * 0.2) * s, (r() - 0.5) * 0.08)), r() < 0.3 ? `fabric${hex(shade(coat, 1.45))}` : fur);
-    }
-    if (k.woolly) for (let i = 0; i < 46; i++) {
-      const a = r() * TAU, u = r() * 2 - 1;
-      ball(b, Math.cos(a) * R * 0.82, cy + Math.sin(a) * R * 0.78, u * L * 0.4, R * 0.34, R * 0.3, R * 0.36, `fabric${hex(shade(coat, 0.86 + r() * 0.2))}`, { seg: 6, rings: 4 });
-    }
-    if (o.cloth) {
-      // saddle cloth over the back
-      grid(b, 8, 4, (i, j) => {
-        const a = lerp(-2.0, 2.0, i / 8), u = j / 4;
-        return V(Math.sin(a) * R * 1.07, cy + Math.cos(a) * R * 1.07 + (k.camel && Math.abs(a) < 1 ? k.hump * s * 0.7 * Math.cos(a * 1.4) * Math.sin(u * Math.PI) : 0), lerp(-L * 0.28, L * 0.2, u));
-      }, 'fabric', { color: (i, j) => col(j === 0 || j === 4 || i === 0 || i === 8 ? o.trim || '#e8c04a' : (i + j) % 3 ? o.cloth : o.cloth2 || o.cloth) });
-    }
-  });
+  const k = BEASTS[kind], { x = 0, y = 0, z = 0, ry = 0, s = 1, pose = 'stand', coat = k.coat, detail = 1, cloth: rug, cloth2, trim = '#e8c04a', still, harness, walking } = o;
+  const scale = s * (k.s || 1), tone = (f) => hex(shade(coat, f));
+  const points = k.face || k.mane || tone(kind === 'donkey' ? 0.35 : kind === 'yak' ? 0.7 : 0.55);
+  const light = { donkey: '#cfc6b8', horse: '#d8d0c0', mule: '#b7a48c', dog: '#d8c4a0', yak: tone(2.2), cow: tone(0.86) }[kind] || tone(1.18);
+  const look = { options: k.options, coat: [coat, points, light], pose, scale, detail };
+  figure(b, k.species, { ...look, x, y, z, ry, still: still || !!rug || pose === 'walk', walking });
+  if (rug) {
+    const h = hug(k.species, look);
+    b.at(x, y, z, ry, () => {
+      saddle(b, h, kind, rug, cloth2, trim, harness);
+      // between the shafts: the collar it pulls against
+      if (harness && kind !== 'camel') strap(b, h.loop(V(0, 1.33, 0.56), V(0, 0.62, 0.79), 20, 0.014, 0.8).slice(0, -1), 0.085 * scale, 'fabric#2a1a10', { closed: true });
+    });
+  }
   return b;
+}
+// saddlery fitted to the skin: cloth, girth and, on a camel, the wooden saddle astride the hump
+function saddle(b, h, kind, rug, rug2, trim, harness) {
+  const s = h.scale, camel = kind === 'camel', mat = `fabric${rug}`, edge = `fabric${trim}`, leather = 'fabric#3a2414';
+  const [z0, z1, a, fringe] = camel ? [-0.66, 0.36, 1.85, 0.16] : kind === 'yak' ? [-0.52, 0.3, 1.5, 0.12] : [-0.34, 0.22, 1.45, 0.07];
+  saddleCloth(b, h, { z0: z0 * s, z1: z1 * s, a, lift: 0.02, mat, trim: edge, stripe: rug2 ? `fabric${rug2}` : edge, fringe: fringe * s, rows: 9, cols: 16 });
+  strap(b, h.ring((camel ? 0.2 : -0.04) * s, -3.0, 3.0, 22, 0.026), 0.07 * s, leather);
+  if (camel) {
+    for (const z of [-0.5, 0.22]) {
+      const top = h.top(z * s);
+      for (const k of [-1, 1]) b.beam(V(k * 0.3 * s, top - 0.14 * s, z * s), V(0, top + 0.16 * s, z * s), 0.05 * s, 'wood#6a4426');
+      b.beam(V(0, top + 0.1 * s, z * s), V(0, top + 0.34 * s, z * s), 0.055 * s, 'wood#7a5030');
+    }
+    for (const k of [-1, 1]) b.beam(V(k * 0.2 * s, h.top(-0.5 * s) - 0.06, -0.5 * s), V(k * 0.2 * s, h.top(0.22 * s) - 0.06, 0.22 * s), 0.045 * s, 'wood#6a4426');
+    // tassels along the flanks and the headstall with its lead
+    for (let i = 0; i < 4; i++) for (const k of [-1, 1]) {
+      const z = (-0.48 + i * 0.24) * s, y = 1.42 * s, x = h.flank(z, y, k) + k * 0.035;
+      b.beam(V(x, y + 0.1 * s, z), V(x, y - 0.16 * s, z), 0.012, edge);
+      b.lathe(x, y - 0.28 * s, z, [[0.001, 0], [0.035 * s, 0.03 * s], [0.012 * s, 0.14 * s]], i % 2 ? mat : edge, { seg: 6 });
+    }
+    const nose = h.loop(V(0, 2.11, 1.83), V(0, -0.45, 0.89), 16, 0.008, 0.5);
+    strap(b, nose.slice(0, -1), 0.03 * s, mat, { closed: true });
+    b.beam(V(0.09 * s, 2.06 * s, 1.83 * s), V(0.2 * s, h.top(0.22 * s), 0.3 * s), 0.014, leather);
+  } else if ((kind === 'horse' || kind === 'mule') && !harness) {
+    const top = h.top(-0.06 * s);
+    b.box(-0.14 * s, top - 0.02, -0.24 * s, 0.14 * s, top + 0.07 * s, 0.12 * s, leather);
+  }
 }
 
 // a rhesus macaque sitting
 function monkey(b, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = {}) {
-  b.at(x, y, z, ry, () => {
-    const fur = 'fabric#8d6f4c', face = 'paint#c48a72';
-    tube(b, [V(0, 0.12 * s, -0.04 * s), V(0, 0.28 * s, 0), V(0, 0.4 * s, 0.04 * s)], [0.12 * s, 0.11 * s, 0.085 * s], fur);
-    ball(b, 0, 0.51 * s, 0.08 * s, 0.075 * s, 0.075 * s, 0.072 * s, fur);
-    ball(b, 0, 0.495 * s, 0.14 * s, 0.045 * s, 0.05 * s, 0.03 * s, face);
-    for (const side of [-1, 1]) {
-      ball(b, side * 0.072 * s, 0.53 * s, 0.07 * s, 0.022 * s, 0.028 * s, 0.012 * s, face);
-      limb(b, [V(side * 0.07 * s, 0.36 * s, 0.05 * s), V(side * 0.12 * s, 0.2 * s, 0.12 * s), V(side * 0.07 * s, 0.03 * s, 0.17 * s)], [0.035 * s, 0.028 * s, 0.022 * s], fur);
-      limb(b, [V(side * 0.07 * s, 0.13 * s, -0.04 * s), V(side * 0.14 * s, 0.17 * s, 0.12 * s), V(side * 0.1 * s, 0.02 * s, 0.1 * s)], [0.055 * s, 0.035 * s, 0.022 * s], fur);
-    }
-    tube(b, [V(0, 0.12 * s, -0.12 * s), V(0.1 * s, 0.03, -0.3 * s), V(0.3 * s, 0.03, -0.26 * s), V(0.4 * s, 0.06, -0.1 * s)], [0.025 * s, 0.022 * s, 0.02 * s, 0.012 * s], fur, { seg: 5 });
-  });
+  figure(b, 'monkey', { coat: 'rhesus', x, y, z, ry, scale: s, detail: 1 });
   return b;
 }
 
 // Indian peafowl: iridescent neck, crest, the long train (folded or fanned)
-function peacock(b, { x = 0, y = 0, z = 0, ry = 0, fan = false, seed = 2 } = {}) {
-  const r = rng(seed);
-  b.at(x, y, z, ry, () => {
-    for (const s of [-1, 1]) limb(b, [V(s * 0.07, 0.38, 0), V(s * 0.08, 0.02, 0.03)], [0.022, 0.014], 'paint#8a7a62');
-    ball(b, 0, 0.5, 0, 0.16, 0.17, 0.27, 'paint#1a4f9c', { rot: [-0.25, 0, 0] });
-    tube(b, [V(0, 0.55, 0.2), V(0, 0.74, 0.3), V(0, 0.92, 0.28)], [0.08, 0.048, 0.035], 'paint#1d5fb8', { seg: 8 });
-    ball(b, 0, 0.95, 0.3, 0.045, 0.05, 0.065, 'paint#1d5fb8');
-    b.blade(V(0, 0.94, 0.36), V(0, 0.965, 0.36), V(0, 0.93, 0.43), 'paint#d9d2b8');
-    for (let i = -2; i <= 2; i++) { b.beam(V(0, 0.99, 0.28), V(i * 0.025, 1.08, 0.27), 0.006, 'paint#1a3f7a'); ball(b, i * 0.025, 1.085, 0.27, 0.011, 0.011, 0.011, 'paint#1f8f7a', { seg: 4, rings: 3 }); }
-    for (const s of [-1, 1]) ball(b, s * 0.14, 0.52, -0.02, 0.05, 0.11, 0.2, 'paint#8a7658', { rot: [-0.2, 0, 0] });
-    const eye = (p, d, w) => {
-      const side = V().crossVectors(d, V(0, 0, 1)).normalize();
-      if (!side.lengthSq()) side.set(1, 0, 0);
-      const tip = p.clone().addScaledVector(d, w);
-      b.blade(p.clone().addScaledVector(side, -w * 0.33), p.clone().addScaledVector(side, w * 0.33), tip, 'leaf#2c7a3c');
-      const c = p.clone().addScaledVector(d, w * 0.45).add(V(0, 0, 0.006));
-      ball(b, c.x, c.y, c.z, w * 0.13, w * 0.15, 0.006, 'paint#c9a93a', { seg: 6, rings: 3 });
-      ball(b, c.x, c.y, c.z + 0.007, w * 0.065, w * 0.08, 0.004, 'paint#141c6a', { seg: 5, rings: 3 });
-    };
-    if (fan) {
-      for (let ring = 0; ring < 3; ring++) for (let i = 0; i <= 20; i++) {
-        const a = lerp(-1.45, 1.45, i / 20) + (r() - 0.5) * 0.06, len = 0.55 + ring * 0.3;
-        const d = V(Math.sin(a), Math.cos(a), 0), p = V(0, 0.5, -0.2 - ring * 0.02).addScaledVector(d, len);
-        b.beam(V(0, 0.5, -0.2), p, 0.006, 'leaf#4a6a34');
-        eye(p, d, 0.26);
-      }
-    } else for (let i = 0; i < 90; i++) {
-      const u = r(), p = V((r() - 0.5) * 0.24 * (1 - u * 0.5), 0.5 - u * 0.38 + r() * 0.04, -0.22 - u * 1.05);
-      b.blade(p, p.clone().add(V(0.07, 0, -0.02)), p.clone().add(V((r() - 0.5) * 0.08, -0.04, -0.3)), r() < 0.55 ? 'leaf#2c7a3c' : r() < 0.6 ? 'leaf#1a5a7a' : 'leaf#8a7a30');
-    }
-  });
+function peacock(b, { x = 0, y = 0, z = 0, ry = 0, fan = false } = {}) {
+  figure(b, 'peacock', { options: fan ? { fan: true } : {}, x, y, z, ry, detail: 1 });
   return b;
 }
 
@@ -1051,7 +963,7 @@ function cartBody(b, { x = 0, z = 0, wheelR = 0.55, bed = 'wood#8a6a44', rail = 
     for (let i = 0; i <= 4; i++) b.beam(V(x + s * 0.6, wheelR + 0.12, z - 0.93 + i * 0.43), V(x + s * 0.6, wheelR + 0.45, z - 0.93 + i * 0.43), 0.045, bed);
   }
 }
-function tonga(b, { seed = 3 } = {}) {
+function tonga(b, { seed = 3, walking } = {}) {
   cartBody(b, { z: -0.9, wheelR: 0.62, bed: 'paint#7a2a22', rail: false });
   for (const s of [-1, 1]) {
     b.beam(V(s * 0.5, 0.75, -0.2), V(s * 0.34, 0.98, 1.6), 0.06, 'wood#5a3a24');
@@ -1066,7 +978,7 @@ function tonga(b, { seed = 3 } = {}) {
   b.box(-0.58, 0.75, -1.2, 0.58, 0.95, -0.85, 'fabric#8a2a22');
   person(b, { x: 0, y: 0.32, z: -0.1, pose: 'sit', outfit: 'kurta', top: '#e2d8c4', bottom: '#8a8478', head: 'turban', headColor: '#c8a040', h: 1.65, seed });
   passengers(b, [{ x: -0.25, y: 0.45, z: -1.35, ry: Math.PI, pose: 'sit', outfit: 'shirt', top: '#4a6a8a', head: 'hair', h: 1.7, seed: seed + 2 }]);
-  beast(b, 'horse', { z: 1.35, s: 0.92, pose: 'walk', coat: '#7a4a2a', seed, cloth: '#a8322a', trim: '#e8c04a' });
+  beast(b, 'horse', { z: 1.35, s: 0.92, pose: 'walk', coat: '#7a4a2a', seed, cloth: '#a8322a', trim: '#e8c04a', harness: true, detail: 0, walking });
   b.beam(V(0, 1.25, 2.05), V(0, 1.5, 2.1), 0.03, 'paint#c8321e');
   ball(b, 0, 1.55, 2.1, 0.05, 0.09, 0.05, 'fabric#d8361e');
 }
@@ -1086,12 +998,12 @@ function bullockCart(b, { load = 'hay', seed = 6 } = {}) {
   for (const s of [-1, 1]) beast(b, 'cow', { x: s * 0.46, z: 1.1, s: 0.86, pose: 'walk', coat: '#d9d3c6', seed: seed + s });
   person(b, { x: 0.1, y: 0.38, z: -0.15, pose: 'sit', outfit: 'dhoti', top: '#d8cdb4', bottom: '#e8e2d0', head: 'turban', headColor: '#c23a2a', h: 1.65, seed });
 }
-function camelCart(b, { seed = 9 } = {}) {
+function camelCart(b, { seed = 9, walking } = {}) {
   cartBody(b, { z: -1.6, wheelR: 0.62, rail: true, bed: 'wood#8a6a44' });
   const r = rng(seed);
   for (let i = 0; i < 8; i++) sack(b, r, (i % 2 ? 0.3 : -0.3), 0.78 + Math.floor(i / 4) * 0.32, -2.3 + (Math.floor(i / 2) % 2) * 0.55, '#b89058', 0.24);
   for (const s of [-1, 1]) b.beam(V(s * 0.46, 0.85, -0.7), V(s * 0.5, 1.55, 0.95), 0.07, 'wood#5a3a24');
-  beast(b, 'camel', { z: 0.75, pose: 'walk', seed, coat: '#b58a58', cloth: '#b02a2a', trim: '#e8c04a', cloth2: '#2a5a9a' });
+  beast(b, 'camel', { z: 0.75, pose: 'walk', seed, coat: '#b58a58', cloth: '#b02a2a', trim: '#e8c04a', cloth2: '#2a5a9a', walking });
   person(b, { x: 0, y: 0.45, z: -0.95, pose: 'sit', outfit: 'kurta', top: '#ded4bc', bottom: '#cabfa6', head: 'turban', headColor: '#e0601e', h: 1.66, seed, beard: '#c8c0b0' });
 }
 // open horse carriage used in the Petra Siq and Jaipur / Agra streets
@@ -1104,7 +1016,7 @@ function horseCarriage(b, { coat = '#d0c4ac', seed = 4, canopy = '#8a2a22' } = {
   for (const s of [-1, 1]) b.beam(V(s * 0.4, 0.66, -0.3), V(s * 0.3, 0.98, 1.3), 0.055, 'wood#4a2e1c');
   person(b, { x: 0, y: 0.35, z: -0.35, pose: 'sit', outfit: 'thobe', top: '#3a3a42', head: 'shemagh', h: 1.72, seed });
   person(b, { x: -0.2, y: 0.4, z: -1.5, pose: 'sit', outfit: 'shirt', top: '#d8d0c0', head: 'cap', headColor: '#3a5a7a', h: 1.7, seed: seed + 1, skin: '#d8ac8c' });
-  beast(b, 'horse', { z: 1.1, s: 0.9, pose: 'walk', coat, seed, cloth: '#2a5a5a', trim: '#e8c04a' });
+  beast(b, 'horse', { z: 1.1, s: 0.9, pose: 'walk', coat, seed, cloth: '#2a5a5a', trim: '#e8c04a', harness: true, detail: 0 });
 }
 
 /* ====================================================================================
@@ -1148,7 +1060,8 @@ const boards = (kit) => (text, sub, bg, fg = '#fff6dc', w = 3.2) => kit.sign({ w
    ==================================================================================== */
 function partsFor(kit, pk) {
   const parts = {};
-  const make = (name, fn, extra) => { const [geometry, material] = kit.make(fn); parts[`${pk}_${name}`] = { geometry, material, ...extra }; };
+  // (a part that holds animals gets light ones for the far chunks)
+  const make = (name, fn, extra) => { const [geometry, material] = kit.make(fn); parts[`${pk}_${name}`] = adopt({ geometry, material, ...extra }); };
   const small = (name, fn) => make(name, fn, { detail: true });
   const lod = (name, fn, farFn, extra) => { parts[`${pk}_${name}`] = { ...kit.makeLod(fn, farFn), ...extra }; };
   const mesh = (name) => new THREE.Mesh(parts[`${pk}_${name}`].geometry, parts[`${pk}_${name}`].material);
@@ -1518,6 +1431,7 @@ function agraSigns(kit) {
 }
 
 async function agraInit(assets, kit) {
+  await herd(kit, ['cow', ZEBU], ['cow', { ...ZEBU, lie: true }], ['buffalo', RIVER], ['horse'], ['camel'], ['monkey'], ['peacock'], ['peacock', { fan: true }]);
   const { parts, make, small, lod } = partsFor(kit, 'ag');
   const sg = agraSigns(kit);
   const halfRoad = 3.75;
@@ -1535,8 +1449,8 @@ async function agraInit(assets, kit) {
   make('autoT', flip((b) => autoRickshaw(b)));
   make('autoT2', flip((b) => autoRickshaw(b, { body: '#1c6a3a', hood: '#e8e2c8', riders: 2 })));
   make('rickT', flip((b) => cycleRickshaw(b, { passenger: true })));
-  make('tongaT', flip((b) => tonga(b)));
-  make('camelT', flip((b) => camelCart(b)));
+  make('tongaT', flip((b) => tonga(b, { walking: true })));
+  make('camelT', flip((b) => camelCart(b, { walking: true })));
   make('auto', (b) => autoRickshaw(b, { riders: 0 }));
   await kit.breathe();
 
@@ -2232,6 +2146,7 @@ function jaipurSigns(kit) {
 }
 
 async function jaipurInit(assets, kit) {
+  await herd(kit, ['camel'], ['camel', { lie: true }], ['cow', ZEBU], ['cow', { ...ZEBU, lie: true }], ['horse'], ['monkey'], ['peacock'], ['peacock', { fan: true }]);
   const { parts, make, small, lod } = partsFor(kit, 'jp');
   const sg = jaipurSigns(kit);
   const flip = (fn) => (b) => b.at(0, 0, 0, Math.PI, () => fn(b));
@@ -2258,7 +2173,7 @@ async function jaipurInit(assets, kit) {
   await kit.breathe();
   make('autoT', flip((b) => autoRickshaw(b, { body: '#1f7a3a', hood: '#f2c21a' })));
   make('rickT', flip((b) => cycleRickshaw(b, { passenger: true, frame: '#8a2a2a', hood: '#1f6a8a' })));
-  make('camelT', flip((b) => camelCart(b, { seed: 3 })));
+  make('camelT', flip((b) => camelCart(b, { seed: 3, walking: true })));
   make('boat', (b) => countryBoat(b, { riders: 2 }));
 
   make('camels', (b) => {
@@ -2716,14 +2631,9 @@ function ducks(b, n, seed) {
   const r = rng(seed);
   for (let i = 0; i < n; i++) {
     const a = r() * TAU, rr = Math.sqrt(r()), x = Math.cos(a) * rr * 5.5, z = Math.sin(a) * rr * 3, h = r() * TAU * 0.12 - 0.4;
-    const tone = r() < 0.72 ? pick(r, ['#6a4a30', '#7d5a3a', '#5a4030']) : '#ddd6c4';
-    b.at(x, 0, z, h, () => {
-      ball(b, 0, 0.09, 0, 0.19, 0.11, 0.12, `paint${tone}`, { seg: 6, rings: 4 });
-      ball(b, 0.19, 0.25, 0, 0.065, 0.065, 0.06, `paint${tone}`, { seg: 6, rings: 3 });
-      b.beam(V(0.13, 0.13, 0), V(0.19, 0.23, 0), 0.055, `paint${tone}`);
-      b.tri(V(0.24, 0.26, 0.035), V(0.34, 0.23, 0), V(0.24, 0.26, -0.035), 'paint#e8a018');
-      b.tri(V(-0.16, 0.12, 0.06), V(-0.28, 0.2, 0), V(-0.16, 0.12, -0.06), `paint${tone}`);
-    });
+    const coat = r() < 0.72 ? pick(r, ['duckhen', 'duckkhaki', 'duckdrake']) : 'duckwhite';
+    // afloat, head along +x as the raft swims (a raft is a hundred birds: the lightest model)
+    figure(b, 'duck', { coat, options: coat === 'duckdrake' ? { drake: true } : {}, pose: 'swim', x, z, ry: h + HALF_PI, scale: 1.08, detail: 3 });
   }
 }
 
@@ -2804,41 +2714,21 @@ function netArm(b) {
 
 // a temple elephant dressed for the Onam procession with its mahout and parasol bearer
 function elephant(b) {
-  const g = 'fabric#57524f', d = 'fabric#46413f';
-  tube(b, [V(0, 2.0, -1.55), V(0, 2.05, -0.9), V(0, 1.95, 0), V(0, 2.15, 0.75), V(0, 2.1, 1.15)], [0.55, 0.98, 1.0, 0.92, 0.55], g, { seg: 12 });
-  for (const [sx, sz] of [[-0.55, 0.85], [0.55, 0.85], [-0.55, -0.95], [0.55, -0.95]]) {
-    tube(b, [V(sx, 1.7, sz), V(sx, 0.9, sz + 0.03), V(sx, 0.12, sz + (sz > 0 ? 0.05 : -0.02))], [0.34, 0.25, 0.25], g, { seg: 9, cap: false });
-    for (let i = -1; i <= 1; i++) ball(b, sx + i * 0.13, 0.08, sz + 0.24, 0.06, 0.07, 0.04, 'paint#d8ceb8', { seg: 5, rings: 3 });
-  }
-  ball(b, 0, 2.62, 1.55, 0.52, 0.62, 0.5, g, { seg: 12, rings: 8 });
-  for (const s of [-1, 1]) ball(b, s * 0.2, 3.05, 1.55, 0.27, 0.27, 0.3, g, { seg: 8, rings: 5 });
-  tube(b, [V(0, 2.5, 1.9), V(0, 1.9, 2.18), V(0, 1.2, 2.2), V(0.05, 0.65, 2.12), V(0.12, 0.45, 2.34)], [0.3, 0.2, 0.14, 0.1, 0.075], g, { seg: 9 });
-  for (const s of [-1, 1]) {
-    tube(b, [V(s * 0.24, 2.12, 1.9), V(s * 0.32, 1.65, 2.35), V(s * 0.34, 1.5, 2.75)], [0.085, 0.06, 0.012], 'paint#eee4cc', { seg: 7 });
-    grid(b, 6, 6, (i, j) => {
-      const u = i / 6, v = j / 6, x = s * (0.45 + 0.68 * u * Math.sin(Math.PI * (0.18 + v * 0.72)));
-      return V(x, 1.9 + v * 1.25, 1.42 - 0.3 * u - 0.08 * Math.sin(v * Math.PI));
-    }, d, { flip: s > 0 });
-    grid(b, 6, 6, (i, j) => {
-      const u = i / 6, v = j / 6, x = s * (0.45 + 0.68 * u * Math.sin(Math.PI * (0.18 + v * 0.72)));
-      return V(x, 1.9 + v * 1.25, 1.45 - 0.3 * u - 0.08 * Math.sin(v * Math.PI));
-    }, g, { flip: s < 0 });
-    ball(b, s * 0.4, 2.62, 1.93, 0.035, 0.03, 0.02, 'paint#140f0c', { seg: 5, rings: 3 });
-  }
-  // nettipattam: the gilded headdress tapering down the trunk
-  grid(b, 6, 12, (i, j) => {
-    const v = j / 12, u = i / 6 * 2 - 1, w = 0.4 * Math.pow(v, 0.8) + 0.04;
-    const y = lerp(1.35, 3.22, v), z = v > 0.62 ? 2.1 - (v - 0.62) * 0.9 : 2.34 - 0.24 * (v / 0.62);
-    return V(u * w, y, z - u * u * 0.12 * v);
-  }, 'metal', { color: (i, j) => col(i === 0 || i === 6 ? '#a8242a' : (i + j) % 3 === 0 ? '#f4e0a0' : '#d8a830') });
-  for (let j = 2; j < 11; j++) for (const s of [-1, 0, 1]) { const v = j / 12, y = lerp(1.35, 3.22, v), z = v > 0.62 ? 2.12 - (v - 0.62) * 0.9 : 2.36 - 0.24 * (v / 0.62); ball(b, s * 0.17 * v, y, z, 0.035, 0.035, 0.02, 'metal#fff0b0', { seg: 5, rings: 3 }); }
-  // caparison over the back, bells, riders, the silk parasol
-  grid(b, 10, 6, (i, j) => {
-    const a = lerp(-2.0, 2.0, i / 10), z = lerp(-0.9, 0.7, j / 6);
-    return V(Math.sin(a) * 1.05, 2.0 + Math.cos(a) * 1.05, z);
-  }, 'fabric', { color: (i, j) => col(i === 0 || i === 10 || j === 0 || j === 6 ? '#e8c040' : (i + j) % 4 === 0 ? '#e8c040' : '#8a1a24') });
-  person(b, { x: 0, y: 2.6, z: 0.6, pose: 'sit', outfit: 'dhoti', top: '#e8e2d2', bottom: '#ece4cc', head: 'turban', headColor: '#c22a2a', tail: false, seed: 9 });
-  person(b, { x: 0, y: 2.62, z: -0.45, pose: 'sit', outfit: 'dhoti', top: '#a8703c', bottom: '#ece4cc', head: 'hair', hold: true, seed: 10 });
+  // an Asian tusker, standing quietly to be admired
+  const look = { options: { asian: true, tusks: true }, coat: ['#5d5854', '#4a4542', '#8d766c'] };
+  figure(b, 'elephant', { ...look, still: true });
+  const h = hug('elephant', look);
+  // nettipattam: the gilded headdress laid on the forehead and tapering down the trunk
+  const front = (x, y, lift = 0.028) => { const hit = h.ray(V(x, y, 9), V(0, 0, -1)); return hit ? hit.p.addScaledVector(hit.n, lift) : V(x, y, 2.3); };
+  const cell = (i, j) => { const v = j / 14, u = i / 6 * 2 - 1, w = 0.34 * Math.pow(v, 0.8) + 0.035; return front(u * w, lerp(1.42, 3.12, v)); };
+  for (let j = 0; j < 14; j++) for (let i = 0; i < 6; i++) b.quad(cell(i, j), cell(i + 1, j), cell(i + 1, j + 1), cell(i, j + 1), i === 0 || i === 5 ? 'fabric#a8242a' : (i + j) % 3 === 0 ? 'metal#f4e0a0' : 'metal#d8a830');
+  for (let j = 2; j < 13; j++) for (const s of [-1, 0, 1]) { const v = j / 14, p = front(s * 0.19 * v, lerp(1.42, 3.12, v), 0.04); ball(b, p.x, p.y, p.z, 0.032, 0.032, 0.022, 'metal#fff0b0', { seg: 5, rings: 3 }); }
+  // the caparison over the back, the gold chain round the neck, bells at the ankles
+  saddleCloth(b, h, { z0: -0.95, z1: 0.72, a: 2.0, lift: 0.03, mat: 'fabric#8a1a24', trim: 'metal#e8c040', stripe: 'fabric#e8c040', fringe: 0.16, rows: 10, cols: 18 });
+  strap(b, h.loop(V(0, 2.3, 1.12), V(0, 0.36, 0.93), 28, 0.022, 1.7).slice(0, -1), 0.075, 'metal#d8a830', { closed: true });
+  for (const [x, z] of [[0.48, 0.71], [-0.48, 0.71], [0.47, -1.04], [-0.47, -1.04]]) strap(b, h.loop(V(x, 0.34, z), V(0, 1, 0), 16, 0.012, 0.5).slice(0, -1), 0.05, 'metal#c89a38', { closed: true });
+  person(b, { x: 0, y: h.top(0.55) - 0.46, z: 0.55, pose: 'sit', outfit: 'dhoti', top: '#e8e2d2', bottom: '#ece4cc', head: 'turban', headColor: '#c22a2a', tail: false, seed: 9 });
+  person(b, { x: 0, y: h.top(-0.45) - 0.44, z: -0.45, pose: 'sit', outfit: 'dhoti', top: '#a8703c', bottom: '#ece4cc', head: 'hair', hold: true, seed: 10 });
   b.beam(V(0, 3.4, -0.15), V(0, 4.75, 0.05), 0.05, 'metal#d8b048');
   turned(b, 0, 4.5, 0.05, [[0.85, 0], [0.62, 0.28], [0.28, 0.45], [0.02, 0.62]], 'fabric', { seg: 14, color: (i, j) => col(j === 0 ? '#e8c040' : '#a81e30') });
   for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; b.blade(V(Math.sin(a) * 0.85, 4.5, 0.05 + Math.cos(a) * 0.85), V(Math.sin(a + 0.25) * 0.85, 4.5, 0.05 + Math.cos(a + 0.25) * 0.85), V(Math.sin(a + 0.12) * 0.87, 4.3, 0.05 + Math.cos(a + 0.12) * 0.87), 'metal#e8c850'); }
@@ -2981,6 +2871,7 @@ function keralaSigns(kit) {
 }
 
 async function keralaInit(assets, kit) {
+  await prewarm(kit, [['elephant', { asian: true, tusks: true }], ['duck', { swim: true }, 3], ['duck', { drake: true, swim: true }, 3]]);
   const { parts, make, small, lod } = partsFor(kit, 'kl');
   const sg = keralaSigns(kit);
   lod('banana', (b) => { banana(b, rng(3)); b.at(0.9, 0, 0.6, 1.3, () => banana(b, rng(4))); }, (b) => banana(b, rng(3), 1));
@@ -3739,6 +3630,7 @@ function nepalSigns(kit) {
 }
 
 async function nepalInit(assets, kit) {
+  await herd(kit, ['horse', { mule: true }], ['buffalo', RIVER], ['goat', { desert: true }], ['yak'], ['dog'], ['dog', { lie: true }]);
   const { parts, make, small, lod } = partsFor(kit, 'np');
   const sg = nepalSigns(kit);
   for (let v = 0; v < 3; v++) make(`house${v}`, (b) => gurungHouse(b, v, rng(40 + v)));
@@ -4326,6 +4218,7 @@ function cappaSigns(kit) {
 }
 
 async function cappadociaInit(assets, kit) {
+  await herd(kit, ['horse'], ['camel'], ['camel', { lie: true }]);
   const { parts, make, small, lod } = partsFor(kit, 'cp');
   const sg = cappaSigns(kit);
   const coneLod = (name, fn) => { lod(name, (b) => fn(b, 1), (b) => fn(b, 0)); };
@@ -4962,14 +4855,7 @@ function tram(b) {
 }
 
 function cat(b, x, y, z, ry, coat, lie = false) {
-  b.at(x, y, z, ry, () => {
-    const c = `fabric${coat}`;
-    if (lie) { ball(b, 0, 0.11, 0, 0.13, 0.11, 0.24, c, { seg: 9, rings: 6 }); ball(b, 0.02, 0.18, 0.24, 0.085, 0.08, 0.08, c, { seg: 9, rings: 6 }); }
-    else { ball(b, 0, 0.17, -0.04, 0.11, 0.15, 0.15, c, { seg: 9, rings: 6 }); ball(b, 0, 0.3, 0.05, 0.08, 0.11, 0.08, c, { seg: 8, rings: 5 }); ball(b, 0, 0.43, 0.09, 0.085, 0.08, 0.075, c, { seg: 9, rings: 6 }); for (const s of [-1, 1]) limb(b, [V(s * 0.05, 0.24, 0.1), V(s * 0.05, 0.02, 0.12)], [0.032, 0.026], c); }
-    const hy = lie ? 0.18 : 0.43, hz = lie ? 0.24 : 0.09;
-    for (const s of [-1, 1]) { b.tri(V(s * 0.08, hy + 0.04, hz), V(s * 0.025, hy + 0.06, hz), V(s * 0.065, hy + 0.14, hz), c); ball(b, s * 0.033, hy + 0.012, hz + 0.07, 0.013, 0.011, 0.008, 'paint#b8a020', { seg: 5, rings: 3 }); }
-    tube(b, [V(0, 0.07, -0.18), V(0.14, 0.03, -0.24), V(0.22, 0.05, -0.08), V(0.18, 0.09, 0.05)], [0.035, 0.03, 0.028, 0.02], c, { seg: 5 });
-  });
+  figure(b, 'cat', { options: lie ? { loaf: true } : {}, coat: [coat, hex(shade(coat, 0.55)), hex(mix(coat, '#f0e6d4', 0.6))], x, y, z, ry, scale: 1.1, detail: 1 });
 }
 
 function istanbulSigns(kit) {
@@ -4982,6 +4868,7 @@ function istanbulSigns(kit) {
 }
 
 async function istanbulInit(assets, kit) {
+  await herd(kit, ['cat'], ['cat', { loaf: true }]);
   const { parts, make, small, lod } = partsFor(kit, 'is');
   const sg = istanbulSigns(kit);
   for (let v = 0; v < 6; v++) make(`balat${v}`, (b) => balatHouse(b, v, v < 4 ? sg.shops[v] : null, rng(70 + v)));
@@ -5649,6 +5536,7 @@ function rumSigns(kit) {
 }
 
 async function rumInit(assets, kit) {
+  await herd(kit, ['camel'], ['camel', { lie: true }], ['goat', { desert: true }], ['sheep']);
   const { parts, make, small, lod } = partsFor(kit, 'wr');
   const sg = rumSigns(kit);
   // broad mountains, longer than they are tall
@@ -5705,13 +5593,14 @@ async function rumInit(assets, kit) {
   make('caravan', (b) => {
     for (let i = 0; i < 5; i++) {
       const z = -i * 4.2;
-      beast(b, 'camel', { z, ry: 0, seed: 70 + i, cloth: i % 2 ? '#1c3a5a' : '#8a1c24', pose: 'walk' });
-      if (i) b.beam(V(0, 2.2, z + 1.5), V(0, 1.7, z + 3.1), 0.02, 'fabric#8a7a60');
+      beast(b, 'camel', { z, ry: 0, seed: 70 + i, cloth: i % 2 ? '#1c3a5a' : '#8a1c24', pose: 'walk', walking: true });
+      // the lead rope from this camel's nose to the saddle of the one in front
+      if (i) b.beam(V(0, 2.06, z + 1.92), V(0.12, 1.95, z + 2.6), 0.02, 'fabric#8a7a60').beam(V(0.12, 1.95, z + 2.6), V(0.12, 2.1, z + 3.75), 0.02, 'fabric#8a7a60');
       if (i % 2 === 0) person(b, { y: 1.7, z: z - 0.1, pose: 'sit', outfit: 'thobe', top: i ? '#6a5a48' : '#e8e2d4', head: 'shemagh', headColor: '#b02a20', skin: SKIN.arab[i % 3], seed: 75 + i });
     }
     folk(b, [{ x: 0.9, z: 3.0, pose: 'walk', outfit: 'thobe', top: '#4a3a34', head: 'shemagh', headColor: '#a82418', skin: SKIN.arab[1], seed: 79 }]);
   });
-  make('goats', (b) => { const r = rng(81); for (let i = 0; i < 17; i++) beast(b, i % 4 === 3 ? 'sheep' : 'goat', { x: (r() - 0.5) * 10, z: (r() - 0.5) * 6, ry: r() * 6, coat: pick(r, ['#1c1814', '#2a201a', '#5a3a24', '#e8e0d0']), s: 0.8 + r() * 0.3, pose: r() < 0.4 ? 'walk' : 'stand', seed: 82 + i }); });
+  make('goats', (b) => { const r = rng(81); for (let i = 0; i < 17; i++) beast(b, i % 4 === 3 ? 'sheep' : 'goat', { x: (r() - 0.5) * 10, z: (r() - 0.5) * 6, ry: r() * 6, coat: pick(r, ['#1c1814', '#2a201a', '#5a3a24', '#e8e0d0']), s: 0.8 + r() * 0.3, pose: r() < 0.4 ? 'walk' : 'stand', detail: 2, seed: 82 + i }); });
   make('pickups', (b) => {
     for (const [x, ry, c] of [[-3.4, 0.5, '#e8e4da'], [2.4, -0.35, '#8a2a1c']]) b.at(x, 0, 0, ry, () => {
       for (const s of [-1, 1]) for (const z of [-1.5, 1.5]) b.at(s * 0.95, 0, z, 0, () => wheel(b, 0, 0.45, 0, 0.45, { w: 0.3, spokes: 6 }));
@@ -6120,6 +6009,7 @@ function dubaiSigns(kit) {
 }
 
 async function dubaiInit(assets, kit) {
+  await herd(kit, ['camel'], ['camel', { lie: true }]);
   const { parts, make, small, lod } = partsFor(kit, 'du');
   const sg = dubaiSigns(kit);
   for (let v = 0; v < 3; v++) make(`house${v}`, (b) => windHouse(b, v, rng(150 + v)));
@@ -6217,7 +6107,7 @@ async function dubaiInit(assets, kit) {
   });
   make('heritage', (b) => { for (const x of [-2.4, 2.4]) b.box(x - 0.2, 0, -0.2, x + 0.2, 2.6, 0.2, 'plaster#d8bc94'); b.box(-2.6, 2.6, -0.3, 2.6, 2.85, 0.3, 'wood#5a3a20'); b.sign(sg.heritage, 0, 2.0, 0.22, { width: 4.6 }); });
   make('camels', (b) => { const t = ['#8a1c24', '#1c3a5a', '#2a5a3a']; for (let i = 0; i < 3; i++) beast(b, 'camel', { x: -3.6 + i * 3.4, z: (i % 2) * 1.0 - 0.5, ry: 1.3 + i * 0.3, seed: 190 + i, cloth: t[i], cloth2: t[(i + 1) % 3], pose: i === 2 ? 'lie' : 'stand' }); });
-  make('caravan', (b) => { for (let i = 0; i < 5; i++) { const z = -i * 4.2; beast(b, 'camel', { z, ry: 0, seed: 200 + i, coat: i % 3 === 2 ? '#e0c8a0' : undefined, cloth: i % 2 ? '#1c3a5a' : '#8a1c24', pose: 'walk' }); if (i) b.beam(V(0, 2.2, z + 1.5), V(0, 1.7, z + 3.1), 0.02, 'fabric#8a7a60'); } folk(b, [{ x: 0.9, z: 3.0, pose: 'walk', outfit: 'kandura', top: '#f4f2ec', head: 'ghutra', headColor: '#b02a20', skin: SKIN.arab[1], seed: 206 }]); });
+  make('caravan', (b) => { for (let i = 0; i < 5; i++) { const z = -i * 4.2; beast(b, 'camel', { z, ry: 0, seed: 200 + i, coat: i % 3 === 2 ? '#e0c8a0' : undefined, cloth: i % 2 ? '#1c3a5a' : '#8a1c24', pose: 'walk', walking: true }); if (i) b.beam(V(0, 2.06, z + 1.92), V(0.12, 1.95, z + 2.6), 0.02, 'fabric#8a7a60').beam(V(0.12, 1.95, z + 2.6), V(0.12, 2.1, z + 3.75), 0.02, 'fabric#8a7a60'); } folk(b, [{ x: 0.9, z: 3.0, pose: 'walk', outfit: 'kandura', top: '#f4f2ec', head: 'ghutra', headColor: '#b02a20', skin: SKIN.arab[1], seed: 206 }]); });
   make('falconer', (b) => {
     const falcon = (x, y, z) => { ball(b, x, y, z, 0.09, 0.15, 0.11, 'fabric#6a5640', { seg: 9, rings: 6 }); ball(b, x, y + 0.17, z + 0.03, 0.065, 0.065, 0.065, 'fabric#4a3a2a', { seg: 8, rings: 5 }); ball(b, x, y - 0.01, z + 0.07, 0.07, 0.11, 0.05, 'fabric#e8dcc8', { seg: 8, rings: 5 }); b.tri(V(x - 0.02, y + 0.17, z + 0.09), V(x + 0.02, y + 0.17, z + 0.09), V(x, y + 0.13, z + 0.14), 'paint#e8b830'); for (const s of [-1, 1]) b.tri(V(x + s * 0.08, y + 0.07, z), V(x + s * 0.1, y - 0.04, z - 0.04), V(x + s * 0.03, y - 0.3, z - 0.12), 'fabric#4a3a2a'); };
     falcon(0.3, 1.45, 0.3);

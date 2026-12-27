@@ -288,6 +288,256 @@ function closeRows(f, houses, taken) {
   houses.push(...added);
 }
 
+/* ============================== what people add ============================== */
+// The same house type shows up again and again along a street; what tells the neighbours apart is what
+// each household has hung beside its own door and under its own windows, chosen by the country.
+const LANDS = [
+  [/^(sg|hl|dn|hv)_house|^sg_colonial|^vn1_|^(dl|sp)_/, 'viet'], [/^(sh|gl|gw)_/, 'china'], [/^se_/, 'korea'],
+  [/^(bk|kb)_/, 'thai'], [/^sg_shop/, 'sea'], [/^(ts|pv|dm|am|sn|lx|bc)_/, 'med'], [/^(enl|enh|sy|ny)_/, 'brit'],
+  [/^(ecz|eno|ech|eut)_/, 'north'], [/^is_/, 'turk'], [/^(cr|mk|du|wr|cp)_/, 'arab'], [/^(ag|jp|kl)_/, 'india'],
+  [/^np_/, 'nepal'], [/^(hv_(mal|vj)|mx|br|pe|ct)_/, 'latin'],
+];
+// chance per window (box, ac), per door (meter, lamp, pot, plate) or per house (gutter)
+const HABITS = {
+  viet: { ac: 0.2, meter: 0.55, pot: 0.35, plate: 0.3 }, // (their doorways hang lanterns and tubes of their own)
+  china: { ac: 0.18, meter: 0.45, pot: 0.2, lamp: 0.1, plate: 0.35 },
+  korea: { ac: 0.1, meter: 0.35, pot: 0.35, lamp: 0.1, plate: 0.3 },
+  thai: { ac: 0.2, meter: 0.45, pot: 0.4, plate: 0.2 },
+  sea: { ac: 0.12, meter: 0.2, pot: 0.45, lamp: 0.3, plate: 0.3 },
+  med: { meter: 0.2, pot: 0.35, lamp: 0.35, plate: 0.35, gutter: 0.35, box: 0.16, bloom: ['#c8323a', '#d8548c', '#e8e0d4', '#d86830'] },
+  brit: { pot: 0.2, lamp: 0.35, plate: 0.5, gutter: 1, box: 0.13, bloom: ['#c83840', '#e8e4da', '#8a5ab0', '#d8708c'] },
+  north: { pot: 0.15, lamp: 0.35, plate: 0.35, gutter: 1, box: 0.16, bloom: ['#c8323a', '#d85a78', '#e8e0d4'] },
+  turk: { ac: 0.05, meter: 0.3, pot: 0.25, lamp: 0.2, plate: 0.35, gutter: 0.6, box: 0.1, bloom: ['#c8323a', '#e8e0d4'] },
+  arab: { ac: 0.14, meter: 0.2, pot: 0.15, lamp: 0.35, plate: 0.12 },
+  india: { ac: 0.12, meter: 0.4, pot: 0.2, lamp: 0.15, plate: 0.2 },
+  nepal: { meter: 0.4, pot: 0.3, lamp: 0.15, plate: 0.2 },
+  latin: { ac: 0.05, meter: 0.35, pot: 0.3, lamp: 0.3, plate: 0.35, box: 0.1, bloom: ['#d8386c', '#e8a030', '#c8323a'] },
+};
+const lands = new Map();
+const landOf = (name) => {
+  let l = lands.get(name);
+  if (l === undefined) lands.set(name, l = HABITS[LANDS.find(([re]) => re.test(name))?.[1]] || null);
+  return l;
+};
+
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const EXTRAS = {
+  // a box of flowers on the sill; its blooms take the colour of the copy
+  flowerbox(b) {
+    b.box(-0.45, -0.15, 0.02, 0.45, 0, 0.19, 'wood#5c4030', { bottom: true });
+    for (let i = 0; i < 17; i++) { // a mound of leaves, a few trailing over the edge
+      const a = i * 2.39996, x = -0.39 + ((i * 6) % 17) * 0.049, z = 0.09 + Math.sin(a) * 0.07;
+      const trail = i % 8 === 0, h = trail ? -0.16 - (i % 3) * 0.035 : 0.05 + ((i * 7) % 6) * 0.018;
+      const tip = v3(x + Math.cos(a) * 0.09, h, z + (trail ? 0.13 : Math.sin(a * 1.7) * 0.05));
+      b.blade(v3(x - 0.055, 0, z), v3(x + 0.055, 0.01, z + 0.02), tip, i % 3 ? 'leaf#47702a' : 'leaf#678c34');
+    }
+    for (let i = 0; i < 16; i++) { // round blooms in loose clusters
+      const x = -0.39 + (i % 8) * 0.111 + ((i * 5) % 3 - 1) * 0.026, y = 0.05 + ((i * 11) % 5) * 0.022, z = 0.14 + ((i * 3) % 4) * 0.022, r = 0.027 + (i % 3) * 0.006;
+      b.quad(v3(x - r, y, z), v3(x, y - r, z + 0.012), v3(x + r, y, z), v3(x, y + r, z + 0.012), 'fabric#ffffff');
+    }
+  },
+  // an air conditioner's outdoor unit on two brackets, its pipe going back into the wall
+  acunit(b) {
+    b.box(-0.39, -0.26, 0.05, 0.39, 0.26, 0.33, { l: 'paint', c: '#bcbab2', rough: 0.55 }, { bottom: true });
+    const ring = (i, r) => v3(-0.1 + Math.cos((i / 9) * Math.PI * 2) * r, Math.sin((i / 9) * Math.PI * 2) * r, 0.334);
+    for (let i = 0; i < 9; i++) b.tri(v3(-0.1, 0, 0.334), ring(i, 0.2), ring(i + 1, 0.2), 'paint#2c3034');
+    for (const x of [-0.31, 0.27]) b.box(x, -0.31, 0, x + 0.04, -0.26, 0.34, 'metal#6a6e72', { bottom: true });
+    b.beam(v3(0.42, -0.1, 0.06), v3(0.45, -0.85, 0.04), 0.035, 'paint#c8c4b8');
+  },
+  // the electricity meter beside the door and the conduit that feeds it
+  meter(b) {
+    b.box(-0.15, -0.22, 0, 0.15, 0.22, 0.1, { l: 'paint', c: '#9aa0a2', rough: 0.5 }, { bottom: true });
+    b.quad(v3(-0.09, -0.02, 0.102), v3(0.09, -0.02, 0.102), v3(0.09, 0.14, 0.102), v3(-0.09, 0.14, 0.102), 'paint#20262c');
+    b.beam(v3(-0.06, 0.22, 0.04), v3(-0.06, 1.5, 0.04), 0.03, 'paint#3a3c40');
+    b.beam(v3(0.07, -0.22, 0.04), v3(0.07, -0.75, 0.04), 0.025, 'paint#3a3c40');
+  },
+  // a six-sided wall lantern on a bracket: pale glass by day, warm at night
+  lamp(b) {
+    const iron = 'paint#2a2c30';
+    b.box(-0.045, 0.02, 0, 0.045, 0.2, 0.025, iron);
+    b.beam(v3(0, 0.17, 0.02), v3(0, 0.17, 0.15), 0.022, iron);
+    b.lathe(0, -0.13, 0.15, [[0.05, 0], [0.088, 0.2]], { l: 'paint', c: '#e4d6ae', glow: 1.2, glowColor: '#ffbe6a', rough: 0.15 }, { seg: 6, flat: true });
+    b.lathe(0, -0.155, 0.15, [[0.012, 0], [0.056, 0.028]], iron, { seg: 6, flat: true });
+    b.lathe(0, 0.07, 0.15, [[0.115, 0], [0.07, 0.04], [0.014, 0.085]], iron, { seg: 6, flat: true });
+  },
+  // a pot by the door, with a clipped round shrub
+  pot(b) {
+    b.lathe(0, 0, 0, [[0.11, 0], [0.18, 0.28], [0.19, 0.33], [0.14, 0.31]], 'paint#96503a', { seg: 7 });
+    for (let i = 0; i < 34; i++) {
+      const turn = i * 2.39996, up = 1 - ((i + 0.5) / 34) * 1.45, flat = Math.sqrt(Math.max(0, 1 - up * up));
+      const out = v3(Math.cos(turn) * flat, up, Math.sin(turn) * flat), side = v3(-Math.sin(turn), 0, Math.cos(turn));
+      const root = v3(0, 0.5, 0).addScaledVector(out, 0.1), tip = root.clone().addScaledVector(out, 0.11);
+      tip.y -= 0.02;
+      b.blade(root.clone().addScaledVector(side, 0.07), root.clone().addScaledVector(side, -0.07), tip, i % 3 ? 'leaf#41682a' : 'leaf#5e8432');
+    }
+  },
+  // one metre of half-round gutter, hung under the eave
+  gutter(b) { b.box(-0.5, -0.15, -0.02, 0.5, -0.08, 0.07, 'paint#565a5e', { bottom: true }); },
+  // an enamel house number (white figures on blue) over a letter slot
+  plate(b) {
+    const q = (x0, y0, x1, y1, z, mat) => b.quad(v3(x0, y0, z), v3(x1, y0, z), v3(x1, y1, z), v3(x0, y1, z), mat);
+    q(-0.12, -0.085, 0.12, 0.085, 0.012, 'paint#e8e6dc');
+    q(-0.108, -0.073, 0.108, 0.073, 0.014, 'paint#1f4670');
+    q(-0.045, -0.045, -0.02, 0.045, 0.016, 'paint#e8e6dc'); // a one
+    q(0.015, 0.022, 0.07, 0.045, 0.016, 'paint#e8e6dc'); // and a seven
+    b.quad(v3(0.02, -0.045, 0.016), v3(0.044, -0.045, 0.016), v3(0.07, 0.022, 0.016), v3(0.046, 0.022, 0.016), 'paint#e8e6dc');
+    b.box(-0.11, -0.3, 0, 0.11, -0.26, 0.025, 'metal#8a7a50', { bottom: true });
+  },
+};
+
+const extraCache = new WeakMap();
+function extra(kit, name) {
+  let all = extraCache.get(kit);
+  if (!all) extraCache.set(kit, all = new Map());
+  let out = all.get(name);
+  if (out) return out;
+  const b = new kit.Builder();
+  EXTRAS[name](b);
+  const [g] = b.part(kit), a = g.attributes, n = a.position.count, tinted = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (a.color.array[i * 3] === 1 && a.color.array[i * 3 + 1] === 1 && a.color.array[i * 3 + 2] === 1) tinted[i] = 1;
+  out = { n, position: a.position.array, normal: a.normal.array, tuv: a.tuv.array, color: a.color.array, glow: a.glow.array, surf: a.surf.array, fex: a.fex?.array, tinted };
+  g.dispose();
+  all.set(name, out);
+  return out;
+}
+
+// the windows and doors on the street side of a part: [{ x0, x1, y0, y1, z, door }]
+const fronts = new WeakMap();
+function openings(geometry) {
+  let out = fronts.get(geometry);
+  if (out) return out;
+  const p = geometry.attributes.position.array, n = geometry.attributes.normal.array, s = geometry.attributes.surf.array;
+  const found = new Map(), end = geometry.userData.signStart ?? p.length / 3;
+  for (let v = 0; v + 2 < end; v += 3) {
+    const layer = NAMES[Math.floor(s[v * 4] + 0.5)];
+    if (layer !== 'window' && layer !== 'shutters' && layer !== 'door' && layer !== 'lattice' && layer !== 'archwindow') continue;
+    if (n[v * 3 + 2] < 0.95) continue;
+    const a = v * 3, x0 = Math.min(p[a], p[a + 3], p[a + 6]), x1 = Math.max(p[a], p[a + 3], p[a + 6]);
+    const y0 = Math.min(p[a + 1], p[a + 4], p[a + 7]), y1 = Math.max(p[a + 1], p[a + 4], p[a + 7]), z = p[a + 2];
+    if (x1 - x0 < 0.4 || x1 - x0 > 2.6 || y1 - y0 < 0.5 || y1 - y0 > 3.4) continue;
+    found.set(`${Math.round(x0 * 10)},${Math.round(y0 * 10)},${Math.round(z * 4)}`, { x0, x1, y0, y1, z, door: layer === 'door' || y0 < 0.5 && layer === 'lattice' && y1 - y0 > 1.8 });
+  }
+  fronts.set(geometry, out = [...found.values()]);
+  return out;
+}
+
+const HV = v3(0, 0, 0), HQ = new THREE.Quaternion(), HS = v3(0, 0, 0), ONE = v3(1, 1, 1);
+// a matrix standing at (x, y, z) of the house, turned with it but never stretched
+function fixed(house, x, y, z) {
+  house.decompose(HV, HQ, HS);
+  return new THREE.Matrix4().compose(v3(x, y, z).applyMatrix4(house), HQ, ONE);
+}
+
+function habits(h, geometry, near, r) {
+  const land = landOf(h.name);
+  if (!land) return;
+  const list = openings(geometry), house = h.item.m, side = h.sideZ;
+  // where the wall is around an opening: the pane is either set back into it or laid just over it
+  const wallAt = (o) => (Math.abs(o.z - side) < 0.45 ? Math.max(side, o.z + 0.012) : o.z + 0.17);
+  const free = (x0, x1, y0, y1, own) => !list.some((o) => o !== own && o.x0 < x1 && o.x1 > x0 && o.y0 < y1 && o.y1 > y0);
+  const put = (name, x, y, z, wall) => near.push({ piece: extra(h.kit, name), m: fixed(house, x, y, z), ...(wall ? { wall } : {}) });
+  const bloom = land.bloom && tone(pick(r, land.bloom));
+  const ex = house.elements, stretch = Math.hypot(ex[0], ex[1], ex[2]);
+  // a gutter along whatever eave faces the street
+  if (land.gutter && r() < land.gutter) {
+    for (const [a, b] of geometry.userData.eaves || []) {
+      if (Math.abs(a.z - b.z) > 0.1 || a.y < 2.6 || a.z < side - 0.1) continue;
+      const long = Math.abs(b.x - a.x);
+      const m = fixed(house, (a.x + b.x) / 2, a.y, a.z);
+      near.push({ piece: extra(h.kit, 'gutter'), m: m.scale(HS.set(long * stretch, 1, 1)) });
+    }
+  }
+  let units = 0, doors = 0;
+  for (const o of list) {
+    const cx = (o.x0 + o.x1) / 2, w = (o.x1 - o.x0) * stretch;
+    if (o.door) {
+      if (doors++ > 1 || o.y0 > 0.6) continue;
+      const z = wallAt(o), left = r() < 0.5, at = (gap) => (left ? o.x0 - gap / stretch : o.x1 + gap / stretch);
+      const clear = (gap, y0, y1) => free(at(gap) - 0.12 / stretch, at(gap) + 0.12 / stretch, y0, y1, o) && at(gap) > h.x0 + 0.1 && at(gap) < h.x1 - 0.1;
+      if (land.lamp && r() < land.lamp && clear(0.27, 1.9, 2.4)) put('lamp', at(0.27), Math.min(o.y1 - 0.15, 2.15), z);
+      if (land.plate && r() < land.plate && clear(0.3, 1.2, 1.7)) put('plate', at(0.3), 1.55, z);
+      else if (land.meter && r() < land.meter && clear(0.34, 0.6, 1.9)) put('meter', at(0.34), 1.35, z);
+      if (land.pot && r() < land.pot && clear(0.36, 0, 0.8)) put('pot', at(0.36), Math.max(0, o.y0 - 0.05), z + 0.2);
+      continue;
+    }
+    if (o.y0 < 2.3 || w < 0.55 || w > 2) continue;
+    if (land.box && r() < land.box && near.length < 4000) {
+      near.push({ piece: extra(h.kit, 'flowerbox'), m: fixed(house, cx, o.y0 - 0.08, wallAt(o) + 0.04), wall: bloom });
+    } else if (land.ac && units < 2 && r() < land.ac && free(cx - 0.5 / stretch, cx + 0.5 / stretch, o.y0 - 0.8, o.y0 - 0.14, o)) {
+      units++;
+      put('acunit', cx + ((r() - 0.5) * 0.4) / stretch, o.y0 - 0.46, wallAt(o));
+    }
+  }
+}
+
+/* ============================== contact shading ============================== */
+// Nothing stands on a street without darkening it a little where wall meets ground: a soft band along
+// each front, one mesh for the whole chunk.
+const shadeMaterial = new THREE.MeshBasicMaterial({
+  vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+});
+const RINGS = [[-0.04, 0.5], [0.3, 0.24], [1, 0]];
+// Where the wall meets the ground: upper storeys may jut far out over it (Istanbul, shophouses), so the
+// side walls do not say. The foremost broad upright face that starts at the foot does.
+const feet = new WeakMap();
+function footOf(geometry, side) {
+  let z = feet.get(geometry);
+  if (z !== undefined) return z;
+  const p = geometry.attributes.position.array, n = geometry.attributes.normal.array, end = geometry.userData.signStart ?? p.length / 3;
+  z = -Infinity;
+  for (let v = 0; v + 2 < end; v += 3) {
+    const a = v * 3;
+    if (n[a + 2] < 0.95 || p[a + 2] <= z || p[a + 2] > side + 0.8) continue;
+    const lo = Math.min(p[a + 1], p[a + 4], p[a + 7]), hi = Math.max(p[a + 1], p[a + 4], p[a + 7]);
+    const wide = Math.max(p[a], p[a + 3], p[a + 6]) - Math.min(p[a], p[a + 3], p[a + 6]);
+    if (lo < 0.5 && hi - lo > 0.45 && wide > 0.6) z = p[a + 2];
+  }
+  feet.set(geometry, z = z === -Infinity ? null : z);
+  return z;
+}
+function footShade(f, houses) {
+  const pos = [], col = [], idx = [];
+  for (const h of houses) {
+    const m = h.item.m, base = h.base.elements[13], x0 = h.x0, x1 = h.x1, sx = h.wide / Math.max(0.5, x1 - x0);
+    const z = (h.built && footOf(h.built, h.sideZ)) ?? h.sideZ;
+    const cuts = Math.max(1, Math.round(h.wide / 3));
+    const first = pos.length / 3, across = cuts + 3;
+    for (const [out, alpha] of RINGS) {
+      for (let i = 0; i < across; i++) {
+        // one column beyond each end, so that the band fades out sideways as well
+        const x = i === 0 ? x0 - 0.45 / sx : i === across - 1 ? x1 + 0.45 / sx : x0 + ((x1 - x0) * (i - 1)) / cuts;
+        HV.set(x, 0, z + out).applyMatrix4(m);
+        const s = f.zero - HV.z, y = f.groundY(s, HV.x - f.roadX(s));
+        pos.push(HV.x, (y > base - 0.7 && y < base + 0.35 ? y : base) + 0.025, HV.z);
+        col.push(0, 0, 0, i === 0 || i === across - 1 ? 0 : alpha);
+      }
+    }
+    for (let j = 0; j < RINGS.length - 1; j++) {
+      for (let i = 0; i < across - 1; i++) {
+        const a = first + j * across + i, b = a + 1, c = a + across, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+  }
+  if (!idx.length) return;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  // as for the welded meshes: it says nothing about where ground cover may not grow
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e3, -10, -1e3), new THREE.Vector3(1e3, 100, 1e3));
+  // one instance: world.js counts instances of whatever it hides far off
+  const mesh = new THREE.InstancedMesh(g, shadeMaterial, 1);
+  mesh.setMatrixAt(0, M.identity());
+  mesh.computeBoundingSphere();
+  mesh.name = 'streetShade';
+  mesh.renderOrder = 1;
+  f.group.add(mesh);
+  f.owned.push(g, mesh);
+  f.detail.push(mesh);
+}
+
 /* ================================ dressing ================================ */
 function roofThings(h, far, near, r) {
   const { style, x0, x1, z0, z1, side, top, ridge, pitched, base, kit } = h;
@@ -601,6 +851,8 @@ export function dressStreet(f) {
     const info = { ...h, side };
     roofThings(info, far, small, r);
     wallThings(info, far, small, r);
+    const built = h.built = route.parts[h.v ? `${h.name}~v` : h.name]?.geometry;
+    if (built) habits(h, built, small, rand(h.s + 0.7, h.d));
     if (h.set > 0.3) far.push({ piece: piece(kit, 'apron'), m: local(h.base, (h.x0 + h.x1) / 2, 0, h.z1 + h.set / 2 + 0.1, 0, h.wide, 1, h.set + 0.5) });
     // a sagging wire to the house next door
     const n = houses[i + 1];
@@ -638,5 +890,6 @@ export function dressStreet(f) {
     f.owned.push(geometry, mesh);
     if (close) f.detail.push(mesh);
   }
+  footShade(f, houses);
   return { houses: houses.length, behind };
 }

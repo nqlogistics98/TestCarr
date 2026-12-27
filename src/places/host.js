@@ -125,6 +125,7 @@ export function createHost({ scene, world, backdrop, weather, ocean, traffic, as
   const tram = createTram(scene); // the built-in coast scene of Japan has its little train
   const host = {
     places: ALL_PLACES,
+    compile: null, // (object) -> promise: set by the game once it can compile ahead
     get route() { return route; },
     get def() { return route?.def || null; },
     // the loaded destination engine route, or null on a built-in scene
@@ -167,9 +168,12 @@ export function createHost({ scene, world, backdrop, weather, ocean, traffic, as
       if (dest) traffic.setProfile(profileOf(dest));
     },
 
+    // builds a set piece ahead of time (behind the loading map); true when none is left
+    prepare: (s) => (route && !route.builtin ? route.prepare(s) : true),
+
     // set pieces of a destination, streamed around the car
     update(frame, budget = 1) {
-      if (route && !route.builtin) route.update({ ...frame, scene }, budget);
+      if (route && !route.builtin) route.update({ ...frame, scene, compile: host.compile }, budget);
       else if (route && hasTram()) tram.update(frame);
     },
   };

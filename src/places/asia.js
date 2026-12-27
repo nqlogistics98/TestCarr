@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import * as terrain from './terrain.js';
 import { standIn } from '../vegetation.js';
 import { LAYERS, matchGroups } from './kit.js';
+import { figure, prewarm, adopt } from '../animals.js';
 
 const { sides, flat, hills, coast, lake, river, terraces, clamp01, smooth, lerp, fbm, noise, ridged, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -287,57 +288,13 @@ function person(b, rnd, x, y, z, o = {}, ry = 0) {
     o.extra?.(b, { head, hip, chest });
   });
 }
-function quadruped(b, { len, h, girth, coat, leg = coat, neck = 0.5, head = 0.24, horns, tail = true }) {
-  limb(b, V(0, h, -len / 2), V(0, h + girth * 0.08, 0), girth * 0.82, girth, coat, 9);
-  limb(b, V(0, h + girth * 0.08, 0), V(0, h + girth * 0.12, len / 2), girth, girth * 0.78, coat, 9);
-  ball(b, 0, h, -len / 2, girth * 0.82, coat, { seg: 9, steps: 5 });
-  ball(b, 0, h + girth * 0.12, len / 2, girth * 0.78, coat, { seg: 9, steps: 5 });
-  for (const x of [-1, 1]) for (const z of [-1, 1]) {
-    const p = V(x * girth * 0.55, h - girth * 0.3, z * len * 0.42);
-    limb(b, p, V(p.x, h * 0.45, p.z + z * 0.04), girth * 0.3, girth * 0.17, coat, 6);
-    limb(b, V(p.x, h * 0.45, p.z + z * 0.04), V(p.x, 0, p.z), girth * 0.17, girth * 0.14, leg, 6);
-  }
-  const n = V(0, h + neck * 0.55, len / 2 + neck * 0.8);
-  limb(b, V(0, h + girth * 0.3, len / 2), n, girth * 0.5, head * 0.6, coat, 7);
-  limb(b, n, n.clone().add(V(0, -head * 0.5, head * 1.7)), head * 0.7, head * 0.4, coat, 7);
-  ball(b, n.x, n.y, n.z, head * 0.7, coat, { seg: 7, steps: 4 });
-  for (const s of [-1, 1]) card(b, n.clone().add(V(s * head * 0.5, head * 0.4, 0)), n.clone().add(V(s * head * 1.5, head * 0.55, -0.05)), n.clone().add(V(s * head * 0.6, head * 0.05, 0)), coat, V(s, 0.5, 0).normalize());
-  horns?.(b, n);
-  if (tail) limb(b, V(0, h + girth * 0.3, -len / 2 - girth * 0.6), V(0, h * 0.55, -len / 2 - girth * 0.95), girth * 0.09, girth * 0.05, coat, 4);
-}
+/* the animals come from the game's one library (animals.js) */
 // swamp water buffalo with its wide, swept-back horns
-function buffalo(b) {
-  quadruped(b, {
-    len: 1.5, h: 1.05, girth: 0.46, coat: 'paint#46423f', leg: 'paint#6a6258', neck: 0.35, head: 0.22,
-    horns: (bb, n) => { for (const s of [-1, 1]) tube(bb, [n.clone().add(V(s * 0.12, 0.14, 0)), n.clone().add(V(s * 0.45, 0.2, -0.05)), n.clone().add(V(s * 0.62, 0.34, -0.25)), n.clone().add(V(s * 0.55, 0.44, -0.45))], 0.055, 0.012, 'paint#bcae8c', 5); },
-  });
-}
-function goat(b, coat = 'paint#e4dccb') {
-  quadruped(b, { len: 0.7, h: 0.55, girth: 0.2, coat, leg: coat, neck: 0.3, head: 0.11, horns: (bb, n) => { for (const s of [-1, 1]) tube(bb, [n.clone().add(V(s * 0.05, 0.08, 0)), n.clone().add(V(s * 0.09, 0.24, -0.06)), n.clone().add(V(s * 0.11, 0.3, -0.16))], 0.025, 0.006, 'paint#77684e', 4); } });
-}
+function buffalo(b, pose = 'stand') { figure(b, 'buffalo', { pose, detail: 1 }); }
 // long-tailed macaque sitting
-function macaque(b, rnd) {
-  const fur = 'fabric#8a7a62', face = 'paint#c9a689';
-  limb(b, V(0, 0.14, -0.04), V(0, 0.46, 0.03), 0.15, 0.1, fur, 8);
-  ball(b, 0, 0.16, -0.04, 0.15, fur, { seg: 8, steps: 5 });
-  ball(b, 0, 0.58, 0.07, 0.085, fur, { seg: 9, steps: 5 });
-  ball(b, 0, 0.565, 0.125, 0.052, face, { seg: 8, steps: 4 });
-  for (const s of [-1, 1]) {
-    ball(b, s * 0.085, 0.6, 0.06, 0.025, face, { seg: 5, steps: 3 });
-    tube(b, [V(s * 0.1, 0.42, 0.04), V(s * 0.15, 0.24, 0.12), V(s * 0.08, 0.12, 0.2)], 0.045, 0.025, fur, 5);
-    tube(b, [V(s * 0.1, 0.14, -0.02), V(s * 0.17, 0.27, 0.14), V(s * 0.13, 0.03, 0.17)], 0.06, 0.03, fur, 5);
-  }
-  tube(b, [V(0, 0.1, -0.17), V(0.05, 0.03, -0.36), V(0.22, 0.02, -0.46), V(0.34, 0.03, -0.36 + rnd() * 0.1)], 0.035, 0.014, fur, 5);
-}
-function duck(b) {
-  const body = 'fabric#d9ccb0';
-  limb(b, V(0, 0.16, -0.14), V(0, 0.19, 0.12), 0.07, 0.11, body, 7);
-  ball(b, 0, 0.16, -0.14, 0.07, body, { seg: 7, steps: 4 });
-  limb(b, V(0, 0.22, 0.14), V(0, 0.42, 0.2), 0.05, 0.035, body, 6);
-  ball(b, 0, 0.45, 0.22, 0.055, body, { seg: 7, steps: 4 });
-  limb(b, V(0, 0.44, 0.26), V(0, 0.42, 0.34), 0.028, 0.012, 'paint#d98a24', 5);
-  for (const s of [-1, 1]) b.beam(V(s * 0.04, 0.12, 0), V(s * 0.05, 0, 0.02), 0.022, 'paint#d98a24');
-}
+function macaque(b, rnd) { figure(b, 'monkey', { detail: 1, scale: 0.92 + rnd() * 0.16 }); }
+// the paddy duck of south China, Java and Bali, which walks upright in its flock
+function duck(b, coat = 'duckkhaki', options = {}, walking = false) { figure(b, 'duck', { options: { runner: true, ...options }, coat, pose: 'walk', detail: 2, walking }); }
 
 /* ================================ vehicles (front = -z, like car.js) ================================ */
 function wheelAt(b, x, z, r, { w = 0.09, rim = 'metal#b9bcc2' } = {}) {
@@ -658,24 +615,40 @@ function glassTower(b, w, d, h, { tint = '#9fb4c4', frame = 'metal#8c96a0', crow
 /* an open-fronted shop as found on Asian streets: piers, lintel, a lit room with shelves and a counter.
    Replaces the ground floor of a facade between x0 and x1, facing +z. */
 const SHOP_GOODS = ['#c8342a', '#e8b02a', '#2a6a9a', '#e8e0cc', '#3a7a4a', '#a85a2a', '#d87a9a', '#6a4a8a', '#f4f0e4', '#4a3420'];
-function shopfront(b, x0, x1, y0, z, fh, { bays = 3, wall = 'plaster', frame = 'wood#3a2418', inner = '#c8a878', depth = 1.1, seed = 0, deep = false } = {}) {
+function shopfront(b, x0, x1, y0, z, fh, { bays = 3, wall = 'plaster', frame = 'wood#3a2418', inner = '#c8a878', depth = 1.1, seed = 0, deep = false, room = true } = {}) {
   const rnd = rng(Math.round(x1 * 97 + y0 * 13 + fh * 71 + bays * 7 + seed * 131));
   // `deep`: a shophouse room one can see into (each bay walled off, a counter standing out from the back,
-  // a door to the stairs, a folding steel gate), for streets where the drive passes close and broadside
+  // a door to the stairs, a folding steel gate), for streets where the drive passes close and broadside.
+  // `room: false`: only the front is built here; the caller fits out the room behind it.
   if (deep) { depth = 2.8; inner = '#a8906c'; }
   const bw = (x1 - x0) / bays, top = y0 + Math.min(fh * 0.84, 2.9), back = z - depth;
   b.box(x0, top, z - 0.16, x1, y0 + fh, z + 0.02, wall);
   for (let i = 0; i <= bays; i++) { const x = x0 + i * bw; b.box(Math.max(x0, x - 0.16), y0, z - 0.16, Math.min(x1, x + 0.16), top, z + 0.05, wall); }
-  b.quad(V(x0, y0, back), V(x1, y0, back), V(x1, top, back), V(x0, top, back), { l: 'plaster', c: inner, glow: 0.3 });
-  b.quad(V(x0, y0 + 0.02, z), V(x1, y0 + 0.02, z), V(x1, y0 + 0.02, back), V(x0, y0 + 0.02, back), 'concrete#8a8278');
-  b.quad(V(x0, top, back), V(x1, top, back), V(x1, top, z), V(x0, top, z), 'plaster#6a5a48');
-  b.quad(V(x0, y0, z), V(x0, y0, back), V(x0, top, back), V(x0, top, z), wall);
-  b.quad(V(x1, y0, back), V(x1, y0, z), V(x1, top, z), V(x1, top, back), wall);
+  if (room) {
+    b.quad(V(x0, y0, back), V(x1, y0, back), V(x1, top, back), V(x0, top, back), { l: 'plaster', c: inner, glow: 0.3 });
+    b.quad(V(x0, y0 + 0.02, z), V(x1, y0 + 0.02, z), V(x1, y0 + 0.02, back), V(x0, y0 + 0.02, back), 'concrete#8a8278');
+    b.quad(V(x0, top, back), V(x1, top, back), V(x1, top, z), V(x0, top, z), 'plaster#6a5a48');
+    b.quad(V(x0, y0, z), V(x0, y0, back), V(x0, top, back), V(x0, top, z), wall);
+    b.quad(V(x1, y0, back), V(x1, y0, z), V(x1, top, z), V(x1, top, back), wall);
+  }
   const door = (rnd() * bays) | 0;
   for (let i = 0; i < bays; i++) {
     const a = x0 + i * bw + 0.24, c = x0 + (i + 1) * bw - 0.24;
     b.box(a - 0.08, top - 0.24, z - 0.1, c + 0.08, top, z - 0.02, frame);
-    if (deep && i > 0) b.box(a - 0.3, y0, back, a - 0.18, top, z - 0.16, wall); // the wall to the next shop
+    if (room && deep && i > 0) b.box(a - 0.3, y0, back, a - 0.18, top, z - 0.16, wall); // the wall to the next shop
+    if (!room) {
+      // a few shops shut their shutter, some push the steel gate half across, most stand wide open
+      const k = rnd();
+      if (i !== door && k < 0.1) {
+        b.quad(V(a, y0, z - 0.08), V(c, y0, z - 0.08), V(c, top - 0.24, z - 0.08), V(a, top - 0.24, z - 0.08), 'metal#9a9e9a');
+        for (let y = y0 + 0.14; y < top - 0.3; y += 0.17) b.box(a, y, z - 0.08, c, y + 0.05, z - 0.045, 'metal#72766e');
+      } else {
+        const span = k < 0.24 ? 0.4 : 0.1, w = c - a;
+        for (let x = 0; x <= span * w; x += 0.13) b.box(a + x, y0, z - 0.12, a + x + 0.025, top - 0.24, z - 0.09, 'metal#7c8078');
+        for (const h of [0.3, 1.15, top - y0 - 0.5]) b.box(a, y0 + h, z - 0.125, a + span * w, y0 + h + 0.03, z - 0.085, 'metal#7c8078');
+      }
+      continue;
+    }
     const kind = i === door ? 'door' : rnd();
     if (kind !== 'door' && kind < 0.2) {
       // the roller shutter pulled down
@@ -713,7 +686,158 @@ function shopfront(b, x0, x1, y0, z, fh, { bays = 3, wall = 'plaster', frame = '
     b.box(a - 0.04, y0 + 0.78, z - 0.46, c + 0.04, y0 + 0.84, z - 0.02, 'wood#b8905c');
     for (let x = a + 0.1; x < c - 0.2; x += 0.3 + rnd() * 0.16) { const h = 0.08 + rnd() * 0.16; b.box(x, y0 + 0.84, z - 0.36, x + 0.16 + rnd() * 0.08, y0 + 0.84 + h, z - 0.14, `paint${pick(rnd, SHOP_GOODS)}`); }
   }
-  ball(b, (x0 + x1) / 2, top - 0.22, z - depth * 0.45, 0.1, { l: 'paint', c: '#ffe2a8', glow: 2.4 }, { seg: 6, steps: 3 });
+  if (room) ball(b, (x0 + x1) / 2, top - 0.22, z - depth * 0.45, 0.1, { l: 'paint', c: '#ffe2a8', glow: 2.4 }, { seg: 6, steps: 3 });
+}
+/* The lit room behind an open shopfront, fitted out by trade: gold dealers' red velvet and necklaces,
+   jars of tea and herbs on wooden shelves, gift boxes of bird's nest, hanging roast duck and a noodle
+   counter, or a general store. `lamps` collects where the light comes from, the bulbs are added last
+   and the index of their first vertex is returned, for lightRoom to bake the lamp light in. */
+function shopRoom(b, rnd, x0, x1, y0, z, fh, trade, lamps) {
+  const top = y0 + Math.min(fh * 0.84, 2.9), back = z - 2.8, bays = 3, bw = (x1 - x0) / bays;
+  const paint = (c) => `paint${c}`, take = (list) => list[(rnd() * list.length) | 0];
+  const wall = { gold: '#a8161c', tea: '#8a5c38', herb: '#a87440', nest: '#e0ceaa', food: '#dcd4c0', store: '#e2d6ba' }[trade];
+  b.quad(V(x0, y0, back), V(x1, y0, back), V(x1, top, back), V(x0, top, back), paint(wall));
+  b.quad(V(x0, y0 + 0.02, z), V(x1, y0 + 0.02, z), V(x1, y0 + 0.02, back), V(x0, y0 + 0.02, back), paint('#c4b69c'));
+  b.quad(V(x0, top, back), V(x1, top, back), V(x1, top, z), V(x0, top, z), paint('#d8d2c2'));
+  b.quad(V(x0 + 0.02, y0, z), V(x0 + 0.02, y0, back), V(x0 + 0.02, top, back), V(x0 + 0.02, top, z), paint(wall));
+  b.quad(V(x1 - 0.02, y0, back), V(x1 - 0.02, y0, z), V(x1 - 0.02, top, z), V(x1 - 0.02, top, back), paint(wall));
+  const zs = back + 0.02; // the face of the back wall
+  // goods are flat fronts and tops, not closed boxes: the room is seen from one side only
+  const front = (xa, ya, xb, yb, zz, c) => b.quad(V(xa, ya, zz), V(xb, ya, zz), V(xb, yb, zz), V(xa, yb, zz), paint(c));
+  const lid = (xa, xb, y, za, zb, c) => b.quad(V(xa, y, zb), V(xb, y, zb), V(xb, y, za), V(xa, y, za), paint(c));
+  const item = (xa, ya, xb, yb, za, zb, c) => front(xa, ya, xb, yb, zb, c); // only the face one sees
+  const board = (xa, ya, xb, yb, za, zb, c) => { front(xa, ya, xb, yb, zb, c); lid(xa, xb, yb, za, zb, c); };
+  const shelf = (a, c, h) => board(a, y0 + h - 0.06, c, y0 + h, zs, zs + 0.34, '#5a3a22');
+  // muted packaging, pottery and cloth: the colours of real stock, not of toy blocks
+  const stock = {
+    gold: ['#e8b838', '#d8a42c', '#a81a1c'], tea: ['#8a3424', '#2e5442', '#a8823a', '#d4c6a4', '#4a2c1c'], herb: ['#c8bc98', '#9a7448', '#6e8478', '#8a4a2a', '#d8ceb0'],
+    nest: ['#94161a', '#c89a34', '#e4dac2', '#6a1216'], food: ['#e4dece', '#a8b4b8', '#9a3a28', '#c89a3c', '#6e7a54'],
+    store: ['#b0895e', '#7a5438', '#cabc9e', '#94402c', '#56684a', '#b08c44', '#5e6c78', '#d8d0bc', '#6e3628', '#3e4a58'],
+  }[trade];
+  // shelf units running front to back along the side walls and between the bays: driving past, the eye
+  // runs along the street into the shops, so these are what it reads first
+  const unit = (x, face) => { // goods on the side of x that faces `face` (+1 or -1 along x)
+    const xf = x + face * 0.22, z0 = back + 0.4, z1 = z - 0.3;
+    const side = (za, zb, ya, yb, at, c) => (face > 0 ? b.quad(V(at, ya, zb), V(at, ya, za), V(at, yb, za), V(at, yb, zb), paint(c)) : b.quad(V(at, ya, za), V(at, ya, zb), V(at, yb, zb), V(at, yb, za), paint(c)));
+    side(z0, z1, y0, y0 + 2.36, x + face * 0.01, '#3a2616');
+    side(z0, z1, y0, y0 + 0.3, xf, '#5a3a22');
+    for (const h of [0.55, 1.12, 1.7]) {
+      side(z0, z1, y0 + h - 0.045, y0 + h, xf + face * 0.02, '#8a5c36');
+      let col = take(stock);
+      for (let zz = z0 + 0.04; zz < z1 - 0.12; ) { // wares stand in rows of a kind, a gap now and then
+        const w = 0.17 + rnd() * 0.2, hh = 0.18 + rnd() * 0.3;
+        if (rnd() < 0.45) col = take(stock);
+        if (rnd() < 0.9) {
+          side(zz, Math.min(z1, zz + w), y0 + h, y0 + h + hh, xf - face * rnd() * 0.05, col);
+          if (rnd() < 0.2) side(zz + w * 0.2, Math.min(z1, zz + w * 0.8), y0 + h + hh * 0.3, y0 + h + hh * 0.6, xf + face * 0.008, '#d8ccac');
+        }
+        zz += w + 0.018;
+      }
+    }
+    front(Math.min(x, xf), y0, Math.max(x, xf), y0 + 2.36, z1, '#5a3a22');
+    for (const zz of [z0 + (z1 - z0) * 0.5, z1 - 0.03]) side(zz - 0.025, zz + 0.025, y0, y0 + 2.36, xf + face * 0.03, '#6e4a2c');
+  };
+  unit(x0 + 0.05, 1); unit(x1 - 0.05, -1);
+  for (let i = 0; i < bays; i++) {
+    const a = x0 + i * bw + 0.22, c = x0 + (i + 1) * bw - 0.22, mid = (a + c) / 2;
+    if (i) { unit(a - 0.22, 1); unit(a - 0.22, -1); }
+    // things hung from the lintel by the pillar: bags of dried goods, red packets, festive charms
+    for (const hx of [a + 0.06, c - 0.06]) {
+      let y = top - 0.26;
+      for (let k = 0, n = 2 + ((rnd() * 3) | 0); k < n; k++) {
+        const hh = 0.16 + rnd() * 0.14;
+        front(hx - 0.07, y - hh, hx + 0.07, y - 0.02, z - 0.08, trade === 'gold' ? (k % 2 ? '#f4c038' : '#b4141a') : take(stock));
+        y -= hh + 0.015;
+      }
+    }
+    if (trade === 'gold') {
+      // necklaces on red velvet boards in rows, trays of rings and bangles, gilt frames
+      for (const h of [1.25, 1.85]) {
+        for (let x = a + 0.22; x < c - 0.1; x += 0.42) {
+          front(x - 0.14, y0 + h, x + 0.14, y0 + h + 0.48, zs, '#7a0c14');
+          for (let k = 0; k < 5; k++) {
+            const t = k / 4, px = x - 0.1 + 0.2 * t, py = y0 + h + 0.4 - 0.24 * Math.sin(Math.PI * t);
+            front(px - 0.028, py - 0.028, px + 0.028, py + 0.028, zs + 0.01, k === 2 ? '#ffe680' : '#f2bc34');
+          }
+          front(x - 0.04, y0 + h + 0.05, x + 0.04, y0 + h + 0.15, zs + 0.01, '#f6c844');
+        }
+      }
+      front(a, y0 + 2.36, c, y0 + 2.45, zs + 0.01, '#e8b830');
+    } else if (trade === 'tea' || trade === 'herb' || trade === 'nest') {
+      for (const h of [0.95, 1.45, 1.95]) {
+        shelf(a, c, h);
+        let col = take(stock);
+        for (let x = a + 0.04; x < c - 0.2; ) { // tins, jars and gift boxes with their labels, in rows of a kind
+          const w = trade === 'nest' ? 0.26 + rnd() * 0.18 : 0.19 + rnd() * 0.12, hh = 0.16 + rnd() * 0.24;
+          if (rnd() < 0.4) col = take(stock);
+          item(x, y0 + h, x + w, y0 + h + hh, zs, zs + 0.2 + rnd() * 0.1, col);
+          if (rnd() < 0.2) front(x + w * 0.2, y0 + h + hh * 0.35, x + w * 0.8, y0 + h + hh * 0.62, zs + 0.305, trade === 'nest' ? '#d8b458' : '#d8ccac');
+          x += w + 0.025;
+        }
+      }
+      if (trade === 'herb') for (let x = a; x < c - 0.2; x += 0.25) for (let k = 0; k < 2; k++) { front(x, y0 + 0.08 + k * 0.3, x + 0.22, y0 + 0.34 + k * 0.3, zs + 0.3, '#7a4a26'); front(x + 0.08, y0 + 0.18 + k * 0.3, x + 0.14, y0 + 0.23 + k * 0.3, zs + 0.31, '#e8c048'); }
+    } else if (trade === 'food') {
+      for (const h of [1.7, 2.15]) { shelf(a, c, h); for (let x = a + 0.06; x < c - 0.2; x += 0.27) item(x, y0 + h, x + 0.19, y0 + h + 0.08 + rnd() * 0.14, zs, zs + 0.24, take(stock)); }
+      // glossy roast duck and strips of red pork hanging on their rail
+      b.beam(V(a, top - 0.55, z - 0.55), V(c, top - 0.55, z - 0.55), 0.03, paint('#b0b4b8'));
+      for (let x = a + 0.14; x < c - 0.1; x += 0.26 + rnd() * 0.08) {
+        if (rnd() < 0.6) b.lathe(x, top - 1.08, z - 0.55, [[0.001, 0], [0.1, 0.12], [0.06, 0.34], [0.02, 0.53]], paint(take(['#b4521c', '#9c4214', '#c46424'])), { seg: 6 });
+        else front(x - 0.035, top - 1.0 - rnd() * 0.12, x + 0.035, top - 0.56, z - 0.54, '#c03420');
+      }
+    } else {
+      for (const h of [0.75, 1.3, 1.85]) {
+        shelf(a, c, h);
+        let col = take(stock);
+        for (let x = a + 0.04; x < c - 0.12; ) {
+          const w = 0.16 + rnd() * 0.3;
+          if (rnd() < 0.45) col = take(stock);
+          if (rnd() < 0.9) item(x, y0 + h, Math.min(c, x + w), y0 + h + 0.12 + rnd() * 0.3, zs, zs + 0.2 + rnd() * 0.1, col);
+          x += w + 0.025;
+        }
+      }
+    }
+    // the counter at the front: a lit glass case or a table of goods
+    const zc = z - 0.62 - rnd() * 0.3;
+    b.box(a + 0.05, y0, zc - 0.28, c - 0.05, y0 + 0.62, zc + 0.24, paint(trade === 'gold' ? '#8a1218' : trade === 'food' ? '#c8ccd0' : '#7a5432'));
+    b.box(a, y0 + 0.62, zc - 0.32, c, y0 + 0.68, zc + 0.28, paint('#e8e4da'));
+    if (trade === 'gold') for (let x = a + 0.1; x < c - 0.2; x += 0.34) { lid(x, x + 0.28, y0 + 0.69, zc - 0.2, zc + 0.16, '#8a1018'); for (let k = 0; k < 6; k++) lid(x + 0.03 + (k % 3) * 0.08, x + 0.07 + (k % 3) * 0.08, y0 + 0.7, zc - 0.15 + Math.floor(k / 3) * 0.15, zc - 0.11 + Math.floor(k / 3) * 0.15, '#f4c038'); }
+    else for (let x = a + 0.1; x < c - 0.22; x += 0.24 + rnd() * 0.12) {
+      if (rnd() < 0.25) ball(b, x + 0.08, y0 + 0.73, zc, 0.1, paint(take(['#c88a2c', '#8a5a2c', '#b44a2a', '#d8b878', '#6a7a34', '#e0d0a8'])), { seg: 5, steps: 2, sy: 0.6 });
+      else item(x, y0 + 0.68, x + 0.16, y0 + 0.76 + rnd() * 0.18, zc - 0.14, zc + 0.12, take(stock));
+    }
+    // sacks heaped with dried goods by the pavement
+    if (trade !== 'gold' && rnd() < 0.3) for (let k = 0; k < 2; k++) {
+      const x = a + 0.25 + k * 0.38;
+      b.lathe(x, y0, z - 0.3, [[0.12, 0], [0.18, 0.2], [0.16, 0.38]], paint(take(['#d8c8a0', '#b4a07a', '#c8b080'])), { seg: 7 });
+      ball(b, x, y0 + 0.38, z - 0.3, 0.14, paint(take(['#a84a2a', '#e0c070', '#6a5030', '#d8d0b0', '#8a2a20'])), { seg: 5, steps: 2, sy: 0.45 });
+    }
+    lamps.push(V(mid, top - 0.3, z - 1.0), V(mid, y0 + 1.9, zc));
+  }
+  // the lamps: a tube under each bay's ceiling and a shaded bulb over its counter
+  const bulbs = b.p.length / 3;
+  for (let i = 0; i < bays; i++) {
+    const mid = x0 + (i + 0.5) * bw;
+    b.box(mid - 0.55, top - 0.09, z - 1.05, mid + 0.55, top - 0.02, z - 0.95, paint('#fff6e0'), { bottom: true });
+    ball(b, mid + 0.35, top - 0.62, z - 0.7, 0.085, paint('#ffe2a0'), { seg: 6, steps: 3 });
+    b.beam(V(mid + 0.35, top - 0.55, z - 0.7), V(mid + 0.35, top, z - 0.7), 0.012, paint('#fff0c8'));
+  }
+  return bulbs;
+}
+/* Lamp light, baked into the room just built (vertices from `from` on; the bulbs from `bulbs` on): by
+   day the paint is lifted, brightest under the lamps, so the goods read inside the shade of the building;
+   by night the same points shine as the kit's windows and lanterns do. No material or draw of its own. */
+function lightRoom(b, from, bulbs, lamps) {
+  for (let i = from; i < b.p.length / 3; i++) {
+    const x = b.p[i * 3], y = b.p[i * 3 + 1], z = b.p[i * 3 + 2];
+    let near = 1e9;
+    for (const l of lamps) near = Math.min(near, (x - l.x) ** 2 + (y - l.y) ** 2 + (z - l.z) ** 2);
+    const bulb = i >= bulbs, lamp = bulb ? 2.4 : Math.exp(-near / 1.4), warm = [1, 0.86, 0.66];
+    for (let k = 0; k < 3; k++) {
+      const c = b.c[i * 3 + k];
+      b.g[i * 3 + k] = c * warm[k] * (0.12 + 0.6 * lamp);
+      b.c[i * 3 + k] = c * (1 + (1.55 * lamp + 0.55) * warm[k]);
+    }
+  }
 }
 // one open bay of a `deep` shopfront: never the same wall of shelves twice
 function deepBay(b, rnd, a, c, y0, top, z, back, frame) {
@@ -813,7 +937,8 @@ function partsFor(kit, pk) {
   };
   return {
     parts,
-    add: (name, fn, extra) => { const [geometry, material] = made(fn); parts[`${pk}_${name}`] = { geometry, material, ...extra }; },
+    // (a part that holds animals gets light ones for the far chunks)
+    add: (name, fn, extra) => { const [geometry, material] = made(fn); parts[`${pk}_${name}`] = adopt({ geometry, material, ...extra }); },
     lod: (name, fn, extra) => {
       const [geometry, material] = made((b) => fn(b, false)), [lod] = kit.make((b) => fn(b, true));
       parts[`${pk}_${name}`] = { geometry, material, lod: matchGroups(geometry, lod), ...extra };
@@ -1860,19 +1985,7 @@ function glRaft(b, rnd, { canopy, people = 0 } = {}) {
   for (let i = 0; i < people; i++) person(b, rnd, -1.2 + i * 0.85, 0.18, (i % 2 ? 0.25 : -0.25), { pose: 'sit', top: pick(rnd, ['#c43a2a', '#e8a22a', '#2a6a9a', '#e8e4da']), hat: i % 2 ? 'brim' : null }, Math.PI / 2);
   if (people) { person(b, rnd, 3.1, 0.2, 0, { hat: 'cone', arms: 'hold', top: '#3a4a5a' }, Math.PI / 2); b.beam(V(3.4, 1.3, 0.3), V(1.4, -0.9, 1.5), 0.05, 'leaf#a89a58'); }
 }
-function glCormorant(b, x, y, z, turn = 0) {
-  b.at(x, y, z, turn, () => {
-    const black = 'fabric#15171a';
-    limb(b, V(0, 0.16, -0.16), V(0, 0.34, 0.06), 0.05, 0.13, black, 7);
-    ball(b, 0, 0.3, 0.02, 0.12, black, { seg: 8, steps: 5 });
-    tube(b, [V(0, 0.36, 0.08), V(0, 0.55, 0.16), V(0, 0.66, 0.1), V(0, 0.72, 0.16)], 0.055, 0.032, black, 6);
-    ball(b, 0, 0.73, 0.17, 0.047, black, { seg: 7, steps: 4 });
-    limb(b, V(0, 0.73, 0.19), V(0, 0.71, 0.33), 0.022, 0.008, 'paint#d8b45a', 5);
-    ball(b, 0, 0.68, 0.19, 0.03, 'paint#d8a03a', { seg: 6, steps: 3 });
-    card(b, V(0.03, 0.34, -0.06), V(0, 0.12, -0.42), V(-0.03, 0.34, -0.06), black, V(0, 1, -0.3).normalize());
-    for (const s of [-1, 1]) b.beam(V(s * 0.05, 0.2, 0), V(s * 0.06, 0, 0.02), 0.028, 'paint#2a2a2a');
-  });
-}
+function glCormorant(b, x, y, z, turn = 0) { figure(b, 'cormorant', { x, y, z, ry: turn, detail: 1 }); }
 // the old cormorant fisherman: straw cape and hat, bamboo baskets, a storm lantern at the bow
 function glFisher(b, rnd) {
   glRaft(b, rnd, {});
@@ -2093,7 +2206,8 @@ function glNineHorse(b, rnd) {
   }
 }
 
-function guilinInit(assets, kit) {
+async function guilinInit(assets, kit) {
+  await prewarm(kit, [['buffalo', {}, 1], ['buffalo', { lie: true }, 1], ['buffalo', {}, 3], ['buffalo', { lie: true }, 3], ['cormorant', {}, 1], ['duck', { runner: true }, 2]]);
   const R = kit.rng(202);
   const board = boardMaker(kit), vboard = vertical(kit);
   const P = partsFor(kit, 'gl');
@@ -2132,8 +2246,11 @@ function guilinInit(assets, kit) {
   P.add('raftb', (b) => glRaft(b, kit.rng(331), { canopy: '#2a6a8a', people: 2 }));
   P.add('fisher', (b) => glFisher(b, kit.rng(332)));
   P.add('ebike', (b) => glEbike(b, kit.rng(333)));
-  P.add('buffalo', (b) => buffalo(b));
-  P.add('duck', (b) => duck(b));
+  P.add('buffalo', (b) => buffalo(b, 'graze'));
+  P.add('buffalo2', (b) => buffalo(b));
+  P.add('buffalo3', (b) => buffalo(b, 'lie'));
+  P.add('duck', (b) => duck(b, 'duckkhaki', {}, true));
+  P.add('duck2', (b) => duck(b, 'duckpied', {}, true));
 
   const karstAt = (f, s, d, k, scale, sink = 0) => f.put(`gl_karst${Math.abs(d) > 130 ? 'mid' : ''}${k}`, s, d, { y: Math.min(f.groundY(s, d), f.roadY(s)) - 2 - sink, rot: hash(s * 0.37 + d) * 6.28, scale });
   const populate = (f) => {
@@ -2267,7 +2384,7 @@ function guilinInit(assets, kit) {
     buffalo(f) {
       for (let i = 0; i < 5; i++) {
         const side = i % 2 ? 1 : -1, s = f.at + i * 14 + f.rnd() * 6, d = side * (10 + f.rnd() * 14);
-        f.put('gl_buffalo', s, d, { y: f.groundY(s, d) - 0.05, rot: f.rnd() * 6, scale: 0.95 + f.rnd() * 0.15 });
+        f.put(['gl_buffalo', 'gl_buffalo2', 'gl_buffalo', 'gl_buffalo3', 'gl_buffalo2'][i], s, d, { y: f.groundY(s, d) - 0.05, rot: f.rnd() * 6, scale: 0.95 + f.rnd() * 0.15 });
       }
     },
     harvest(f) {
@@ -2281,7 +2398,7 @@ function guilinInit(assets, kit) {
     ducks(f) {
       // a duck keeper walks his flock along the dike with a long bamboo pole
       const list = Array.from({ length: 36 }, () => ({ part: 'gl_duck', s: f.at + f.rnd() * 22, d: f.half + 3.6 + f.rnd() * 3.2, y: f.roadY(f.at) - 0.55, rot: Math.PI + (f.rnd() - 0.5), scale: 0.9 + f.rnd() * 0.2 }));
-      list.forEach((o, i) => { const ph = i * 1.7; o.step = (t, m, home) => { m.position.z = home.z - ((t * 0.35) % 30); m.position.y = home.y + Math.abs(Math.sin(t * 5 + ph)) * 0.04; m.rotation.z = Math.sin(t * 5 + ph) * 0.12; }; });
+      list.forEach((o, i) => { const ph = i * 1.7; if (i % 4 === 3) o.part = 'gl_duck2'; o.step = (t, m, home) => { m.position.z = home.z - ((t * 0.35) % 30); m.position.y = home.y + Math.abs(Math.sin(t * 5 + ph)) * 0.04; m.rotation.z = Math.sin(t * 5 + ph) * 0.12; }; });
       // the keeper's flag stick, planted: the flock stays about it
       f.build((b) => { b.beam(V(0.12, 1.05, 0.3), V(0.6, 3.1, 1.4), 0.03, 'wood#a8884a'); b.quad(V(0.6, 3.1, 1.4), V(0.6, 2.75, 1.4), V(1.1, 2.8, 1.7), V(1.1, 3.05, 1.7), 'fabric#c8301a', { double: true }); }, f.at - 4, f.half + 5, { y: f.roadY(f.at) - 0.55, face: 'along' });
       return river(f, list);
@@ -4630,7 +4747,8 @@ const KRABI_PRINTS = (h) => ({
   climbers: [[-14, 14, h + 3, h + 20]], hillshrine: [[-70, 70, h + 60, h + 200]], market: [[-8, 40, h + 1, h + 7]],
 });
 
-function krabiInit(assets, kit) {
+async function krabiInit(assets, kit) {
+  await prewarm(kit, [['monkey', {}, 1]]);
   const board = boardMaker(kit);
   const P = partsFor(kit, 'kb');
   const stallNames = [
@@ -5174,12 +5292,17 @@ const BK_GOLD = { l: 'metal', c: '#f0c040', glow: 0.5 };
 const BK_MARIGOLD = ['fabric#f89a14', 'fabric#f8c81e', 'fabric#e87a0c'];
 
 // Chinatown shophouse: narrow floors, shutters, and signs that lean out over the road
-function bkShop(b, rnd, v, shop, blade) {
+function bkShop(b, rnd, v, shop, blade, room = null) {
   // without a shop sign this is the old quarter: the two-storey cream terraces of Rattanakosin under tile
   const old = !shop, w = [8, 10, 7][v], d = 8, floors = old ? [1, 1, 2][v] : [3, 2, 4][v], h = 3.6 + floors * 3.0;
   const wall = (old ? ['plaster#efd99a', 'plaster#eee2bc', 'plaster#e6c98c'] : ['plaster#e4d4b0', 'plaster#c8d8c8', 'plaster#e0c0a8'])[v];
   b.box(-w / 2, -1.5, -d / 2, w / 2, 0.15, d / 2 + 0.1, 'stone#8d867a');
-  shopfront(b, -w / 2, w / 2, 0.15, d / 2, 3.45, { bays: 3, wall, frame: 'wood#3a2418', deep: true, seed: v + (old ? 7 : 0) });
+  shopfront(b, -w / 2, w / 2, 0.15, d / 2, 3.45, { bays: 3, wall, frame: 'wood#3a2418', deep: true, seed: v + (old ? 7 : 0), room: false });
+  // close up the shop is a fitted, lamp-lit room; far off it is the warm glow of its back wall
+  if (room) {
+    const from = b.p.length / 3, lamps = [];
+    lightRoom(b, from, shopRoom(b, room.rnd, -w / 2, w / 2, 0.15, d / 2, 3.45, room.trade, lamps), lamps);
+  } else b.quad(V(-w / 2, 0.15, d / 2 - 1.2), V(w / 2, 0.15, d / 2 - 1.2), V(w / 2, 3.0, d / 2 - 1.2), V(-w / 2, 3.0, d / 2 - 1.2), { l: 'plaster', c: '#c89c64', glow: 0.7 });
   b.facade({ x0: -w / 2, x1: w / 2, y0: 3.6, z: d / 2, floors, fh: 3, bays: Math.round(w / 2.3), wall, win: v === 2 ? 'window' : 'shutters#3a7a68', ww: 0.66, wh: 0.66, frame: 'wood#e8e0cc' });
   sidesAndBack(b, w, d, h, wall, { y0: 0 });
   for (const s of [-1, 1]) for (let k = 0; k < floors; k++) for (const z of [-1.8, 1.8]) {
@@ -5420,9 +5543,11 @@ function bangkokInit(assets, kit) {
     street: board(['ถนนเยาวราช', 'Yaowarat Rd. · 耀華力路'], { w: 3.2, h: 0.95, bg: '#14503a', fg: '#ffffff', lit: 0.4 }),
   };
 
-  for (let v = 0; v < 3; v++) P.add(`shop${v}`, (b) => bkShop(b, kit.rng(601 + v), v, shops[v], blades[v]));
-  for (let v = 0; v < 3; v++) P.add(`shopb${v}`, (b) => bkShop(b, kit.rng(605 + v), v, shops[v + 3], blades[(v + 3) % 5]));
-  for (let v = 0; v < 3; v++) P.add(`old${v}`, (b) => bkShop(b, kit.rng(610 + v), v, null, null));
+  // open shops: a fitted room close up, its glowing back wall further off
+  const shopPart = (name, seed, v, sign, blade, trade) => P.lod(name, (b, far) => bkShop(b, kit.rng(seed), v, sign, blade, far ? null : { rnd: kit.rng(seed + 40), trade }));
+  for (let v = 0; v < 3; v++) shopPart(`shop${v}`, 601 + v, v, shops[v], blades[v], ['gold', 'gold', 'nest'][v]);
+  for (let v = 0; v < 3; v++) shopPart(`shopb${v}`, 605 + v, v, shops[v + 3], blades[(v + 3) % 5], ['food', 'tea', 'herb'][v]);
+  for (let v = 0; v < 3; v++) shopPart(`old${v}`, 610 + v, v, null, null, ['store', 'tea', 'store'][v]);
   P.forest('tamarind', { species: 'tamarind', h: 8.5 });
   P.forest('raintree', { species: 'raintree', h: 10 });
   P.forest('treefar', { species: 'camphor', h: 9, lod: 1.8 });
@@ -5518,7 +5643,8 @@ function bangkokInit(assets, kit) {
           const d = side * (pave + 4.4);
           if (!f.free(s, d, 4.4)) continue;
           const v = (hash(s * 1.7 + side * 3) * 3) | 0, w = [8, 10, 7][v];
-          const part = id === 'oldtown' ? `bk_old${v}` : hash(s * 2.1 + side) < 0.5 ? `bk_shop${v}` : `bk_shopb${v}`;
+          // the two sets of trades take turns by the stretch: each build in a chunk costs its own draws
+          const part = id === 'oldtown' ? `bk_old${v}` : f.k % 2 ? `bk_shopb${v}` : `bk_shop${v}`;
           f.put(part, s, d, { face: 'road', y: y - 0.08, scale: [9.05 / w, 0.96 + hash(s + side) * 0.14, 1] });
           f.reserve(s - 4.5, s + 4.5, d - 4, d + 4);
         }
@@ -6072,7 +6198,8 @@ const BALI_PRINTS = (h) => ({
   gamelan: [[-8, 8, h + 2, h + 16]], offerings: [[-8, 8, -(h + 4), -h]], procession: [[-20, 20, -(h + 4), -h]], temple: [[-30, 30, -(h + 33), -(h + 3)]],
 });
 
-function baliInit(assets, kit) {
+async function baliInit(assets, kit) {
+  await prewarm(kit, [['monkey', {}, 1], ['monkey', {}, 3], ['duck', { runner: true, crest: true }, 2], ['duck', { runner: true }, 2]]);
   const board = boardMaker(kit);
   const P = partsFor(kit, 'bl');
   const shops = [board(['WARUNG', 'Nasi Campur'], { w: 2.4, h: 0.75, bg: '#7a3a14', fg: '#ffe9c0' }), board(['KOPI BALI', 'Teh · Jus'], { w: 2.4, h: 0.75, bg: '#2a3a1c', fg: '#f4e8c8' })];
@@ -6105,7 +6232,8 @@ function baliInit(assets, kit) {
   P.add('statue', (b) => blStatue(b, kit.rng(723)));
   P.add('islet', (b) => blIslet(b, kit.rng(724)));
   P.add('monkey', (b) => macaque(b, kit.rng(725)));
-  P.add('duck', (b) => duck(b));
+  P.add('duck', (b) => duck(b, 'duckpied', { crest: true }));
+  P.add('duck2', (b) => duck(b));
   P.add('umbrella', (b) => blUmbrella(b, 0, 0, {}));
   P.add('umbrellaw', (b) => blUmbrella(b, 0, 0, { cloth: '#f4f0e0' }));
   P.add('canang', (b) => { const r = kit.rng(726); blCanang(b, r, 0, 0, 0); blCanang(b, r, 0.35, 0, 0.1); });
@@ -6270,7 +6398,8 @@ function baliInit(assets, kit) {
       // the duck keeper drives his flock along the paddy with a flag on a pole
       const d = -(blEdge(f.at + 10, 0, -1) + 3.5), dy = f.roadY(f.at) - 0.55;
       f.build((b) => { b.beam(V(0.3, 0, 0.3), V(0.55, 2.8, 0.35), 0.045, 'thatch#c8b060'); b.quad(V(0.55, 2.3, 0.35), V(1.15, 2.4, 0.4), V(1.15, 2.8, 0.4), V(0.55, 2.8, 0.35), 'fabric#f4f0e4', { double: true }); }, f.at - 3, d, { face: 'road', y: dy });
-      for (let i = 0; i < 34; i++) { const s = f.at + i * 0.55 + (i % 3) * 0.2, at = d + ((i * 7) % 5) * 0.38 - 0.8; f.put('bl_duck', s, at, { y: dy, rot: f.heading(s) + (hash(i) - 0.5) * 0.6 }); }
+      // (legs down in the flooded tread)
+      for (let i = 0; i < 34; i++) { const s = f.at + i * 0.55 + (i % 3) * 0.2, at = d + ((i * 7) % 5) * 0.38 - 0.8; f.put(i % 3 === 2 ? 'bl_duck2' : 'bl_duck', s, at, { y: f.roadY(s) - 0.68, rot: f.heading(s) + (hash(i) - 0.5) * 0.6 }); }
     },
     subakshrine(f) {
       for (const [ds, side] of [[0, 1], [3, 1]]) { const d = side * (blEdge(f.at, 0, side) + 2); f.put('bl_shrine', f.at + ds * 1.6, d, { face: 'road', y: f.roadY(f.at) + BL_STEP - 0.9, scale: 0.55 }); }

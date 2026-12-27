@@ -9,6 +9,7 @@
 // from, so plants stand in the soil they are coloured after. Each kind of patch is one instanced mesh for
 // the whole world, refilled as the car moves on.
 import * as THREE from 'three';
+import { hash } from './road.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { wind } from './vegetation.js';
 import { noise, smooth, rng } from './places/terrain.js';
@@ -23,6 +24,7 @@ import solidUrl from '../assets/scans/solid.webp';
 import solidNormalUrl from '../assets/scans/solid_n.webp';
 import plantsGlb from '../assets/scans/plants.glb';
 import solidsGlb from '../assets/scans/solids.glb';
+import grainUrl from '../assets/tex/rock_diff.jpg';
 
 /* ---------- how far each kind is drawn: [full model up to, gone at] (metres from the camera) ---------- */
 const RANGE = {
@@ -82,6 +84,29 @@ const DITHER = /* glsl */`
     if (uSide > .5 ? n < vIn : uSide < -.5 ? n >= vIn : false) discard;
   }`;
 
+// Stone and wood close to the eye: the scans' pictures are a few hundred pixels to the metre, so a fine
+// grain of photographed rock is laid over them from three sides, in the colour and as relief.
+const GRAIN_PARS = /* glsl */`
+  uniform sampler2D uGrain; varying vec3 vStoneAt, vStoneUp;
+  float stoneGrain(vec3 p, vec3 w){
+    return texture2D(uGrain, p.zy * .62).g * w.x + texture2D(uGrain, p.xz * .62).g * w.y + texture2D(uGrain, p.xy * .62).g * w.z;
+  }`;
+const GRAIN_COLOUR = /* glsl */`
+  float grainH = .41, grainNear = 1. - smoothstep(16., 40., length(vViewPosition));
+  if (grainNear > 0.) {
+    vec3 w = abs(normalize(vStoneUp)); w *= w * w; w /= w.x + w.y + w.z;
+    grainH = stoneGrain(vStoneAt, w) * .68 + stoneGrain(vStoneAt * 3.7, w) * .32;
+    diffuseColor.rgb *= mix(1., clamp(1. + (grainH - .41) * 2.8, .6, 1.4), .75 * grainNear);
+  }`;
+const GRAIN_RELIEF = /* glsl */`#include <normal_fragment_maps>
+  if (grainNear > 0.) {
+    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+    vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+    float det = dot(sx, r1);
+    vec3 slope = sign(det) * (dFdx(grainH) * r1 + dFdy(grainH) * r2);
+    normal = normalize(abs(det) * normal - slope * .11 * grainNear);
+  }`;
+
 // foliage lends snow a clumpy normal for a moment, so that it lies in tufts and not as one white cap
 const CLUMPED_SNOW = /* glsl */`
   vec3 litNormal = normal;
@@ -104,6 +129,7 @@ const TRANSLUCENT = /* glsl */`#include <lights_fragment_end>
 
 function decorate(material, { leaf, lod, side, gain, bend }) {
   const uniforms = { uLod: { value: new THREE.Vector2(...lod) }, uSide: { value: side }, uGain: { value: gain }, uBend: { value: bend }, ...shared };
+  if (!leaf) uniforms.uGrain = { value: loadTextures().grain };
   material.userData.lod = uniforms.uLod.value;
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -112,6 +138,20 @@ function decorate(material, { leaf, lod, side, gain, bend }) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>${VERT_MAIN}`);
     // blades and petals are lit as the ground they stand on is, with some shape of their own
     if (leaf) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(objectNormal, vec3(0., 1., 0.), .58));');
+    else {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vStoneAt, vStoneUp;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          {
+            mat4 own = modelMatrix;
+            #ifdef USE_INSTANCING
+              own = modelMatrix * instanceMatrix;
+            #endif
+            // (in the stone's own place in the world, so that the grain stays on it as the car passes)
+            vStoneAt = (own * vec4(transformed, 1.)).xyz;
+            vStoneUp = mat3(own) * objectNormal;
+          }`);
+    }
     let f = sh.fragmentShader
       .replace('#include <common>', `#include <common>${FRAG_PARS}\nfloat scHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${DITHER}`)
@@ -120,8 +160,11 @@ function decorate(material, { leaf, lod, side, gain, bend }) {
         {
           // the foot takes the colour of the soil and the shade of what stands around it
           float soil = step(.001, vSoil.r + vSoil.g) * (1. - smoothstep(0., ${leaf ? '.45' : '.34'}, vHn));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vSoil, soil * ${leaf ? '.5' : '.6'});
-          diffuseColor.rgb *= mix(${leaf ? '.6' : '.55'}, ${leaf ? '1.12' : '1.'}, smoothstep(0., ${leaf ? '.55' : '.3'}, vHn));
+          ${leaf ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vSoil, soil * .5);'
+    : // on stone the soil is a dusting over the picture, not a flat coat of paint
+    `vec3 earth = vSoil * clamp(dot(diffuseColor.rgb, vec3(.3, .6, .1)) / max(.01, dot(vSoil, vec3(.3, .6, .1))), .6, 1.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, earth, soil * .75);`}
+          diffuseColor.rgb *= mix(${leaf ? '.6' : '.5'}, ${leaf ? '1.12' : '1.'}, smoothstep(0., ${leaf ? '.55' : '.3'}, vHn));
         }`);
     if (leaf) {
       f = f
@@ -136,9 +179,15 @@ function decorate(material, { leaf, lod, side, gain, bend }) {
         .replace('#include <lights_physical_fragment>', CLUMPED_SNOW)
         .replace('#include <lights_fragment_begin>', 'normal = litNormal;\n#include <lights_fragment_begin>');
     }
+    else {
+      f = f
+        .replace('#include <common>', `#include <common>${GRAIN_PARS}`)
+        .replace('#include <map_fragment>', `#include <map_fragment>${GRAIN_COLOUR}`)
+        .replace('#include <normal_fragment_maps>', GRAIN_RELIEF);
+    }
     sh.fragmentShader = f;
   };
-  material.customProgramCacheKey = () => `scans1-${leaf ? 'leaf' : 'solid'}`;
+  material.customProgramCacheKey = () => `scans2-${leaf ? 'leaf' : 'solid'}`;
   weatherize(material);
   return material;
 }
@@ -156,7 +205,8 @@ function loadTextures() {
     t.anisotropy = 8;
     return t;
   };
-  textures = { leaf: load(leafUrl, true), solid: load(solidUrl, true), normal: load(solidNormalUrl, false) };
+  textures = { leaf: load(leafUrl, true), solid: load(solidUrl, true), normal: load(solidNormalUrl, false), grain: load(grainUrl, false) };
+  textures.grain.wrapS = textures.grain.wrapT = THREE.RepeatWrapping;
   arrived = Promise.all(waits);
   return textures;
 }
@@ -346,8 +396,8 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
     return c;
   };
 
-  const set = (kind, s, d, y, yaw, wide, tall, lean, colour, soil) => {
-    const v = Math.floor(rnd() * (meta.plants[kind] || meta.solids[kind]).variants.length);
+  const set = (kind, s, d, y, yaw, wide, tall, lean, colour, soil, chance = rnd) => {
+    const v = Math.floor(chance() * (meta.plants[kind] || meta.solids[kind]).variants.length);
     const e = 0.45;
     normal.set(-(stand(s, d + e) - stand(s, d - e)) / (2 * e) * lean, 1, (stand(s + e, d) - stand(s - e, d)) / (2 * e) * lean).normalize();
     turn.setFromUnitVectors(up, normal);
@@ -360,14 +410,14 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
     for (let i = 0; i < 16; i++) list[n + i] = matrix.elements[i];
     list[n + 16] = colour[0]; list[n + 17] = colour[1]; list[n + 18] = colour[2];
     list[n + 19] = soil[0]; list[n + 20] = soil[1]; list[n + 21] = soil[2];
-    list[n + 22] = rnd(); list[n + 23] = 0; list[n + 24] = 0; list[n + 25] = 0;
+    list[n + 22] = chance(); list[n + 23] = 0; list[n + 24] = 0; list[n + 25] = 0;
   };
 
   // The colour a plant is given: its own, drawn towards that of the ground it stands on (by `lean`, so that
   // meadow and soil read as one growth), then the season's and a little chance.
-  const tone = (kind, soil, lean, extra) => {
+  const tone = (kind, soil, lean, extra, chance = rnd) => {
     // (a tint named for this planting stands for the country's usual one, it is not laid on top of it)
-    const own = extra || B.tints?.[kind] || [1, 1, 1], shade = 0.84 + rnd() * 0.32, warm = (rnd() - 0.5) * 0.12;
+    const own = extra || B.tints?.[kind] || [1, 1, 1], shade = 0.84 + chance() * 0.32, warm = (chance() - 0.5) * 0.12;
     const bloom = BLOOMS.has(kind), seen = (meta.plants[kind] || meta.solids[kind]).tone;
     const bright = 0.3 * soil[0] + 0.6 * soil[1] + 0.1 * soil[2], mine = 0.3 * seen[0] + 0.6 * seen[1] + 0.1 * seen[2];
     return [0, 1, 2].map((i) => {
@@ -448,6 +498,31 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
     }
   }
 
+  // What gathers at the foot of a big stone: chips broken from it, and grass in the lee where nothing mows
+  // or grazes. It ties the stone into the ground instead of leaving it sitting on top. (A stream of its own:
+  // what grows elsewhere does not move.)
+  const lee = rng(k * 613 + 29);
+  const skirt = (sn, d, reach, tint) => {
+    const chips = 3 + Math.floor(lee() * 5), turf = B.wood.fern && lee() < 0.3 ? 'fern' : B.lush.turf ? 'tuft' : 'drytuft';
+    for (let c = 0; c < chips + 4; c++) {
+      const a = lee() * 6.283, r = reach * (0.8 + lee() * 0.45), plant = c >= chips;
+      const s2 = sn + Math.cos(a) * r, d2 = d + Math.sin(a) * r;
+      if (Math.abs(d2) < half + 0.5) continue;
+      const q = spot(s2, d2);
+      if (q.paving > 0.25 || q.snow > 0.55) continue;
+      const soil = soilOf(q), y = stand(s2, d2), sc = 0.5 + lee() * lee() * 2;
+      if (plant) {
+        if (q.lush + q.dry + q.wood < 0.25 || y < level + 0.4) continue;
+        const h = 0.35 + lee() * 0.45;
+        set(turf, s2, d2, y - 0.03, lee() * 6.283, 0.55 + lee() * 0.4, h, 0.5, tone(turf, soil, 0.55, null, lee), soil, lee);
+      } else {
+        const info = meta.solids.stone.variants[0];
+        set('stone', s2, d2, y - 0.3 * info.h * sc, lee() * 6.283, sc, sc * (0.6 + lee() * 0.5), 0.8,
+          greyed('stone', [0, 1, 2].map((i) => (tint?.[i] ?? 1) * (0.85 + 0.3 * lee())), tint), soil, lee);
+      }
+    }
+  };
+
   /* -- rocks, bushes, dead wood -- */
   for (const [kind, per100, from, to, o = {}] of B.extras) {
     const [lo, hi] = o.scale || [0.7, 1.15], herd = o.herd || 1, hard = HARD.has(kind);
@@ -484,6 +559,7 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
           ? greyed(kind, [0, 1, 2].map((c) => (tint?.[c] ?? 1) * (0.84 + 0.3 * rnd())), tint)
           : tone(kind, soil, 0.25, o.tint);
         set(kind, sn, d, y - sink, rnd() * 6.283, sc, tall, hard ? 0.85 : 0.35, colour, soil);
+        if ((kind === 'mossrock' || kind === 'boulder' || kind === 'dryrock') && sc > 0.42 && on < 26) skirt(sn, d, info.r * sc * 0.9, tint);
       }
     }
   }
@@ -524,7 +600,8 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
   for (const [key, list] of lists) data.push({ key, kind: key.split('~')[0], values: Float32Array.from(list) });
   // the height of the ground at a place of the chunk, for bedding the packs' stones into it
   const ground = (x, z) => { const s = s0 - z; return stand(s, x - terrain.roadX(s)); };
-  return { data, ground, biome: name, rock: B.rock || 'mossrock', rockTint: B.rockTint || null, cards: B.cards ?? (name === 'city' ? 0.8 : 0.45) };
+  const earth = (x, z) => soilOf(spot(s0 - z, x - terrain.roadX(s0 - z)));
+  return { data, ground, earth, biome: name, rock: B.rock || 'mossrock', rockTint: B.rockTint || null, cards: B.cards ?? (name === 'city' ? 0.8 : 0.45) };
 }
 
 /* ---------- a little at a time ---------- */
@@ -675,7 +752,9 @@ function greyed(kind, colour, placeTint) {
 }
 
 /* ---------- rocks the packs have set down, in scanned shapes ---------- */
-const ROCKISH = /boulder|^rock(~\d+)?$|_rock\d*$|_gran\d*$/;
+const ROCKISH = /boulder|^rock(~\d+)?$|_rock\d*$|_gran\d*$|_bigrock$/;
+// outcrops that a pack builds as several blocks in one mesh: each block gets a scan of its own
+const HEAPS = /^(sp_crag|hl_rocks)$/;
 const corner = new THREE.Vector3(), stretch = new THREE.Matrix4(), placed = new THREE.Matrix4(), centre = new THREE.Vector3(), dims = new THREE.Vector3(), hue = new THREE.Color();
 const shift = new THREE.Matrix4(), faceUp = new THREE.Vector3();
 
@@ -685,25 +764,51 @@ function calm(c) {
   return [c.r, c.g, c.b].map((v) => (1 + (Math.min(1.7, v / lum) - 1) * 0.5) * light);
 }
 
+// The box of every separate block of a mesh (blocks share no corners with one another).
+function blocksOf(geometry) {
+  if (geometry.userData.blocks) return geometry.userData.blocks;
+  const p = geometry.attributes.position, index = geometry.index, parent = new Int32Array(p.count).map((_, i) => i);
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const join = (a, b) => { parent[find(a)] = find(b); };
+  const seen = new Map();
+  for (let i = 0; i < p.count; i++) {
+    const key = `${Math.round(p.getX(i) * 500)},${Math.round(p.getY(i) * 500)},${Math.round(p.getZ(i) * 500)}`;
+    if (seen.has(key)) join(i, seen.get(key)); else seen.set(key, i);
+  }
+  for (let t = 0; t < (index ? index.count : p.count); t += 3) {
+    const a = index ? index.getX(t) : t, b = index ? index.getX(t + 1) : t + 1, c = index ? index.getX(t + 2) : t + 2;
+    join(a, b); join(a, c);
+  }
+  const boxes = new Map(), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const r = find(i);
+    let b = boxes.get(r);
+    if (!b) boxes.set(r, b = new THREE.Box3());
+    b.expandByPoint(v.fromBufferAttribute(p, i));
+  }
+  return (geometry.userData.blocks = [...boxes.values()]);
+}
+
 // Each stone becomes a scanned one stretched over its box, one record in the chunk's scans: it is culled,
 // drawn light or full by its own distance, and lowered until its foot is in the ground.
 function swapRocks(group, scans) {
   if (!loaded || scans.seen === group.children.length) return false;
-  const rocks = group.children.filter((m) => m.isInstancedMesh && ROCKISH.test(m.name));
+  const rocks = group.children.filter((m) => m.isInstancedMesh && (ROCKISH.test(m.name) || HEAPS.test(m.name)));
   const kind = scans.rock, variants = meta.solids[kind].variants.length;
   const lists = new Map();
   const gone = [];
   for (const mesh of rocks) {
     const source = mesh.userData.near || mesh.geometry;
     if (!source.boundingBox) source.computeBoundingBox();
-    const to = source.boundingBox;
+    const heap = HEAPS.test(mesh.name), boxes = heap ? blocksOf(source) : [source.boundingBox];
     // (a landform that happens to be called a rock stays as its pack made it)
-    if (Math.max(to.max.x - to.min.x, to.max.y - to.min.y, to.max.z - to.min.z) > 9) continue;
+    if (boxes.length > 40 || boxes.some((b) => Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) > 9)) continue;
     let h = 0;
     for (const ch of mesh.name) h = (h * 31 + ch.charCodeAt(0)) | 0;
     mesh.updateMatrix();
-    for (let i = 0; i < mesh.count; i++) {
-      const v = Math.abs(h + i * 7) % variants;
+    for (let n0 = 0; n0 < mesh.count * boxes.length; n0++) {
+      const i = Math.floor(n0 / boxes.length), to = boxes[n0 % boxes.length];
+      const v = Math.abs(h + i * 7 + (n0 % boxes.length) * 3) % variants;
       const geometry = geometries.get(`${kind}~${v}~0`);
       const from = geometry.boundingBox;
       const sx = (to.max.x - to.min.x) / (from.max.x - from.min.x), sy = (to.max.y - to.min.y) / (from.max.y - from.min.y), sz = (to.max.z - to.min.z) / (from.max.z - from.min.z);
@@ -721,7 +826,8 @@ function swapRocks(group, scans) {
       const tall = dims.y * Math.hypot(e[4], e[5], e[6]);
       const radius = 0.5 * Math.max(dims.x * Math.hypot(e[0], e[1], e[2]), dims.z * Math.hypot(e[8], e[9], e[10]));
       corner.set(centre.x, from.min.y, centre.z).applyMatrix4(placed);
-      if (scans.ground) {
+      // (the blocks of an outcrop keep the places their pack gave them, leaning on one another)
+      if (scans.ground && !heap) {
         const g = scans.ground(corner.x, corner.z), r = radius * 0.7;
         // (one that stands well clear of the ground was put on a wall or a ledge on purpose)
         if (corner.y - g < 0.35 + tall * 0.4) {
@@ -739,7 +845,8 @@ function swapRocks(group, scans) {
           }
         }
       }
-      const tag = Math.max(tall, radius * 2) > 1.7 ? 'b' : 's';
+      // (a heap is a handful of middling blocks: the light model from a couple of dozen metres is enough)
+      const tag = !heap && Math.max(tall, radius * 2) > 1.7 ? 'b' : 's';
       const key = `${kind}@${tag}~${v}`;
       let list = lists.get(key);
       if (!list) lists.set(key, list = []);
@@ -747,9 +854,29 @@ function swapRocks(group, scans) {
       for (let k = 0; k < 16; k++) list[n + k] = e[k];
       if (mesh.instanceColor) mesh.getColorAt(i, hue); else hue.setRGB(1, 1, 1);
       const c = greyed(kind, calm(hue), scans.rockTint);
+      // (the packs' outcrops are pale weathered stone, paler than the mossy boulders of the scans)
+      if (heap) for (let k = 0; k < 3; k++) c[k] *= 1.3;
       list[n + 16] = c[0]; list[n + 17] = c[1]; list[n + 18] = c[2];
-      list[n + 19] = 0; list[n + 20] = 0; list[n + 21] = 0;
+      // (a stone on the ground is dusted with the earth it lies in)
+      const bedded = scans.ground && corner.y - scans.ground(corner.x, corner.z) < 0.5;
+      const soil = bedded && scans.earth ? scans.earth(corner.x, corner.z) : [0, 0, 0];
+      list[n + 19] = soil[0]; list[n + 20] = soil[1]; list[n + 21] = soil[2];
       list[n + 22] = 0; list[n + 23] = radius; list[n + 24] = 0; list[n + 25] = 0;
+      // and the big ones have shed chips about their feet
+      if (!heap && bedded && radius > 0.45 && radius < 4) {
+        for (let k = 0; k < 5; k++) {
+          const a = hash(corner.x * 3.1 + corner.z + k * 7.7) * 6.283, r = radius * (0.85 + hash(k + corner.z * 5.3) * 0.45);
+          const x = corner.x + Math.cos(a) * r, z = corner.z + Math.sin(a) * r, sc = 0.5 + hash(x * 9.1 + k) * 1.3;
+          const chip = Math.abs(h + i * 3 + k) % meta.solids.stone.variants.length, info = meta.solids.stone.variants[chip];
+          shift.makeRotationY(a * 3).scale(faceUp.set(sc, sc * 0.8, sc)).setPosition(x, scans.ground(x, z) - 0.3 * info.h * sc, z);
+          let bits = lists.get(`stone~${chip}`);
+          if (!bits) lists.set(`stone~${chip}`, bits = []);
+          const m = bits.length;
+          for (let q = 0; q < 16; q++) bits[m + q] = shift.elements[q];
+          const under = scans.earth ? scans.earth(x, z) : soil;
+          bits.push(c[0], c[1], c[2], under[0], under[1], under[2], 0, 0, 0, 0);
+        }
+      }
     }
     // the mesh and the lighter twin that world.js draws at a distance are both spent
     gone.push(mesh, ...group.children.filter((m) => m !== mesh && m.isInstancedMesh && m.instanceMatrix === mesh.instanceMatrix));

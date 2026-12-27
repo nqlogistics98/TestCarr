@@ -64,13 +64,18 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
 
   async function measure() {
     const gaps = [], calls = [], tris = [], cpu = [];
-    let last = await frame(), t0 = last;
+    await frame();
+    let { frames: seen, at: last } = perf.drawn;
+    const t0 = performance.now();
     renderer.info.reset();
-    while (last - t0 < MEASURE && !cancelled) {
+    while (performance.now() - t0 < MEASURE && !cancelled) {
       // registered after the game's own loop, so the counters hold exactly one drawn frame
-      const now = await frame();
-      gaps.push(now - last);
-      last = now;
+      await frame();
+      const d = perf.drawn;
+      if (d.frames === seen) continue; // a screen refresh the game left out to hold a steady rate
+      gaps.push(d.at - last);
+      seen = d.frames;
+      last = d.at;
       calls.push(renderer.info.render.calls);
       tris.push(renderer.info.render.triangles);
       cpu.push(perf.stats.cpuMs);
@@ -78,8 +83,10 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
     }
     for (const list of [gaps, calls, tris, cpu]) list.sort((a, b) => a - b);
     if (!gaps.length) return null;
+    const usual = at(gaps, 0.5);
     return {
       fps: round((gaps.length * 1000) / gaps.reduce((a, b) => a + b, 0)),
+      late: round((100 * gaps.filter((g) => g > usual * 1.5).length) / gaps.length), // missed refreshes, %
       slow: round(at(gaps, 0.99)), worst: round(gaps[gaps.length - 1]),
       cpu: round(at(cpu, 0.5)), calls: at(calls, 0.5), tris: round(at(tris, 0.5) / 1e6),
     };
@@ -112,9 +119,10 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
         await idle(WARM);
         const m = await measure();
         if (!m || cancelled) break;
-        const size = renderer.domElement;
-        lines.push(`- ${name}: ${m.fps} khung/giây | 1% chậm nhất ${m.slow} ms | tệ nhất ${m.worst} ms | CPU ${m.cpu} ms | `
-          + `${m.calls} lệnh vẽ | ${m.tris} triệu tam giác | tỉ lệ ${round(perf.stats.pixelRatio)} (${size.width}×${size.height})`);
+        const size = renderer.domElement, now = perf.stats;
+        lines.push(`- ${name}: ${m.fps} khung/giây | khung trễ ${m.late}% | 1% chậm nhất ${m.slow} ms | tệ nhất ${m.worst} ms | CPU ${m.cpu} ms | `
+          + `${m.calls} lệnh vẽ | ${m.tris} triệu tam giác | dựng hình ${Math.round(innerWidth * now.pixelRatio)}×${Math.round(innerHeight * now.pixelRatio)}`
+          + ` (MSAA ${now.samples}x) trên khung ${size.width}×${size.height}`);
       }
     } catch (e) {
       lines.push(`LỖI khi đo: ${e?.message || e}`);
@@ -125,6 +133,7 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
       'ĐƯỜNG CHIỀU — đo độ mượt, chế độ Đẹp',
       `Card đồ hoạ: ${gpuName(renderer)}`,
       `Cửa sổ: ${innerWidth}×${innerHeight}, mật độ điểm ảnh ${round(devicePixelRatio)}, ${navigator.hardwareConcurrency || '?'} luồng CPU`,
+      `Màn hình: ${perf.stats.refresh} Hz${perf.stats.paced ? ', giữ đều 60 khung/giây' : ''}`,
       `Trình duyệt: ${navigator.userAgent}`,
       ...lines,
     ].join('\n');

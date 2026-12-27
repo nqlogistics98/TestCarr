@@ -60,7 +60,8 @@ lại):
 `cheiridopsis_succulent`, `crystalline_iceplant`.
 
 **Đá, gốc cây, gỗ khô (mô hình quét):** `boulder_01`, `rock_moss_set_01`, `rock_moss_set_02`,
-`namaqualand_boulder_02`, `namaqualand_boulder_04`, `rock_face_01`, `rock_face_02`, `namaqualand_cliff_01`,
+`namaqualand_boulder_02`, `namaqualand_boulder_03`, `namaqualand_boulder_04`, `namaqualand_boulder_05`,
+`rock_face_01`, `rock_face_02`, `namaqualand_cliff_01`,
 `rock_07`, `rock_09`, `stone_01`, `namaqualand_rocks_01`, `namaqualand_stones_01`, `tree_stump_01`,
 `tree_stump_02`, `dead_tree_trunk`, `dead_tree_trunk_02`, `dry_branches_medium_01`, `single_root`,
 `dead_quiver_branch_01`.

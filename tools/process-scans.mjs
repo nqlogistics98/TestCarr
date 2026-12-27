@@ -466,6 +466,7 @@ const solidCells = [
   ['stones', 512, 'namaqualand_stones_01'], ['stump1', 512, 'tree_stump_01'], ['stump2', 512, 'tree_stump_02'],
   ['log1', 512, 'dead_tree_trunk'], ['log2', 512, 'dead_tree_trunk_02'], ['twigs', 512, 'dry_branches_medium_01'],
   ['root', 512, 'single_root'], ['snag', 512, 'dead_quiver_branch_01'],
+  ['nama3', 512, 'namaqualand_boulder_03'], ['nama5', 512, 'namaqualand_boulder_05'],
 ].map(([name, size, id]) => ({ name, size, id }));
 const solidPlace = pack(solidCells, SOLID_W, SOLID_H);
 
@@ -473,10 +474,11 @@ const solidPlace = pack(solidCells, SOLID_W, SOLID_H);
 const set = (cell, id, names) => names.map((n) => [cell, id, n]);
 const SOLIDS = {
   // mossy stones of cool wet country
-  mossrock: [1400, 220, [...set('moss1', 'rock_moss_set_01', ['rock01', 'rock03', 'rock04', 'rock05'].map((n) => `rock_moss_set_01_${n}`)),
+  mossrock: [2000, 220, [...set('moss1', 'rock_moss_set_01', ['rock01', 'rock03', 'rock04', 'rock05'].map((n) => `rock_moss_set_01_${n}`)),
     ...set('moss2', 'rock_moss_set_02', ['rock08', 'rock10', 'rock12'].map((n) => `rock_moss_set_02_${n}`))], 1.6],
-  boulder: [1800, 260, [['boulder', 'boulder_01', 'boulder_01']], 1.8],
-  dryrock: [1800, 260, [['nama2', 'namaqualand_boulder_02', 'boulder_02'], ['nama4', 'namaqualand_boulder_04', 'boulder_04']], 2],
+  boulder: [2200, 260, [['boulder', 'boulder_01', 'boulder_01'], ['nama5', 'namaqualand_boulder_05', 'namaqualand_boulder_05']], 1.8],
+  dryrock: [2200, 260, [['nama2', 'namaqualand_boulder_02', 'boulder_02'], ['nama4', 'namaqualand_boulder_04', 'boulder_04'],
+    ['nama3', 'namaqualand_boulder_03', 'boulder_03'], ['nama5', 'namaqualand_boulder_05', 'namaqualand_boulder_05']], 2],
   cliff: [3600, 700, [['face1', 'rock_face_01', 'rock_face_01'], ['face2', 'rock_face_02', 'rock_face_02']], 5],
   drycliff: [3600, 700, [['cliff', 'namaqualand_cliff_01', 'drone_rock_01']], 7],
   stone: [200, 40, [['rock7', 'rock_07', 'rock_07'], ['rock9', 'rock_09', 'rock_09'], ['stone', 'stone_01', 'stone_01']], 0.3],

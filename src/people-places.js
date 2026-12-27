@@ -570,6 +570,18 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
       }
     }
 
+    // fishing off a quay wall that runs `d` metres to the right of the road's centre
+    quayAnglers(d) {
+      for (let i = 0; i < 2; i++) {
+        const s = this.at(10), rank = this.rnd() * 0.5;
+        if (this.rnd() < 0.3 || !this.occ.free(s, d, 0.3)) continue;
+        this.claim([[s, d, 0.8]]);
+        const a = this.person(s, d, across(s, 1) + this.between(-0.35, 0.35), 'fish', { avatar: this.avatar(['local']), cat: 'seat', rank, brolly: false, bags: false });
+        if (a.clip === 'fish') this.prop(a, 'rod', {});
+        this.thing('bucket', s + 0.7, d - 0.3, along(s, 1), { cat: 'seat', rank, reach: 80 });
+      }
+    }
+
     // someone fishing where the ground meets the water
     anglers() {
       const s = this.at(10), side = this.side();
@@ -664,6 +676,8 @@ export function PlaceStretch(Stretch, { along, across, towards, CHUNK }) {
           if (chance(0.3)) this.lone(side, this.pick([half + 0.65, front]), { cat: 'city', glow: 0.25, tags: ['casual'] });
           if (acts.photo && chance(0.15)) this.photographer(side, half + 0.7, 'city', side);
         });
+        // a stretch with a quay says how far out its edge runs: a few rods along the wall
+        if (acts.fish && this.seg.anglers) this.quayAnglers(this.seg.anglers);
         // where there is much to stop for, fewer are walking past: the crowd costs the same to draw
         const passing = 1 - 0.07 * Math.min(3, BUSY.filter((b) => acts[b]).length);
         for (const side of [-1, 1]) {

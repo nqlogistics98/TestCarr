@@ -151,17 +151,23 @@ const terrain = new Terrain({
 });
 const surfaceY = (s, d) => terrain.surfaceY(s, d) + (Math.abs(d) > ROAD_HALF ? lift(s) : 0);
 
-function buildChunk(k) {
+// One stretch of the built-in roads, in stages: the caller may spread them over frames. `group` is
+// already in the scene (hidden), so that the planting jobs that start here are not taken for orphans.
+// Returned early (return()), it frees what it had made.
+function* buildChunk(k, group) {
   const s0 = k * CHUNK;
-  const group = new THREE.Group();
   const owned = [], detail = [], rocks = [];
+  let coverJob = null, done = false;
+  try {
   const addMesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; group.add(m); owned.push(geo); return m; };
 
   const paved = surface.chunk({ k, s0, length: CHUNK });
   group.add(...paved.meshes);
   owned.push(...paved.owned);
   detail.push(...paved.detail);
+  yield;
   addMesh(terrain.geometry(k), M.ground);
+  yield;
 
   let seed = k * 1009 + 7;
   const rnd = () => hash(seed++);
@@ -283,6 +289,7 @@ function buildChunk(k) {
     shrubs(10, 10, 50, 0.8, rgb(1.15, 1.05, 0.7));
   }
 
+  yield;
   // street lamps and the rest of the street furniture are props.js's work
   const barrier = coast > 0.5 && id !== 'iceland';
   for (let s = s0; barrier && s < s0 + CHUNK; s += 1.6) {
@@ -308,6 +315,7 @@ function buildChunk(k) {
     put: hasTram() ? (name, s, d, o) => (name === 'st_uminoie' ? put(name, s, d - 6, { ...o, y: surfaceY(s, d - 6) + 0.1 }) : put(name, s, d, o)) : put,
   });
 
+  yield;
   // grass, weeds, flowers and stones beside the road
   // nothing grows through the paving of a town, a parking bay or the seaside footway that props.js lays
   const walk = INLAND_WALK[id];
@@ -322,7 +330,7 @@ function buildChunk(k) {
   // (grown over the following frames, see ground-cover.js)
   // photo-scanned plants and rocks beside the road (scans.js; a little each frame)
   plantScans({ terrain, k, s0, length: CHUNK, group, place: `${id}-${scene}`, continent: FLORA[id], skip: nearBay, lift, solids });
-  const coverJob = coverLater(
+  coverJob = coverLater(
     { terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: nearBay, lift, rockMaterial: M.rock, solids },
     (cover) => {
       // (one at a time: a paved chunk grows nothing, and add() with nothing to add logs an error)
@@ -335,6 +343,7 @@ function buildChunk(k) {
     },
   );
 
+  yield;
   // the light of the built-in buildings, reflector tabs on the posts, paper lanterns under the blossom
   owned.push(...lighting.chunk(group, { lists, parts: G, region: id, weights: [coast, city, hills], s0, roadX, roadY }));
 
@@ -377,7 +386,14 @@ function buildChunk(k) {
   }
   group.traverse((o) => { if (o.material) weatherize(o.material, o.material === M.road); });
   steady(group); // instanced meshes keep their shader programs from frame to frame
+  done = true;
   return { group, owned, detail, rocks, plants, coverJob };
+  } finally {
+    if (!done) { // dropped half built
+      coverJob?.cancel();
+      owned.forEach((o) => o.dispose());
+    }
+  }
 }
 
 export class World {
@@ -389,6 +405,9 @@ export class World {
     this.scene = scene;
     this.chunks = new Map();
     this.details = true;
+    this.origin = 0;
+    this.job = null;
+    this.compile = null; // (object) -> promise, set by the game once it can compile ahead
     // trees pick their level of detail for the exact camera of each frame
     const before = scene.onBeforeRender;
     scene.onBeforeRender = (renderer, sc, camera, target) => {
@@ -401,6 +420,7 @@ export class World {
 
   // Drops every chunk so the next update builds the newly chosen place.
   reset() {
+    this.abandon();
     for (const c of this.chunks.values()) {
       c.coverJob?.cancel();
       this.scene.remove(c.group);
@@ -411,8 +431,49 @@ export class World {
     terrain.reset();
   }
 
+  // A stretch under construction: { k, group, steps }. Hidden until it is whole.
+  begin(k) {
+    const group = new THREE.Group();
+    group.visible = false;
+    group.position.z = -(k * CHUNK - this.origin); // the planting jobs that start before it is whole order by it
+    this.scene.add(group);
+    return { k, group, steps: route ? route.chunkSteps(k, group) : buildChunk(k, group) };
+  }
+
+  // Runs stages of the job until `ms` have passed (always at least one). True when the stretch is whole.
+  advance(job, ms) {
+    const until = performance.now() + ms;
+    let step;
+    try {
+      do step = job.steps.next(); while (!step.done && performance.now() < until);
+    } catch (e) { // forget the stretch, so that it is begun afresh rather than taken for finished
+      this.job = null;
+      this.scene.remove(job.group);
+      throw e;
+    }
+    if (!step.done) return false;
+    this.chunks.set(job.k, step.value);
+    return true;
+  }
+
+  abandon() {
+    const job = this.job;
+    if (!job) return;
+    this.job = null;
+    job.steps.return();
+    this.scene.remove(job.group);
+  }
+
   // what a destination borrows: shared materials, parts and the forest
   library() { return { M, G, forest }; }
+
+  // shows a finished stretch: next frame while driving (after compile(), if the game gave one)
+  reveal(group, later) {
+    if (!later) { group.visible = true; return; }
+    const ready = this.compile?.(group);
+    if (ready) ready.then(() => { group.visible = true; });
+    else this.held = group;
+  }
 
   // true once every chunk around the car is in place
   full(s) {
@@ -422,7 +483,9 @@ export class World {
   }
 
   // origin: distance that maps to z = 0, kept near the car to avoid float jitter.
-  update(s, origin, budget = 1) {
+  // stream: the car is driving, so a new stretch may be built over several frames.
+  update(s, origin, budget = 1, stream = false) {
+    this.origin = origin;
     const here = Math.floor(s / CHUNK), first = here - BEHIND, last = first + BEHIND + AHEAD;
     for (const [k, c] of this.chunks) {
       if (k < first || k > last) {
@@ -432,19 +495,27 @@ export class World {
         this.chunks.delete(k);
       }
     }
-    // While driving, a new stretch is built in one frame and first drawn (which sends it to the graphics
-    // card) in the next: together they would be one long frame. It is a kilometre off either way.
+    // While driving, a new stretch (a kilometre off) is built a stage or two per frame, shown a frame after
+    // it is whole (that frame sends it to the graphics card), and only once its new materials are compiled.
     if (this.held) { this.held.visible = true; this.held = null; }
-    const driving = budget === 1 && this.chunks.size > 0;
+    if (this.job && (this.job.k < first || this.job.k > last || this.chunks.has(this.job.k))) this.abandon();
+    if (this.job) this.job.group.position.z = -(this.job.k * CHUNK - origin);
     let built = 0;
+    const spread = stream && budget === 1 && this.chunks.size > 0;
     for (let k = first; k <= last && budget > 0; k++) {
       if (this.chunks.has(k)) continue;
-      const c = route ? route.buildChunk(k) : buildChunk(k);
-      if (driving) { this.held = c.group; c.group.visible = false; }
-      this.scene.add(c.group);
-      this.chunks.set(k, c);
+      // one that is close already (a jump, a start) cannot wait
+      const later = spread && k - here > 3;
+      if (this.job && this.job.k !== k) {
+        if (later) k = this.job.k; // finish what was begun
+        else this.abandon();
+      }
+      const job = this.job ||= this.begin(k);
       budget--;
       built++;
+      if (!this.advance(job, later ? 3 : Infinity)) break;
+      this.job = null;
+      this.reveal(job.group, later);
     }
     // nothing to build this frame: get the ground of the next chunk ready bit by bit
     if (budget > 0) (route ? route.terrain : terrain).prepare(last + 1);

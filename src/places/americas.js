@@ -3,9 +3,11 @@
 // plant, vehicle, craft and sign below belongs to its own place; the reason for each set piece is
 // recorded in that place's `authentic`.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as terrain from './terrain.js';
 import { standIn } from '../vegetation.js';
 import { WONDERS } from '../wonders.js';
+import { figure, hug, cloth as drape, strap, prewarm, adopt } from '../animals.js';
 
 const { sides, flat, hills, mountains, coast, lake, river, cliff, valley, terraces, clamp01, smooth, lerp, fbm, noise, ridged, hash, rng } = terrain;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -311,28 +313,26 @@ function wheel(b, x, y, z, r, w, { tyre = 'paint#17181a', hub = 'metal#c8ccd0', 
 }
 
 // a donkey with its load, or (horse: true) a horse: short ears, full tail, no load
-function donkey(b, { coat = '#7a6a5c', horse = false } = {}) {
-  const m = `fabric${coat}`, dark = 'fabric#2a221c', pale = 'fabric#d8ccbc';
-  tube(b, [V(0, 0.95, -0.62), V(0, 1.0, -0.3), V(0, 0.95, 0.2), V(0, 1.02, 0.55)], 0.24, 0.27, m, 10);
-  ball(b, 0, 0.95, -0.58, 0.27, m); ball(b, 0, 1.0, 0.5, 0.28, m);
-  tube(b, [V(0, 1.1, 0.55), V(0, 1.42, 0.85), V(0, 1.55, 0.98)], 0.17, 0.11, m, 9);
-  tube(b, [V(0, 1.56, 0.95), V(0, 1.45, 1.22), V(0, 1.33, 1.38)], 0.13, 0.08, m, 9);
-  ball(b, 0, 1.32, 1.4, 0.082, pale);
+function donkey(b, { coat = '#7a6a5c', horse = false, still = false } = {}) {
+  const kind = horse ? 'horse' : 'donkey';
+  const look = { coat: horse ? [coat, '#1c1410', '#d8d0c0'] : [coat, '#241b15', '#cdc2b2'], scale: horse ? 0.86 : 1 };
+  const h = hug(kind, look), leather = 'fabric#3a2416';
+  figure(b, kind, { ...look, still: still || !horse });
+  // headstall: the noseband and cheek pieces
+  const [ny, nz, ey, ez] = horse ? [1.56, 1.29, 1.8, 1.08] : [1.19, 1.065, 1.42, 0.88];
+  strap(b, h.loop(V(0, ny, nz), V(0, -0.72, 0.62), 16, 0.008, 0.45).slice(0, -1), 0.024, leather, { closed: true });
+  for (const s of [-1, 1]) strap(b, [0, 0.33, 0.66, 1].map((u) => { const y = (ny + (ey - ny) * u) * look.scale, z = (nz - 0.03 + (ez - nz) * u) * look.scale; return V(h.flank(z, y, s) + s * 0.007, y, z); }), 0.02, leather);
+  if (horse) return;
+  // blanket, girth and the pair of panniers with their water jars
+  drape(b, h, { z0: -0.34, z1: 0.18, a: 1.6, mat: 'fabric#8a3a2a', trim: 'fabric#e0c070', rows: 4, cols: 12 });
+  strap(b, h.ring(-0.06, -3.0, 3.0, 20, 0.024), 0.05, leather);
   for (const s of [-1, 1]) {
-    tube(b, horse ? [V(s * 0.08, 1.66, 0.96), V(s * 0.1, 1.8, 0.95)] : [V(s * 0.08, 1.66, 0.96), V(s * 0.14, 1.88, 0.92), V(s * 0.16, 2.0, 0.9)], 0.05, 0.015, m, 6);
-    ball(b, s * 0.09, 1.55, 1.12, 0.022, dark, { seg: 6, steps: 3 });
-    for (const z of [-0.55, 0.48]) {
-      tube(b, [V(s * 0.17, 0.9, z), V(s * 0.18, 0.45, z + 0.04), V(s * 0.18, 0.06, z)], 0.085, 0.045, m, 7);
-      b.cyl(s * 0.18, 0, z, 0.06, 0.05, 0.09, dark, { seg: 7 });
-    }
-    if (horse) continue;
-    b.box(s * 0.3 - 0.14, 0.78, -0.42, s * 0.3 + 0.14, 0.95, 0.12, 'wood#8a6a44');
-    for (const z of [-0.3, 0.0]) b.lathe(s * 0.34, 0.95, z, [[0.07, 0], [0.14, 0.1], [0.12, 0.24], [0.05, 0.3], [0.065, 0.36]], 'paint#a8522a', { seg: 9 });
+    b.box(s * 0.34 - 0.12, 0.74, -0.4, s * 0.34 + 0.12, 0.92, 0.12, 'wood#8a6a44');
+    for (const z of [-0.28, 0.0]) b.lathe(s * 0.36, 0.92, z, [[0.06, 0], [0.12, 0.09], [0.105, 0.22], [0.045, 0.27], [0.058, 0.33]], 'paint#a8522a', { seg: 9 });
+    b.beam(V(s * 0.3, 0.9, -0.14), V(s * 0.02, h.top(-0.14) + 0.02, -0.14), 0.03, leather);
   }
-  for (let i = 0; i < 12; i++) b.blade(V(0, 1.3 + i * 0.03, 0.62 + i * 0.03), V(0, 1.34 + i * 0.03, 0.68 + i * 0.03), V(0, 1.45 + i * 0.03, 0.56 + i * 0.03), dark);
-  tube(b, [V(0, 1.05, -0.82), V(0, 0.75, -0.96), V(0, 0.45, -0.95)], 0.035, 0.05, dark, 5);
-  if (horse) tube(b, [V(0, 1.0, -0.9), V(0, 0.6, -1.06), V(0, 0.3, -1.0)], 0.09, 0.03, dark, 7);
 }
+
 
 
 /* =====================================================================================
@@ -1607,7 +1607,8 @@ function mxVocho(b, colour) {
   for (const z of [-2.06, 2.06]) tube(b, [V(-0.78, 0.45, z * 0.92), V(-0.5, 0.45, z), V(0.5, 0.45, z), V(0.78, 0.45, z * 0.92)], 0.05, 0.05, 'metal#dfe4ea', 6);
 }
 // donkey of the callejoneada, hung with clay jugs
-function guanajuatoInit(assets, kit) {
+async function guanajuatoInit(assets, kit) {
+  await prewarm(kit, [['donkey', {}, 0]]);
   const parts = {};
   const half = 3.4;
   const S = (t, o = {}) => kit.sign({ w: 3.0, h: 0.6, lines: [{ t, size: 0.34, font: kit.fonts.serif }], bg: '#f4ead0', fg: '#7a2418', border: '#7a2418', wear: 0.8, ...o });
@@ -2809,10 +2810,18 @@ const PLACE_RIO = {
 const PE_WOOL = ['#c8182a', '#e85a1a', '#f0a81a', '#1f8a6a', '#2a5ab0', '#8a2a8a', '#d8247c', '#f4ecd8'];
 const PE_STONE = ['rubble#a89880', 'rubble#988870', 'rubble#b4a48a', 'stone#a4947c'];
 
+// Pale granite and andesite in the Andean sun. The lanes are narrow and half the walls stand in shade,
+// where stone lit only by the sky went to one dull brown: so each block is shaded in its own paint, a
+// lit upper bevel, a darker underside and flanks, and near-black joints between blocks.
+const INCA_STONE = ['#dccaab', '#c9b598', '#e6d5b6', '#bfae94', '#d4c2a4', '#cbbda4', '#c4b09a'].map((hex) => {
+  const tint = (k) => `rock#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+  return [tint(0.46), tint(0.72), tint(1.2), tint(0.72), tint(0.96)]; // underside, right, top, left, face
+});
+
 // a course of Inca masonry: big fitted blocks, each a slightly different, slightly bulging stone
 function incaWall(b, rnd, x0, x1, y0, y1, z, { depth = 0.7, course = 0.62, batter = 0.05 } = {}) {
   // the core leans back with the face: an upright one stood proud of the upper courses as a black slab
-  const core = 'rubble#8a7a66', zf = z - 0.06, zt = zf - (y1 - y0) * batter, zb = Math.min(z - depth, zt - 0.05);
+  const core = 'rubble#4e4438', zf = z - 0.06, zt = zf - (y1 - y0) * batter, zb = Math.min(z - depth, zt - 0.05);
   b.box(x0, y0 - 1.5, zb, x1, y0, zf, core);
   b.quad(V(x0, y0, zf), V(x1, y0, zf), V(x1, y1, zt), V(x0, y1, zt), core);
   b.quad(V(x0, y1, zt), V(x1, y1, zt), V(x1, y1, zb), V(x0, y1, zb), core);
@@ -2828,13 +2837,13 @@ function incaWall(b, rnd, x0, x1, y0, y1, z, { depth = 0.7, course = 0.62, batte
       let w = step * (0.8 + rnd() * 1.35);
       if (x1 - x - w < step * 0.6) w = x1 - x;
       const end = x + w >= x1 - 0.01, next = end ? 0 : (rnd() - 0.5) * step * 0.42;
-      const tone = pick(rnd, ['stone#a69680', 'stone#948672', 'stone#b2a288', 'stone#8e8272', 'stone#a89a86', 'stone#9a8a72']);
+      const tone = pick(rnd, INCA_STONE);
       const q = [[x - lean, Y(row, x - lean)], [x + w - next, Y(row, x + w - next)], [x + w + next, Y(row + 1, x + w + next)], [x + lean, Y(row + 1, x + lean)]];
       const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
-      const O = q.map(([px, py]) => V(px + (cx - px) * 0.015, py + (cy - py) * 0.015, z - 0.05 - (py - y0) * batter));
-      const I = q.map(([px, py]) => V(px + (cx - px) * 0.14, py + (cy - py) * 0.14, z + 0.06 - (py - y0) * batter));
-      b.quad(I[0], I[1], I[2], I[3], tone); // a pillowed face with bevelled edges
-      for (let e = 0; e < 4; e++) b.quad(O[e], O[(e + 1) % 4], I[(e + 1) % 4], I[e], tone);
+      const O = q.map(([px, py]) => V(px + (cx - px) * 0.022, py + (cy - py) * 0.022, z - 0.05 - (py - y0) * batter));
+      const I = q.map(([px, py]) => V(px + (cx - px) * 0.14, py + (cy - py) * 0.14, z + 0.07 - (py - y0) * batter));
+      b.quad(I[0], I[1], I[2], I[3], tone[4]); // a pillowed face with bevelled edges
+      for (let e = 0; e < 4; e++) b.quad(O[e], O[(e + 1) % 4], I[(e + 1) % 4], I[e], tone[e]);
       x += w; lean = next;
     }
   }
@@ -3117,7 +3126,8 @@ const terraced = (s, a, ry) => {
   return ry - 0.5 + TERR.step * (i + (i < TERR.steps ? smooth(0.86, 1, q) : 0));
 };
 
-function peruInit(assets, kit) {
+async function peruInit(assets, kit) {
+  await prewarm(kit, [['donkey', {}, 0]]);
   const parts = {};
   const S = (t, o = {}) => kit.sign({ w: 2.8, h: 0.6, lines: [{ t, size: 0.34, font: kit.fonts.serif }], bg: '#f4ead0', fg: '#1f4a8a', border: '#1f4a8a', wear: 1, ...o });
   const signs = {
@@ -3802,24 +3812,7 @@ function caIce(seed, W, L, H) {
 }
 // bighorn sheep (curled horns, pale rump) and the white mountain goat; head toward +z
 function caBighorn(b, goat, graze) {
-  const m = goat ? 'fabric#ece8dc' : 'fabric#7a6248', pale = goat ? m : 'fabric#d8ccb4', dark = 'fabric#2a241c';
-  tube(b, [V(0, 0.68, -0.45), V(0, 0.72, 0), V(0, 0.74, 0.38)], 0.22, goat ? 0.26 : 0.23, m, 10);
-  ball(b, 0, 0.68, -0.45, 0.23, pale); ball(b, 0, 0.73, 0.36, goat ? 0.28 : 0.23, m);
-  const head = graze ? V(0, 0.34, 0.92) : V(0, 1.18, 0.66);
-  tube(b, [V(0, 0.82, 0.42), head], 0.14, 0.085, m, 8);
-  tube(b, [head.clone(), head.clone().add(V(0, -0.12, 0.2))], 0.09, 0.05, m, 8);
-  ball(b, head.x, head.y - 0.12, head.z + 0.21, 0.05, goat ? dark : pale, { seg: 7, steps: 4 });
-  for (const s of [-1, 1]) {
-    const h = (x, y, z) => head.clone().add(V(s * x, y, z));
-    if (goat) tube(b, [h(0.05, 0.08, 0), h(0.06, 0.24, -0.06), h(0.07, 0.34, -0.13)], 0.022, 0.006, dark, 5);
-    else tube(b, [h(0.06, 0.09, 0), h(0.15, 0.17, -0.11), h(0.21, 0.04, -0.2), h(0.23, -0.11, -0.1), h(0.22, -0.1, 0.04), h(0.21, -0.01, 0.09)], 0.06, 0.018, 'paint#a89066', 7);
-    ball(b, head.x + s * 0.07, head.y + 0.02, head.z + 0.05, 0.015, dark, { seg: 5, steps: 3 });
-    for (const z of [-0.38, 0.32]) {
-      tube(b, [V(s * 0.14, 0.62, z), V(s * 0.14, 0.3, z + 0.03), V(s * 0.14, 0.04, z)], 0.075, 0.034, m, 7);
-      b.cyl(s * 0.14, 0, z, 0.042, 0.035, 0.07, dark, { seg: 6 });
-    }
-  }
-  if (goat) for (let k = 0; k < 14; k++) { const z = -0.35 + k * 0.05; b.blade(V(-0.03, 0.95, z), V(0.03, 0.95, z), V(0, 1.06, z - 0.05), m); }
+  figure(b, 'goat', { options: goat ? { mountain: true } : { bighorn: true }, coat: goat ? 'mountaingoat' : 'bighorn', pose: graze ? 'graze' : 'stand', scale: goat ? 1.08 : 1.14, detail: 1 });
 }
 // the big-wheeled ice field coach
 function caSnowcoach(b) {
@@ -3849,7 +3842,8 @@ function caRV(b) {
   b.box(-0.8, 2.95, 0.4, 0.8, 3.2, 1.9, white);
 }
 
-function rockiesInit(assets, kit) {
+async function rockiesInit(assets, kit) {
+  await prewarm(kit, [['goat', { bighorn: true }, 1], ['goat', { mountain: true }, 1], ['goat', { bighorn: true }, 3], ['goat', { mountain: true }, 3]]);
   const parts = {};
   const S = (t, o = {}) => kit.sign({ w: 3.6, h: 0.6, lines: [{ t, size: 0.34, font: kit.fonts.serif }], bg: '#3a2a1a', fg: '#f4e4b8', border: '#f4e4b8', wear: 0.6, lit: 0.45, ...o });
   const signs = {
@@ -3872,10 +3866,11 @@ function rockiesInit(assets, kit) {
   parts.ca_lamp = kit.make((b) => lamp(b, { h: 3.6, arms: 1, iron: 'metal#2a3a30' }));
   parts.ca_bench = kit.make((b) => bench(b));
   parts.ca_rv = kit.make(caRV);
-  parts.ca_ramA = kit.make((b) => caBighorn(b, false, false));
-  parts.ca_ramB = kit.make((b) => caBighorn(b, false, true));
-  parts.ca_goatA = kit.make((b) => caBighorn(b, true, false));
-  parts.ca_goatB = kit.make((b) => caBighorn(b, true, true));
+  const flock = (goat, graze) => { const [geometry, material] = kit.make((b) => caBighorn(b, goat, graze)); return adopt({ geometry, material }); };
+  parts.ca_ramA = flock(false, false);
+  parts.ca_ramB = flock(false, true);
+  parts.ca_goatA = flock(true, false);
+  parts.ca_goatB = flock(true, true);
   grow(parts, kit, 'ca_spruce', { species: 'fir', h: 14, w: 0.8 });
   grow(parts, kit, 'ca_pine', { species: 'pine', h: 12, w: 0.75 });
   grow(parts, kit, 'ca_aspen', { species: 'birch', h: 9 });
@@ -4286,46 +4281,232 @@ function arCamper(b, body) {
   b.box(-0.7, 2.76, 0.4, 0.0, 3.05, 1.4, 'fabric#8a7a52');
 }
 
-// The front of the Perito Moreno glacier: a wall of blue ice pinnacles rising from the lake.
-// x runs along the face, the face looks toward +z, the glacier runs back toward -z.
-function arGlacier(seed, L, H) {
-  // a serrated front of seracs: ribs and deep blue crevasses run from the waterline to a spiked crest
-  const nx = 440, rows = [[0, -1.5], [0.6, 0.06], [-0.8, 0.2], [-0.4, 0.36], [-2.2, 0.52], [-1.4, 0.68], [-3.5, 0.8], [-3, 0.9], [-6.5, 1.0]];
-  const pos = [], col = [], idx = [], c = new THREE.Color(), deep = new THREE.Color('#14689c'), mid = new THREE.Color('#62b4dc'), dirty = new THREE.Color('#9aaab0');
-  const top = (i) => H * (0.56 + 0.3 * Math.pow(ridged(i * 0.05 + seed, 0.5), 1.4) + 0.34 * Math.pow(ridged(i * 0.23 + seed, 3.5), 3) + 0.12 * noise(i * 0.5 + seed, 2));
-  const back = [[-14, 0.86], [-22, 1.08], [-34, 0.9], [-52, 1.14], [-90, 1.08], [-190, 1.35], [-330, 1.75]];
-  const nf = rows.length, all = rows.map(([z, k], j) => ({ z, k, j })).concat(back.map(([z, k], j) => ({ z, k, j: nf + j })));
-  all.forEach(({ z, k, j }) => {
-    for (let i = 0; i <= nx; i++) {
-      const u = i / nx, x = (u - 0.5) * L, front = j < nf;
-      const rib = ridged(i * 0.16 + seed, k * 0.7), slot = Math.pow(1 - Math.abs(noise(i * 0.29 + seed * 3, k * 1.6) * 2 - 1), 6);
-      const fr = 9 * fbm(u * 26 + seed, j * 0.12) + 8 * (rib - 0.5) - 6 * slot + 1.6 * (noise(i * 0.9, j * 1.7) - 0.5);
-      const ht = front ? top(i) : H * 0.8 + (top(i + j * 37) - H * 0.8) * 0.8;
-      const end = smooth(0, 0.07, u) * smooth(0, 0.07, 1 - u);
-      pos.push(x + 1.1 * fbm(u * 90, j), k < 0 ? k : ht * k * end + (front ? 0 : 6 * (noise(i * 0.3, j) - 0.4)), z + (front ? fr : fr * 0.4));
-      c.set('#e9f3f9');
-      if (front) {
-        c.lerp(mid, clamp01((0.6 - rib) * 2.2) * (1 - k * 0.5));
-        c.lerp(deep, clamp01(slot * 1.6) * (1 - k * 0.35));
-        if (k < 0.15) c.lerp(deep, 0.45);
-        const band = noise(i * 0.04 + seed, k * 14);
-        if (band > 0.66) c.lerp(dirty, (band - 0.66) * 1.8);
-      } else if (rib < 0.45) c.lerp(mid, 0.55);
+/* Glacier ice. Every piece is shaded half way between smooth and broken (rounded shoulders that keep
+   their sharp arêtes), carries `deep`, the depth of blue inside it, and takes its striations and
+   grain from noise in the shader, so no facet ever reads as a flat plane. */
+const ICE = { snow: '#f6fbfd', white: '#e2eff6', pale: '#bfe0f1', mid: '#6cb8e2', blue: '#2a86c2', deep: '#0c4a7c', dirt: '#8b969a' };
+const iceTone = Object.fromEntries(Object.entries(ICE).map(([k, v]) => [k, new THREE.Color(v)]));
+
+function iceGeometry(pos, col, deep, idx, facet = 0.42) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const sm = g.attributes.normal, n = idx.length;
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), D = new Float32Array(n);
+  const a = V(), b = V(), c = V(), face = V(), v = V();
+  for (let i = 0; i < n; i += 3) {
+    a.fromArray(pos, idx[i] * 3); b.fromArray(pos, idx[i + 1] * 3); c.fromArray(pos, idx[i + 2] * 3);
+    face.subVectors(b, a).cross(c.sub(a)).normalize();
+    for (let k = 0; k < 3; k++) {
+      const q = idx[i + k], o = (i + k) * 3;
+      v.fromBufferAttribute(sm, q).multiplyScalar(1 - facet).addScaledVector(face, facet).normalize().toArray(N, o);
+      for (let j = 0; j < 3; j++) { P[o + j] = pos[q * 3 + j]; C[o + j] = col[q * 3 + j]; }
+      D[i + k] = deep[q];
+    }
+  }
+  g.dispose();
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  out.setAttribute('deep', new THREE.BufferAttribute(D, 1));
+  out.computeBoundingSphere(); out.computeBoundingBox();
+  return out;
+}
+
+function iceMaterial(glow) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0, envMapIntensity: 0.85 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uIceGlow = glow;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float deep; varying float vDeep; varying vec3 vIce;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        { vec4 ip = vec4(position, 1.);
+          #ifdef USE_INSTANCING
+            ip = instanceMatrix * ip;
+            ip.xyz -= instanceMatrix[3].xyz; // grain travels with each floating piece
+          #endif
+          vIce = ip.xyz; vDeep = deep; }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uIceGlow; varying float vDeep; varying vec3 vIce;
+        float iceH(vec3 p){ p = fract(p * .3183099 + vec3(.71, .113, .419)); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float iceN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+          return mix(mix(mix(iceH(i), iceH(i+vec3(1,0,0)), f.x), mix(iceH(i+vec3(0,1,0)), iceH(i+vec3(1,1,0)), f.x), f.y),
+                     mix(mix(iceH(i+vec3(0,0,1)), iceH(i+vec3(1,0,1)), f.x), mix(iceH(i+vec3(0,1,1)), iceH(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float iceStreak = .55 * iceN(vIce * vec3(.55, .07, .55)) + .45 * iceN(vIce * vec3(1.7, .09, 1.7));
+        float iceGrain = iceN(vIce * vec3(1.3, .8, 1.3));
+        float iceNear = smoothstep(420., 120., length(vViewPosition));
+        float iceCrack = smoothstep(.035, .0, abs(iceN(vIce * vec3(.3, .09, .3) + 7.3) - .5));
+        diffuseColor.rgb *= .84 + .28 * iceStreak + .08 * iceGrain * iceNear;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.55, .8, 1.02), smoothstep(.48, .24, iceStreak) * .55 * iceNear + iceCrack * .4 * iceNear);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float h = (iceN(vIce * vec3(.42, .14, .42)) + iceN(vIce * vec3(1.05, .45, 1.05)) * .3) * smoothstep(420., 120., length(vViewPosition));
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1);
+          vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+          normal = normalize(abs(det) * normal - grad * .6);
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        // light carried through the ice: white faces stay bright in shade, the hollows glow blue
+        totalEmissiveRadiance += (vec3(.0, .045, .12) * vDeep + diffuseColor.rgb * .17) * uIceGlow;`);
+  };
+  m.customProgramCacheKey = () => 'ar-ice';
+  return m;
+}
+
+// a broken block of ice: a floating berg, brash at the foot of the wall, a falling slab
+function iceBlock(seed, sx, sy, sz, detail = 2) {
+  const geo = new THREE.IcosahedronGeometry(1, detail), p = geo.attributes.position, v = V(), c = new THREE.Color();
+  const pos = [], col = [], deep = [], idx = [], at = new Map();
+  const cuts = [0, 1, 2].map((i) => ({ n: V(hash(seed + i) - 0.5, hash(seed + i * 3.1) * 0.7 - 0.1, hash(seed + i * 5.7) - 0.5).normalize(), at: 0.6 + hash(seed + i * 9.3) * 0.25 }));
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
+    let k = at.get(key);
+    if (k === undefined) {
+      v.multiplyScalar(1 + 0.45 * fbm(v.x * 1.6 + seed, v.y * 1.6 + v.z * 1.3) + 0.7 * Math.pow(Math.max(0, ridged(v.x * 1.9 + seed, v.z * 1.9) - 0.45), 1.3) * Math.max(0, v.y));
+      for (const cut of cuts) { const over = v.dot(cut.n) - cut.at; if (over > 0) v.addScaledVector(cut.n, -over); }
+      if (v.y < 0) v.y *= 0.32;
+      k = pos.length / 3; at.set(key, k);
+      pos.push(v.x * sx, v.y * sy, v.z * sz);
+      const low = 1 - smooth(-0.05, 0.42, v.y), band = noise(v.x * 2.3 + seed, v.y * 5);
+      c.copy(iceTone.white).lerp(iceTone.snow, smooth(0.35, 0.8, v.y)).lerp(iceTone.mid, clamp01(low * 0.75 + (band > 0.62 ? (band - 0.62) * 1.8 : 0))).lerp(iceTone.blue, low * low * 0.5);
       col.push(c.r, c.g, c.b);
+      deep.push(low * 0.55);
+    }
+    idx.push(k);
+  }
+  geo.dispose();
+  return iceGeometry(pos, col, deep, idx, 0.5);
+}
+
+// The front of the Perito Moreno glacier: a rank of ice towers rising from the lake, each its own
+// block with a pointed crest, parted by crevasses that show the dense blue ice; behind them the
+// broken surface of the glacier climbs back up the valley. x runs along the face, the face looks
+// toward +z, the glacier runs back toward -z.
+function arGlacier(seed, L, H) {
+  const r = rng(seed);
+  const towers = [];
+  for (let x = -L / 2 - 10; x < L / 2 + 10;) {
+    const w = 3.4 + r() * r() * 11;
+    towers.push({
+      c: x + w / 2, w, o: 12 * fbm(x / 85 + seed, 0.3) + (r() - 0.5) * 6.5, // bays and buttresses, then each tower's own stand
+      h: H * (0.74 + 0.28 * fbm(x / 140 + 2, 1.7) + (r() - 0.5) * 0.34), k: 1 + r() * 1.7, lean: (r() - 0.5) * 0.2, fresh: r() < 0.2, tone: (r() - 0.5) * 0.12,
+    });
+    x += w * (0.7 + r() * 0.36);
+  }
+  const nx = Math.round(L / 0.8), ny = 30;
+  const near = []; // the towers that reach each column of the grid, and the line their faces stand on
+  for (let i = 0; i <= nx; i++) {
+    const x = (i / nx - 0.5) * L, list = [];
+    let env = -20;
+    for (const t of towers) {
+      const d = Math.abs(x - t.c);
+      if (d < t.w * 0.62 + 7) list.push(t);
+      if (d < t.w * 0.5 + 6) env = Math.max(env, t.o);
+    }
+    near.push({ list, env: env > -20 ? env : 0 });
+  }
+  const end = (x) => smooth(0, 0.06, x / L + 0.5) * smooth(0, 0.06, 0.5 - x / L);
+  const topAt = (x, i) => {
+    let y = 0;
+    for (const t of near[i].list) {
+      const q = Math.abs(x - t.c) / (t.w * 0.62);
+      if (q <= 1) y = Math.max(y, t.h * (1 - 0.34 * Math.pow(q, t.k)));
+    }
+    if (!y) y = H * 0.46;
+    return (y + 6.5 * Math.pow(ridged(x * 0.31 + seed, 3.5), 3) + 2.2 * fbm(x * 0.9, 9)) * (0.35 + 0.65 * end(x));
+  };
+  // the front surface at height y: the union of the towers, so their edges meet in sharp clefts
+  const faceAt = (x, y, i) => {
+    let z = -99, who = null;
+    for (const t of near[i].list) {
+      const q = Math.abs(x - t.c - t.lean * y) / (t.w * 0.62);
+      if (q > 1) continue;
+      const f = t.o - Math.min(t.w, 9) * 0.85 * Math.pow(q, 1.7); // bladed: the flanks meet in arêtes
+      if (f > z) { z = f; who = t; }
+    }
+    if (!who) z = near[i].env - 10;
+    return [z, who];
+  };
+  // thin fissures running up the face, leaning, never quite straight
+  const slotAt = (x, y) => Math.pow(1 - Math.abs(noise((x + 0.12 * y + 2.5 * noise(y * 0.09, x * 0.05)) * 0.42 + seed * 5, 0.5) * 2 - 1), 14) * smooth(0.3, 0.55, noise(x * 0.06, y * 0.05 + seed));
+  const pos = [], col = [], deep = [], idx = [], c = new THREE.Color();
+  const tops = [], crest = [];
+  for (let j = 0; j <= ny; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const x0 = (i / nx - 0.5) * L;
+      if (!j) tops.push(topAt(x0, i));
+      const top = tops[i], t = j ? Math.pow((j - 1) / (ny - 1), 0.92) : 0, y = j ? t * top : -1.8;
+      const x = x0 + 0.3 * fbm(x0 * 1.1, y * 0.4);
+      const [zf, who] = faceAt(x, Math.max(0, y), i);
+      // where blocks have dropped away: stepped breaks across the towers
+      const broken = smooth(0.52, 0.6, noise(x * 0.11 + seed, y * 0.13)) + 0.7 * smooth(0.6, 0.66, noise(x * 0.27, y * 0.31 + seed));
+      const rough = 1.15 * fbm(x * 0.55 + seed, y * 0.06, 3) + 0.4 * fbm(x * 1.8, y * 0.55, 2); // fluted downwards
+      const slot = j && j < ny ? slotAt(x, y) : 0;
+      const z = zf - 2.3 * broken * smooth(0.06, 0.25, t) - 6.5 * t * t - 3.2 * smooth(4, 0.4, y) - 7 * Math.max(0, t - 0.88) + rough - 3.8 * slot;
+      pos.push(x, y, z);
+      if (j === ny) crest.push([x, top, z]);
+      const cav = clamp01((near[i].env - zf) / 6.5 + slot * 0.9);
+      const fresh = who?.fresh ? 1 : 0;
+      c.copy(iceTone.white).lerp(iceTone.pale, clamp01(0.2 + 1.1 * fbm(x * 0.08 + 4, y * 0.06)));
+      c.lerp(iceTone.mid, clamp01(cav * 1.35 - 0.34 + (1 - t) * 0.16 + fresh * 0.34 + broken * 0.12));
+      c.lerp(iceTone.blue, clamp01(cav * 1.7 - 0.82 + fresh * 0.22 * (1 - t)));
+      c.lerp(iceTone.deep, clamp01(cav * 2.1 - 1.4 + (y < 2 ? 0.25 : 0)));
+      const band = noise(x * 0.018 + seed * 3, y * 0.15 + 0.6 * fbm(x / 40, 1));
+      if (band > 0.68) c.lerp(iceTone.dirt, (band - 0.68) * 2);
+      if (t > 0.8) c.lerp(iceTone.snow, clamp01((t - 0.8) * 4) * (1 - cav));
+      c.multiplyScalar(1 + (who?.tone ?? 0));
+      col.push(c.r, c.g, c.b);
+      deep.push(clamp01(cav * 0.85 - 0.12 + (1 - t) * 0.06 + fresh * 0.15));
+    }
+  }
+  const stitch = (base, cols, rows) => {
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const a = base + j * (cols + 1) + i, d = a + cols + 1;
+      idx.push(a, a + 1, d, a + 1, d + 1, d);
+    }
+  };
+  stitch(0, nx, ny);
+  // the surface behind: ridges and crevasses lying across the flow, rising up the valley
+  const back = [0, 2.5, 6, 11, 17, 25, 36, 50, 70, 98, 140, 200, 270, 345];
+  const nb = nx >> 1, base = pos.length / 3;
+  back.forEach((dist) => {
+    for (let i = 0; i <= nb; i++) {
+      const [x, top, z0] = crest[Math.min(nx, i * 2)], z = z0 - dist - (dist ? 3 * fbm(x * 0.09, dist * 0.2) : 0);
+      const ridge = ridged(x * 0.028 + 0.6 * fbm(x / 60, z / 60), z * 0.085 + seed);
+      const surf = (H * 0.66 + dist * 0.13 + 9 * ridge + 5 * fbm(x / 70, z / 70)) * (0.35 + 0.65 * end(x));
+      const k = smooth(0, 16, dist), y = lerp(top, surf, k);
+      pos.push(x, dist === back[back.length - 1] ? y - 4 : y, z);
+      const crack = clamp01((0.42 - ridge) * 3);
+      c.copy(iceTone.white).lerp(iceTone.snow, clamp01(ridge * 1.6 - 0.5)).lerp(iceTone.mid, crack * 0.8).lerp(iceTone.blue, clamp01(crack - 0.55)).lerp(iceTone.pale, clamp01(0.3 + fbm(x / 25, z / 25)));
+      const band = noise(x * 0.01 + seed, z * 0.045);
+      if (band > 0.7) c.lerp(iceTone.dirt, (band - 0.7) * 1.6);
+      col.push(c.r, c.g, c.b);
+      deep.push(crack * 0.6);
     }
   });
-  for (let j = 0; j < all.length - 1; j++) for (let i = 0; i < nx; i++) {
-    const a = j * (nx + 1) + i, d = a + nx + 1;
-    idx.push(a, a + 1, d, a + 1, d + 1, d);
+  stitch(base, nb, back.length - 1);
+  const wall = iceGeometry(pos, col, deep, idx, 0.62);
+  // brash and calved blocks crowding the foot of the wall
+  const lumps = [0, 1, 2].map((v) => iceBlock(seed + v * 13, 1, 0.8, 1, 0));
+  const parts = [wall], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (let i = 0; i < 300; i++) {
+    const at = Math.floor(r() * nx), x = (at / nx - 0.5) * L, [zf] = faceAt(x, 0, at), out = r() * r() * 30;
+    const size = (0.35 + r() * r() * r() * 3.6) * (1 - out / 45);
+    m.compose(V(x, 0.05, zf + 0.5 + out), q.setFromEuler(e.set((r() - 0.5) * 0.5, r() * 6.28, (r() - 0.5) * 0.5)), V(size * (0.8 + r() * 0.6), size * (0.4 + r() * 0.5), size));
+    parts.push(lumps[i % 3].clone().applyMatrix4(m));
   }
-  let g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  const flatG = g.toNonIndexed(); // facets: ice breaks in planes
-  g.dispose();
-  flatG.computeVertexNormals();
-  return flatG;
+  const out = mergeGeometries(parts);
+  out.computeBoundingSphere(); out.computeBoundingBox();
+  for (const g of parts) g.dispose();
+  for (const g of lumps) g.dispose();
+  return out;
 }
 
 // Fitz Roy and its neighbour needles: granite towers, polygonal in plan so they carry flat walls and sharp
@@ -4394,8 +4575,9 @@ function weather(g, streak, ledge, above) {
   return g;
 }
 
-function patagoniaInit(assets, kit) {
+async function patagoniaInit(assets, kit) {
   const parts = {};
+  await prewarm(kit, [['horse', {}, 0], ['sheep', {}, 2], ['sheep', {}, 3]]);
   const S = (t, o = {}) => kit.sign({ w: 3.4, h: 0.7, lines: [{ t, size: 0.38 }], bg: '#5a3a22', fg: '#f4e8c8', border: '#f4e8c8', wear: 1, ...o });
   const signs = {
     r40: S('RUTA 40', { w: 2.4, bg: '#f4f2ea', fg: '#14161a', border: '#14161a' }),
@@ -4415,10 +4597,13 @@ function patagoniaInit(assets, kit) {
   parts.ar_rheaB = kit.make((b) => arRhea(b, true));
   parts.ar_camperA = kit.make((b) => arCamper(b, '#c87a22'));
   parts.ar_camperB = kit.make((b) => arCamper(b, '#3a6a5a'));
-  parts.ar_berg = kit.make((b) => { // floating ice
-    const rnd = kit.rng(1040);
-    for (let k = 0; k < 7; k++) b.dome((rnd() - 0.5) * 5, -0.3, (rnd() - 0.5) * 3, 0.6 + rnd() * 1.5, pick(rnd, [{ l: 'paint', c: '#e8f4fa', rough: 0.2 }, { l: 'paint', c: '#9ad0e8', rough: 0.12 }, { l: 'paint', c: '#c4e4f2', rough: 0.15 }]), { h: 0.5 + rnd() * 1.8, seg: 6, steps: 2 });
-  });
+  // ice: the floating bergs and the glacier front share one material, whose inner blue fades with the day
+  const iceGlow = { value: 1 }, ice = kit.own(iceMaterial(iceGlow));
+  [[2.9, 1.9, 2.1], [2.2, 3.1, 1.8], [3.6, 1.1, 2.6]].forEach(([x, y, z], v) => { parts[`ar_berg${v}`] = { geometry: iceBlock(1040 + v * 7, x, y, z, 3), material: ice, castShadow: false }; });
+  await kit.breathe();
+  const front = kit.own(arGlacier(5, 640, 56)); // built once, here, not on the road
+  await kit.breathe();
+  const slab = kit.own(iceBlock(77, 2.6, 2.2, 2.2, 1));
   grow(parts, kit, 'ar_poplar', { species: 'poplar', h: 15, w: 0.9 });
   grow(parts, kit, 'ar_willow', { species: 'willow', h: 7 });
   tuft(parts, kit, 'ar_coiron', 'tussock', 0.6, 0.85, '#f0cc70');
@@ -4454,12 +4639,9 @@ function patagoniaInit(assets, kit) {
       f.put('ar_pen', f.at + 9, f.half + 11, {});
       f.build((b) => {
         const rnd = kit.rng(1050);
-        for (let k = 0; k < 16; k++) { // penned sheep, seen close
+        for (let k = 0; k < 16; k++) { // penned sheep, seen close: merinos crowded nose to tail
           const x = -3 + (k % 6) * 1.2 + rnd() * 0.3 + (k > 11 ? 8 : 0), z = -2.5 + Math.floor((k % 12) / 6) * 2.2 + rnd();
-          ball(b, x, 0.62, z, 0.34, 'fabric#e8e0cc', { seg: 9, steps: 6, sy: 0.85 });
-          ball(b, x + 0.24, 0.66, z, 0.26, 'fabric#e8e0cc', { seg: 8, steps: 5 });
-          ball(b, x + 0.52, 0.82, z, 0.13, 'fabric#4a4038', { seg: 7, steps: 5 });
-          for (const [p, q] of [[-0.18, -0.15], [-0.18, 0.15], [0.3, -0.15], [0.3, 0.15]]) b.beam(V(x + p, 0, z + q), V(x + p, 0.4, z + q), 0.07, 'fabric#4a4038');
+          figure(b, 'sheep', { coat: 'merino', pose: k % 5 === 2 ? 'graze' : 'stand', turn: (rnd() - 0.5) * 0.9, x: x + 0.2, z, ry: Math.PI / 2 + (rnd() - 0.5) * 1.3, scale: 0.9 + rnd() * 0.12, detail: 2 });
         }
         for (let k = 0; k < 10; k++) ball(b, 6.5 + (k % 4) * 0.5, 0.2 + Math.floor(k / 4) * 0.3, 2.6, 0.3, 'fabric#f0e8d4', { seg: 8, steps: 5, sy: 0.75 });
       }, f.at, f.half + 11);
@@ -4467,8 +4649,13 @@ function patagoniaInit(assets, kit) {
     gauchos(f) {
       // saddled criollo horses at the hitching rail
       for (let i = 0; i < 3; i++) f.build((b) => {
-        donkey(b, { coat: ['#7a3a1c', '#2a1c14', '#b89466'][i], horse: true });
-        b.box(-0.3, 1.1, -0.35, 0.3, 1.24, 0.25, 'fabric#e8e0c8');
+        const coat = ['#7a3a1c', '#2a1c14', '#b89466'][i];
+        donkey(b, { coat, horse: true });
+        // the recado: a blanket, the sheepskin over it and a broad girth
+        const h = hug('horse', { coat: [coat, '#1c1410', '#d8d0c0'], scale: 0.86 });
+        drape(b, h, { z0: -0.36, z1: 0.24, a: 1.45, mat: 'fabric#8a2a22', trim: 'fabric#e8e0c8', rows: 5, cols: 12 });
+        drape(b, h, { z0: -0.24, z1: 0.14, a: 0.95, lift: 0.05, mat: 'fabric#e8e0c8', rows: 4, cols: 10 });
+        strap(b, h.ring(-0.02, -3.0, 3.0, 20, 0.055), 0.08, 'fabric#4a3018');
       }, f.at + i * 3, f.half + 4.6, { rot: f.heading(f.at) + Math.PI / 2 + 0.2 * (i - 1), scale: 1.2 });
       f.build((b) => { for (const x of [-4.5, 0, 4.5]) b.beam(V(x, 0, 0), V(x, 1.2, 0), 0.12, 'wood#6a4a2e'); b.beam(V(-4.8, 1.1, 0), V(4.8, 1.1, 0), 0.1, 'wood#7a5a3a'); }, f.at + 3, f.half + 3.4, { face: 'road' });
     },
@@ -4522,20 +4709,16 @@ function patagoniaInit(assets, kit) {
       }, f.at, f.half + 13, { rot: f.heading(f.at) });
     },
     bergs(f) {
-      for (let i = 0; i < 30; i++) f.put('ar_berg', f.at + (f.rnd() - 0.5) * f.span, -(f.half + 18 + f.rnd() * 100), { y: f.level - 0.2, rot: f.rnd() * 6.28, scale: 0.4 + f.rnd() * f.rnd() * 2.2 });
+      for (let i = 0; i < 36; i++) f.put(`ar_berg${i % 3}`, f.at + (f.rnd() - 0.5) * f.span, -(f.half + 18 + f.rnd() * f.rnd() * 105), { y: f.level - 0.15, rot: f.rnd() * 6.28, scale: 0.35 + f.rnd() * f.rnd() * 1.9 });
     },
     glacier(f) {
-      const mat = kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.1, emissive: '#1c5a80', emissiveIntensity: 0.18 }));
-      const geo = f.own(arGlacier(5, 620, 56));
-      const m = new THREE.Mesh(geo, mat);
+      const m = new THREE.Mesh(front, ice);
       m.position.copy(f.pos(f.at, -(f.half + 135), f.level));
       m.rotation.y = f.heading(f.at) + Math.PI / 2; // the face looks across the lake at the road
       f.group.add(m);
       // slabs breaking from the face and the spray they raise
       const bits = [];
-      const ice = kit.own(new THREE.MeshStandardMaterial({ color: '#cfe8f6', roughness: 0.2, flatShading: true }));
-      const chunk = f.own(new THREE.IcosahedronGeometry(2.2, 0));
-      for (let i = 0; i < 14; i++) { const c = new THREE.Mesh(chunk, ice); c.visible = false; f.group.add(c); bits.push(c); }
+      for (let i = 0; i < 14; i++) { const c = new THREE.Mesh(slab, ice); c.visible = false; f.group.add(c); bits.push(c); }
       const base = f.pos(f.at + 25, -(f.half + 126), f.level);
       return {
         update({ t }) {
@@ -4569,6 +4752,7 @@ function patagoniaInit(assets, kit) {
   return {
     parts,
     events,
+    setNight(n) { iceGlow.value = 1 - 0.88 * n; },
     populate(f) {
       const h = f.half;
       for (let s = f.s0 + 4; s < f.s0 + f.length; s += 8) {
@@ -4975,8 +5159,15 @@ function nyHotdog(b, rnd) {
 }
 // horse-drawn carriage of the park
 function nyCarriage(b) {
-  donkey(b, { coat: '#5a3a28', horse: true });
+  donkey(b, { coat: '#5a3a28', horse: true, still: true });
   const black = 'paint#1a1a1e';
+  // the collar it pulls against, the saddle pad with its girth, and the reins back to the driver's seat
+  const h = hug('horse', { coat: ['#5a3a28', '#1c1410', '#d8d0c0'], scale: 0.86 }), leather = 'fabric#1a100a';
+  strap(b, h.loop(V(0, 1.33, 0.56), V(0, 0.62, 0.79), 20, 0.014, 0.8).slice(0, -1), 0.075, leather, { closed: true });
+  drape(b, h, { z0: -0.02, z1: 0.22, a: 1.1, mat: 'fabric#7a1a1a', trim: 'fabric#c8a040', rows: 3, cols: 10 });
+  strap(b, h.ring(0.09, -2.8, 2.8, 18, 0.024), 0.05, leather);
+  strap(b, h.ring(-0.5, -2.2, 2.2, 14, 0.012), 0.05, leather);
+  for (const s of [-1, 1]) b.beam(V(s * 0.08, 1.33, 1.12), V(s * 0.2, 1.75, -2.2), 0.012, leather);
   for (const x of [-0.45, 0.45]) b.beam(V(x, 0.95, 0.3), V(x, 0.85, -2.0), 0.06, 'wood#3a2a1a');
   b.box(-0.85, 0.75, -3.8, 0.85, 1.15, -2.0, 'paint#7a1a1a', { bottom: true });
   b.box(-0.8, 1.15, -3.75, 0.8, 1.8, -3.45, black);
@@ -5098,7 +5289,8 @@ function nySchoolBus(b) {
   }
 }
 
-function newyorkInit(assets, kit) {
+async function newyorkInit(assets, kit) {
+  await prewarm(kit, [['horse', {}, 0]]);
   const parts = {};
   const S = (t, o = {}) => kit.sign({ ppm: 120, w: 5, h: 0.6, lines: [{ t, size: 0.36 }], bg: '#1f3a2a', fg: '#f4ead0', border: '#f4ead0', wear: 0.6, lit: 0.5, ...o });
   const M = (t, o = {}) => kit.sign({ ppm: 68, w: 11, h: 1.7, lines: [{ t, size: 0.9, weight: 800 }], bg: '#f8f0d8', fg: '#a81420', border: '#a81420', lit: 0.9, wear: 0, ...o });

@@ -16,16 +16,18 @@ First final was delivered 2026-12-26 12:23 UTC. User's machine: Mac M1 Pro (Reti
 tag (done, d278a50) and were sent a build with FPS + "Đo độ mượt máy bạn" (src/bench.js); they may paste its report:
 use those numbers.
 
-## Running now
-**wf_0b3d8c6f-943** (script: wip/workflows/smooth-and-closeup-realism-wf_0b3d8c6f-943.js): helpers smooth (Đẹp mode +
-memory), places (Santorini, Lisbon, Provence, Perito Moreno, Inca, Bangkok) then animals, nature (trees, rocks),
-buildings. Cut off by quota: relaunch with `Workflow({scriptPath, resumeFromRunId:"wf_0b3d8c6f-943"})`. Never two copies.
+## Status 2026-12-27 ~03:10 UTC
+**wf_0b3d8c6f-943 finished** (smooth, places, animals, nature, buildings). Combined build OK (54 MB), packs check ok.
+Interim build: scratchpad/r5/DuongChieu-ban-tam.html. Left open by the helpers (give to the second round): large smooth
+cliffs/karsts/sea stacks (US canyon, Cape Town, Guilin, Sa Pa cut face, Iceland), black cherry trunks, boxy Provence
+houses, bare slope under Santorini road wall, toy-like Patagonia camper van, Bangkok/Provence triangle counts.
+No real-GPU fps yet (user may paste the in-game measurement).
 
-## After that workflow
-1. gen-index, check.mjs on every pack, build to scratch, screenshot check; commit source (not index.html), push.
-2. Send the user an interim build. 3. Second workflow: independent release test (63 destinations, controls, memory sweep,
-before/after quality and cost, the M1 report if pasted), then fix. 4. node build.js, commit with index.html, push, send
-with screenshots and an honest report. 5. Disable trig_018KdLtHjU9qsnP3zEdR9Kj7.
+## Next
+1. Screenshot check, commit source (not index.html), push, send interim build.
+2. Second workflow: cliffs helper + independent testers on the interim file, then fixes, then a release gate.
+3. node build.js, commit with index.html, push, send with screenshots and an honest report.
+4. Disable trig_018KdLtHjU9qsnP3zEdR9Kj7.
 
 Screenshots: `node wip/harness/shot.cjs <html> <outDir> '[["name","place=vn-dalat&s=1500&wx=spring&time=3"]]' 9000 960 540`
 (software WebGL, 15-90+ s a shot, 3 shared render slots). Before/after sheet: `node wip/harness/sheet.cjs`.
