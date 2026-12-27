@@ -6,7 +6,10 @@ to get it: the report now lists the screen's refresh rate, late frames, render s
 
 ## What "Đẹp" does now (content unchanged)
 - **Resolution only gives way.** A governor moves the 3D scene's resolution, never the content. Ceiling:
-  3.7 M scene pixels, at most 1.75 per CSS pixel. Floor: 1.2 per CSS pixel on Retina, 0.75 on 1x screens.
+  3.7 M scene pixels, at most 1.75 per CSS pixel. Floor: 1.2 per CSS pixel on Retina (density 1.5 or more),
+  0.75 on 1x screens. On a large Retina window (over about 1.86 M CSS pixels) the floor comes down, to 85% of
+  the density the pixel budget allows, never below 40% of the canvas density (0.8 on a 2x screen):
+  1.14 at 1920x1080 @2, 0.86 at 2560x1440 @2.
 
   | window (CSS, density) | scene pixels before (fixed) | now |
   |---|---|---|
@@ -17,8 +20,9 @@ to get it: the report now lists the screen's refresh rate, late frames, render s
 - **Canvas at the screen's own density (2x)**; the last pass scales up with contrast-adaptive sharpening.
 - **One last pass** (`src/post.js`) instead of OutputPass + grade; it also adds the bloom, so the
   multisampled scene is resolved once, not twice. Bloom keeps one size when the resolution moves.
-- **2x MSAA** at 1.35 scene pixels per CSS pixel or more (4x below). Palm fronds compared side by side:
-  no worse than before.
+- **2x MSAA** on Retina at every render resolution, also when the governor lowers it; on other screens 4x
+  below 1.35 scene pixels per CSS pixel and 2x from there up. Palm fronds compared side by side: no worse
+  than before.
 - **Steady 60** on a 120 Hz screen (Đẹp and Tự động; Mượt runs at screen rate). The FPS tag counts
   drawn frames only.
 - Sky drawn after the solid scene (only visible pixels are shaded); shadow box moves in whole texels;

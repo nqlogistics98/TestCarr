@@ -23,15 +23,15 @@ cliffs/karsts/sea stacks (US canyon, Cape Town, Guilin, Sa Pa cut face, Iceland)
 houses, bare slope under Santorini road wall, toy-like Patagonia camper van, Bangkok/Provence triangle counts.
 No real-GPU fps yet (user may paste the in-game measurement).
 
-## Status 2026-12-27 ~11:35 UTC
-Round 2 passed its release gate; final build committed (f329ebc) and **sent to the user** as DuongChieu.html.
-**Running: wf_70e09689-184** (wip/workflows/last-two-faults-wf_70e09689-184.js): buried camel caravans
-(Wadi Rum, Dubai), houses over water at bridges, smooth-mac.md wording. Resume with resumeFromRunId if cut off.
-
-## After it
-1. If the checker says ready: check.mjs, node build.js, commit with index.html, push, send the updated file
-   (short note). If not ready, keep the sent version and say so.
-2. Disable trig_018KdLtHjU9qsnP3zEdR9Kj7.
+## Status 2026-12-27 ~13:35 UTC: delivered, nothing running
+Final file sent to the user (with the camel caravan fix). The scheduled auto-resume task is disabled.
+Open, only if the user asks:
+- Their M1 Pro measurement (start screen "Đo độ mượt máy bạn" or key P) has not come back; tune src/perf.js from it.
+- Houses hang over water at some bridge ends (Sydney, New York, Istanbul, London; since the first delivery).
+  wip/reports/bridge-approach-rejected.patch moved objects down to the bank and was rejected: it sinks shop fronts
+  and breaks railings. A better route is to keep the ground at street level until the deck starts (not tried).
+- Weak spots: Guilin karsts and Iceland stacks still smooth/flat at driving distance, Sa Pa rock dark in shade,
+  a few heavier views (Prague bridge +25% triangles), US canyon takes longer to build.
 
 Screenshots: `node wip/harness/shot.cjs <html> <outDir> '[["name","place=vn-dalat&s=1500&wx=spring&time=3"]]' 9000 960 540`
 (software WebGL, 15-90+ s a shot, 3 shared render slots). Before/after sheet: `node wip/harness/sheet.cjs`.

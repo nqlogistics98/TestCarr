@@ -1,0 +1,85 @@
+diff --git a/src/places/engine.js b/src/places/engine.js
+index bbd3bf9..e164f2f 100644
+--- a/src/places/engine.js
++++ b/src/places/engine.js
+@@ -459,20 +459,62 @@ export class Route {
+     const a = Math.abs(d), ry = this.roadY(s);
+     let y = 0;
+     for (const [seg, w] of a > 50 ? this.farMix(s, d, a) : this.mix(s)) {
+-      if (w <= 0) continue;
+-      let h = seg.terrain(s, d, ry, this.level);
+-      const pave = seg.pavement;
+-      if (!seg.bridge) {
+-        // the verge and any pavement stay level with the road whatever the profile says
+-        const edge = this.half + pave + seg.verge;
+-        h = lerp(ry - 0.25, h, smooth(edge, edge + 7, a));
+-        if (pave && a > this.half + 0.2 && a <= this.half + pave + 0.05) h = ry + 0.1;
+-      }
+-      y += w * h;
++      if (w > 0) y += w * this.segmentY(seg, s, d, ry);
+     }
+     return y;
+   }
+ 
++  // the ground one segment gives on its own
++  segmentY(seg, s, d, ry = this.roadY(s)) {
++    const a = Math.abs(d), pave = seg.pavement;
++    let h = seg.terrain(s, d, ry, this.level);
++    if (!seg.bridge) {
++      // the verge and any pavement stay level with the road whatever the profile says
++      const edge = this.half + pave + seg.verge;
++      h = lerp(ry - 0.25, h, smooth(edge, edge + 7, a));
++      if (pave && a > this.half + 0.2 && a <= this.half + pave + 0.05) h = ry + 0.1;
++    }
++    return h;
++  }
++
++  // the two segments that meet at a bridge end within reach of s
++  bridgeEnd(s) {
++    for (let i = 1; i < this.segments.length; i++) {
++      const a = this.segments[i - 1], b = this.segments[i];
++      if (!a.bridge !== !b.bridge && Math.abs(s - b.at) <= this.blend / 2 + 10) return a.bridge ? { land: b, span: a } : { land: a, span: b };
++    }
++    return null;
++  }
++
++  // Towards a bridge the ground falls away to the water while a pack goes on laying out, at road height,
++  // the street it is leaving (it chooses by segment, or by chunk). What the fall has taken the ground
++  // from under is let down on to the bank, and is not built where only water is left. Things afloat, on
++  // the deck or meant to stand in water are left alone.
++  bankApproach(f) {
++    for (const [name, items] of Object.entries(f.lists)) {
++      const geometry = this.part(name).geometry;
++      const box = geometry.boundingBox || (geometry.computeBoundingBox(), geometry.boundingBox);
++      const kept = items.filter(({ m }) => {
++        const e = m.elements, s = f.zero - e[14], d = e[12] - this.roadX(s), y = e[13];
++        const end = Math.abs(d) <= 50 && y > this.level + 1.2 && this.bridgeEnd(s);
++        if (!end || Math.abs(d) <= this.half + end.span.pavement + 1) return true;
++        if (end.span.terrain(s, d, this.roadY(s), this.level) > this.level || this.segmentY(end.land, s, d) < this.level + 0.25) return true;
++        let cut = 0, low = Infinity; // under its whole footprint
++        for (const x of [box.min.x, (box.min.x + box.max.x) / 2, box.max.x]) {
++          for (const z of [box.min.z, (box.min.z + box.max.z) / 2, box.max.z]) {
++            const q = f.zero - (e[2] * x + e[10] * z + e[14]), across = e[0] * x + e[8] * z + e[12] - this.roadX(q);
++            cut = Math.max(cut, this.segmentY(end.land, q, across) - this.groundY(q, across));
++            low = Math.min(low, this.surfaceY(q, across));
++          }
++        }
++        if (cut < 1.5 || y - low < 1.5) return true;
++        e[13] = low - 0.1;
++        return low >= this.level + 0.25;
++      });
++      if (kept.length) f.lists[name] = kept; else delete f.lists[name];
++    }
++  }
++
+   // the drawn ground: the profiles of the segments, given relief and surfaces (ground-terrain.js)
+   makeTerrain() {
+     this.offsets = columns(this.half, this.segments.flatMap((s) => (s.pavement ? [this.half + s.pavement, this.half + s.pavement + 0.35] : [])));
+@@ -591,6 +633,7 @@ export class Route {
+       f.mix = (s) => this.mix(s);
+       f.segmentAt = (s) => this.segmentAt(s);
+       this.made.populate?.(f);
++      this.bankApproach(f);
+       mark(); yield; t0 = performance.now();
+       dressStreet(f); // varied roofs, heights, side walls and back rows for the pack's houses (facades-street.js)
+       mark(); yield; t0 = performance.now();

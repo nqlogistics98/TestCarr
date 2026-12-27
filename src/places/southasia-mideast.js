@@ -1103,6 +1103,20 @@ function floaters(f, parts, list, { lift = -0.05 } = {}) {
     },
   };
 }
+// A camel train on foot: one rigid file on the sand at d, its leader first, walking towards the driver
+// (the model's front is +z), at the height of the ground under its middle
+function walkers(f, parts, name, d, speed = 1.3) {
+  const m = liveMesh(f, parts, name, f.at, d, f.groundY(f.at + 8, d), f.heading(f.at + 8));
+  let t0 = null;
+  return {
+    update: ({ t }) => {
+      t0 ??= t;
+      const s = f.at - speed * (t - t0);
+      m.position.copy(f.pos(s, d, f.groundY(s + 8, d)));
+      m.rotation.y = f.heading(s + 8);
+    },
+  };
+}
 // a row of people standing or walking: list of person() options
 const folk = (b, list) => { for (const o of list) person(b, o); };
 // a signboard helper for a place
@@ -5742,7 +5756,7 @@ async function rumInit(assets, kit) {
     station(f) { f.put('wr_station', f.at, f.half + 13, { face: 'road', y: f.roadY(f.at) - 0.2 }); },
     camels: placer('wr')('camels', 9, 1),
     camels_far: (f) => { f.put('wr_camels', f.at, -(f.half + 17), { face: 'road', y: f.groundY(f.at, -(f.half + 17)), scale: 1.05 }); },
-    caravan(f) { const d = f.params.d || 14; return floaters(f, parts, [['wr_caravan', 0, d, 0, 1.3]], { lift: 0.02 }); },
+    caravan(f) { return walkers(f, parts, 'wr_caravan', f.params.d || 14); },
     visitor(f) { f.put('wr_visitor', f.at, f.half + 16, { face: 'road', y: f.roadY(f.at) - 0.2 }); },
     mosque(f) { f.put('wr_mosque', f.at, -(f.half + 15), { face: 'road', y: f.roadY(f.at) - 0.2 }); },
     shop: placer('wr')('shop', 6.5, 1),
@@ -6250,7 +6264,7 @@ async function dubaiInit(assets, kit) {
       return { update: ({ t }) => { m.scale.y = 0.55 + 0.45 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1) + 0.2; } };
     },
     camels: (f) => { const d = f.half + 11; f.put('du_camels', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
-    caravan(f) { const d = f.params.d || 14; return floaters(f, parts, [['du_caravan', 0, d, 0, 1.3]], { lift: 0.02 }); },
+    caravan(f) { return walkers(f, parts, 'du_caravan', f.params.d || 14); },
     falconry: (f) => { const d = -(f.half + 8); f.put('du_falconer', f.at, d, { face: 'road', y: f.groundY(f.at, d) }); },
     desertcamp: (f) => { const d = f.half + 18; f.put('du_camp', f.at, d, { face: 'road', y: f.groundY(f.at, d) - 0.03 }); },
     oryx: (f) => { const d = -(f.half + 22); f.put('du_oryx', f.at, d, { y: f.groundY(f.at, d) - 0.05 }); },
