@@ -23,13 +23,18 @@ cliffs/karsts/sea stacks (US canyon, Cape Town, Guilin, Sa Pa cut face, Iceland)
 houses, bare slope under Santorini road wall, toy-like Patagonia camper van, Bangkok/Provence triangle counts.
 No real-GPU fps yet (user may paste the in-game measurement).
 
-## Status 2026-12-27 ~15:25 UTC: tuning from the player's measurement
-The player pasted their M1 Pro report: **100 Hz screen**, Đẹp mode 40-57 fps, scene at the resolution floor, CPU ~3 ms.
-Running **wf_3dee73b8-31e** (wip/workflows/pace-100hz-wf_3dee73b8-31e.js): pace to 50 at 100 Hz, governor aims at
-the paced interval, lower floor only if needed, cost breakdown in the measurement; then review and fix.
-After it: verify, node build.js, commit with index.html, push, send to the user, ask them to run the measurement
-again, disable trig_018KdLtHjU9qsnP3zEdR9Kj7 (re-enabled for this work).
-Still open from before: houses over water at some bridge ends (see wip/reports/bridge-approach-rejected.patch).
+## STOPPED by the user 2026-12-27 ~15:50 UTC: do nothing until they ask
+"Stop everything, I will ask you to fix later." No workflow runs; trig_018KdLtHjU9qsnP3zEdR9Kj7 is disabled.
+The last file sent to them is the committed index.html (with the camel fix); source matches it.
+
+When they ask to continue, open items:
+1. Their M1 Pro measurement: **100 Hz screen**, Đẹp 40-57 fps (Miami 53.6, Praha 40.4, Shanghai 53.6, Serengeti 56.5,
+   Da Lat 49.1, Santorini 44.4), CPU ~3 ms, scene at the floor 2417x1119, window 2048x948 @2x. Cause read in
+   src/perf.js: createPacer does not pace at 100 Hz (every = 1) and the governor aims at 16.7 ms, so frames fall on
+   10/20/30 ms. Plan: hold 50 steady, governor aims at 20 ms, lower floor only if needed, cost breakdown in bench.
+   Unfinished, unreviewed, untested attempt: wip/reports/pace-100hz-unfinished.patch
+   (script wip/workflows/pace-100hz-wf_3dee73b8-31e.js).
+2. Houses over water at some bridge ends: wip/reports/bridge-approach-rejected.patch (rejected, see why there).
 
 Screenshots: `node wip/harness/shot.cjs <html> <outDir> '[["name","place=vn-dalat&s=1500&wx=spring&time=3"]]' 9000 960 540`
 (software WebGL, 15-90+ s a shot, 3 shared render slots). Before/after sheet: `node wip/harness/sheet.cjs`.

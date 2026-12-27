@@ -1,0 +1,886 @@
+diff --git a/src/bench.js b/src/bench.js
+index 83994f3..9eb0bd4 100644
+--- a/src/bench.js
++++ b/src/bench.js
+@@ -1,5 +1,6 @@
+-// "Đo độ mượt": drives a few heavy places in the Đẹp mode on the player's own machine and writes a
+-// short report they can copy. Nothing is stored or sent anywhere; the player decides what to do with it.
++// "Đo độ mượt": drives a few heavy places in the Đẹp mode on the player's own machine, then takes the
++// heaviest apart (what each effect costs there), and writes a short report they can copy. Nothing is stored
++// or sent anywhere; the player decides what to do with it.
+ 
+ const SPOTS = [
+   ['usa-miami', 1200, 'Miami'],
+@@ -10,6 +11,17 @@ const SPOTS = [
+   ['gr-santorini', 2400, 'Santorini'],
+ ];
+ const WARM = 3000, MEASURE = 8000;
++// the cost breakdown: the same view, one thing left out at a time (see breakdown() in main.js)
++const PARTS = [
++  ['đủ hiệu ứng', {}],
++  ['bỏ bóng nắng', { shadows: false }],
++  ['bỏ quầng sáng (bloom)', { bloom: false }],
++  ['bỏ khử răng cưa (MSAA)', { msaa: false }],
++  ['bỏ gương xe và phản chiếu trời', { probes: false }],
++  ['đủ hiệu ứng, 1,0 điểm ảnh cảnh cho mỗi điểm màn hình', { ratio: 1 }],
++];
++const PART_WARM = 2000, PART = 5000;
++const LIMIT = 170000; // no further part is started after this long
+ 
+ const at = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+ const round = (v) => Math.round(v * 10) / 10;
+@@ -50,8 +62,8 @@ function panel() {
+   return { box, note, out, copy, close };
+ }
+ 
+-// hooks: { renderer, perf, journey, begin(), prepare() -> async restore }
+-export function createBench({ renderer, perf, journey, begin, prepare }) {
++// hooks: { renderer, perf, journey, begin(), prepare() -> async restore, breakdown(variant | null) }
++export function createBench({ renderer, perf, journey, begin, prepare, breakdown }) {
+   let running = false, cancelled = false, ui = null;
+ 
+   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+@@ -62,18 +74,19 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
+     while (journey.phase !== 'drive' && !cancelled) await idle(200);
+   }
+ 
+-  async function measure() {
++  async function measure(ms) {
+     const gaps = [], calls = [], tris = [], cpu = [];
+     await frame();
+-    let { frames: seen, at: last } = perf.drawn;
++    let { frames: seen, at: last, pauses } = perf.drawn;
+     const t0 = performance.now();
+     renderer.info.reset();
+-    while (performance.now() - t0 < MEASURE && !cancelled) {
++    while (performance.now() - t0 < ms && !cancelled) {
+       // registered after the game's own loop, so the counters hold exactly one drawn frame
+       await frame();
+       const d = perf.drawn;
+       if (d.frames === seen) continue; // a screen refresh the game left out to hold a steady rate
+-      gaps.push(d.at - last);
++      if (d.pauses === pauses) gaps.push(d.at - last); // (not across a pause to time the screen)
++      pauses = d.pauses;
+       seen = d.frames;
+       last = d.at;
+       calls.push(renderer.info.render.calls);
+@@ -83,10 +96,11 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
+     }
+     for (const list of [gaps, calls, tris, cpu]) list.sort((a, b) => a - b);
+     if (!gaps.length) return null;
+-    const usual = at(gaps, 0.5);
++    const { target, refresh } = perf.stats, mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+     return {
+-      fps: round((gaps.length * 1000) / gaps.reduce((a, b) => a + b, 0)),
+-      late: round((100 * gaps.filter((g) => g > usual * 1.5).length) / gaps.length), // missed refreshes, %
++      fps: round(1000 / mean), mean: round(mean), target,
++      // frames that came at least one screen refresh after the time aimed at, %
++      late: round((100 * gaps.filter((g) => g > 1000 / target + 500 / refresh).length) / gaps.length),
+       slow: round(at(gaps, 0.99)), worst: round(gaps[gaps.length - 1]),
+       cpu: round(at(cpu, 0.5)), calls: at(calls, 0.5), tris: round(at(tris, 0.5) / 1e6),
+     };
+@@ -102,11 +116,16 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
+     const stop = () => { if (running) cancelled = true; else ui.box.remove(); };
+     addEventListener('keydown', esc);
+     ui.close.addEventListener('click', stop);
+-    ui.note.textContent = 'Chuẩn bị… Giữ nguyên tab này, đừng thu nhỏ cửa sổ. Mất khoảng 1–2 phút.';
++    ui.note.textContent = 'Chuẩn bị… Giữ nguyên tab này, đừng thu nhỏ cửa sổ. Mất khoảng 2–3 phút.';
+ 
+     let restore = null;
+-    const autoReset = renderer.info.autoReset;
+-    const lines = [];
++    const autoReset = renderer.info.autoReset, began = performance.now();
++    const places = [], parts = []; // what was measured
++    let failure = '';
++    const size = () => {
++      const r = perf.stats.pixelRatio;
++      return `${Math.round(innerWidth * r)}×${Math.round(innerHeight * r)}`;
++    };
+     try {
+       begin();
+       await settled();
+@@ -118,24 +137,47 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
+         ui.note.textContent = `Đang đo ${i + 1}/${SPOTS.length}: ${name}… giữ nguyên tab này (Esc để huỷ).`;
+         await journey.start(id, { instant: true, at: s, visit: false }); // (not a place the player has seen)
+         await idle(WARM);
+-        const m = await measure();
++        const m = await measure(MEASURE);
+         if (!m || cancelled) break;
+-        const size = renderer.domElement, now = perf.stats;
+-        lines.push(`- ${name}: ${m.fps} khung/giây | khung trễ ${m.late}% | 1% chậm nhất ${m.slow} ms | tệ nhất ${m.worst} ms | CPU ${m.cpu} ms | `
+-          + `${m.calls} lệnh vẽ | ${m.tris} triệu tam giác | dựng hình ${Math.round(innerWidth * now.pixelRatio)}×${Math.round(innerHeight * now.pixelRatio)}`
+-          + ` (MSAA ${now.samples}x) trên khung ${size.width}×${size.height}`);
++        const canvas = renderer.domElement, now = perf.stats;
++        places.push({
++          id, s, name, m, ratio: now.pixelRatio,
++          text: `${m.fps} khung/giây | khung trễ ${m.late}% | 1% chậm nhất ${m.slow} ms | tệ nhất ${m.worst} ms | CPU ${m.cpu} ms | `
++            + `${m.calls} lệnh vẽ | ${m.tris} triệu tam giác | dựng hình ${size()} (MSAA ${now.samples}x) trên khung ${canvas.width}×${canvas.height}`,
++        });
++      }
++      // where the graphics card's time goes, at the place that came out slowest
++      const heavy = [...places].sort((a, b) => Math.round(b.m.mean) - Math.round(a.m.mean) || a.ratio - b.ratio
++        || b.m.late - a.m.late || b.m.tris - a.m.tris)[0];
++      if (heavy && !cancelled) {
++        await journey.start(heavy.id, { instant: true, at: heavy.s, visit: false });
++        for (let i = 0; i < PARTS.length && !cancelled; i++) {
++          const [label, variant] = PARTS[i];
++          if (performance.now() - began > LIMIT) { parts.push('  (bỏ các phần còn lại vì đã quá 3 phút)'); break; }
++          ui.note.textContent = `Phân tích ${heavy.name} ${i + 1}/${PARTS.length}: ${label}… (Esc để huỷ).`;
++          await breakdown(variant);
++          if (!parts.length) parts.push(`Phân tích ở ${heavy.name} (xe đứng yên, không giữ nhịp, cảnh ${size()} trừ khi ghi khác):`);
++          await idle(PART_WARM);
++          const m = await measure(PART);
++          if (!m || cancelled) break;
++          parts.push(`  · ${label}${variant.ratio ? ` (${size()})` : ''}: ${m.fps} khung/giây, ${m.mean} ms`);
++        }
+       }
+     } catch (e) {
+-      lines.push(`LỖI khi đo: ${e?.message || e}`);
++      failure = `LỖI khi đo: ${e?.message || e}`;
+       console.error(e);
++    } finally {
++      try { await breakdown(null); } catch (e) { console.error(e); }
++      renderer.info.autoReset = autoReset;
+     }
+-    renderer.info.autoReset = autoReset;
+-    const hz = perf.stats.refresh, every = Math.floor(hz / 60 + 0.1); // the Đẹp mode draws every n-th refresh
++    const hz = perf.stats.refresh, aim = places.length ? Math.max(...places.map((p) => p.m.target)) : perf.stats.target;
++    const lines = places.map((p) => `- ${p.name}${p.m.target !== aim ? ` (nhắm ${p.m.target})` : ''}: ${p.text}`)
++      .concat(parts, failure || []);
+     const report = [
+       'ĐƯỜNG CHIỀU — đo độ mượt, chế độ Đẹp',
+       `Card đồ hoạ: ${gpuName(renderer)}`,
+       `Cửa sổ: ${innerWidth}×${innerHeight}, mật độ điểm ảnh ${round(devicePixelRatio)}, ${navigator.hardwareConcurrency || '?'} luồng CPU`,
+-      `Màn hình: ${hz} Hz${every > 1 ? `, giữ đều tối đa ${Math.round(hz / every)} khung/giây` : ''}`,
++      `Màn hình: ${hz} Hz, nhắm ${aim} khung/giây`,
+       `Trình duyệt: ${navigator.userAgent}`,
+       ...lines,
+     ].join('\n');
+diff --git a/src/main.js b/src/main.js
+index 6a8c821..b2635da 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -308,7 +308,7 @@ function arrive(route, def, at) {
+   }
+   updateSky(0, weather.state, 0);
+   scene.environment = env.refresh();
+-  perf.hold(3);
++  perf.scene(); // hold, and judge the new place afresh
+   steerSide();
+   traffic.warm(s);
+   lane = (region().leftHand ? -1 : 1) * traffic.OUT;
+@@ -457,9 +457,26 @@ const actions = {
+ };
+ const act = (name) => { if (bench.running && name !== 'full') return; actions[name](); labels(); wake(); };
+ document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b.dataset.act)));
++// The measurement's cost breakdown: the same view for every variant (the car stands still under the chase
++// camera) at one fixed resolution and unpaced, without what the variant leaves out. null: back to normal.
++let held = false, probes = true;
++async function breakdown(v) {
++  held = !!v;
++  probes = v?.probes !== false;
++  cine.setMode(v ? SHOT.CHASE : state.cam);
++  sunLight.castShadow = v?.shadows !== false;
++  bloom.enabled = v?.bloom !== false;
++  if (!bloom.enabled) { // the last pass still reads the glow: leave it black
++    renderer.setRenderTarget(bloom.renderTargetsHorizontal[0]);
++    renderer.clear();
++    renderer.setRenderTarget(null);
++  }
++  perf.lab(v && { ratio: v.ratio ?? Infinity, samples: v.msaa === false ? 0 : undefined });
++  if (v) await warmUp(renderer, scene, camera); // programs without shadows compile before the timing
++}
+ // "Đo độ mượt": a clear afternoon in the Đẹp mode for everyone, then back to what the player had
+ const bench = createBench({
+-  renderer, perf, journey,
++  renderer, perf, journey, breakdown,
+   begin: () => { chooser?.close(); if (!document.body.classList.contains('started')) $('#go').click(); },
+   prepare: () => {
+     const was = {
+@@ -527,12 +544,15 @@ $('#go').addEventListener('click', () => {
+ 
+ /* ---------- loop ---------- */
+ // the small frame-rate tag: frames actually shown in the last half second
+-let fpsFrames = 0, fpsSince = 0, fpsLast = -1e9, fpsRate = 0;
++let fpsFrames = 0, fpsSince = 0, fpsLast = -1e9, fpsRate = 0, fpsPauses = 0;
+ // time spent in another tab or asleep is not a frame rate: the count starts again
+ document.addEventListener('visibilitychange', () => { fpsLast = -1e9; });
+ function showFps() {
+   // (the clock, not the callback's timestamp: that of the first frame after a pause can date from before it)
+-  const now = performance.now(), away = now - fpsLast > (fpsRate >= 10 ? 1500 : 10000);
++  const now = performance.now(), { pauses } = perf.drawn;
++  // a pause to time the screen (perf.js) is not a frame rate either
++  const away = pauses !== fpsPauses || now - fpsLast > (fpsRate >= 10 ? 1500 : 10000);
++  fpsPauses = pauses;
+   fpsLast = now;
+   if (away) { fpsFrames = 0; fpsSince = now; return; }
+   fpsFrames++;
+@@ -540,12 +560,12 @@ function showFps() {
+   if (span < 500) return;
+   const rate = (fpsRate = (fpsFrames * 1000) / span), fps = rate < 10 ? rate.toFixed(1) : Math.round(rate), tag = $('#fps');
+   tag.textContent = `${fps} FPS`;
+-  tag.style.color = rate >= 50 ? '#a8f5b0' : rate >= 30 ? '#ffd479' : '#ff9a9a';
++  tag.style.color = ['#ff9a9a', '#ffd479', '#a8f5b0'][perf.grade(rate)]; // against the rate aimed at
+   fpsFrames = 0;
+   fpsSince = now;
+ }
+ function frame(now) {
+-  if (!perf.frame(now)) return; // a fast screen: every other refresh, for a steady sixty
++  if (!perf.frame(now)) return; // a refresh left out: to hold a steady rate, or to time the screen
+   showFps(); // counts the frames that are drawn
+   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+   last = now;
+@@ -573,7 +593,7 @@ function frame(now) {
+   const drive = traffic.drive(dt, s, going.v ?? state.v, Math.max(cruise, going.v ?? 0), cine.wantsInnerLane);
+   const speed = going.v === null ? drive.speed : Math.min(going.v, drive.speed);
+   braking = dt > 0 && speed < state.v - dt * 1.5;
+-  state.v = speed;
++  state.v = held ? 0 : speed;
+   s += state.v * dt;
+   if (s - origin > 1500) origin += 1500; // the camera is placed from s and origin every frame
+   world.update(s, origin, 1, true); // new stretches are built over several frames
+@@ -677,7 +697,7 @@ function frame(now) {
+   }
+ 
+   if (skyMoving) env.request();
+-  scene.environment = env.update(dt, weather.flash > 0.05);
++  if (probes) scene.environment = env.update(dt, weather.flash > 0.05);
+   scene.environmentIntensity = sky.envI * (1 + wx.cloud * 0.25 - gloom * 0.4);
+ 
+   if ((uiAge += dt) > 0.5) {
+@@ -689,9 +709,12 @@ function frame(now) {
+   }
+ 
+   if (chooser?.isOpen || !going.render) perf.hold(1); // the turntable and the map are not the drive's load
+-  if (!going.render) return; // the world map covers everything
++  if (!going.render) { // the world map covers everything
++    if (going.phase === 'flight' && !chooser?.isOpen) perf.quiet(); // nothing is drawn: a free look at the screen
++    return;
++  }
+   // live reflections of the scenery on the best two tiers, renewed less often on the lower of them
+-  ride.car?.reflect(renderer, scene, quality.level >= 2, quality.level >= 3 ? 2 : 3);
++  if (probes) ride.car?.reflect(renderer, scene, quality.level >= 2, quality.level >= 3 ? 2 : 3);
+   composer.render();
+   perf.frameEnd();
+ }
+diff --git a/src/perf.js b/src/perf.js
+index aca6334..8ac3bc6 100644
+--- a/src/perf.js
++++ b/src/perf.js
+@@ -9,7 +9,8 @@ export const MODES = { auto: 'Tự động', high: 'Đẹp', smooth: 'Mượt' }
+ 
+ // pixelRatio: most scene pixels per CSS pixel; minScale: lowest dynamic resolution inside the tier;
+ // canvasRatio: density of the canvas the last pass writes (default pixelRatio); floorRatio: lowest scene
+-// density on a high-density screen; pixels: the most the 3D scene is ever drawn with;
++// density on a high-density screen; lowRatio: how far under it a large window may go as the last resort;
++// pixels: the most the 3D scene is ever drawn with;
+ // vegetation / traffic / people / particles: share of the full count; lodDistance: factor on the
+ // distances where vegetation switches to cheaper models; fogFar: metres, hides the shorter horizon.
+ export const TIERS = [
+@@ -19,7 +20,7 @@ export const TIERS = [
+     vegetation: 0.65, lodDistance: 0.75, traffic: 0.65, people: 0.55, particles: 0.55, chunksAhead: 11, detailChunks: 2, fogFar: 1100, envInterval: 1.5 },
+   { key: 'medium', name: 'Cân bằng', pixelRatio: 1.5, minScale: 0.7, samples: 4, shadowSize: 2048, shadowRange: 48, bloomScale: 1,
+     vegetation: 0.85, lodDistance: 0.9, traffic: 0.85, people: 0.8, particles: 0.8, chunksAhead: 12, detailChunks: 3, fogFar: 1250, envInterval: 0.8 },
+-  { key: 'high', name: 'Đẹp', pixelRatio: 1.75, canvasRatio: 2, floorRatio: 1.2, pixels: 3.7e6, minScale: 0.75, samples: 4, shadowSize: 2048, shadowRange: 55, bloomScale: 1,
++  { key: 'high', name: 'Đẹp', pixelRatio: 1.75, canvasRatio: 2, floorRatio: 1.2, lowRatio: 1, pixels: 3.7e6, minScale: 0.75, samples: 4, shadowSize: 2048, shadowRange: 55, bloomScale: 1,
+     vegetation: 1, lodDistance: 1, traffic: 1, people: 1, particles: 1, chunksAhead: 13, detailChunks: 4, fogFar: 1400, envInterval: 0.4 },
+ ];
+ const TOP = TIERS.length - 1;
+@@ -43,13 +44,16 @@ function publish(level, scale, mode, extra) {
+ /* ---------- the decision logic (no DOM, no WebGL: it can be tested with made-up timings) ---------- */
+ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+ const VSYNC = 1000 / 60;
+-const STEP = 0.1;
++const STEP = 0.1; // one step of the dynamic resolution, in scene pixels per CSS pixel
++// a window counts as large (and may go under the ordinary floor) while it still has this much to draw there
++const LOW_PIXELS = 1.9e6;
+ const round2 = (v) => Math.round(v * 100) / 100;
+ 
+ // The canvas density of a tier in a window, and the range the dynamic resolution may move in (a share of
+ // the canvas density). A high-density screen gets its own canvas (the last pass scales up and sharpens),
+ // and the 3D scene is held to the tier's pixel budget, but never below the floor. On a very large screen
+ // the floor itself gives way, or the budget would be overrun with no room left to adapt.
++// `low` is under `min` only on a large high-density window: for when the frame rate cannot be held without.
+ export function resolution(tier, dpr = 1, width = 0, height = 0) {
+   const canvas = Math.min(dpr, tier.canvasRatio ?? tier.pixelRatio);
+   const dense = canvas >= 1.5 && !!tier.floorRatio;
+@@ -61,7 +65,11 @@ export function resolution(tier, dpr = 1, width = 0, height = 0) {
+     if (dense) floor = Math.min(floor, Math.max(canvas * 0.4, budget * 0.85));
+   }
+   most = Math.max(most, floor);
+-  return { canvas, min: round2(floor / canvas), max: round2(Math.min(1, most / canvas)) };
++  let low = floor;
++  if (dense && tier.lowRatio && width > 0 && height > 0) {
++    low = Math.min(floor, Math.max(tier.lowRatio, Math.sqrt(LOW_PIXELS / (width * height))));
++  }
++  return { canvas, low: round2(low / canvas), min: round2(floor / canvas), max: round2(Math.min(1, most / canvas)) };
+ }
+ 
+ // Multisampling: at a high pixel density two samples look like four and cost much less. On a high-density
+@@ -69,13 +77,39 @@ export function resolution(tier, dpr = 1, width = 0, height = 0) {
+ // lower resolution more samples to pay for than the full one.
+ export const samplesFor = (tier, ratio, canvas = 1) => (canvas >= 1.5 || ratio >= 1.35 ? Math.min(2, tier.samples) : tier.samples);
+ 
+-// A steady sixty on a faster screen. Fed every animation-frame callback, it estimates the screen's
+-// refresh period and says which callbacks to draw: without this a 120 Hz screen gets 120, 80 and 60
+-// from one second to the next, which is seen as stutter.
++// usual screen rates: a measured period is tidied to one of these
++const RATES = [24, 30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 165, 180, 200, 240, 360];
++const snap = (ms) => {
++  const hz = RATES.find((r) => Math.abs(1000 / ms / r - 1) < 0.025);
++  return hz ? 1000 / hz : ms;
++};
++const LONGEST = 1000 / 45; // a fast screen is never paced slower than this to get a steady rate
++
++// The screen's refresh period from the gaps between callbacks during which nothing was drawn, or null
++// when they do not agree with each other (something else was busy).
++function screenPeriod(gaps) {
++  if (gaps.length < 8) return null;
++  const sorted = [...gaps].sort((a, b) => a - b), mid = sorted[sorted.length >> 1];
++  return mid > 2 && mid < 45 && sorted.filter((g) => Math.abs(g - mid) < mid * 0.12).length >= sorted.length * 0.6 ? mid : null;
++}
++
++// A steady frame rate near sixty: a whole fraction of the screen's rate (100 Hz -> 50, 120 -> 60,
++// 144 -> 72, 165 -> 55). Fed every animation-frame callback, it says which ones to draw: without this a
++// 100 Hz screen gets frames 10, 20 and 30 ms long, which is seen as judder.
++// While frames are drawn a gap can only be too long (a busy graphics card), never too short: so shorter
++// gaps are believed at once, and a longer period only from learn() (measured with nothing drawn).
+ export function createPacer(target = VSYNC) {
+   const gaps = [];
+-  let seen = 0, drawn = 0, period = target, count = 0;
+-  const every = () => Math.max(1, Math.floor(target / period + 0.1)); // 120 Hz -> 2, 144 -> 2, 240 -> 4
++  let seen = 0, drawn = 0, period = target, count = 0, slow = 0, confirmed = -Infinity, misfit = false;
++  // refreshes per frame: the fraction nearest sixty, a half going to the slower one (90 Hz -> 45)
++  const base = () => Math.max(1, Math.floor(target / period + 0.53));
++  // how many more may be let pass when that cannot be held: 144 Hz -> 48; none at 60, 75, 90, 100, 120
++  const spare = () => {
++    let n = 0;
++    while ((base() + n + 1) * period <= LONGEST + 0.3) n++;
++    return n;
++  };
++  const every = () => base() + Math.min(slow, spare());
+   return {
+     tick(now, pace = true) {
+       const gap = now - seen;
+@@ -83,15 +117,32 @@ export function createPacer(target = VSYNC) {
+       if (gap > 2 && gap < 100) {
+         gaps.push(gap);
+         if (gaps.length > 90) gaps.shift();
+-        // (a low percentile: a busy frame only ever lengthens a gap, it does not shorten one)
+-        if (++count % 10 === 0) period = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length * 0.15)];
++        if (++count % 10 === 0) {
++          const low = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length * 0.15)];
++          if (low < period * 0.9) period = snap(low);
++          if (low < period * 1.08) confirmed = now; // the period itself was seen
++          // gaps that are no multiple of it: the window is on another screen now
++          const off = gaps.filter((g) => Math.abs(g - Math.round(g / period) * period) > Math.max(0.7, period * 0.12));
++          misfit = gaps.length >= 40 && off.length > gaps.length * 0.35;
++        }
+       }
+       if (pace && every() > 1 && now - drawn < (every() - 0.5) * period) return false;
+       drawn = now;
+       return true;
+     },
++    learn(ms, now = seen) {
++      period = snap(ms);
++      confirmed = now;
++      gaps.length = count = 0;
++      misfit = false;
++    },
++    set slow(n) { slow = n; },
+     get period() { return period; },
++    get base() { return base(); },
++    get spare() { return spare(); },
+     get every() { return every(); },
++    get confirmed() { return confirmed; },
++    get misfit() { return misfit; },
+   };
+ }
+ 
+@@ -104,54 +155,87 @@ function trimmed(a) {
+   return sum / n;
+ }
+ 
+-// bounds(level) -> { canvas, min, max }: see resolution(). minLevel = maxLevel keeps the content as it is
+-// and moves the resolution alone (the Đẹp mode).
+-export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel = TOP, dpr = 1, bounds } = {}) {
++// bounds(level) -> { canvas, low, min, max }: see resolution(). minLevel = maxLevel keeps the content as it
++// is and moves the resolution alone (the Đẹp mode). The aim is a frame every `every` refreshes of `period`
++// milliseconds (see createPacer), or up to `spare` more when that cannot be held; aim() changes it.
++export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel = TOP, dpr = 1, bounds,
++  period = VSYNC, every = 1, spare = 0 } = {}) {
+   const intervals = [], cpus = [];
+   let span = 0, settle = 2000, good = 0, wait = 4000;
+-  let trial = null;  // an upgrade on probation: { level, scale, age }
+-  let fall = null;   // a run of downgrades: { level, scale, frameMs, steps }
++  let over = 0;      // windows in a row with a few frames missed
++  let trial = null;  // an upgrade on probation: { level, scale, slow, age }
++  let young = 0;     // ms left in which a step down still counts against the last upgrade that passed
++  let fall = null;   // a run of downgrades: { level, scale, slow, frameMs, steps, floor }
+   // after giving up (below), a look now and then whether fewer pixels help after all
+   const RETRY = 20000;
+-  let retry = RETRY, stuck = 0, probe = null; // probe: { level, scale, frameMs }
+-  const g = { level, scale, cap: VSYNC, frameMs: 0, cpuMs: 0 };
++  let retry = RETRY, stuck = 0, probe = null; // probe: { level, scale, slow, frameMs }
++  const first = level;
++  // slow: refreshes let pass beyond `every`; target: the interval aimed at; cap: what is held to
++  // (more than the target only after giving up)
++  const g = { level, scale, slow: 0, target: every * period, cap: every * period, frameMs: 0, cpuMs: 0, behind: 0 };
+   const limits = bounds || ((l) => ({ canvas: Math.min(dpr, TIERS[l].pixelRatio), min: TIERS[l].minScale, max: 1 }));
++  const bottom = (l) => limits(l).low ?? limits(l).min;
++  const step = () => STEP / limits(g.level).canvas;
+   let full = scale >= limits(level).max - 0.005; // at the most the window allows: stays there on resize
+   const move = (l, s) => {
+-    const b = limits(l);
+     g.level = l;
+-    g.scale = round2(clamp(s, b.min, b.max));
+-    full = g.scale >= b.max - 0.005;
++    g.scale = round2(clamp(s, bottom(l), limits(l).max));
++    full = g.scale >= limits(l).max - 0.005;
++    settle = 800;
++    over = 0;
++  };
++  // another interval to aim at
++  const pace = (slow) => {
++    g.slow = slow;
++    g.target = g.cap = (every + slow) * period;
+     settle = 800;
+   };
++  const back = (to) => {
++    if (to.slow !== g.slow) pace(to.slow);
++    move(to.level, to.scale);
++  };
++  const here = () => ({ level: g.level, scale: g.scale, slow: g.slow });
+   // another tier at (nearly) the same number of pixels, so a step changes one thing at a time
+   const toTier = (l) => move(l, (g.scale * limits(g.level).canvas) / limits(l).canvas);
+ 
+-  function slower(frameMs, cpuMs) {
++  function slower(frameMs, cpuMs, share) {
+     good = 0;
+     if (trial) { // the upgrade was too much: take it back and wait longer before the next try
+-      move(trial.level, trial.scale);
++      back(trial);
+       trial = null;
+       wait = Math.min(wait * 2, 300000);
+       return true;
+     }
+-    fall ||= { level: g.level, scale: g.scale, frameMs, steps: 0 };
+-    const useless = fall.steps >= 5 && frameMs > fall.frameMs * 0.94;
+-    const canScale = g.scale > limits(g.level).min + 0.005, canDrop = g.level > minLevel;
+-    if (useless || (!canScale && !canDrop && frameMs > fall.frameMs * 0.94)) {
+-      // Nothing we turn down helps (30 Hz display, power saving, another program): stop degrading.
+-      g.cap = frameMs * 1.02;
+-      stuck = 0;
+-      const back = fall;
+-      fall = null;
+-      move(back.level, back.scale);
+-      return true;
+-    }
++    // (an upgrade that passed and did not last: a load on the edge must not go up and down for ever)
++    if (young > 0) { wait = Math.min(wait * 2, 300000); young = 0; }
++    fall ||= { ...here(), frameMs, steps: 0, floor: null };
++    const b = limits(g.level);
+     const busy = cpuMs > g.cap * 0.85; // the processor is the limit: fewer pixels would not help
+-    if (canScale && !(busy && canDrop)) move(g.level, g.scale - STEP * (frameMs > g.cap * 1.6 ? 2 : 1));
+-    else if (canDrop) toTier(g.level - 1);
+-    else return false;
+-    fall.steps++;
++    const canRelax = g.slow < spare, canDrop = g.level > minLevel;
++    if (fall.steps < 8 || frameMs <= fall.frameMs * 0.94) {
++      let done = true;
++      // in this order: pixels down to the ordinary floor, a slower steady rate (144 Hz: 48), content,
++      // and as the last resort pixels under the ordinary floor
++      if (g.scale > b.min + 0.005 && !(busy && (canRelax || canDrop))) {
++        move(g.level, Math.max(b.min, g.scale - step() * (share > 0.5 ? 2 : 1)));
++      } else if (canRelax) pace(g.slow + 1);
++      else if (canDrop) toTier(g.level - 1);
++      else if (g.scale > bottom(g.level) + 0.005 && !busy) {
++        fall.floor ??= { ...here(), frameMs };
++        move(g.level, g.scale - step());
++      } else done = false;
++      if (done) { fall.steps++; return true; }
++    }
++    // Nothing is left to turn down, or none of it helps (power saving, the processor, another program).
++    let to = fall;
++    if (frameMs <= fall.frameMs * 0.94) { // it did help on the whole
++      if (!fall.floor || frameMs <= fall.floor.frameMs * 0.94) return false; // keep what there is
++      to = fall.floor; // but not under the ordinary floor: back up to it
++    }
++    fall = null;
++    stuck = 0;
++    back(to);
++    g.cap = Math.max(g.target, to.frameMs * 1.02); // stop degrading
+     return true;
+   }
+ 
+@@ -159,9 +243,10 @@ export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel
+     fall = null;
+     good += passed;
+     if (trial || good < wait) return false;
+-    const before = { level: g.level, scale: g.scale, age: 0 };
+-    if (g.scale < limits(g.level).max - 0.005) move(g.level, g.scale + STEP); // pixels cost the processor nothing
++    const before = { ...here(), age: 0 };
++    if (g.scale < limits(g.level).max - 0.005) move(g.level, g.scale + step()); // pixels cost the processor nothing
+     else if (g.level < maxLevel && cpuMs < g.cap * 0.65) toTier(g.level + 1);
++    else if (g.slow > 0) pace(g.slow - 1);
+     else return false;
+     trial = before;
+     good = 0;
+@@ -178,36 +263,88 @@ export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel
+     // judge an upgrade on probation sooner, so that a wrong one is taken back quickly
+     if (span < (trial ? 600 : 1000) || intervals.length < 8) return false;
+     const frameMs = (g.frameMs = trimmed(intervals)), cpuMs = (g.cpuMs = trimmed(cpus)), passed = span;
++    // frames that missed the refresh they were meant for. (The mean alone cannot tell: a frame on a
++    // screen is one, two or three refreshes long and nothing in between.)
++    const count = (limit) => intervals.filter((v) => v > limit + period * 0.45).length;
++    const late = count(g.cap), share = late / intervals.length;
++    // seconds in a row with the aim badly missed (also after giving up)
++    g.behind = count(g.target) > intervals.length * 0.2 ? g.behind + 1 : 0;
+     intervals.length = cpus.length = span = 0;
+ 
+-    if (frameMs < g.cap * 0.8) g.cap = Math.max(VSYNC, frameMs); // whatever capped the rate is gone
++    if (frameMs <= g.target * 1.02) g.cap = g.target; // whatever held the rate down is gone
++    else if (frameMs < g.cap * 0.8) g.cap = frameMs;
+     if (probe) {
+       const before = probe;
+       probe = null;
+       // it helps now (the load has changed since we gave up): aim for the full rate again from here
+-      if (frameMs < before.frameMs * 0.9) { g.cap = VSYNC; retry = RETRY; return false; }
++      if (frameMs < before.frameMs * 0.9) { g.cap = g.target; retry = RETRY; return false; }
+       retry = Math.min(retry * 2, 300000);
+-      move(before.level, before.scale);
++      back(before);
+       return true;
+     }
+-    if (g.cap > VSYNC * 1.15 && frameMs <= g.cap * 1.1 && (stuck += passed) >= retry
+-      && cpuMs < g.cap * 0.85 && g.scale > limits(g.level).min + 0.005) {
++    const gaveUp = g.cap > g.target * 1.05;
++    if (gaveUp && frameMs <= g.cap * 1.1 && (stuck += passed) >= retry
++      && cpuMs < g.cap * 0.85 && g.scale > bottom(g.level) + 0.005) {
+       stuck = 0;
+       trial = null;
+-      probe = { level: g.level, scale: g.scale, frameMs };
+-      move(g.level, g.scale - 2 * STEP);
++      probe = { ...here(), frameMs };
++      move(g.level, g.scale - 2 * step());
+       return true;
+     }
+-    if (trial && (trial.age += passed) > 9000) { trial = null; wait = Math.max(4000, wait * 0.7); }
+-    if (frameMs > g.cap * 1.1) return slower(frameMs, cpuMs); // more than one frame in ten missed
++    young -= passed;
++    if (trial && (trial.age += passed) > 9000) { trial = null; young = 60000; wait = Math.max(4000, wait * 0.7); }
++    // too slow: more than one frame in twelve missed (an upgrade on probation: one in twenty), or a few
++    // missed second after second
++    over = !gaveUp && !trial && late >= 2 && share > 0.03 ? over + 1 : 0;
++    const bad = gaveUp ? frameMs > g.cap * (trial ? 1.03 : 1.1)
++      : (late >= 2 && share > (trial ? 0.045 : 0.08)) || over >= 6;
++    if (bad) return slower(frameMs, cpuMs, share);
+     fall = null;
+-    if (frameMs < g.cap * 1.04) return faster(passed, cpuMs);
++    if (gaveUp ? frameMs < g.cap * 1.04 : share <= 0.025) return faster(passed, cpuMs);
+     good = Math.max(0, good - passed);
+     return false;
+   };
+-  g.hold = (ms) => { settle = Math.max(settle, ms); intervals.length = cpus.length = span = 0; };
++  g.hold = (ms) => { settle = Math.max(settle, ms); intervals.length = cpus.length = span = g.behind = 0; };
++  // another scene: what was too much or did not help in the last one may work in this one
++  g.renew = () => {
++    trial = fall = probe = null;
++    wait = 4000;
++    retry = RETRY;
++    good = stuck = young = 0;
++    g.cap = g.target;
++  };
+   // the window changed size, and with it what the pixel budget allows
+-  g.refit = () => { trial = fall = probe = null; move(g.level, full ? limits(g.level).max : g.scale); };
++  g.refit = () => {
++    trial = fall = probe = null;
++    pace(0);
++    move(g.level, full ? limits(g.level).max : g.scale);
++  };
++  // The screen, or what is known of it, changed. True when the interval aimed at did.
++  g.aim = (ms, n = 1, more = 0) => {
++    const before = every * period, after = n * ms;
++    period = ms;
++    every = n;
++    spare = more;
++    if (Math.abs(after - before) < before * 0.03) { // the same interval: nothing to start over
++      const slow = Math.min(g.slow, more), target = (n + slow) * ms;
++      if (g.cap <= g.target) g.cap = target;
++      g.slow = slow;
++      g.target = target;
++      return false;
++    }
++    trial = fall = probe = null;
++    wait = 4000;
++    retry = RETRY;
++    good = stuck = 0;
++    intervals.length = cpus.length = span = 0;
++    pace(0);
++    // there is more time per frame than was assumed: what was turned down for the shorter one comes back
++    if (after > before) {
++      const l = Math.max(first, g.level);
++      move(l, limits(l).max);
++    }
++    return true;
++  };
+   return g;
+ }
+ 
+@@ -505,15 +642,55 @@ function startLevel(renderer) {
+   return phone || small ? 2 : TOP;
+ }
+ 
+-function createPerf() {
+-  let renderer, composer, bloom, sizeBloom, sun, governor, width = 1, height = 1, canvasRatio = 0;
++// (exported for tests, which drive a fresh one with a made-up screen and graphics card)
++export function createPerf() {
++  let renderer, composer, bloom, sizeBloom, sun, governor, width = 1, height = 1, canvasRatio = 0, density = 0;
+   let mode = 'auto', last = 0, started = 0, cpu = 0, changes = 0, fixed = false, frames = 0;
+   let frameEma = VSYNC, cpuEma = 4;
+-  let resting = null, screenHz = 0; // see screenRate()
++  let over = null; // the measurement's cost breakdown (see lab)
+   const pacer = createPacer();
+   const modeListeners = new Set();
+   const dpr = () => (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
+   const bounds = (level) => resolution(TIERS[level], dpr(), width, height);
++  const paced = () => mode !== 'smooth' && !fixed && !over;
++  const labScale = () => Math.min(bounds(TOP).max, over.ratio / bounds(TOP).canvas);
++
++  /* The screen's own rate cannot be read from frames being drawn: a graphics card that is behind makes
++     every gap longer, so a 100 Hz screen can look like a 50 or 33 Hz one. So now and then a fifth of a
++     second or so goes by with nothing drawn (the last picture stays up) and the callbacks are timed: at the
++     start, after the tab was hidden, the window resized or the mode changed, when the gaps stop fitting the
++     rate known, and before trusting it for a step down when it has not been seen for a while. */
++  let asked = null, due = null, check = null, seenAt = 0, pauses = 0, tries = 0, slowRate = 0;
++  let checkedAt = -Infinity, checkGap = 30000, quietFrame = false;
++  const quietGaps = [], waiting = [];
++  const look = (ms) => { asked = ms; tries = 0; };
++
++  function learn(ms, now) {
++    checkGap = Math.abs(ms / pacer.period - 1) > 0.05 ? 30000 : Math.min(checkGap * 2, 600000);
++    pacer.learn(ms, now);
++  }
++
++  function looked(now) {
++    const ms = screenPeriod(check.gaps.slice(Math.floor(check.gaps.length / 3))); // the first still wait for the card
++    check = null;
++    // a rate under 48 Hz is believed only when a second look agrees: loading work can make one look slow
++    if (ms && (ms < 21 || Math.abs(ms - slowRate) < ms * 0.05)) { learn(ms, now); slowRate = 0; }
++    else {
++      slowRate = ms ?? 0;
++      checkGap = Math.min(checkGap * 2, 600000);
++      if (tries++ < 3) due = now + 3000;
++    }
++    checkedAt = now;
++    last = 0; // the pause was not a frame
++    pauses++;
++    governor?.hold(300);
++    for (const done of waiting.splice(0)) done(Math.round(1000 / pacer.period));
++  }
++
++  // what the governor aims at follows the screen
++  function aim() {
++    if (governor?.aim(pacer.period, pacer.base, paced() ? pacer.spare : 0)) set(governor.level, governor.scale);
++  }
+ 
+   function applyRenderer() {
+     if (!renderer) return;
+@@ -535,7 +712,7 @@ function createPerf() {
+       // Multisampling is only needed where the scene is drawn. With an even number of swapping passes
+       // that is always the same buffer.
+       const swaps = composer.passes.filter((p) => p.enabled && p.needsSwap).length;
+-      const wanted = samplesFor(quality, ratio, cap);
++      const wanted = over?.samples ?? samplesFor(quality, ratio, cap);
+       for (const [rt, samples] of [[composer.readBuffer, wanted], [composer.writeBuffer, swaps % 2 ? wanted : 0]]) {
+         if (rt.samples !== samples) { rt.samples = samples; rt.dispose(); }
+       }
+@@ -567,19 +744,23 @@ function createPerf() {
+ 
+   function start(next, asked) {
+     mode = next;
++    const screen = { period: pacer.period, every: pacer.base, spare: paced() ? pacer.spare : 0 };
++    pacer.slow = 0;
+     const guess = renderer ? startLevel(renderer) : TOP;
+     if (next === 'high') {
+       // the content stays whole; only the resolution gives way (screenshot tools get the full picture)
+       const full = bounds(TOP).max;
+-      governor = navigator.webdriver && !asked ? null : createGovernor({ level: TOP, scale: full, minLevel: TOP, maxLevel: TOP, bounds });
++      governor = navigator.webdriver && !asked ? null
++        : createGovernor({ level: TOP, scale: full, minLevel: TOP, maxLevel: TOP, bounds, ...screen });
+       set(TOP, full);
+     } else {
+       const max = next === 'smooth' ? 1 : TOP;
+       const level = Math.min(guess, max);
+       const scale = level === 0 ? 0.75 : level === 1 ? 0.85 : bounds(level).max;
+-      governor = createGovernor({ level, scale, maxLevel: max, bounds });
++      governor = createGovernor({ level, scale, maxLevel: max, bounds, ...screen });
+       set(governor.level, governor.scale);
+     }
++    if (governor) look(frames ? 200 : 0);
+     for (const fn of modeListeners) fn(mode);
+   }
+ 
+@@ -588,14 +769,17 @@ function createPerf() {
+     // Call once. mode: 'auto' | 'high' | 'smooth'. The address may force it: ?q=auto|high|smooth|0..3
+     attach({ renderer: r, composer: c, bloom: b, sun: s, mode: wanted } = {}) {
+       renderer = r; composer = c; bloom = b; sun = s;
+-      width = innerWidth; height = innerHeight;
++      width = innerWidth; height = innerHeight; density = dpr();
+       if (bloom) { // sized here, not by the composer with the scene (see applyRenderer)
+         sizeBloom = bloom.setSize.bind(bloom);
+         bloom.setSize = () => {};
+       }
+       const asked = new URLSearchParams(location.search).get('q');
+       if (typeof window !== 'undefined') window.__perf = api; // read by tools/perf.mjs
+-      document.addEventListener('visibilitychange', () => governor?.hold(1500));
++      document.addEventListener('visibilitychange', () => {
++        governor?.hold(1500);
++        if (!document.hidden && governor) look(300); // the window may be on another screen by now
++      });
+       if (/^[0-3]$/.test(asked)) { // a fixed tier, for testing and measuring
+         governor = null; mode = 'high'; fixed = true;
+         set(Number(asked), bounds(Number(asked)).max);
+@@ -606,47 +790,82 @@ function createPerf() {
+       else start(MODES[wanted] ? wanted : navigator.webdriver ? 'high' : 'auto');
+     },
+     resize(w = innerWidth, h = innerHeight) {
+-      width = w; height = h;
++      const moved = w !== width || h !== height || dpr() !== density;
++      width = w; height = h; density = dpr();
+       if (governor) {
+         governor.refit();
+         governor.hold(500);
+-        set(governor.level, governor.scale);
+-      } else set(quality.level, bounds(quality.level).max); // the full picture, as this window allows it
++        if (moved) look(600); // once the dragging is over
++        if (over) set(TOP, labScale());
++        else set(governor.level, governor.scale);
++      } else set(quality.level, over ? labScale() : bounds(quality.level).max); // the full picture, as this window allows it
+     },
+-    // First thing in the animation loop (pass the timestamp it receives). False: skip this one, so that a
+-    // fast screen shows a steady sixty (the "Mượt" mode runs as fast as the screen does).
++    // First thing in the animation loop (pass the timestamp it receives). False: skip this one, to hold a
++    // steady rate (the "Mượt" mode runs as fast as the screen does) or to time the screen.
+     frame(now) {
+-      if (resting) {
+-        const r = resting;
+-        r.until ||= now + r.ms;
+-        if (r.last) r.gaps.push(now - r.last);
+-        r.last = now;
+-        if (now >= r.until) {
+-          resting = null;
+-          last = 0; // the pause was not a frame
+-          // (the first callbacks of the pause still wait for the frames already on their way)
+-          const gaps = r.gaps.slice(Math.floor(r.gaps.length / 3)).sort((a, b) => a - b);
+-          if (gaps.length) screenHz = Math.round(1000 / gaps[gaps.length >> 1]);
+-          r.resolve(screenHz);
+-        }
++      const gap = now - seenAt;
++      seenAt = now;
++      if (asked !== null) { due = now + asked; asked = null; }
++      if (check) {
++        check.gaps.push(gap);
++        if ((check.gaps.length >= 24 && now - check.from >= 200) || now - check.from >= 1500) looked(now);
+         return false;
+       }
+-      if (!pacer.tick(now, mode !== 'smooth' && !fixed)) return false;
++      if (due !== null && now >= due && (frames || waiting.length)) {
++        due = null;
++        check = { gaps: [], from: now };
++        return false;
++      }
++      // while the world map covers everything (quiet()) the callbacks come at the screen's rate by themselves
++      if (quietFrame) {
++        quietGaps.push(gap);
++        if (quietGaps.length >= 45) {
++          const ms = screenPeriod(quietGaps);
++          if (ms && ms < 21) learn(ms, now);
++          quietGaps.length = 0;
++        }
++      }
++      if (!pacer.tick(now, paced())) return false;
++      if (!quietFrame) quietGaps.length = 0;
++      quietFrame = false;
+       frames++;
+       started = performance.now();
+       const interval = last ? now - last : 0;
+       last = now;
+       if (interval > 0 && interval <= 1500) frameEma += (interval - frameEma) * 0.05;
+-      if (governor?.sample(interval, cpu)) set(governor.level, governor.scale);
++      if (governor && !over) {
++        aim();
++        if (governor.sample(interval, cpu)) set(governor.level, governor.scale);
++        pacer.slow = paced() ? governor.slow : 0;
++        // look at the screen again when the gaps do not fit its rate, or the aim is badly missed and the
++        // rate has not shown itself for a while (a slower screen whose refreshes divide the old one's)
++        const doubt = (pacer.misfit && now - checkedAt > checkGap / 3)
++          || (governor.behind >= 4 && now - pacer.confirmed > 8000 && now - checkedAt > checkGap);
++        // (no retries after this one: the doubt comes back by itself if it was real)
++        if (doubt && asked === null && due === null && !check) { look(0); tries = 3; }
++      }
+       return true;
+     },
+-    // Draws nothing for a moment and times the callbacks: while a heavy scene is drawn they come at its frame
+-    // rate, which is not the screen's. For the measurement's report; resolves with the screen's rate (Hz).
+-    screenRate(ms = 700) {
+-      return new Promise((resolve) => { resting = { ms, gaps: [], last: 0, until: 0, resolve }; });
++    // nothing of the scene is drawn in this frame (the world map is up)
++    quiet() { quietFrame = true; },
++    // Draws nothing for a moment and times the callbacks. For the measurement's report; resolves with the
++    // screen's rate (Hz).
++    screenRate() {
++      return new Promise((resolve) => { waiting.push(resolve); if (!check) look(0); });
+     },
+-    // frames drawn so far, and when the last one began: for the on-screen measurement
+-    get drawn() { return { frames, at: last }; },
++    // For the measurement's cost breakdown: frames as fast as they come, at one fixed resolution (`ratio`
++    // scene pixels per CSS pixel, at most what the window allows) and, if given, MSAA samples. null: back.
++    lab(options) {
++      over = options || null;
++      pacer.slow = 0;
++      if (over) set(TOP, labScale());
++      else if (governor) {
++        governor.hold(1500);
++        set(governor.level, governor.scale);
++      } else set(quality.level, bounds(quality.level).max);
++    },
++    // frames drawn so far, when the last one began, and pauses taken to time the screen
++    get drawn() { return { frames, at: last, pauses }; },
+     // last thing in the animation loop
+     frameEnd() {
+       cpu = performance.now() - started;
+@@ -658,6 +877,8 @@ function createPerf() {
+     },
+     // ignore timings for a while: map change, warm-up, anything expected to be slow
+     hold(seconds) { governor?.hold(seconds * 1000); },
++    // another place is in: hold, and forget what did not work in the one before
++    scene() { governor?.renew(); governor?.hold(3000); },
+     setMode(next) { if (MODES[next] && next !== mode) start(next); },
+     cycleMode() {
+       const keys = Object.keys(MODES);
+@@ -665,6 +886,12 @@ function createPerf() {
+       return mode;
+     },
+     onMode(fn) { modeListeners.add(fn); return () => modeListeners.delete(fn); },
++    // how a measured frame rate compares with the one aimed at (a steady 50 on a 100 Hz screen is good):
++    // 2 good, 1 short of it, 0 far short
++    grade(rate) {
++      const target = 1000 / (pacer.every * pacer.period);
++      return rate >= target * 0.9 ? 2 : rate >= target * 0.6 ? 1 : 0;
++    },
+     get mode() { return mode; },
+     get label() { return MODES[mode]; },        // 'Tự động' | 'Đẹp' | 'Mượt'
+     get tierName() { return quality.name; },    // what is in force right now
+@@ -673,8 +900,9 @@ function createPerf() {
+       return {
+         mode, level: quality.level, tier: quality.key, scale: quality.scale, pixelRatio: ratio,
+         samples: composer ? composer.readBuffer.samples : samplesFor(quality, ratio, bounds(quality.level).canvas),
+-        // (a slow scene can only make the screen look slower than it is, never faster)
+-        refresh: Math.max(screenHz, Math.round(1000 / pacer.period)), paced: mode !== 'smooth' && !fixed && pacer.every > 1, dynamic: !!governor,
++        // the screen's rate, and the frame rate aimed at
++        refresh: Math.round(1000 / pacer.period), target: Math.round(1000 / (pacer.every * pacer.period)),
++        paced: paced() && pacer.every > 1, dynamic: !!governor,
+         frameMs: Math.round(frameEma * 10) / 10, fps: Math.round(1000 / frameEma), cpuMs: Math.round(cpuEma * 10) / 10, changes,
+       };
+     },
