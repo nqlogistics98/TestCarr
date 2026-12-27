@@ -62,22 +62,58 @@ function banana(b, rnd) {
     }
   }
 }
-// areca palm: the slim "cau" that stands beside Vietnamese houses
-function areca(b, rnd) {
-  b.cyl(0, 0, 0, 0.14, 0.09, 7.4, 'bark#c4bfa8', { seg: 8 });
-  for (let y = 0.6; y < 7.3; y += 0.55) b.cyl(0, y, 0, 0.152 - y * 0.0065, 0.148 - y * 0.0065, 0.05, 'paint#8f8a72', { seg: 8, cap: false });
-  b.cyl(0, 7.4, 0, 0.12, 0.09, 1.1, 'leaf#8aa43e', { seg: 8 });
-  for (let k = 0; k < 14; k++) b.dome((rnd() - 0.5) * 0.34, 7.1 + rnd() * 0.25, (rnd() - 0.5) * 0.34, 0.075, 'paint#c9a23a', { seg: 6, steps: 2 });
-  for (let f = 0; f < 13; f++) {
-    const yaw = (f / 13) * TAU + rnd() * 0.5, dir = V(Math.cos(yaw), 0, Math.sin(yaw)), side = V(-dir.z, 0, dir.x);
-    const lift = 0.5 + (f % 3) * 0.6 + rnd() * 0.3, len = 2.6 + rnd() * 0.5;
-    const rib = (t) => dir.clone().multiplyScalar(len * t).setY(8.4 + lift * Math.sin(t * 2.2) - 1.7 * t * t);
-    for (let i = 0; i < 4; i++) b.beam(rib(i / 4), rib((i + 1) / 4), 0.05 - i * 0.008, 'leaf#7c9236');
-    for (let i = 1; i < 13; i++) {
-      const at = rib(i / 13), next = rib((i + 1.25) / 13), l = 0.95 * Math.sin(Math.PI * (0.14 + i / 16));
-      for (const s of [-1, 1]) b.blade(at, next, at.clone().addScaledVector(side, s * l * 0.8).addScaledVector(dir, l * 0.55).add(V(0, -l * 0.55, 0)), f % 2 ? 'leaf#4c7628' : 'leaf#618a2e');
+// a frond: a rib that arches out and down, and a leaflet of two facets on each side of it at every step
+function frond(b, dir, y0, len, lift, droop, pairs, leaf, tones, rib = 'leaf#8a9a3c') {
+  const side = V(-dir.z, 0, dir.x);
+  const at = (t) => dir.clone().multiplyScalar(len * t).setY(y0 + lift * Math.sin(t * 2.1) - droop * t * t);
+  for (let i = 0; i < 4; i++) b.beam(at(i / 4), at((i + 1) / 4), 0.055 - i * 0.01, rib);
+  for (let i = 0; i < pairs; i++) {
+    const t = 0.08 + (0.9 * i) / pairs, p = at(t), q = at(Math.min(1, t + (pairs > 12 ? 0.055 : 0.11)));
+    const l = leaf * (0.45 + 0.55 * Math.sin(Math.PI * (0.1 + t * 0.8)));
+    for (const s of [-1, 1]) {
+      const mid = p.clone().addScaledVector(side, s * l * 0.55).addScaledVector(dir, l * 0.3).add(V(0, -l * 0.12, 0));
+      const tip = p.clone().addScaledVector(side, s * l * 0.88).addScaledVector(dir, l * 0.62).add(V(0, -l * 0.52, 0));
+      b.blade(p, q, mid, tones[i % tones.length]);
+      b.blade(mid, q, tip, tones[i % tones.length]);
     }
   }
+}
+// areca palm: the slim "cau" that stands beside Vietnamese houses
+function areca(b, rnd, far = false) {
+  const seg = far ? 5 : 9;
+  b.cyl(0, 0, 0, 0.17, 0.13, 0.5, 'bark#b9b49c', { seg, cap: false });
+  b.cyl(0, 0.5, 0, 0.13, 0.095, 6.9, 'bark#c4bfa8', { seg, cap: false });
+  if (!far) for (let y = 0.6; y < 7.3; y += 0.42) b.cyl(0, y, 0, 0.142 - y * 0.0062, 0.138 - y * 0.0062, 0.045, 'paint#8f8a72', { seg, cap: false });
+  b.cyl(0, 7.4, 0, 0.125, 0.085, 1.25, 'leaf#93ad44', { seg }); // the green crownshaft
+  if (!far) for (let k = 0; k < 30; k++) b.dome((rnd() - 0.5) * 0.46, 6.95 + rnd() * 0.45, (rnd() - 0.5) * 0.46, 0.065, rnd() < 0.6 ? 'paint#d29a2c' : 'paint#8a9a34', { seg: 6, steps: 2 });
+  const n = far ? 9 : 14;
+  for (let f = 0; f < n; f++) {
+    const yaw = f * 2.4 + rnd() * 0.5, dir = V(Math.cos(yaw), 0, Math.sin(yaw)), age = f / n;
+    const tones = f % 3 ? ['leaf#55822a', 'leaf#6f9a30'] : ['leaf#7fa634', 'leaf#94b53c'];
+    frond(b, dir, 8.6, 2.5 + rnd() * 0.6, 1.5 - age * 1.0 + rnd() * 0.3, 1.2 + age * 1.0, far ? 6 : 14, far ? 1.25 : 0.95, f === n - 1 && !far ? ['leaf#b49a4a'] : tones);
+  }
+  // the young spear in the middle
+  b.blade(V(-0.07, 8.6, 0), V(0.07, 8.6, 0), V(rnd() * 0.3 - 0.15, 10.4, rnd() * 0.3 - 0.15), 'leaf#9cbc44');
+}
+// coconut palm ("dừa"): a leaning grey trunk with a swollen foot, long drooping fronds, a cluster of nuts
+function coconut(b, rnd, far = false) {
+  const H = 6.2, lean = 1.1, n = far ? 4 : 9, seg = far ? 6 : 9;
+  const at = (t) => V(lean * t * t, H * t, 0);
+  b.cyl(0, -0.3, 0, 0.3, 0.19, 0.8, 'bark#8d8472', { seg, cap: false });
+  for (let i = 0; i < n; i++) {
+    const p = at(i / n), q = at((i + 1) / n);
+    b.beam(p.setY(Math.max(0.3, p.y)), q, 0.27 - (i / n) * 0.09, 'bark#9a917c');
+  }
+  const top = at(1);
+  if (!far) for (let k = 0; k < 11; k++) b.dome(top.x + (rnd() - 0.5) * 0.55, top.y - 0.38 + rnd() * 0.2, (rnd() - 0.5) * 0.55, 0.14, rnd() < 0.5 ? 'paint#7a8c2a' : 'paint#b59a34', { seg: 7, steps: 3, h: 0.19 });
+  const fronds = far ? 9 : 16;
+  b.at(top.x, 0, 0, 0, () => {
+    for (let f = 0; f < fronds; f++) {
+      const yaw = f * 2.4 + rnd() * 0.4, dir = V(Math.cos(yaw), 0, Math.sin(yaw)), age = f / fronds;
+      const tones = age > 0.85 ? ['leaf#a88a3c', 'leaf#8f8c36'] : f % 2 ? ['leaf#47702a', 'leaf#5d8a2c'] : ['leaf#6c9430', 'leaf#82a636'];
+      frond(b, dir, top.y + 0.1, 3.4 + rnd() * 0.9, 2.2 - age * 2.0, 1.7 + age * 1.1, far ? 7 : 17, far ? 1.5 : 1.15, tones);
+    }
+  });
 }
 function riceTuft(b, rnd) {
   for (let i = 0; i < 16; i++) {
@@ -272,17 +308,244 @@ function oldHouse(b, kit, v, sign, rnd, flag) {
   }
 }
 
-// a single-storey village house with a veranda, as in the hamlets of central Vietnam
-function villageHouse(b, v) {
-  const w = [9, 7.5][v], d = 6, wall = v ? 'plaster#e9d7a6' : 'plaster#b9d2c4';
-  b.box(-w / 2 - 0.3, -1.5, -d / 2 - 0.3, w / 2 + 0.3, 0.35, d / 2 + 1.8, 'brick#c9a08a');
-  b.facade({ x0: -w / 2, x1: w / 2, y0: 0.35, z: d / 2, floors: 1, fh: 3, bays: 3, wall, win: 'shutters#3f7a8c', frame: 'wood#3d5c66', door: 1 });
-  for (const s of [-1, 1]) b.quad(V(s * w / 2, 0.35, s * d / 2), V(s * w / 2, 0.35, -s * d / 2), V(s * w / 2, 3.35, -s * d / 2), V(s * w / 2, 3.35, s * d / 2), wall);
-  b.quad(V(w / 2, 0.35, -d / 2), V(-w / 2, 0.35, -d / 2), V(-w / 2, 3.35, -d / 2), V(w / 2, 3.35, -d / 2), wall);
-  b.hip(0, 3.35, 0, w, d, 2, 'tile#d98a66', { over: 0.6 });
-  b.quad(V(-w / 2, 2.75, d / 2 + 1.7), V(w / 2, 2.75, d / 2 + 1.7), V(w / 2, 3.3, d / 2), V(-w / 2, 3.3, d / 2), 'tile#c97b58', { double: true });
-  for (let i = 0; i <= 3; i++) b.cyl(-w / 2 + 0.2 + (i * (w - 0.4)) / 3, 0.35, d / 2 + 1.55, 0.09, 0.08, 2.45, wall, { seg: 8 });
+/* ---------------- a Quảng Nam homestead ----------------
+   One storey under a long tiled roof that runs down over the veranda, wooden columns on stone feet,
+   three leaves of panelled doors, a kitchen at the side, a brick yard with the rice drying on it, a
+   water jar, the little altar post to Heaven, the straw stack and a clipped hedge with its gate.
+   Front faces +z (the road). The floor is at y 0.34, the yard at y 0. */
+// one tiled slope facing +z: ridge at (z0, y0), eave at (z1, y1), sagging a little, with rows of tile proud of it
+function tiledSlope(b, x0, x1, z0, y0, z1, y1, { sag = 0.14, mat = 'tile#b4644a', rib = 'tile#98503a', far = false } = {}) {
+  const n = far ? 1 : 4, at = (t) => [lerp(z0, z1, t), lerp(y0, y1, t) - sag * Math.sin(Math.PI * t)];
+  const gap = (x1 - x0) / Math.round((x1 - x0) / 0.4);
+  for (let i = 0; i < n; i++) {
+    const [za, ya] = at(i / n), [zb, yb] = at((i + 1) / n);
+    b.quad(V(x0, yb, zb), V(x1, yb, zb), V(x1, ya, za), V(x0, ya, za), mat);
+    b.quad(V(x1, yb - 0.11, zb), V(x0, yb - 0.11, zb), V(x0, ya - 0.11, za), V(x1, ya - 0.11, za), 'wood#59402c');
+    if (!far) for (let x = x0 + gap / 2; x < x1; x += gap) {
+      b.quad(V(x - 0.085, yb + 0.004, zb), V(x, yb + 0.07, zb), V(x, ya + 0.07, za), V(x - 0.085, ya + 0.004, za), rib);
+      b.quad(V(x, yb + 0.07, zb), V(x + 0.085, yb + 0.004, zb), V(x + 0.085, ya + 0.004, za), V(x, ya + 0.07, za), rib);
+    }
+  }
+  // the eave board, and the round mouths of the tiles along it
+  b.quad(V(x0, y1 - 0.11, z1), V(x1, y1 - 0.11, z1), V(x1, y1, z1), V(x0, y1, z1), 'wood#4a3222');
+  if (!far) for (let x = x0 + gap / 2; x < x1; x += gap) b.box(x - 0.065, y1 - 0.075, z1 - 0.03, x + 0.065, y1 + 0.045, z1 + 0.035, rib);
 }
+// the lime-mortar strips on ridge and gable edges, with the ends turned up
+function roofTrim(b, hw, zr, yr, slopes, far) {
+  const lime = 'plaster#d9d2c0';
+  b.box(-hw, yr - 0.05, zr - 0.13, hw, yr + 0.19, zr + 0.13, lime);
+  if (far) return;
+  b.box(-hw + 0.06, yr + 0.19, zr - 0.05, hw - 0.06, yr + 0.24, zr + 0.05, 'plaster#bdb4a0');
+  for (const s of [-1, 1]) {
+    b.beam(V(s * (hw - 0.05), yr + 0.1, zr), V(s * (hw + 0.28), yr + 0.3, zr), 0.17, lime);
+    b.beam(V(s * (hw + 0.26), yr + 0.29, zr), V(s * (hw + 0.34), yr + 0.54, zr), 0.11, lime);
+    for (const [z1, y1, sag] of slopes) {
+      let prev = null;
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4, p = V(s * (hw - 0.08), lerp(yr, y1, t) - sag * Math.sin(Math.PI * t) + 0.08, lerp(zr, z1, t));
+        if (prev) b.beam(prev, p, 0.15, lime);
+        prev = p;
+      }
+      b.box(s * (hw - 0.08) - 0.12, y1 + 0.02, z1 - 0.12, s * (hw - 0.08) + 0.12, y1 + 0.2, z1 + 0.04, lime);
+    }
+  }
+  b.dome(0, yr + 0.22, zr, 0.17, 'plaster#c9a23c', { seg: 10, steps: 3 });
+}
+// a double door: frame, two leaves each with sunk panels; `open` swings the leaves in and shows the room
+function villageDoor(b, x, z, w, h, wood, open) {
+  const dark = 'wood#3a2414', y = 0.34;
+  b.box(x - w / 2 - 0.08, y, z - 0.02, x - w / 2, y + h, z + 0.07, dark).box(x + w / 2, y, z - 0.02, x + w / 2 + 0.08, y + h, z + 0.07, dark).box(x - w / 2 - 0.1, y + h, z - 0.02, x + w / 2 + 0.1, y + h + 0.1, z + 0.08, dark);
+  const leaf = (cx, lw) => {
+    b.box(cx - lw / 2, y, -0.03, cx + lw / 2, y + h - 0.02, 0.03, wood);
+    for (const [a, c] of [[0.14, 0.72], [0.84, 1.42], [1.54, h - 0.14]]) b.box(cx - lw / 2 + 0.08, y + a, 0.03, cx + lw / 2 - 0.08, y + c, 0.05, 'wood#8a5a32');
+    b.box(cx - lw / 2 + 0.02, y + 1.0, 0.05, cx - lw / 2 + 0.06, y + 1.14, 0.09, 'metal#2a2420');
+  };
+  if (open) {
+    // the room beyond: a dim floor, the ancestors' altar with its red cloth, brass and two candles
+    b.quad(V(x - w / 2, y, z - 0.004), V(x + w / 2, y, z - 0.004), V(x + w / 2, y + h, z - 0.004), V(x - w / 2, y + h, z - 0.004), 'wood#24160e');
+    b.box(x - w * 0.28, y, z - 0.01, x + w * 0.28, y + 0.95, z + 0.012, 'wood#7a2a18');
+    b.box(x - w * 0.32, y + 0.95, z - 0.01, x + w * 0.32, y + 1.02, z + 0.03, 'paint#a8281e');
+    b.quad(V(x - 0.3, y + 1.35, z + 0.0), V(x + 0.3, y + 1.35, z), V(x + 0.3, y + 1.95, z), V(x - 0.3, y + 1.95, z), 'paint#8a1c14');
+    b.quad(V(x - 0.22, y + 1.42, z + 0.008), V(x + 0.22, y + 1.42, z + 0.008), V(x + 0.22, y + 1.88, z + 0.008), V(x - 0.22, y + 1.88, z + 0.008), 'paint#c9a23a');
+    for (const s of [-1, 1]) b.box(x + s * 0.22 - 0.02, y + 1.02, z + 0.0, x + s * 0.22 + 0.02, y + 1.22, z + 0.04, { l: 'paint', c: '#ffb060', glow: 1.2 });
+    for (const s of [-1, 1]) b.at(x + s * (w / 2 - 0.06), 0, z + 0.04, s * 1.35, () => leaf(-s * w / 4, w / 2 - 0.02));
+  } else {
+    b.at(0, 0, z, 0, () => { for (const s of [-1, 1]) leaf(x + s * (w / 4 + 0.004), w / 2 - 0.012); });
+  }
+}
+// a window with its frame, sill, iron bars and two shutters folded back against the wall
+function villageWindow(b, x, y, z, w, h, paint) {
+  b.box(x - w / 2 - 0.08, y - 0.09, z - 0.01, x + w / 2 + 0.08, y, z + 0.11, 'stone#cfc6b0').box(x - w / 2 - 0.07, y + h, z - 0.01, x + w / 2 + 0.07, y + h + 0.09, z + 0.07, paint);
+  b.quad(V(x - w / 2, y, z + 0.01), V(x + w / 2, y, z + 0.01), V(x + w / 2, y + h, z + 0.01), V(x - w / 2, y + h, z + 0.01), 'window');
+  for (let i = 1; i < 5; i++) b.beam(V(x - w / 2 + (i * w) / 5, y, z + 0.04), V(x - w / 2 + (i * w) / 5, y + h, z + 0.04), 0.024, 'metal#2c2c28');
+  for (const s of [-1, 1]) b.at(x + s * (w / 2 + 0.03), y, z + 0.03, -s * 0.22, () => {
+    const x0 = s < 0 ? -w / 2 : 0, x1 = s < 0 ? 0 : w / 2;
+    b.box(x0, 0, 0, x1, h, 0.045, paint, { bottom: true });
+    for (let j = 0.12; j < h - 0.1; j += 0.13) b.box(x0 + 0.05, j, 0.045, x1 - 0.05, j + 0.06, 0.065, paint);
+  });
+}
+// the yard and what stands in it
+function villageYard(b, rnd, { paving, hw, far }) {
+  const front = 9.15;
+  b.quad(V(-hw, 0.025, front), V(hw, 0.025, front), V(hw, 0.025, 4.5), V(-hw, 0.025, 4.5), paving);
+  // rice spread to dry in raked furrows
+  for (const [x0, x1, z0, z1] of [[-hw + 0.7, -1.3, 6.2, 8.6], [1.4, hw - 2.0, 5.6, 8.4]]) {
+    b.quad(V(x0, 0.05, z1), V(x1, 0.05, z1), V(x1, 0.05, z0), V(x0, 0.05, z0), 'fabric#f0cc62');
+    if (!far) for (let z = z0 + 0.2; z < z1 - 0.1; z += 0.34) b.box(x0 + 0.1, 0.05, z - 0.06, x1 - 0.1, 0.09, z + 0.06, 'fabric#f8da78');
+  }
+  // the clipped hedge along the front, open for the gate between two lime-washed posts
+  for (const [x0, x1] of [[-hw, -1.15], [1.15, hw]]) {
+    b.box(x0, -0.2, front, x1, 0.62, front + 0.42, 'leaf#466a26');
+    if (!far) for (let i = 0; i < (x1 - x0) * 34; i++) {
+      const x = lerp(x0, x1, rnd()), top = rnd() < 0.45, z = top ? front + rnd() * 0.42 : front + (rnd() < 0.5 ? -0.02 : 0.44), y = top ? 0.6 + rnd() * 0.08 : 0.08 + rnd() * 0.55;
+      b.blade(V(x - 0.07, y, z), V(x + 0.07, y, z), V(x + rnd() * 0.1 - 0.05, y + 0.1 + rnd() * 0.07, z + rnd() * 0.1 - 0.05), ['leaf#5f8a30', 'leaf#74a03a', 'leaf#3f6422'][i % 3]);
+    }
+  }
+  for (const s of [-1, 1]) {
+    b.box(s * 1.0 - 0.17, -0.2, front + 0.02, s * 1.0 + 0.17, 1.35, front + 0.36, 'plaster#e4dcc6');
+    b.box(s * 1.0 - 0.23, 1.35, front - 0.04, s * 1.0 + 0.23, 1.45, front + 0.42, 'plaster#b9ae98');
+    b.dome(s * 1.0, 1.45, front + 0.19, 0.12, 'tile#a85438', { seg: 8, steps: 3 });
+  }
+  if (far) return;
+  // low bamboo rails down the sides
+  for (const s of [-1, 1]) {
+    for (let z = 4.6; z < front; z += 1.1) b.cyl(s * (hw + 0.15), -0.3, z, 0.035, 0.03, 1.05, 'wood#a8905a', { seg: 6 });
+    for (const y of [0.32, 0.62]) b.beam(V(s * (hw + 0.15), y, 4.6), V(s * (hw + 0.15), y, front), 0.045, 'wood#b49c64');
+  }
+}
+function waterJar(b, x, z, k = 1) {
+  b.lathe(x, 0, z, [[0.2 * k, 0], [0.38 * k, 0.18 * k], [0.45 * k, 0.45 * k], [0.36 * k, 0.72 * k], [0.24 * k, 0.8 * k], [0.28 * k, 0.86 * k]], { l: 'paint', c: '#5a3624', rough: 0.3 }, { seg: 14 });
+  b.cyl(x, 0.84 * k, z, 0.3 * k, 0.3 * k, 0.04 * k, 'wood#8a7048', { seg: 14 });
+}
+function strawStack(b, rnd, x, z, far) {
+  b.cyl(x, -0.3, z, 0.06, 0.05, 3.5, 'wood#8a7450', { seg: 6 });
+  b.lathe(x, 0, z, [[0.75, 0], [1.2, 0.5], [1.15, 1.25], [0.82, 1.95], [0.38, 2.5], [0.08, 2.8]], 'thatch#cfa24c', { seg: far ? 8 : 16 });
+  if (!far) for (let i = 0; i < 110; i++) {
+    const a = rnd() * TAU, t = rnd(), y = 0.15 + t * 2.3, r = (y < 1.25 ? 1.19 : 1.19 - (y - 1.25) * 0.66) + 0.02;
+    const p = V(x + Math.cos(a) * r, y, z + Math.sin(a) * r), q = V(x + Math.cos(a) * (r + 0.14), y - 0.26, z + Math.sin(a) * (r + 0.14));
+    b.blade(p, p.clone().add(V(-Math.sin(a) * 0.08, 0, Math.cos(a) * 0.08)), q, i % 3 ? 'thatch#e0b456' : 'thatch#b48a3a');
+  }
+}
+function villageHouse(b, v, rnd, far = false) {
+  const hw = v ? 4.1 : 4.75, back = -2.8, front = 2.7;
+  const wall = v ? 'plaster#b7d4c6' : 'plaster#e9d39a', paint = v ? 'wood#2f6a86' : 'wood#3f6a50';
+  const zr = -0.3, yr = v ? 4.55 : 4.75, eave = [4.75, v ? 2.55 : 2.45], tail = [-3.45, 2.82], sag = v ? 0.08 : 0.17;
+  const roofY = (z) => { const [z1, y1] = z > zr ? eave : tail, t = (z - zr) / (z1 - zr); return lerp(yr, y1, t) - sag * Math.sin(Math.PI * t); };
+  // the raised floor, its stone edge and two steps down to the yard
+  b.box(-hw - 0.25, -0.8, back - 0.2, hw + 0.25, 0.3, 4.55, 'stone#a69c88', { top: false });
+  b.quad(V(-hw - 0.25, 0.3, 4.55), V(hw + 0.25, 0.3, 4.55), V(hw + 0.25, 0.3, back - 0.2), V(-hw - 0.25, 0.3, back - 0.2), v ? 'paving#bcb4a4' : 'paving#c49a80');
+  for (let k = 0; k < 2; k++) b.box(-1.2, -0.2, 4.55, 1.2, 0.2 - k * 0.1, 4.82 + k * 0.27, 'stone#b4aa96');
+  // walls; the gable ends follow the roof
+  for (const [x, s] of [[-hw, -1], [hw, 1]]) {
+    const zs = [back, -1.8, zr, 1.2, front];
+    for (let i = 0; i < zs.length - 1; i++) {
+      const a = zs[i], c = zs[i + 1], P = (z, y) => V(x, y, z);
+      const q = [P(c, 0.3), P(a, 0.3), P(a, roofY(a) - 0.1), P(c, roofY(c) - 0.1)];
+      if (s > 0) b.quad(q[0], q[1], q[2], q[3], wall); else b.quad(q[1], q[0], q[3], q[2], wall);
+    }
+    if (!far) {
+      // a small window and the round vent of the gable
+      b.at(x + s * 0.01, 0, -0.2, s * Math.PI / 2, () => villageWindow(b, 0, 1.2, 0, 0.7, 0.85, paint));
+      b.at(x + s * 0.02, 0, zr, s * Math.PI / 2, () => {
+        const g = new THREE.TorusGeometry(0.24, 0.05, 6, 16);
+        b.mesh(g, 'plaster#cbb67c', new THREE.Matrix4().makeTranslation(0, 3.55, 0.01));
+        g.dispose();
+        b.box(-0.2, 3.53, -0.01, 0.2, 3.57, 0.02, 'wood#3a2a1c').box(-0.02, 3.35, -0.01, 0.02, 3.75, 0.02, 'wood#3a2a1c');
+      });
+    }
+  }
+  b.quad(V(hw, 0.3, back), V(-hw, 0.3, back), V(-hw, roofY(back) - 0.1, back), V(hw, roofY(back) - 0.1, back), wall);
+  b.quad(V(-hw, 0.3, front), V(hw, 0.3, front), V(hw, roofY(front) - 0.1, front), V(-hw, roofY(front) - 0.1, front), wall);
+  if (!v) {
+    // three bays of timber between the columns, a plaster room with a window at either end
+    b.box(-3.15, 0.3, front, 3.15, 2.95, front + 0.04, 'wood#7a4c2a');
+    for (const x of [-3.12, -1.05, 1.05, 3.12]) b.box(x - 0.09, 0.3, front, x + 0.09, 2.95, front + 0.12, 'wood#4a2e18');
+    b.box(-3.2, 2.52, front, 3.2, 2.66, front + 0.13, 'wood#4a2e18');
+    if (!far) {
+      for (const x of [-2.08, 0, 2.08]) {
+        villageDoor(b, x, front + 0.05, 1.5, 2.05, 'wood#6a3e22', x === 0);
+        b.quad(V(x - 0.7, 2.68, front + 0.05), V(x + 0.7, 2.68, front + 0.05), V(x + 0.7, 2.93, front + 0.05), V(x - 0.7, 2.93, front + 0.05), 'lattice');
+      }
+      for (const x of [-3.95, 3.95]) villageWindow(b, x, 1.15, front, 0.72, 1.0, paint);
+    } else for (const x of [-2.08, 0, 2.08]) b.quad(V(x - 0.75, 0.34, front + 0.06), V(x + 0.75, 0.34, front + 0.06), V(x + 0.75, 2.45, front + 0.06), V(x - 0.75, 2.45, front + 0.06), 'door#6a3e22');
+  } else {
+    b.box(-hw - 0.01, 0.3, front - 0.02, hw + 0.01, 1.0, front + 0.025, 'plaster#8a9c92', { top: false });
+    if (!far) {
+      villageDoor(b, 0, front + 0.04, 1.7, 2.2, paint, true);
+      for (const x of [-2.6, 2.6]) villageWindow(b, x, 1.15, front, 1.05, 1.15, paint);
+    } else for (const [x, w] of [[0, 1.7], [-2.6, 1], [2.6, 1]]) b.quad(V(x - w / 2, x ? 1.15 : 0.34, front + 0.05), V(x + w / 2, x ? 1.15 : 0.34, front + 0.05), V(x + w / 2, 2.4, front + 0.05), V(x - w / 2, 2.4, front + 0.05), x ? 'window' : 'door#2f6a86');
+  }
+  // columns on stone feet, the beam they carry, and the rafters that show under the veranda
+  const cz = 4.3, beamY = roofY(cz) - 0.24, posts = v ? [-hw + 0.15, -1.35, 1.35, hw - 0.15] : [-hw + 0.1, -3.12, -1.05, 1.05, 3.12, hw - 0.1];
+  for (const x of posts) {
+    if (far) { b.cyl(x, 0.3, cz, 0.1, 0.09, beamY - 0.3, v ? wall : 'wood#6a4226', { seg: 5, cap: false }); continue; }
+    b.lathe(x, 0.3, cz, [[0.19, 0], [0.18, 0.07], [0.12, 0.2], [0.11, 0.22]], 'stone#c4bca8', { seg: 10 });
+    b.cyl(x, 0.5, cz, v ? 0.105 : 0.095, v ? 0.095 : 0.08, beamY - 0.5, v ? 'plaster#e6e0cc' : 'wood#6a4226', { seg: 10, cap: false });
+  }
+  b.box(-hw - 0.05, beamY, cz - 0.07, hw + 0.05, beamY + 0.14, cz + 0.07, 'wood#54341e', { bottom: true });
+  // one bare bulb under the veranda, lit at dusk
+  b.beam(V(0.55, beamY, cz), V(0.55, beamY - 0.16, cz), 0.015, 'metal#2a2a28').dome(0.55, beamY - 0.23, cz, 0.07, { l: 'glass', c: '#ffdc9a', glow: 2.6 }, { seg: 7, steps: 2 });
+  if (!far) for (let x = -hw + 0.3; x < hw; x += 0.72) b.beam(V(x, roofY(front) - 0.2, front), V(x, roofY(4.65) - 0.17, 4.65), 0.07, 'wood#5a3a22');
+  // the roof: a long front slope down over the veranda, a short one behind
+  const rhw = hw + 0.42;
+  tiledSlope(b, -rhw, rhw, zr, yr, eave[0], eave[1], { sag, far, mat: v ? 'tile#c0684a' : 'tile#a8604a', rib: v ? 'tile#a4533a' : 'tile#8c4c3a' });
+  b.at(0, 0, 0, Math.PI, () => tiledSlope(b, -rhw, rhw, -zr, yr, -tail[0], tail[1], { sag, far, mat: v ? 'tile#c0684a' : 'tile#a8604a', rib: v ? 'tile#a4533a' : 'tile#8c4c3a' }));
+  roofTrim(b, rhw, zr, yr, [[eave[0], eave[1], sag], [tail[0], tail[1], sag]], far);
+  // the kitchen beside the house: its own little gable, open at the front over the clay stove
+  const ks = v ? -1 : 1, kx = ks * (hw + 1.85);
+  b.box(kx - 1.35, -0.8, -1.4, kx + 1.35, 0.12, 2.6, 'stone#9c927e');
+  b.box(kx - 1.25, 0.1, -1.3, kx + 1.25, 2.1, -1.14, 'plaster#c9b98c');
+  for (const s of [-1, 1]) b.box(kx + s * 1.25 - 0.08, 0.1, -1.15, kx + s * 1.25 + 0.08, s === ks ? 2.1 : 1.1, 1.4, 'plaster#c9b98c');
+  for (const x of [-1.2, 1.2]) b.cyl(kx + x, 0.1, 2.4, 0.07, 0.06, 2.05, 'wood#7a5a36', { seg: 6 });
+  b.at(kx, 0, 0.55, Math.PI / 2, () => b.gable(0, 2.12, 0, 4.2, 2.8, 1.0, far ? 'thatch#b4924c' : 'thatch#b89a54', { over: 0.45, wall: 'thatch#9a7c40', ridge: false }));
+  b.beam(V(kx, 3.14, -1.75), V(kx, 3.14, 2.85), 0.2, 'thatch#8c6c34');
+  if (!far) {
+    b.box(kx - 0.9, 0.12, -1.1, kx + 0.1, 0.55, -0.5, 'brick#9a6a50');
+    for (const x of [-0.65, -0.18]) b.lathe(kx + x, 0.55, -0.8, [[0.12, 0], [0.19, 0.1], [0.17, 0.22], [0.1, 0.26]], 'paint#2a2622', { seg: 10 });
+    b.quad(V(kx - 0.7, 0.2, -0.48), V(kx - 0.45, 0.2, -0.48), V(kx - 0.45, 0.38, -0.48), V(kx - 0.7, 0.38, -0.48), { l: 'paint', c: '#e05a10', glow: 1.6 });
+    for (let i = 0; i < 26; i++) { const x = kx + 0.35 + (i % 6) * 0.13, y = 0.2 + Math.floor(i / 6) * 0.13; b.beam(V(x, y, -1.05), V(x + rnd() * 0.04, y, -0.45), 0.1, i % 3 ? 'bark#8a6a44' : 'bark#a8885c'); }
+    b.lathe(kx + ks * 0.75, 0.12, 1.9, [[0.16, 0], [0.3, 0.22], [0.34, 0.3]], 'thatch#c8a060', { seg: 12 });
+    // a jar by the steps, its ladle; the winnowing trays leaning; a nón lá on a column
+    waterJar(b, -ks * (hw - 0.55), 5.05, 1);
+    waterJar(b, -ks * (hw + 0.3), 4.75, 0.7);
+    for (const [x, y] of [[ks * (hw - 0.6), 0.72], [ks * (hw - 1.25), 0.68]]) {
+      b.at(x, y, front + 0.34, 0, () => {
+        const tray = new THREE.CylinderGeometry(0.4, 0.4, 0.05, 18).rotateX(Math.PI / 2 - 0.22);
+        b.mesh(tray, 'thatch#d8b466', new THREE.Matrix4());
+        tray.dispose();
+      });
+    }
+    b.lathe(-1.05, 1.62, cz + 0.12, [[0.25, 0], [0.002, 0.14]], 'thatch#e8d49c', { seg: 16 });
+    // the altar post to Heaven, in the yard
+    const ax = ks * 3.6, az = 5.5;
+    b.cyl(ax, -0.1, az, 0.12, 0.1, 1.15, 'plaster#e0d8c4', { seg: 8 });
+    b.box(ax - 0.27, 1.05, az - 0.22, ax + 0.27, 1.13, az + 0.22, 'plaster#c4b89c', { bottom: true });
+    b.box(ax - 0.19, 1.13, az - 0.14, ax + 0.19, 1.42, az + 0.14, 'paint#a83224');
+    b.hip(ax, 1.42, az, 0.42, 0.32, 0.17, 'tile#a8583c', { over: 0.09 });
+    b.cyl(ax, 1.13, az + 0.19, 0.05, 0.06, 0.09, 'metal#c8a860', { seg: 8 });
+  }
+  strawStack(b, rnd, -ks * (hw + 1.9), 5.6, far);
+  villageYard(b, rnd, { paving: v ? 'concrete#b4ae9e' : 'paving#c2937a', hw: 5.6, far });
+}
+// the homesteads of the three hamlets: [metres along, metres to the side, house type]
+const HAMLET = [[0, 17, 0], [18, -19, 1], [36, 20, 1], [58, -22, 0]];
+const HAMLET_AT = [960, 1540, 2360];
+// each stands on earth built up to near the road, out of the creek or the paddies
+const raised = (ground) => (s, d, ry, level) => {
+  const y = ground(s, d, ry, level), top = ry - 0.5;
+  if (y >= top) return y;
+  let w = 0;
+  for (const at of HAMLET_AT) {
+    if (s < at - 16 || s > at + 74) continue;
+    for (const [ds, hd] of HAMLET) {
+      if (d * hd < 0) continue;
+      const a = Math.abs(d), c = Math.abs(hd);
+      const out = Math.hypot(Math.max(0, Math.abs(s - at - ds) - 8.3), Math.max(0, c - 10.5 - a, a - c - 5));
+      w = Math.max(w, 1 - smooth(0, 3.4, out));
+    }
+  }
+  return y + (top - y) * w;
+};
 
 function fieldHut(b) {
   for (const [x, z] of [[-1.1, -0.9], [1.1, -0.9], [-1.1, 0.9], [1.1, 0.9]]) b.cyl(x, -1, z, 0.07, 0.06, 2.9, 'wood#8a7050', { seg: 6 });
@@ -524,7 +787,8 @@ function init(assets, kit) {
   }
   for (let i = 0; i < 2; i++) make(`bamboo${i}`, (b) => bamboo(b, kit.rng(40 + i)));
   make('banana', (b) => banana(b, kit.rng(50)));
-  make('areca', (b) => areca(b, kit.rng(51)));
+  parts.vn1_areca = kit.makeLod((b) => areca(b, kit.rng(51)), (b) => areca(b, kit.rng(51), true));
+  parts.vn1_coco = kit.makeLod((b) => coconut(b, kit.rng(55)), (b) => coconut(b, kit.rng(55), true));
   small('rice', (b) => riceTuft(b, kit.rng(52)));
   make('corn', (b) => corn(b, kit.rng(53)));
   make('bouga', (b) => bougainvillea(b, kit.rng(54)));
@@ -550,8 +814,7 @@ function init(assets, kit) {
       b.box(-3.55, -1.5, half - 0.05, 3.55, 0.7, half + 0.02, 'plaster#a8813c');
     });
   });
-  make('village0', (b) => villageHouse(b, 0));
-  make('village1', (b) => villageHouse(b, 1));
+  for (let v = 0; v < 2; v++) parts[`vn1_village${v}`] = kit.makeLod((b) => villageHouse(b, v, kit.rng(56 + v)), (b) => villageHouse(b, v, kit.rng(56 + v), true));
   make('hut', fieldHut);
   make('dike', (b) => b.box(-0.45, -0.5, -10, 0.45, 0.22, 10, 'leaf#8a9a4c'));
   for (let k = 0; k < 3; k++) make(`stall${k}`, (b) => stall(b, k, kit.rng(80 + k)));
@@ -643,13 +906,24 @@ function init(assets, kit) {
       for (const [ds, d] of [[0, -18], [34, 26], [70, -33]]) f.put('vn1_hut', f.at + ds, d, { y: f.level + 0.1, rot: f.rnd() * 6 });
     },
     hamlet(f) {
-      for (const [ds, d, v] of [[0, 17, 0], [18, -19, 1], [36, 20, 1], [58, -22, 0]]) {
-        const s = f.at + ds, side = Math.sign(d);
-        // a swept brick yard in front of the house
-        f.build((b) => b.box(-5.6, -2, -3.8, 5.6, 0.02, 5.6, 'paving#c9a48a'), s, d, { face: 'road', y: f.roadY(s) - 0.45 });
-        f.put(`vn1_village${v}`, s, d, { face: 'road', y: f.roadY(s) - 0.45 });
-        f.put('vn1_areca', s - 6, d - side * 3, { y: f.roadY(s) - 0.5, rot: f.rnd() * 6 });
-        f.put('vn1_banana', s + 6.5, d - side * 1, { y: f.roadY(s) - 0.5, rot: f.rnd() * 6 });
+      for (const [ds, d, v] of HAMLET) {
+        // (seen from the road a house's own +x runs back down s on the right, up s on the left)
+        const s = f.at + ds, side = Math.sign(d), y = f.roadY(s) - 0.48, ks = -(v ? -1 : 1) * side; // where its kitchen is
+        f.put(`vn1_village${v}`, s, d, { face: 'road', y });
+        // the garden: areca beside the yard, coconut and bamboo behind, bananas by the kitchen
+        for (const [along, out, part, size] of [[-7.4, 7.6, 'areca', 0.95], [7.2, 6.8, 'areca', 0.82], [6.9, 1.2, 'areca', 1.05], [-5.2, -4.8, 'coco', 1], [4.2, -5.2, 'coco', 0.86],
+          [1, -5.0, 'bamboo0', 0.9], [-8.2, -2.4, 'bamboo1', 0.8], [ks * 7.9, 4.2, 'banana', 1], [ks * 8.3, -2.2, 'banana', 1.15], [-ks * 7.6, 0.4, 'banana', 0.85]]) {
+          f.put(`vn1_${part}`, s + along, d - side * out, { y: y - 0.1, rot: f.rnd() * 6, scale: size * (0.92 + f.rnd() * 0.16) });
+        }
+        // the trodden path from the road to the gate
+        f.build((b) => {
+          const from = f.half + 0.7, to = Math.abs(d) - 9, n = 6;
+          const P = (i, w) => { const a = lerp(from, to, i / n); return V(side * a, f.groundY(s + w, side * a) + 0.035, -w); };
+          for (let i = 0; i < n; i++) {
+            const q = [P(i, -0.7), P(i, 0.7), P(i + 1, 0.7), P(i + 1, -0.7)];
+            if (side > 0) b.quad(q[0], q[1], q[2], q[3], 'rubble#a8805a'); else b.quad(q[1], q[0], q[3], q[2], 'rubble#a8805a');
+          }
+        }, s, 0, { y: 0 });
       }
     },
     ancestralhall(f) {
@@ -796,7 +1070,7 @@ export const PLACES = [{
     birds: 'Cò trắng kiếm ăn trên đồng và rừng ngập mặn miền Trung',
     liftnets: 'Vó (rớ) bắt cá trên sông nước Cẩm Thanh',
     villagegate: 'Cổng làng ở đầu ngõ làng quê Việt',
-    hamlet: 'Nhà cấp bốn mái ngói, hiên trước, cau và chuối',
+    hamlet: 'Nhà vườn Quảng Nam: mái ngói dài che hiên, cột gỗ kê đá, sân gạch phơi lúa, hàng rào chè tàu, cau và dừa',
     fieldhuts: 'Chòi canh lúa mái lá giữa đồng',
     animals: 'Trâu nước cày ruộng Cẩm Châu',
     ancestralhall: 'Nhà thờ tộc, nét đặc trưng của Quảng Nam',
@@ -817,7 +1091,7 @@ export const PLACES = [{
     blend: 110,
     segments: [
       {
-        at: 0, id: 'coconut', name: 'Rừng dừa Bảy Mẫu', terrain: sides(creek), ground: WET_GREEN,
+        at: 0, id: 'coconut', name: 'Rừng dừa Bảy Mẫu', terrain: raised(sides(creek)), ground: WET_GREEN,
         plants: [
           ...[0, 1, 2].map((i) => ({ kind: `vn1_nypa${i}`, per100: 8, d: [12.5, 27], wet: true, y: 'water', scale: [0.7, 1.4], bias: 1 })),
           { kind: 'vn1_nypa1', per100: 4, d: [8.6, 10.5], wet: true, y: 'water', scale: [0.45, 0.75] },
@@ -830,7 +1104,7 @@ export const PLACES = [{
         ],
       },
       {
-        at: 1100, id: 'paddy', name: 'Đồng lúa Cẩm Châu', terrain: sides(paddyField),
+        at: 1100, id: 'paddy', name: 'Đồng lúa Cẩm Châu', terrain: raised(sides(paddyField)),
         ground: {
           ...WET_GREEN,
           at: (s, d, y, ry) => (Math.abs(d) > 9 && y < ry - 1.5 ? RICE_GREEN[(terrain.hash(Math.floor(s / 22) * 3.1 + Math.floor(Math.abs(d) / 21) * 17 + (d > 0 ? 5 : 0)) * 3) | 0] : null),
@@ -890,15 +1164,15 @@ export const PLACES = [{
       { at: 420, kind: 'birds', name: 'Đàn cò trắng', params: { d: -26, count: 16, height: 9, size: 1.2 } },
       { at: 570, span: 90, kind: 'liftnets', name: 'Vó cá trên sông' },
       { at: 800, span: 40, kind: 'basketboats', name: 'Thúng chai trong lạch dừa' },
-      { at: 960, span: 60, kind: 'hamlet', name: 'Xóm chài ven rừng dừa', clear: [[9, 30], [-30, -9]] },
+      { at: 960, span: 68, kind: 'hamlet', name: 'Xóm chài ven rừng dừa', clear: [[6, 34], [-34, -6]] },
       { at: 1240, span: 70, kind: 'fieldhuts', name: 'Chòi canh đồng' },
       { at: 1420, kind: 'birds', name: 'Cò bay trên đồng', params: { d: 34, count: 20, height: 7 } },
-      { at: 1540, span: 60, kind: 'hamlet', name: 'Nhà giữa đồng', clear: [[9, 30], [-30, -9]] },
+      { at: 1540, span: 68, kind: 'hamlet', name: 'Nhà giữa đồng', clear: [[6, 34], [-34, -6]] },
       { at: 1750, kind: 'animals', name: 'Đàn trâu', params: { species: 'water_buffalo', d: -26, count: 5 } },
       { at: 1900, span: 70, kind: 'fieldhuts', name: 'Chòi canh đồng' },
       { at: 2060, kind: 'birds', name: 'Đàn cò về tổ', params: { d: -40, count: 24, height: 16 } },
       { at: 2200, kind: 'ancestralhall', name: 'Nhà thờ tộc', clear: [8, 30] },
-      { at: 2360, span: 60, kind: 'hamlet', name: 'Đầu phố', clear: [[9, 30], [-30, -9]] },
+      { at: 2360, span: 68, kind: 'hamlet', name: 'Đầu phố', clear: [[6, 34], [-34, -6]] },
       { at: 2560, span: 24, kind: 'cafes', name: 'Cà phê vỉa hè' },
       { at: CANAL - 34, span: 58, kind: 'chuacau', name: 'Chùa Cầu', clear: [3, 40] },
       { at: 2990, span: 12, kind: 'lanternstall', name: 'Quầy đèn lồng' },

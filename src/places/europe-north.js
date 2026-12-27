@@ -1542,6 +1542,170 @@ function sturgeonLamp(b) {
   b.pyramid(0, 4.25, 0, 0.34, 0.34, 0.3, bronze);
 }
 
+// Parliament Square's neighbours, seen across the lawn. A pointed window: glass, a mullion and a hood.
+function lancet(b, x, y, z, w, h, stone, { mullion = true } = {}) {
+  b.quad(V(x - w / 2, y, z + 0.05), V(x + w / 2, y, z + 0.05), V(x + w / 2, y + h, z + 0.05), V(x - w / 2, y + h, z + 0.05), 'archwindow');
+  if (mullion) b.box(x - 0.07, y, z, x + 0.07, y + h * 0.82, z + 0.14, stone);
+  b.beam(V(x - w / 2 - 0.14, y + h * 0.7, z + 0.14), V(x, y + h + 0.28, z + 0.14), 0.2, stone).beam(V(x, y + h + 0.28, z + 0.14), V(x + w / 2 + 0.14, y + h * 0.7, z + 0.14), 0.2, stone);
+  b.box(x - w / 2 - 0.2, y - 0.25, z, x + w / 2 + 0.2, y, z + 0.22, stone);
+}
+function pinnacle(b, x, y, z, r, h, stone) {
+  b.box(x - r, y, z - r, x + r, y + h * 0.42, z + r, stone);
+  b.pyramid(x, y + h * 0.42, z, r * 2.3, r * 2.3, h * 0.58, stone);
+}
+// Westminster Abbey from the north, along x with its two west towers at the -x end and the north
+// transept with its rose window and three doors coming forward
+function abbey(b) {
+  const stone = 'stone#cabfa4', trim = 'stone#b7ab8e', lead = 'darktile#6b727c';
+  b.box(-48, -1.5, -13, 48, 15, 13, stone);
+  b.box(-48, 15, -7, 48, 27, 7, stone);
+  for (let x = -32; x <= 46; x += 7) {
+    if (x > -2 && x < 22) continue;
+    lancet(b, x + 3.5, 4.5, 13, 3.4, 7.5, trim);
+    lancet(b, x + 3.5, 18.6, 7, 3.2, 6.6, trim);
+    b.box(x - 0.55, -1.5, 13, x + 0.55, 16, 14.7, trim);
+    pinnacle(b, x, 16, 13.8, 0.55, 4.5, trim);
+    b.beam(V(x, 16.4, 13.6), V(x, 23.6, 7.1), 0.6, trim); // flying buttress
+    pinnacle(b, x, 27.6, 7, 0.35, 2.8, trim);
+  }
+  for (const [y, z] of [[15, 13.1], [27, 7.1]]) b.box(-48, y, z - 0.3, 48, y + 0.7, z, trim);
+  b.quad(V(-48, 15.2, 13), V(48, 15.2, 13), V(48, 19, 7), V(-48, 19, 7), lead);
+  b.gable(0, 27.2, 0, 96, 13.6, 5.6, lead, { over: 0.1, wall: stone });
+  // the north transept
+  b.box(0, -1.5, 6, 20, 27, 24, stone);
+  b.at(10, 0, 15.2, PI / 2, () => b.gable(0, 27.2, 0, 17.4, 19.4, 7, lead, { over: 0.05, wall: stone }));
+  extrude(b, [[0, 27], [20, 27], [10, 35]], 23.6, 24.2, stone);
+  b.beam(V(0, 27.2, 24.3), V(10, 35.3, 24.3), 0.7, trim).beam(V(10, 35.3, 24.3), V(20, 27.2, 24.3), 0.7, trim);
+  pinnacle(b, 10, 34.8, 24, 0.5, 4, trim);
+  for (const x of [0, 20]) {
+    b.cyl(x, -1.5, 23.6, 1.5, 1.4, 33, stone, { seg: 8 });
+    b.cyl(x, 31.5, 23.6, 1.6, 0.05, 5.5, trim, { seg: 8, cap: false });
+  }
+  // the rose window
+  const R = 5.2, ry = 21;
+  const disc = new THREE.CircleGeometry(R, 32).translate(10, ry, 24.06);
+  b.mesh(disc, 'glass#3a4152'); disc.dispose();
+  for (const [r, t] of [[R, 0.55], [R * 0.62, 0.22], [R * 0.24, 0.24]]) { const ring = new THREE.TorusGeometry(r, t, 5, 32).translate(10, ry, 24.15); b.mesh(ring, trim); ring.dispose(); }
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; b.beam(V(10 + Math.cos(a) * R * 0.24, ry + Math.sin(a) * R * 0.24, 24.16), V(10 + Math.cos(a) * R, ry + Math.sin(a) * R, 24.16), 0.17, trim); }
+  for (let i = 0; i < 7; i++) lancet(b, 3 + i * 2.33, 11, 24, 1.3, 3.2, trim, { mullion: false });
+  b.box(0, 9.6, 24, 20, 10.3, 24.5, trim).box(0, 15.2, 24, 20, 15.8, 24.5, trim).box(0, 26.6, 24, 20, 27.3, 24.6, trim);
+  // three deep doorways
+  for (const [x, w, h] of [[4, 3, 6], [10, 4.4, 8], [16, 3, 6]]) {
+    b.quad(V(x - w / 2, 0, 24.08), V(x + w / 2, 0, 24.08), V(x + w / 2, h * 0.68, 24.08), V(x - w / 2, h * 0.68, 24.08), 'door#2a2018');
+    b.tri(V(x - w / 2, h * 0.68, 24.08), V(x + w / 2, h * 0.68, 24.08), V(x, h, 24.08), 'paint#1a140e');
+    for (let k = 0; k < 3; k++) {
+      const o = w / 2 + 0.18 + k * 0.28, top = h + 0.25 + k * 0.45, z = 24.2 + k * 0.28;
+      for (const s of [-1, 1]) b.box(x + s * o - 0.13, -0.3, 24, x + s * o + 0.13, h * 0.68, z, k % 2 ? stone : trim).beam(V(x + s * o, h * 0.68, z - 0.1), V(x, top, z - 0.1), 0.26, k % 2 ? stone : trim);
+    }
+    pinnacle(b, x, h + 1.4, 24.5, 0.22, 2.2, trim);
+  }
+  // the two west towers
+  for (const z of [6.6, -6.6]) {
+    b.box(-48, -1.5, z - 6, -36, 48, z + 6, stone);
+    for (const y of [15, 27, 33, 47.4]) b.box(-48.35, y, z - 6.35, -35.65, y + 0.6, z + 6.35, trim);
+    for (const [turn, px, pz] of [[0, -42, z + 6], [-PI / 2, -48, z], [PI / 2, -36, z]]) {
+      b.at(px, 0, pz, turn, () => {
+        for (const x of [-2.2, 2.2]) lancet(b, x, 35, 0, 2.6, 9.6, trim);
+        lancet(b, 0, 19, 0, 3.6, 6.4, trim);
+      });
+    }
+    for (const x of [-48, -36]) for (const zz of [z - 6, z + 6]) {
+      b.cyl(x, -1.5, zz, 1.05, 0.95, 50, trim, { seg: 8 });
+      pinnacle(b, x, 48.5, zz, 0.75, 8.5, trim);
+    }
+    for (let x = -46; x <= -38; x += 2) pinnacle(b, x, 48, z + 6, 0.25, 2.4, trim);
+  }
+}
+// St Margaret's, the white parish church in the Abbey's lap
+function stMargaret(b) {
+  const stone = 'stone#e2ddcd', trim = 'stone#cfc9b6', lead = 'darktile#6b727c';
+  b.box(-15, -1.5, -7.5, 17, 11, 7.5, stone);
+  for (let x = -11; x <= 13; x += 4.8) {
+    lancet(b, x, 3.2, 7.5, 2.9, 5.4, trim);
+    b.box(x + 2.1, -1.5, 7.5, x + 2.7, 10, 8.4, trim);
+  }
+  for (let x = -14.6; x < 17; x += 1.5) b.box(x, 11, 7.1, x + 0.85, 11.9, 7.6, stone);
+  b.box(-15, 10.6, 7.3, 17, 11, 7.8, trim);
+  b.gable(1, 11, 0, 32, 14.4, 3.2, lead, { over: 0.05, wall: stone });
+  b.box(-23, -1.5, -4.5, -15, 24, 4.5, stone);
+  for (const y of [8, 15, 23.4]) b.box(-23.25, y, -4.75, -14.75, y + 0.45, 4.75, trim);
+  for (const [turn, px, pz] of [[0, -19, 4.5], [-PI / 2, -23, 0], [PI / 2, -15, 0]]) {
+    b.at(px, 0, pz, turn, () => {
+      lancet(b, 0, 16.4, 0, 2.6, 4.4, trim);
+      const face = new THREE.CircleGeometry(1.25, 24).translate(0, 12.2, 0.08);
+      b.mesh(face, { l: 'paint', c: '#1d3a5a' }); face.dispose();
+      const rim = new THREE.TorusGeometry(1.3, 0.12, 5, 24).translate(0, 12.2, 0.14);
+      b.mesh(rim, 'metal#c9a23a'); rim.dispose();
+      b.beam(V(0, 12.2, 0.16), V(0, 13.2, 0.16), 0.09, 'metal#c9a23a').beam(V(0, 12.2, 0.16), V(0.65, 12.2, 0.16), 0.11, 'metal#c9a23a');
+    });
+  }
+  for (const x of [-23, -15]) for (const z of [-4.5, 4.5]) pinnacle(b, x, 24, z, 0.55, 4.6, trim);
+  for (let x = -21.4; x < -16; x += 1.5) b.box(x, 23.8, 4.1, x + 0.8, 24.8, 4.6, stone);
+}
+// Portcullis House at the corner of Bridge Street: stone piers, bronze bays, and the row of tall dark
+// ventilation chimneys on its steep bronze roof
+function portcullis(b) {
+  const stone = 'stone#d9caac', bronze = 'metal#5a5044', roof = 'darktile#574d40', glass = 'glass#6d7f90';
+  const W = 25, D = 13;
+  b.box(-W, -1.5, -D, W, 23, D - 0.8, bronze);
+  const faces = [[0, 0, D, 2 * W], [-PI / 2, -W, 0, 2 * D], [PI / 2, W, 0, 2 * D]];
+  for (const [turn, px, pz, len] of faces) {
+    b.at(px, 0, pz, turn, () => {
+      const n = Math.round(len / 4.2), bay = len / n;
+      for (let i = 0; i <= n; i++) {
+        const x = -len / 2 + i * bay;
+        b.box(x - 0.6, -0.4, -0.8, x + 0.6, 23.4, 0.45, stone);
+        b.box(x - 0.17, 5.2, 0.45, x + 0.17, 22.95, 0.66, stone);
+      }
+      for (let i = 0; i < n; i++) {
+        const x = -len / 2 + (i + 0.5) * bay, w = bay - 1.2;
+        // an arcade along the pavement, then five storeys of bronze bay windows
+        b.quad(V(x - w / 2, 0, -0.75), V(x + w / 2, 0, -0.75), V(x + w / 2, 4.2, -0.75), V(x - w / 2, 4.2, -0.75), 'window');
+        b.box(x - w / 2, 4.2, -0.6, x + w / 2, 5.2, 0.2, stone);
+        for (let f = 0; f < 5; f++) {
+          const y = 5.2 + f * 3.55;
+          b.quad(V(x - w / 2 + 0.16, y + 0.45, -0.2), V(x + w / 2 - 0.16, y + 0.45, -0.2), V(x + w / 2 - 0.16, y + 3.05, -0.2), V(x - w / 2 + 0.16, y + 3.05, -0.2), f % 2 ? glass : 'window');
+          b.box(x - w / 2, y + 3.05, -0.6, x + w / 2, y + 3.55, 0.05, stone);
+          b.box(x - w / 2, y, -0.6, x + w / 2, y + 0.45, -0.1, bronze);
+          b.box(x - 0.06, y + 0.5, -0.22, x + 0.06, y + 3.1, -0.08, bronze);
+        }
+      }
+      b.box(-len / 2 - 0.5, 22.95, -0.8, len / 2 + 0.5, 23.7, 0.6, stone);
+    });
+  }
+  b.hip(0, 23.6, 0, 2 * W, 2 * D, 6.4, roof, { over: 0.2 });
+  for (let x = -20; x <= 20; x += 6.7) for (const z of [-6.6, 6.6]) {
+    b.cyl(x, 24.5, z, 1.5, 1.05, 8.6, bronze, { seg: 4, cap: false });
+    b.box(x - 0.95, 33.1, z - 0.95, x + 0.95, 33.5, z + 0.95, 'metal#6a6256');
+    b.box(x - 0.6, 33.5, z - 0.6, x + 0.6, 34.6, z + 0.6, bronze);
+    // the black ribs that run down the roof from every chimney
+    b.beam(V(x, 29.4, z), V(x, 23.7, z + Math.sign(z) * 6.3), 0.5, bronze);
+  }
+}
+// the city behind the square: plain blocks of stone or stock brick under slate
+function farBlock(b, rnd, { w = 24, d = 13, floors = 5, wall }) {
+  const fh = 3.3, H = 0.4 + floors * fh;
+  b.box(-w / 2, -1.6, -d / 2, w / 2, H, d / 2, wall);
+  // (flat panes with a lintel each: at this distance a moulded window is not seen, only its cost)
+  for (const [turn, px, pz, len] of [[0, 0, d / 2, w], [PI / 2, w / 2, 0, d], [-PI / 2, -w / 2, 0, d]]) {
+    b.at(px, 0, pz, turn, () => {
+      const n = Math.round(len / 2.7), bay = len / n;
+      for (let f = 0; f < floors; f++) {
+        const y = 1.2 + f * fh;
+        for (let i = 0; i < n; i++) {
+          const x = -len / 2 + (i + 0.5) * bay;
+          b.quad(V(x - 0.62, y, 0.04), V(x + 0.62, y, 0.04), V(x + 0.62, y + 1.9, 0.04), V(x - 0.62, y + 1.9, 0.04), 'window');
+          b.quad(V(x - 0.78, y + 1.9, 0.07), V(x + 0.78, y + 1.9, 0.07), V(x + 0.78, y + 2.14, 0.07), V(x - 0.78, y + 2.14, 0.07), 'paint#e6e2d8');
+        }
+      }
+    });
+  }
+  b.box(-w / 2 - 0.25, 3.6, d / 2 - 0.1, w / 2 + 0.25, 3.9, d / 2 + 0.3, 'stone#d8d2c2');
+  b.box(-w / 2 - 0.3, H, -d / 2, w / 2 + 0.3, H + 0.45, d / 2 + 0.35, 'stone#cfc8b6');
+  b.hip(0, H + 0.45, 0, w - 0.8, d - 0.8, 2.6 + rnd(), `darktile${LDN.slate}`, { over: 0 });
+  for (let x = -w / 2 + 3; x < w / 2 - 2; x += 5 + rnd() * 2) chimney(b, x, H + 1.6, -1 - rnd(), { w: 1.3, d: 0.6, h: 1.3, mat: wall, pots: 3 });
+}
+
 const LDN_BRIDGE_A = 3260, LDN_TOWER = 4640, LDN_SPAN = 61;
 const ldnHeight = (s) => 5 + 2.6 * smooth(LDN_BRIDGE_A - 60, LDN_BRIDGE_A + 90, s) * (1 - smooth(LDN_BRIDGE_A + 200, LDN_BRIDGE_A + 420, s))
   + 3.6 * smooth(LDN_TOWER - 190, LDN_TOWER - 30, s) * (1 - smooth(LDN_TOWER + 110, LDN_TOWER + 290, s));
@@ -1657,6 +1821,11 @@ async function londonInit(assets, kit) {
     enl_sentry: (b) => sentryBox(b),
     enl_bollard: (b) => { b.lathe(0, -0.1, 0, [[0.13, 0], [0.11, 0.2], [0.09, 0.85], [0.12, 0.95], [0.08, 1.05], [0.01, 1.1]], `metal${LDN.iron}`, { seg: 8 }); },
     enl_statue: (b) => statue(b, kit.rng(24)),
+    enl_abbey: (b) => abbey(b),
+    enl_stmargaret: (b) => stMargaret(b),
+    enl_portcullis: (b) => portcullis(b),
+    enl_block0: (b) => farBlock(b, kit.rng(91), { wall: 'stone#c9c0ac' }),
+    enl_block1: (b) => farBlock(b, kit.rng(92), { w: 20, floors: 4, wall: 'brick#a5785a' }),
     enl_pigeons: { fn: (b) => pigeons(b, kit.rng(25), 30, 4), detail: true },
     enl_launch: (b) => launch(b),
     enl_tube: (b) => tubeEntrance(b, tubeSign),
@@ -1703,8 +1872,14 @@ async function londonInit(assets, kit) {
         if (s % 19 === 8) for (const side of [-1, 1]) f.free(s, side * (pave + 7.5), 8) && row(f, s, side, [Math.floor(s / 19) % 3 === (side > 0 ? 1 : 0) ? 'enl_ministry2' : 'enl_ministry'], 18, pave + 7.5, 17);
         if (s % 36 === 18) for (const side of [-1, 1]) f.put('enl_lamp', s, side * (h + 0.6), { y: f.roadY(s) + 0.08 });
       } else if (id === 'parliament') {
-        // Parliament Square: the Treasury fronts on the left, open lawn on the right so the tower is seen
-        if (s % 19 === 8 && s < LDN_BRIDGE_A - 70) row(f, s, -1, ['enl_ministry'], 18, pave + 7.5, 17);
+        // Parliament Square: the last of the Whitehall fronts, then the square's lawn on the left and the
+        // city closing it behind; open ground on the right so that the tower is seen
+        if (s % 19 === 8 && s < 2975) row(f, s, -1, ['enl_ministry'], 18, pave + 7.5, 17);
+        // (nothing stands behind the landmarks of the square, or past the last dry ground by the river)
+        if (s % 27 === 13 && s < LDN_BRIDGE_A - 35) for (const [d, k] of [[135, 0], [178, 1], [232, 0]]) {
+          f.put(`enl_block${(Math.floor(s / 27) + k) % 2}`, s + k * 8, -(d + f.rnd() * 9), { face: 'road', y: f.roadY(s) - 0.4, scale: [1.06, 0.85 + f.rnd() * 0.45 + d / 900, 1] });
+        }
+        if (s % 27 === 13 && s < 3110) for (const [d, k] of [[128, 1], [190, 0]]) f.put(`enl_block${(Math.floor(s / 27) + k) % 2}`, s + k * 9, d + f.rnd() * 14, { face: 'road', y: f.roadY(s) - 0.4, scale: [1.06, 0.9 + f.rnd() * 0.4, 1] });
         if (s % 36 === 18) for (const side of [-1, 1]) f.put('enl_lamp', s, side * (h + 0.6), { y: f.roadY(s) + 0.08 });
         if (s % 3 === 0) f.put('enl_bollard', s, pave - 0.35, { y: f.roadY(s) + 0.1 });
       } else if (id === 'trafalgar') {
@@ -1955,8 +2130,35 @@ async function londonInit(assets, kit) {
       }
     },
     statues(f) {
-      for (let i = 0; i < 3; i++) f.put('enl_statue', f.at + i * 12, -(f.half + 9), { face: 'road', y: f.roadY(f.at) - 0.1 });
-      f.reserve(f.at - 10, f.at + 40, -(f.half + 40), -(f.half + 4));
+      // Parliament Square: statues round a lawn with its paths, St Margaret's and the Abbey beyond it,
+      // and Portcullis House on the corner where Bridge Street runs down to the river
+      const y = f.roadY(f.at) - 0.1;
+      for (let i = 0; i < 3; i++) f.put('enl_statue', f.at + 60 + i * 12, -(f.half + 9), { face: 'road', y });
+      for (const [ds, d] of [[16, 9], [52, 43], [106, 43], [138, 12]]) f.put('enl_statue', f.at + ds, -(f.half + d), { face: 'road', y });
+      f.build((b) => {
+        // (flat flags just proud of the grass: three across the lawn and one round it)
+        const P = (s, d) => V(f.roadX(s) - f.roadX(f.at) + d, f.roadY(s) - f.roadY(f.at) - 0.02, -(s - f.at));
+        const flags = (a, c, wide) => {
+          const n = Math.ceil(a.distanceTo(c) / 6), side = V(c.z - a.z, 0, a.x - c.x).normalize().multiplyScalar(wide / 2);
+          for (let i = 0; i < n; i++) {
+            const p = a.clone().lerp(c, i / n), q = a.clone().lerp(c, (i + 1) / n);
+            b.quad(p.clone().add(side), p.clone().sub(side), q.clone().sub(side), q.clone().add(side), 'paving#b9b1a0', { double: true });
+          }
+        };
+        for (const [s0, d0, s1, d1] of [[-4, -12, 152, -44], [-4, -44, 152, -12], [74, -10, 74, -48], [-4, -48, 156, -48], [-4, -11, 156, -11]]) flags(P(f.at + s0, d0), P(f.at + s1, d1), 2.6);
+      }, f.at, 0, { y: f.roadY(f.at) }).position.x = f.roadX(f.at);
+      for (let ds = -2; ds <= 154; ds += 4) f.put('enl_bollard', f.at + ds, -(f.half + 4.9), { y: f.roadY(f.at + ds) - 0.02 });
+      f.put('enl_stmargaret', f.at + 38, -(f.half + 66), { face: 'road', y });
+      f.put('enl_abbey', f.at + 94, -(f.half + 108), { face: 'road', y });
+      f.put('enl_portcullis', LDN_BRIDGE_A - 52, -(f.half + 22), { face: 'road', y: f.roadY(LDN_BRIDGE_A - 52) - 0.2 });
+      // Victoria Embankment running off beside the river, with its sturgeon lamps
+      for (let d = 40; d <= 216; d += 8) {
+        const s = LDN_BRIDGE_A - 22;
+        f.put('enl_rail', s, -(f.half + d), { rot: f.heading(s), y: f.groundY(s, -(f.half + d)) });
+        if (d % 24 === 16) f.put('enl_sturgeon', s - 1.2, -(f.half + d), { y: f.groundY(s - 1.2, -(f.half + d)) });
+      }
+      f.reserve(f.at - 8, f.at + 158, -(f.half + 122), -(f.half + 5));
+      f.reserve(LDN_BRIDGE_A - 80, LDN_BRIDGE_A - 24, -(f.half + 37), -(f.half + 7));
     },
     bigben(f) {
       // Elizabeth Tower at the corner of the bridge, the Palace running back along the road and river
@@ -2160,7 +2362,7 @@ const LONDON = {
     whitehall: 'Đại lộ Whitehall với các bộ ngành bằng đá Portland',
     horseguards: 'Kỵ binh cận vệ Hoàng gia gác ở Horse Guards trên Whitehall',
     flags: 'Cờ Liên hiệp Anh treo dọc đại lộ nghi lễ',
-    statues: 'Tượng đài ở Quảng trường Quốc hội',
+    statues: 'Quảng trường Quốc hội: thảm cỏ và tượng đài, nhà thờ St Margaret, Tu viện Westminster và toà Portcullis House',
     bigben: 'Tháp Elizabeth (Big Ben) và Cung điện Westminster bên đầu cầu',
     riverboats: 'Du thuyền ngắm cảnh trên sông Thames',
     eye: 'Vòng quay London Eye ở bờ Nam',
@@ -2181,7 +2383,7 @@ const LONDON = {
       { at: 920, id: 'westend', name: 'West End · Shaftesbury Avenue', pavement: 3.2, terrain: sides(flat({ drop: 0.1, rough: 0.05 })), ground: { pave: ['paving', [0.84, 0.82, 0.8]], land: ['paving', [0.6, 0.58, 0.55]], verge: ['paving', [0.7, 0.68, 0.64]] }, plants: [] },
       { at: 1910, id: 'trafalgar', name: 'Quảng trường Trafalgar', pavement: 4, terrain: sides(flat({ drop: 0.05, rough: 0.02 })), ground: { pave: ['paving', [0.95, 0.92, 0.88]], land: ['paving', [0.88, 0.85, 0.8]], verge: ['paving', [0.9, 0.86, 0.82]] }, plants: [{ kind: 'broad', every: 11, d: [34, 36], side: 'left', h: [9, 12] }, { kind: 'broad', every: 13, d: [44, 50], side: 'right', h: [10, 13] }] },
       { at: 2480, id: 'whitehall', name: 'Whitehall', pavement: 3.4, terrain: sides(flat({ drop: 0.1, rough: 0.04 })), ground: { pave: ['paving', [0.86, 0.84, 0.8]], land: ['paving', [0.7, 0.68, 0.64]], verge: ['paving', [0.75, 0.73, 0.7]] }, plants: [{ kind: 'broad', every: 14, d: [5.6, 5.6], onPavement: true, h: [9, 12], jitter: 1.5 }, { kind: 'broad', per100: 4, d: [34, 80], h: [10, 14] }] },
-      { at: 2860, id: 'parliament', name: 'Whitehall · Quảng trường Quốc hội', pavement: 3.4, terrain: sides(flat({ drop: 0.1, rough: 0.04 })), ground: { pave: ['paving', [0.86, 0.84, 0.8]], land: ['paving', [0.7, 0.68, 0.64]], verge: ['paving', [0.75, 0.73, 0.7]], at: (s, d) => (d > 14 && d < 40 ? ['meadow', [0.85, 1.15, 0.55]] : null) }, plants: [{ kind: 'broad', every: 14, d: [5.6, 5.6], onPavement: true, side: 'left', h: [9, 12], jitter: 1.5 }] },
+      { at: 2860, id: 'parliament', name: 'Whitehall · Quảng trường Quốc hội', pavement: 3.4, terrain: sides(flat({ drop: 0.1, rough: 0.04 })), ground: { pave: ['paving', [0.86, 0.84, 0.8]], land: ['paving', [0.7, 0.68, 0.64]], verge: ['paving', [0.75, 0.73, 0.7]], at: (s, d) => ((d > 14 && d < 80) || (s > 2992 && s < 3170 && d < -9 && d > -53) || (s >= 3150 && s < 3236 && d < -42 && d > -130) ? ['meadow', [0.85, 1.15, 0.55]] : null) }, plants: [{ kind: 'broad', every: 14, d: [5.6, 5.6], onPavement: true, side: 'left', h: [9, 12], jitter: 1.5 }, { kind: 'broad', every: 17, d: [52, 56], side: 'left', h: [10, 13], jitter: 4 }, { kind: 'broad', per100: 5, d: [58, 120], side: 'left', h: [8, 12] }, { kind: 'broad', per100: 9, d: [36, 105], side: 'left', h: [9, 12] }, { kind: 'broad', per100: 5, d: [44, 120], side: 'right', h: [9, 13] }] },
       { at: LDN_BRIDGE_A, id: 'westminster', name: 'Cầu Westminster', pavement: 2.8, bridge: { rail: 'stone', color: '#5d7a54', pier: 46 }, terrain: sides((s, a, ry, level) => level - 4), ground: {}, plants: [] },
       {
         at: 3600, id: 'southbank', name: 'Bờ Nam sông Thames', pavement: 3.6,
@@ -2210,7 +2412,7 @@ const LONDON = {
       { at: 2500, span: 60, kind: 'whitehall', name: 'Đại lộ Whitehall' },
       { at: 2660, span: 52, kind: 'horseguards', name: 'Kỵ binh cận vệ · Horse Guards', clear: [-50, -5] },
       { at: 2860, span: 72, kind: 'flags', name: 'Cờ Liên hiệp Anh' },
-      { at: 3060, span: 40, kind: 'statues', name: 'Quảng trường Quốc hội', clear: [-40, -8] },
+      { at: 3000, span: 148, kind: 'statues', name: 'Quảng trường Quốc hội', lead: 900, trail: 420, clear: [-126, -8.5] },
       { at: LDN_BRIDGE_A - 60, span: 80, kind: 'bigben', name: 'Big Ben và Cung điện Westminster', lead: 1200, trail: 380, clear: [8, 200] },
       { at: LDN_BRIDGE_A + 80, span: 100, kind: 'riverboats', name: 'Sông Thames' },
       { at: 3590, kind: 'boats', name: 'Phà khách trên sông Thames', params: { type: 'ferry', d: -55, count: 2 } },
@@ -5160,12 +5362,39 @@ function musicians(b) {
 }
 
 const CZ_BR_A = 4050, CZ_BR_B = 4550;
+// the next bridge down the river: a low stone deck on round arches, lamps along it (len metres along z)
+function riverBridge(b, len) {
+  const stone = 'stone#a89c84', dark = 'stone#857a66', n = 9, span = len / n;
+  for (let i = 0; i <= n; i++) {
+    const z = len / 2 - i * span; // (z = -s)
+    b.box(-5.5, -3, z - 2.6, 5.5, 4.6, z + 2.6, dark);
+    b.pyramid(0, 4.6, z, 11.4, 5.6, 1.1, stone);
+  }
+  for (let i = 0; i < n; i++) {
+    const z0 = len / 2 - i * span - 2.6, z1 = z0 - span + 5.2, m = (z0 + z1) / 2, half = (z0 - z1) / 2;
+    for (const x of [-4.6, 4.6]) for (let k = 0; k < 10; k++) {
+      // the spandrel above the arch, one face either side
+      const u = (j) => m + Math.cos((j / 10) * PI) * half, v = (j) => 1.2 + Math.sin((j / 10) * PI) * 3.7;
+      b.quad(V(x, v(k), u(k)), V(x, v(k + 1), u(k + 1)), V(x, 5.6, u(k + 1)), V(x, 5.6, u(k)), stone, { double: true });
+    }
+  }
+  b.box(-5, 5.6, -len / 2, 5, 6.3, len / 2, stone);
+  for (const x of [-4.8, 4.8]) b.box(x - 0.25, 6.3, -len / 2, x + 0.25, 7.3, len / 2, dark);
+  for (let z = -len / 2 + 14; z < len / 2; z += 28) for (const x of [-4.6, 4.6]) {
+    b.cyl(x, 6.3, z, 0.09, 0.07, 3.6, 'metal#20262a', { seg: 6 });
+    b.box(x - 0.2, 9.9, z - 0.2, x + 0.2, 10.4, z + 0.2, { l: 'glass', c: '#ffe2a8', glow: 2 });
+  }
+}
 const czHeight = (s) => 4.2 + 3.2 * smooth(CZ_BR_A - 120, CZ_BR_A + 60, s) * (1 - smooth(CZ_BR_B - 60, CZ_BR_B + 120, s)) + 26 * smooth(CZ_BR_B + 150, CZ_BR_B + 1500, s);
 const cityFlat = (s, a, ry) => ry - 0.18;
 const embankment = (s, a, ry, level) => (a < 11.5 ? ry - 0.2 : a < 210 ? level - 3 : ry - 0.3 + smooth(226, 300, a) * 28 + smooth(330, 520, a) * 16);
 const overRiver = (s, a, ry, level) => {
-  const out = smooth(CZ_BR_A - 30, CZ_BR_A + 30, s) * (1 - smooth(CZ_BR_B - 30, CZ_BR_B + 30, s));
-  return lerp(ry - 0.2, a < 7.4 ? ry - 0.2 : level - 3, out);
+  // (the road's own ramps run gently down into the river; away from it the quays drop sheer)
+  const w = a > 26 ? 5 : 30;
+  const out = smooth(CZ_BR_A - w, CZ_BR_A + w, s) * (1 - smooth(CZ_BR_B - w, CZ_BR_B + w, s));
+  // and both ways the river bends out of sight under a wooded hill
+  const water = lerp(level - 3, ry - 0.4 + smooth(455, 590, a) * 58, smooth(392, 404, a));
+  return lerp(ry - 0.2, a < 7.4 ? ry - 0.2 : water, out);
 };
 
 async function pragueInit(assets, kit) {
@@ -5204,6 +5433,13 @@ async function pragueInit(assets, kit) {
       b.gable(0, H + 0.25, 0, w, 8, 3.6, i === 3 ? 'darktile#8a3a26' : CZ_ROOF, { over: 0.2, wall: `plaster${c}` });
       chimney(b, w * 0.28, H + 2.8, -0.5, { w: 0.7, d: 0.5, h: 0.8, mat: `plaster${c}`, pots: 1 });
     }])),
+    // the same houses from the far end of the water: a wall, a few panes and the red roof
+    ...Object.fromEntries(['#e8c87a', '#efe2c4', '#d9a58a', '#c4ccd8'].map((c, i) => [`ecz_dist${i}`, (b) => {
+      const w = 8.6 + i * 0.8, H = 7.5 + (i % 2) * 2.4;
+      b.box(-w / 2, -6, -4, w / 2, H, 4, `plaster${c}`, { top: false });
+      for (let y = 1.4; y < H - 1.6; y += 2.8) for (const x of [-w * 0.3, 0, w * 0.3]) b.quad(V(x - 0.55, y, 4.02), V(x + 0.55, y, 4.02), V(x + 0.55, y + 1.5, 4.02), V(x - 0.55, y + 1.5, 4.02), { l: 'window', cell: (y * 3 + i) | 0 });
+      b.gable(0, H, 0, w, 8, 3.8, i === 3 ? 'darktile#8a3a26' : CZ_ROOF, { over: 0.2, wall: `plaster${c}` });
+    }])),
     // a café terrace: two round tables with chairs under a square cream parasol, a planter beside
     ecz_terrace: (b) => {
       b.cyl(0, 0, 0, 0.04, 0.04, 2.5, 'metal#2a2e30', { seg: 6 });
@@ -5222,6 +5458,14 @@ async function pragueInit(assets, kit) {
     ecz_bal: (b) => { b.box(-0.13, 0, -0.13, 0.13, 0.9, 0.13, 'stone#b0a48a'); b.box(-0.22, 0.9, -1.55, 0.22, 1.1, 1.55, 'stone#c0b498'); for (const z of [-1.1, -0.55, 0.55, 1.1]) b.cyl(0, 0, z, 0.09, 0.07, 0.9, 'stone#b0a48a', { seg: 7 }); },
     ecz_swan: (b) => swan(b, { detail: 2 }),
     ecz_quay: (b) => b.box(-0.7, -5.5, -2.1, 0.7, 0, 2.1, 'stone#8a806c'),
+    // the far quays: sixteen metres of wall and coping across the view, and a clump of old lindens
+    ecz_bankwall: (b) => { b.box(-8, -10.5, -1.2, 8, 0, 1.2, 'stone#948a74'); b.box(-8, 0, -1.4, 8, 0.7, 1.4, 'stone#b4aa92'); },
+    ecz_quaytree: (b) => {
+      b.cyl(0, 0, 0, 0.28, 0.18, 3.6, 'bark#5a4a3a', { seg: 6, cap: false });
+      [[0, 3.2, 0, 3.1, '#4a6a30'], [1.7, 2.8, 0.6, 2.2, '#57762f'], [-1.6, 3, -0.5, 2.3, '#3f5e2c'], [0.3, 5, 0, 2.2, '#5e7c34']].forEach(([x, y, z, r, c]) => {
+        b.lathe(x, y, z, [[0.2, 0], [r * 0.85, r * 0.35], [r, r * 0.85], [r * 0.72, r * 1.35], [0.05, r * 1.6]], `leaf${c}`, { seg: 7 });
+      });
+    },
     ecz_flank: (b) => b.box(-0.6, -1.5, -3.2, 0.6, 0, 3.2, 'stone#8a7e66'),
     ecz_pier: (b) => { b.box(-7.6, -10, -2.2, 7.6, 0, 2.2, 'stone#8a7e66'); for (const k of [-1, 1]) extrude(b, [[k * 7.4, -10], [k * 10.4, -10], [k * 7.4, -4]], -1.8, 1.8, 'stone#6e624c'); },
     ecz_p0: (b) => person(b, { coat: '#2a4a7a', legs: '#2a3040' }),
@@ -5421,6 +5665,31 @@ async function pragueInit(assets, kit) {
       return { update: ({ t }) => { boat.position.y = f.level - 0.3 + Math.sin(t * 0.7) * 0.05; } };
     },
     charles(f) {
+      // The city on every side of the water: quay walls, rows of houses and trees on both banks, the next
+      // bridge downstream, and roofs again where the river bends away
+      const dry = (s, d) => f.groundY(s, d) > f.level + 1;
+      for (const [bank, face, out] of [[CZ_BR_A, PI, -1], [CZ_BR_B, 0, 1]]) for (const k of [-1, 1]) {
+        // (on the left the near water belongs to the Charles Bridge and, this side, to the embankment river)
+        const from = k > 0 ? 34 : out < 0 ? 222 : 118;
+        for (let d = from; d < 400; d += 16) {
+          const s = bank + out * 4;
+          f.put('ecz_bankwall', s, k * (d + 8), { y: f.roadY(bank + out * 40) - 0.2, rot: f.heading(s) });
+        }
+        for (let row = 0; row < 2; row++) for (let d = from + 6 + row * 5; d < 404; d += 10.6) {
+          const h = hash(d * 1.37 + row * 17 + bank + k), s = bank + out * (24 + row * 19 + h * 6), at = k * d;
+          if (h < 0.08 || !dry(s, at)) continue;
+          f.put(`ecz_far${Math.floor(hash(d * 3.1 + row + k) * 4)}`, s, at, { rot: face + (h - 0.5) * 0.3, y: f.groundY(s, at) - 0.2, scale: [1, 0.85 + hash(d + row * 5) * 0.4 + row * 0.12, 1] });
+        }
+        for (let d = from + 3; d < 396; d += 14) {
+          const s = bank + out * (11 + hash(d * k + bank) * 3), at = k * d;
+          if (hash(d * 5.3 + bank) > 0.35 && dry(s, at)) f.put('ecz_quaytree', s, at, { rot: d, y: f.groundY(s, at) - 0.3, scale: 0.8 + hash(d * 2.2) * 0.5 });
+        }
+      }
+      for (const k of [-1, 1]) for (let row = 0; row < 3; row++) for (let q = CZ_BR_A - 60 + row * 5; q < CZ_BR_B + 60; q += 11) {
+        const h = hash(q * 1.7 + row * 31 + k), d = k * (412 + row * 22 + h * 8);
+        if (h > 0.12 && dry(q, d)) f.put(`ecz_dist${Math.floor(hash(q * 3.1 + row) * 4)}`, q, d, { rot: (-k * PI) / 2 + (h - 0.5) * 0.5, y: f.groundY(q, d) - 0.3, scale: [1, 0.85 + h * 0.4, 1] });
+      }
+      f.build((b) => riverBridge(b, CZ_BR_B - CZ_BR_A), (CZ_BR_A + CZ_BR_B) / 2, 268, { y: f.level, rot: f.heading((CZ_BR_A + CZ_BR_B) / 2) });
       // Charles Bridge runs beside our crossing, its towers on either bank
       const mid = (CZ_BR_A + CZ_BR_B) / 2, len = CZ_BR_B - CZ_BR_A - 24, d = -88;
       f.build((b) => charlesBridge(b, f.rnd, len), mid, d, { y: f.level + 0.1, rot: f.heading(mid) });
@@ -5537,7 +5806,7 @@ const PRAGUE = {
       { at: 700, id: 'vaclav', name: 'Quảng trường Wenceslas', people: { density: 0.95, dress: ['áo măng tô', 'áo len', 'khăn quàng', 'áo khoác da'], activities: ['du khách chụp ảnh', 'đi dạo', 'ngồi quán cà phê', 'uống bia'] }, pavement: 16, terrain: sides(cityFlat), ground: CZ_GROUND, plants: [{ kind: 'broad', every: 11, d: [13.5, 13.6], h: [7, 9], onPavement: true }] },
       { at: 1500, id: 'staromak', name: 'Quảng trường Phố Cổ', people: { density: 0.95, dress: ['áo măng tô', 'áo len', 'khăn quàng', 'du khách'], activities: ['du khách chụp ảnh', 'đi dạo', 'ngồi quán cà phê', 'uống bia', 'vẽ tranh'] }, pavement: 18, terrain: sides(cityFlat), ground: CZ_GROUND, plants: [] },
       { at: 2400, id: 'embank', name: 'Bờ sông Vltava', pavement: 5, terrain: sides(embankment, cityFlat), ground: { ...CZ_GROUND, at: (s, d) => (d < -224 ? ['meadow', [0.66, 0.96, 0.48]] : null) }, plants: [{ kind: 'broad', every: 12, d: [8.2, 8.4], side: 'left', h: [7, 9], onPavement: true }, { kind: 'broad', per100: 14, d: [214, 290], side: 'left', h: [9, 14] }] },
-      { at: CZ_BR_A - 26, id: 'bridge', name: 'Qua sông Vltava', pavement: 3, terrain: sides(overRiver), ground: CZ_GROUND, plants: [] },
+      { at: CZ_BR_A - 26, id: 'bridge', name: 'Qua sông Vltava', pavement: 3, terrain: sides(overRiver), ground: { ...CZ_GROUND, at: (s, d) => (Math.abs(d) > 462 ? ['meadow', [0.5, 0.82, 0.38]] : null) }, plants: [{ kind: 'broad', per100: 15, d: [468, 570], h: [13, 18] }] },
       { at: CZ_BR_B + 36, id: 'mala', name: 'Phố Malá Strana', pavement: 3.4, terrain: sides(cityFlat), ground: CZ_GROUND, plants: [] },
       { at: 5300, id: 'hrad', name: 'Đường lên lâu đài', pavement: 3, terrain: sides((s, a, ry) => ry - 0.2 - smooth(9, 60, a) * 22, hills({ amp: 4, from: 24, reach: 60, rise: 14 })), ground: { ...CZ_GROUND, land: ['meadow', [0.75, 1.05, 0.55]], verge: ['meadow', [0.85, 1.05, 0.6]] }, plants: [{ kind: 'broad', per100: 18, d: [36, 120], h: [7, 12] }, { kind: 'bush', per100: 8, d: [22, 50], h: [1, 2] }] },
     ],

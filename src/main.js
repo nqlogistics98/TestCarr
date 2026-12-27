@@ -292,14 +292,16 @@ function frameCar(dt) {
   cine.update(dt, { s, origin, lane, keep, speed: state.v, hero: ride.group, vehicle: ride, obstacles: traffic.obstacles, half: host.dest?.half });
 }
 
+// true while a place is entered with the sky the player already had (back from the measurement)
+let keepSky = false;
 // called once a place is in: at distance `at` of its route, everything made ready behind the map
 function arrive(route, def, at) {
   s = Math.max(12, at);
   origin = s - 20;
   state.v = journey.plan()?.speedAt(s) ?? 0;
-  if (state.timeAuto && !holdsNight() && route.pickTime) { state.time = route.pickTime(); state.timeT = 0; }
+  if (!keepSky && state.timeAuto && !holdsNight() && route.pickTime) { state.time = route.pickTime(); state.timeT = 0; }
   setTime(state.time, true);
-  if (!weather.mode) {
+  if (!weather.mode && !keepSky) {
     // a sky that belongs here
     weather.choose(weather.pick(region().id, state.time === NIGHT ? 1 : 0), true);
     weather.mode = 0;
@@ -330,6 +332,8 @@ const journey = createJourney({
   apply: (route) => {
     if (route.builtin) makeShore();
     host.apply(route);
+    // a cart with its animal has a coat material of its own: the traffic takes those on itself
+    if (!route.builtin) traffic.addLocals(route);
   },
   arrive,
   build: () => {
@@ -352,7 +356,7 @@ const journey = createJourney({
     return warmUp(renderer, scene, camera);
   },
   vehicle: () => ride.entry,
-  openChooser: () => chooser?.open('places'),
+  openChooser: () => openChooser('places'),
   discard: host.discard,
   flightSeconds: 7,
 });
@@ -415,6 +419,8 @@ async function compileRide(next) {
 /* ---------- the chooser ---------- */
 // On the start screen a place is simply built behind it; on the road it is a journey there.
 let picking = 0;
+// (not while the measurement is driving: it would end up measuring something else)
+const openChooser = (tab) => { if (!bench.running) chooser?.open(tab); };
 function choosePlace(id) {
   if (document.body.classList.contains('started')) {
     journey.goTo(id);
@@ -430,8 +436,7 @@ function choosePlace(id) {
     labels();
   });
 }
-const openPlaces = () => chooser?.open('places');
-document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => chooser?.open(b.dataset.open)));
+document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openChooser(b.dataset.open)));
 
 const actions = {
   cam() { state.cam = (state.cam + 1) % CAMS.length; cine.setMode(state.cam); },
@@ -450,26 +455,39 @@ const actions = {
     else document.documentElement.requestFullscreen?.();
   },
 };
-const act = (name) => { actions[name](); labels(); wake(); };
+const act = (name) => { if (bench.running && name !== 'full') return; actions[name](); labels(); wake(); };
 document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b.dataset.act)));
 // "Đo độ mượt": a clear afternoon in the Đẹp mode for everyone, then back to what the player had
 const bench = createBench({
   renderer, perf, journey,
-  begin: () => { if (!document.body.classList.contains('started')) $('#go').click(); },
+  begin: () => { chooser?.close(); if (!document.body.classList.contains('started')) $('#go').click(); },
   prepare: () => {
-    const was = { mode: perf.mode, wx: weather.mode, time: state.time, auto: state.timeAuto, id: host.def.id, at: s };
+    const was = {
+      mode: perf.mode, wx: weather.mode, sky: weather.current, skyAge: weather.timer, time: state.time, auto: state.timeAuto,
+      timeAge: state.timeT, timeBefore: state.timeBefore, id: host.def.id, at: s, next: journey.chosen,
+    };
     perf.setMode('high');
     weather.choose(Math.max(0, WEATHERS.findIndex((w) => w.key === 'clear')), true);
     Object.assign(state, { time: 3, timeAuto: false, timeBefore: null });
     setTime(3, true);
     labels();
     return async () => {
-      weather.choose(was.wx ? was.wx - 1 : null, true);
-      Object.assign(state, { time: was.time, timeAuto: was.auto });
+      // the sky and the hour the player had, also when they change by themselves: none are drawn anew
+      weather.choose(was.sky, true);
+      if (!was.wx) weather.choose(null);
+      weather.timer = was.skyAge;
+      Object.assign(state, { time: was.time, timeAuto: was.auto, timeT: was.timeAge, timeBefore: was.timeBefore });
       setTime(was.time, true);
       perf.setMode(was.mode);
       labels();
-      await journey.start(was.id, { instant: true, at: was.at });
+      keepSky = true;
+      try {
+        await journey.start(was.id, { instant: true, at: was.at, visit: false });
+      } finally {
+        keepSky = false;
+      }
+      if (was.next) journey.setNext(was.next);
+      labels();
     };
   },
 });
@@ -478,10 +496,11 @@ $('#bench').addEventListener('click', () => { if (!$('#go').disabled || document
 const KEYS = { c: 'cam', t: 'time', m: 'music', s: 'mute', r: 'rain', v: 'speed', q: 'hq', f: 'full' };
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
+  if (bench.running) return; // the measurement is driving (Esc stops it, see bench.js)
   const key = e.key.toLowerCase(), a = KEYS[key], started = document.body.classList.contains('started');
   // focus moves into the chooser during this keydown: without preventDefault the letter lands in its search box
-  if (key === 'b') { e.preventDefault(); openPlaces(); }
-  if (key === 'x') { e.preventDefault(); chooser?.open('vehicles'); }
+  if (key === 'b') { e.preventDefault(); openChooser('places'); }
+  if (key === 'x') { e.preventDefault(); openChooser('vehicles'); }
   if (key === 'p' && started) bench.run();
   if (key === 'n' && started && journey.next) journey.goTo(journey.next.id);
   if (a && started) act(a);
@@ -508,22 +527,26 @@ $('#go').addEventListener('click', () => {
 
 /* ---------- loop ---------- */
 // the small frame-rate tag: frames actually shown in the last half second
-let fpsFrames = 0, fpsSince = 0;
-function showFps(now) {
+let fpsFrames = 0, fpsSince = 0, fpsLast = -1e9, fpsRate = 0;
+// time spent in another tab or asleep is not a frame rate: the count starts again
+document.addEventListener('visibilitychange', () => { fpsLast = -1e9; });
+function showFps() {
+  // (the clock, not the callback's timestamp: that of the first frame after a pause can date from before it)
+  const now = performance.now(), away = now - fpsLast > (fpsRate >= 10 ? 1500 : 10000);
+  fpsLast = now;
+  if (away) { fpsFrames = 0; fpsSince = now; return; }
   fpsFrames++;
   const span = now - fpsSince;
   if (span < 500) return;
-  if (span < 10000) { // longer: the tab was away, not a frame rate
-    const rate = (fpsFrames * 1000) / span, fps = rate < 10 ? rate.toFixed(1) : Math.round(rate), tag = $('#fps');
-    tag.textContent = `${fps} FPS`;
-    tag.style.color = rate >= 50 ? '#a8f5b0' : rate >= 30 ? '#ffd479' : '#ff9a9a';
-  }
+  const rate = (fpsRate = (fpsFrames * 1000) / span), fps = rate < 10 ? rate.toFixed(1) : Math.round(rate), tag = $('#fps');
+  tag.textContent = `${fps} FPS`;
+  tag.style.color = rate >= 50 ? '#a8f5b0' : rate >= 30 ? '#ffd479' : '#ff9a9a';
   fpsFrames = 0;
   fpsSince = now;
 }
 function frame(now) {
   if (!perf.frame(now)) return; // a fast screen: every other refresh, for a steady sixty
-  showFps(now); // counts the frames that are drawn
+  showFps(); // counts the frames that are drawn
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   t += dt;

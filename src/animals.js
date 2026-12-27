@@ -339,18 +339,37 @@ function couch(spec, { drop, x, front, hind, r = 0.085, camel = false }) {
     spec.face = { ...f, eye: [f.eye[0] - drop, f.eye[1], f.eye[2]], nose: f.nose && [f.nose[0], f.nose[1] - drop, ...f.nose.slice(2)], mouth: f.mouth?.map(([y, z]) => [y - drop, z]) };
   }
   const colour = B;
+  spec.low = drop; // (a coat's tone() reads heights as if standing)
   for (const s of [-1, 1]) {
     const fy = front[0] - drop, hy = hind[0] - drop;
+    if (camel) {
+      // as a camel really rests: knees to the ground before the breast, the forearm over the folded
+      // cannon; behind, the thigh forward, the hock out to the rear and the long cannon lying forward
+      // beside the belly. Calloused knees and broad pads, all one skin with the body.
+      const fx = s * x * 0.98, hx = s * x * 1.6;
+      spec.prims.push(
+        { a: [s * x, fy + 0.05, front[1] - 0.04], b: [fx, 0.13, front[1] + 0.3], r: [0.15, 0.095], sx: 0.85, k: 0.06, c: colour },
+        { a: [fx, 0.11, front[1] + 0.31], r: [0.098], sx: 0.95, k: 0.02, c: D },
+        { a: [fx, 0.09, front[1] + 0.26], b: [s * x * 1.3, 0.062, front[1] - 0.06], r: [0.07, 0.05], k: 0.025, c: colour },
+        { a: [s * x * 1.3, 0.048, front[1] - 0.08], b: [s * x * 1.32, 0.04, front[1] - 0.17], r: [0.05, 0.056], sx: 1.25, k: 0.015, c: D },
+        { a: [s * x * 0.9, hy + 0.02, hind[1] + 0.02], b: [s * x * 1.45, 0.24, hind[1] + 0.4], r: [0.2, 0.13], sx: 0.8, k: 0.07, c: colour },
+        { a: [s * x * 1.45, 0.22, hind[1] + 0.38], b: [hx, 0.14, hind[1] - 0.2], r: [0.11, 0.08], k: 0.035, c: colour },
+        { a: [hx, 0.13, hind[1] - 0.2], r: [0.092], k: 0.02, c: colour },
+        { a: [hx, 0.085, hind[1] - 0.18], b: [s * x * 1.95, 0.062, hind[1] + 0.3], r: [0.062, 0.048], k: 0.02, c: colour },
+        { a: [s * x * 1.95, 0.048, hind[1] + 0.31], b: [s * x * 1.98, 0.04, hind[1] + 0.42], r: [0.048, 0.056], sx: 1.25, k: 0.015, c: D },
+      );
+      continue;
+    }
     // foreleg: down from the shoulder to the knee on the ground, the shank folded back under the chest
     spec.prims.push(
       { a: [s * x, fy, front[1]], b: [s * x * 1.05, r, front[1] + 0.18], r: [r * 1.7, r], k: 0.06, c: colour },
       { a: [s * x * 1.05, r * 0.8, front[1] + 0.18], b: [s * x * 0.95, r * 0.6, front[1] - 0.2], r: [r * 0.82, r * 0.55], k: 0.03, c: colour },
       // hind: thigh forward to the stifle, the cannon lying back along the ground
       { a: [s * x, hy, hind[1]], b: [s * x * 1.55, r * 1.5, hind[1] + 0.34], r: [r * 2.2, r * 1.25], k: 0.08, c: colour },
-      { a: [s * x * 1.55, r * 1.1, hind[1] + 0.3], b: [s * x * 1.6, r * 0.7, hind[1] - (camel ? 0.34 : 0.2)], r: [r * 0.95, r * 0.6], k: 0.03, c: colour },
+      { a: [s * x * 1.55, r * 1.1, hind[1] + 0.3], b: [s * x * 1.6, r * 0.7, hind[1] - 0.2], r: [r * 0.95, r * 0.6], k: 0.03, c: colour },
     );
     spec.extras.push(limb([[s * x * 0.95, r * 0.62, front[1] - 0.2], [s * x * 0.95, r * 0.55, front[1] - 0.29]], r * 0.55, r * 0.66, HOOF, [0, 0, 0, 0]));
-    spec.extras.push(limb([[s * x * 1.6, r * 0.66, hind[1] - (camel ? 0.34 : 0.2)], [s * x * 1.62, r * 0.55, hind[1] - (camel ? 0.43 : 0.29)]], r * 0.55, r * 0.66, HOOF, [0, 0, 0, 0]));
+    spec.extras.push(limb([[s * x * 1.6, r * 0.66, hind[1] - 0.2], [s * x * 1.62, r * 0.55, hind[1] - 0.29]], r * 0.55, r * 0.66, HOOF, [0, 0, 0, 0]));
   }
 }
 /* ---------- the animals ---------- */
@@ -681,35 +700,64 @@ SPECIES.camel = (o = {}) => {
   const prims = [], extras = [], two = o.bactrian;
   const neck = [0, 1.62, 0.6];
   const t1 = [1, 0, 0, 0];
+  // a deep chest, a belly drawn up towards the loins and a lean sloping quarter, not one round barrel
   prims.push(
-    { a: [0, 1.55, -0.55], b: [0, 1.52, 0.45], r: [0.34, 0.39], sx: 0.8, k: 0.12, c: B },
-    { a: [0, 1.62, -0.72], r: [0.28], sx: 0.85, k: 0.12, c: B },
+    { a: [0, 1.52, 0.06], b: [0, 1.48, 0.44], r: [0.4, 0.36], sx: 0.76, k: 0.1, c: B },
+    { a: [0, 1.62, -0.48], b: [0, 1.53, 0.06], r: [0.27, 0.39], sx: 0.78, k: 0.12, c: B },
+    { a: [0, 1.66, -0.74], r: [0.22], sx: 0.86, k: 0.1, c: B },
+    // the callus under the breast that he lies on
+    { a: [0, 1.17, 0.3], b: [0, 1.15, 0.44], r: [0.09, 0.08], sx: 1.2, k: 0.06, c: D },
+  );
+  for (const s of [-1, 1]) prims.push(
+    { a: [s * 0.15, 1.75, -0.62], r: [0.085], k: 0.09, c: B }, // the point of the hip
+    { a: [s * 0.18, 1.66, 0.3], b: [s * 0.21, 1.38, 0.52], r: [0.13, 0.11], k: 0.08, c: B }, // shoulder
+    { a: [s * 0.15, 1.56, -0.66], b: [s * 0.18, 1.3, -0.5], r: [0.17, 0.1], sx: 0.8, k: 0.08, c: B }, // thigh
   );
   if (two) {
     prims.push({ a: [0, 1.72, -0.42], b: [0, 2.2, -0.5], r: [0.3, 0.14], sx: 0.6, k: 0.18, c: B }, { a: [0, 1.75, 0.28], b: [0, 2.24, 0.36], r: [0.3, 0.14], sx: 0.6, k: 0.18, c: B });
     locks(extras, [[0.04, 1.5, 0.72], [0.02, 1.22, 1.1], [0.02, 1.62, 1.42]], { count: 30, length: 0.34, width: 0.026, side: 0, colour: D, rig: neckW([0, 1.62, 0.6], [0, 2.1, 1.5]) });
     locks(extras, [[-0.06, 2.3, 0.36], [0.06, 2.3, 0.36]], { count: 14, length: 0.3, width: 0.022, side: 0, colour: D });
-  } else prims.push({ a: [0, 1.74, -0.12], b: [0, 2.06, -0.16], r: [0.42, 0.24], sx: 0.66, k: 0.22, c: B });
+  } else {
+    prims.push({ a: [0, 1.76, -0.08], b: [0, 2.13, -0.19], r: [0.4, 0.14], sx: 0.6, k: 0.2, c: B });
+    // the ragged hair under a dromedary's throat
+    locks(extras, [[0, 1.24, 1.02], [0, 1.2, 1.2], [0, 1.44, 1.42]], { count: 26, length: 0.11, width: 0.014, side: 0, fall: [0, -1, -0.15], colour: D, rig: neckW([0, 1.62, 0.6], [0, 2.1, 1.5]) });
+  }
   prims.push(
     // the U of a camel's neck
-    { a: [0, 1.55, 0.68], b: [0, 1.36, 1.14], r: [0.26, 0.19], sx: 0.66, k: 0.09, c: B, rig: [[0, 0, 0, 0], [0.45, 0, 0, 0]] },
-    { a: [0, 1.36, 1.14], b: [0, 1.66, 1.48], r: [0.19, 0.145], sx: 0.7, k: 0.07, c: B, rig: [[0.45, 0, 0, 0], [0.75, 0, 0, 0]] },
-    { a: [0, 1.66, 1.48], b: [0, 2.15, 1.6], r: [0.145, 0.12], sx: 0.78, k: 0.06, c: B, rig: [[0.75, 0, 0, 0], t1] },
-    { a: [0, 2.2, 1.63], r: [0.14], sx: 0.9, k: 0.05, c: B, rig: [t1, t1] },
-    { a: [0, 2.19, 1.68], b: [0, 2.04, 1.98], r: [0.115, 0.08], sx: 0.85, k: 0.035, c: B, rig: [t1, t1] },
-    { a: [0, 2.02, 2.0], r: [0.068], sx: 1.1, k: 0.02, c: D, rig: [t1, t1] },
+    { a: [0, 1.54, 0.66], b: [0, 1.34, 1.12], r: [0.25, 0.165], sx: 0.6, k: 0.08, c: B, rig: [[0, 0, 0, 0], [0.45, 0, 0, 0]] },
+    { a: [0, 1.34, 1.12], b: [0, 1.65, 1.48], r: [0.165, 0.118], sx: 0.66, k: 0.06, c: B, rig: [[0.45, 0, 0, 0], [0.75, 0, 0, 0]] },
+    { a: [0, 1.65, 1.48], b: [0, 2.14, 1.59], r: [0.118, 0.095], sx: 0.76, k: 0.05, c: B, rig: [[0.75, 0, 0, 0], t1] },
+    // head: a small skull with heavy brows, a long face, deep jaw, soft split lip and loose lower lip
+    { a: [0, 2.2, 1.62], r: [0.115], sx: 0.92, k: 0.045, c: B, rig: [t1, t1] },
+    { a: [0.07, 2.262, 1.69], r: [0.043], k: 0.025, c: B, rig: [t1, t1] }, { a: [-0.07, 2.262, 1.69], r: [0.043], k: 0.025, c: B, rig: [t1, t1] },
+    { a: [0, 2.19, 1.68], b: [0, 2.07, 1.98], r: [0.098, 0.066], sx: 0.78, k: 0.03, c: B, rig: [t1, t1] },
+    { a: [0, 2.185, 1.86], r: [0.052], sx: 0.8, k: 0.03, c: B, rig: [t1, t1] }, // the arched nose
+    { a: [0, 2.1, 1.63], b: [0, 2.0, 1.87], r: [0.08, 0.045], sx: 0.72, k: 0.03, c: B, rig: [t1, t1] },
+    { a: [0.028, 2.043, 2.015], r: [0.043], k: 0.018, c: B, rig: [t1, t1] }, { a: [-0.028, 2.043, 2.015], r: [0.043], k: 0.018, c: B, rig: [t1, t1] },
+    { a: [0, 1.977, 1.965], r: [0.032], sx: 1.15, k: 0.012, c: D, rig: [t1, t1] },
   );
   const hips = legs(prims, extras, {
-    x: 0.2, xh: 0.18, skinned: 2, hoofR: 1.85, hoof: fixed('#5c4a38'),
-    front: [[1.5, 0.45, 0.17], [1.02, 0.52, 0.075], [0.68, 0.53, 0.06], [0.2, 0.54, 0.042], [0.07, 0.57, 0.052]],
-    hind: [[1.62, -0.6, 0.23], [1.16, -0.45, 0.095], [0.76, -0.7, 0.058], [0.2, -0.62, 0.042], [0.07, -0.58, 0.052]],
+    x: 0.2, xh: 0.18, skinned: 2, hoofR: 1.8, hoof: fixed('#6a5640'),
+    front: [[1.5, 0.45, 0.19], [1.02, 0.52, 0.09], [0.68, 0.53, 0.072], [0.2, 0.54, 0.05], [0.07, 0.57, 0.058]],
+    hind: [[1.62, -0.6, 0.23], [1.16, -0.45, 0.11], [0.76, -0.7, 0.07], [0.2, -0.62, 0.05], [0.07, -0.58, 0.058]],
     colour: [B, B, B],
   });
-  extras.push(limb([[0, 1.68, -0.98], [0, 1.4, -1.08], [0, 1.0, -1.06]], 0.045, 0.022, B, (q) => [0, 0, 0, clamp01((1.66 - q.y) / 0.6)]));
-  locks(extras, [[-0.02, 1.08, -1.06], [0.02, 1.08, -1.06]], { count: 8, length: 0.26, width: 0.016, side: 0, colour: D, rig: () => [0, 0, 0, 1] });
-  for (const s of [-1, 1]) extras.push(ear([s * 0.08, 2.29, 1.58], [s * 0.13, 2.4, 1.54], 0.065, B, t1));
-  const face = { eye: [2.235, 1.72, 0.028], nose: [0.034, 2.055, 0.012, 2.06, 0.9], mouth: [[1.978, 2.04], [1.985, 1.995], [2.01, 1.94], [2.06, 1.89]], lip: 0.007 };
-  return { prims, extras, hips, face, couch: { drop: 0.86, x: 0.2, front: [1.4, 0.46], hind: [1.5, -0.6], r: 0.095, camel: true }, neck: V(...neck), tail: V(0, 1.68, -0.98), graze: 0.95, coat: two ? 'wool' : 'hair', cell: 0.052, height: 2.4 };
+  extras.push(limb([[0, 1.68, -0.93], [0, 1.4, -1.04], [0, 1.0, -1.03]], 0.045, 0.024, B, (q) => [0, 0, 0, clamp01((1.66 - q.y) / 0.6)]));
+  locks(extras, [[-0.02, 1.08, -1.03], [0.02, 1.08, -1.03]], { count: 10, length: 0.28, width: 0.018, side: 0, colour: D, rig: () => [0, 0, 0, 1] });
+  for (const s of [-1, 1]) extras.push(ear([s * 0.075, 2.28, 1.58], [s * 0.125, 2.385, 1.53], 0.062, B, t1));
+  const face = { eye: [2.222, 1.72, 0.023], lid: D, nose: [0.028, 2.062, 0.011, 2.07, 0.9], mouth: [[1.998, 2.04], [2.0, 1.995], [2.018, 1.94], [2.062, 1.885]], lip: 0.0042, lipColour: fixed('#4a3424'), iris: fixed('#24140a') };
+  const spec = { prims, extras, hips, face, couch: { drop: 0.86, x: 0.2, front: [1.4, 0.46], hind: [1.5, -0.6], r: 0.095, camel: true }, neck: V(...neck), tail: V(0, 1.68, -0.93), graze: 0.95, coat: two ? 'wool' : 'camel', cell: 0.05, height: 2.4 };
+  // sun-bleached flanks, a darker hump, nape and knees, pale under the belly, and patchy moulting wool
+  spec.tone = (c, p, n, slots, mix) => {
+    const y = p.y + (spec.low || 0), patchy = noise3(p.x * 3.2 + 7, p.y * 3.2, p.z * 3.2), fine = noise3(p.x * 13, p.y * 13 + 3, p.z * 13);
+    mix(c, slots[1], 0.42 * smooth(1.86, 2.08, y) * (p.z < 0.5 ? 1 : 0.35) * (0.5 + patchy));
+    mix(c, slots[2], 0.75 * smooth(-0.15, -0.8, n.y) * smooth(0.5, 1.0, y));
+    mix(c, slots[1], 0.55 * smooth(0.5, 0.78, patchy * 0.7 + fine * 0.3));
+    mix(c, slots[2], 0.35 * smooth(0.62, 0.85, 1 - patchy));
+    if (!spec.low) mix(c, slots[1], 0.45 * smooth(0.82, 0.66, y) * smooth(0.5, 0.62, y)); // calloused knees
+    if (p.z > 1.9 && y > 1.9) mix(c, slots[1], 0.28 * smooth(1.92, 2.0, p.z));
+  };
+  return spec;
 };
 
 SPECIES.llama = (o = {}) => {
@@ -1690,6 +1738,15 @@ const FUR = `
   diffuseColor.rgb *= .84 + .32 * wNoise(vObj * 4.2 + vSeed * 17.);`;
 const COAT = {
   hair: { colour: FUR, roughness: 0.78 },
+  // a dromedary's short matted wool: clumps and whorls that catch the light, never a smooth hide
+  camel: {
+    colour: `
+      float clump = wNoise(vObj * vec3(26., 34., 22.) + vSeed * 23.);
+      float streak = wNoise(vObj * vec3(95., 40., 24.) + vSeed * 40.);
+      diffuseColor.rgb *= 1. + (clump - .5) * .42 * wFine(.06) + (streak - .5) * .28 * wFine(.028);
+      diffuseColor.rgb *= .82 + .36 * wNoise(vObj * 6.5 + vSeed * 17.);`,
+    bump: 'h = (wNoise(vObj * vec3(30., 38., 26.)) * .0075 + wNoise(vObj * 11.) * .008) * wFine(.08);', roughness: 0.93,
+  },
   fleece: {
     colour: 'diffuseColor.rgb *= .86 + .2 * wNoise(vObj * 36. + vSeed * 9.) * wFine(.05) + .1 * wNoise(vObj * 6.);',
     bump: 'h = wNoise(vObj * 38.) * .008 * wFine(.06);', roughness: 1,

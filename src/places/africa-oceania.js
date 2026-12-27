@@ -3,6 +3,7 @@
 // each set piece is recorded in that place's `authentic`.
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
+import { rockSkin, rockGrid, beds, joints, blockRandom } from '../rock.js';
 import { standIn } from '../vegetation.js';
 import { skin, solid, tube as loftTube, clock, mergeGeometries, particles } from '../wonders-core.js';
 import { figure, hug, cloth as drape, strap, prewarm, adopt, tinted as herdCoat } from '../animals.js';
@@ -1582,14 +1583,30 @@ function donkeyCart(b) {
   }
 }
 function camelRest(b) {
-  // a saddle camel couched on the sand, waiting for riders: bright saddle cloths
-  const look = { coat: ['#c29a66', '#7a5c3c', '#d8bc8c'], pose: 'lie', detail: 1 };
+  // a saddle camel couched on the sand, waiting for riders: a fleece, woven blankets and a wooden
+  // saddle frame, a tasselled headstall and its lead rope
+  const look = { coat: ['#b58a58', '#6a4c30', '#d6bb90'], pose: 'lie', detail: 0 };
   figure(b, 'camel', { ...look, still: true });
   const h = hug('camel', look);
-  // the saddle: a woven rug over the hump, red with yellow and blue bands, and two wooden pommels
-  drape(b, h, { z0: -0.64, z1: 0.36, a: 1.8, mat: 'fabric#a8201c', trim: 'fabric#e8b41c', stripe: 'fabric#1c4a9a', fringe: 0.13, rows: 9, cols: 16 });
+  drape(b, h, { z0: -0.66, z1: 0.38, a: 1.85, mat: 'fabric#7e241c', trim: 'fabric#c8922a', stripe: 'fabric#25406a', fringe: 0.14, rows: 9, cols: 16 });
+  drape(b, h, { z0: -0.5, z1: 0.22, a: 1.15, lift: 0.05, mat: 'fabric#cdbd98', trim: 'fabric#a98e66', rows: 6, cols: 12 }); // the sheepskin
   strap(b, h.ring(0.2, -2.6, 2.6, 18, 0.024), 0.06, 'fabric#3a2414');
-  for (const z of [-0.5, 0.24]) b.cyl(0, h.top(z) - 0.05, z, 0.045, 0.034, 0.28, 'wood#6a3c1c', { seg: 8 });
+  for (const z of [-0.48, 0.2]) {
+    const y = h.top(z);
+    for (const k of [-1, 1]) b.beam(V(k * 0.2, y - 0.08, z), V(0, y + 0.14, z), 0.045, 'wood#6a4426');
+    b.beam(V(0, y + 0.08, z), V(0, y + 0.3, z), 0.042, 'wood#7a5030');
+  }
+  for (let i = 0; i < 4; i++) for (const k of [-1, 1]) {
+    const z = -0.5 + i * 0.26, y = 0.74, x = h.flank(z, y, k) + k * 0.02;
+    b.beam(V(x, y + 0.04, z), V(x, y - 0.13, z), 0.01, 'fabric#c8922a');
+    b.lathe(x, y - 0.23, z, [[0.001, 0], [0.034, 0.028], [0.012, 0.11]], i % 2 ? 'fabric#7e241c' : 'fabric#25406a', { seg: 6 });
+  }
+  const nose = h.loop(V(0, 1.2, 1.86), V(0, -0.45, 0.89), 16, 0.008, 0.45);
+  strap(b, nose.slice(0, -1), 0.028, 'fabric#7e241c', { closed: true });
+  for (const k of [-1, 1]) b.beam(V(k * 0.082, 1.24, 1.84), V(k * 0.11, 1.42, 1.56), 0.016, 'fabric#7e241c');
+  // the lead rope lies slack on the sand before him
+  const rope = [[0.07, 1.17, 1.88], [0.16, 0.66, 2.0], [0.3, 0.2, 2.05], [0.5, 0.03, 1.9], [0.55, 0.02, 1.45], [0.4, 0.02, 1.2]];
+  for (let i = 1; i < rope.length; i++) b.beam(V(...rope[i - 1]), V(...rope[i]), 0.02, 'fabric#7a6440');
 }
 function hantour(b) {
   // the black horse carriage of Giza and the corniche, hood folded back (the horse is put beside it)
@@ -2930,35 +2947,59 @@ function jetty(b) {
 // ochre sandstone standing in ledges. `edge` gives the foot of the face, metres right of the road.
 const cutHeight = (s) => 13 + 9 * noise(s / 37, 4.2) + 3 * fbm(s / 11, 9);
 const cutFoot = (s) => 2.2 * noise(s / 23, 1.7) + 0.9 * fbm(s / 6, 2);
-// The Cape granite under the sandstone breaks into great blocks: leaning joints and flat sheet joints,
-// each block standing a little further out or in than its neighbour. joint() is 0 on a block, 1 in a crack.
+// The Cape granite under the sandstone breaks into great blocks with flat faces: leaning joints and flat
+// sheet joints, each block standing a little further out or in than its neighbour and tipped its own way.
+// joint() is 0 on a block, 1 in a crack.
+const ctJoints = joints(61, 3000, { min: 1.6, max: 5.5 }), ctBeds = beds(88, 30, { thin: 0.45, thick: 2.3 });
 function graniteBlocks(s, y) {
-  const a = s / 3.6 + y * 0.11 + 1.3 * fbm(s / 9, y / 6), b = y / 2.1 + 0.5 * fbm(s / 7, 3.1) + 0.5 * noise(Math.floor(a) * 3.7, 0.4);
-  const edge = (t) => Math.min(t - Math.floor(t), 1 - (t - Math.floor(t)));
-  return { joint: 1 - smooth(0.02, 0.13, Math.min(edge(a), edge(b))), stand: hash(Math.floor(a) * 17.3 + Math.floor(b) * 5.9) - 0.5 };
+  const lean = ((s + y * 0.42 + 1.3 * fbm(s / 9, y / 6, 2)) % 2900 + 2900) % 2900;
+  const j = ctJoints(lean), b = y / 2.2 + 0.5 * fbm(s / 7, 3.1, 2) + 0.7 * hash(j.i * 3.7);
+  const row = Math.floor(b), fb = b - row, q = blockRandom(j.i, row), tilt = blockRandom(j.i, row, 5) - 0.5;
+  const edge = Math.min(j.edge, Math.min(fb, 1 - fb) * 2.2);
+  return { joint: 1 - smooth(0.05, 0.32, edge + 0.14 * fbm(s * 1.2, y * 1.2, 2)), stand: q - 0.5 + tilt * (j.f - 0.5) * 0.9 + (blockRandom(j.i, row, 9) - 0.5) * (fb - 0.5) * 0.7, q };
 }
-function cutRock(f, s0, s1, half) {
-  const nu = Math.ceil((s1 - s0) / 0.7), x = (s) => f.roadX(s), y0 = (s) => f.roadY(s);
-  const face = (u, v) => {
-    const s = s0 + u * (s1 - s0), H = cutHeight(s), y = -0.6 + v * (H + 0.6);
-    const bed = y / 2.3 + 0.6 * fbm(s / 29, y / 9), step = Math.floor(bed) + smooth(0.6, 1, bed - Math.floor(bed));
-    const sandstone = smooth(4.2, 5.4, y + 1.5 * fbm(s / 13, 1)), g = graniteBlocks(s, y);
-    let d = half + 3.4 + cutFoot(s) + lerp(0.2 * y, 0.55 * step * 2.3 * 0.42 + 0.14 * y, sandstone)
-      + lerp(1.1 * fbm(s / 4, y / 4) + 0.35 * fbm(s / 1.2, y / 1.0) - 0.9 * g.stand + 0.45 * g.joint, 1.5 * fbm(s / 3.1, step * 1.7) + 0.7 * fbm(s / 1.3, y / 1.1), sandstone) - 1.4 * Math.max(0, noise(s / 8.3, y / 14) - 0.55);
-    if (v > 0.93) d += (v - 0.93) * 40; // the lip rolls back into the slope
-    return V(x(s) + d, y0(s) + y, -(s - f.zero));
-  };
-  const rock = surface(nu, 44, face, '#b4825a', { closed: false, tint: (c, p, u, v) => {
-    const s = s0 + u * (s1 - s0), y = p.y - y0(s), bed = y / 2.3 + 0.6 * fbm(s / 29, y / 9);
-    if (y + 1.5 * fbm(s / 13, 1) < 4.8) {
+// (rock.js throws the photograph from here: the same coordinates from one chunk to the next)
+function ctRockAt(g, f) {
+  const at = g.attributes.position.clone(), shift = f.zero % 1440;
+  for (let i = 0; i < at.count; i++) at.setZ(i, at.getZ(i) - shift);
+  g.setAttribute('rockAt', at);
+  return g;
+}
+function cutRock(f, s0, s1, half, ds = 0.65) {
+  const nu = Math.round((s1 - s0) / ds), nv = Math.round(30 / ds) + 6;
+  const granite = new THREE.Color('#86746a'), sand = ['#b0784e', '#a26a44', '#c08a5c', '#8e5c3e', '#b88660'].map((c) => new THREE.Color(c));
+  const rust = new THREE.Color('#8a5c34'), green = new THREE.Color('#47522c'), wet = new THREE.Color('#2f2a26'), pale = new THREE.Color('#a89c8c');
+  return ctRockAt(rockGrid(nu, nv, (u, v, o) => {
+    const s = s0 + u * (s1 - s0), H = cutHeight(s), foot = half + 3.4 + cutFoot(s);
+    // the last rows are the lip rolling back into the slope above
+    const lip = Math.max(0, v - 0.9) / 0.1, y = -0.7 + Math.min(1, v / 0.9) * (H + 0.7) + lip * 0.9;
+    const sandstone = smooth(4.3, 5.1, y + 1.5 * fbm(s / 13, 1, 2));
+    // granite: blocks
+    const g = graniteBlocks(s, y);
+    const low = 0.2 * y - 0.95 * g.stand + 0.5 * g.joint + 0.9 * fbm(s / 5, y / 4, 3) + 0.22 * fbm(s / 1.1, y / 0.9, 2);
+    // sandstone: level beds set back one above another, each split upright into its own blocks
+    const bed = ctBeds(y + 0.35 * fbm(s / 17, y / 9, 2)), j = ctJoints(((s + bed.i * 13.7) % 2900 + 2900) % 2900), q = blockRandom(j.i, bed.i, 3);
+    const crack = 1 - smooth(0.04, 0.3, j.edge + 0.12 * fbm(s * 1.6, y * 1.6, 2));
+    const round = smooth(0.8, 1, bed.f) * 0.28 + (1 - smooth(0, 0.15, bed.f)) * 0.3;
+    const high = 0.9 + 0.5 * Math.max(0, y - bed.f * bed.t - 4.4) - (q - 0.5) * 0.8 - (bed.hard - 0.5) * 1.1 + 0.5 * crack + round + 1.1 * fbm(s / 6.3, y / 8, 3) + 0.2 * fbm(s / 0.9, y / 0.8, 2);
+    let d = foot + lerp(low, Math.max(high, 0.6), sandstone) - 1.4 * Math.max(0, noise(s / 8.3, y / 14) - 0.55);
+    d += lip * lip * 4.5 + lip;
+    o.p.set(f.roadX(s) + d, f.roadY(s) + y, -(s - f.zero));
+    // colour
+    if (sandstone < 0.5) {
       // weathered grey-brown, never white: dark joints, black seepage from above, rusty and olive blooms
-      const g = graniteBlocks(s, y), run = smooth(0.55, 0.78, noise(s / 1.7, y / 9));
-      c.setStyle('#7c6c60').multiplyScalar(0.84 + 0.3 * noise(s * 0.9, y * 1.2) + 0.22 * g.stand - 0.42 * g.joint - 0.3 * run);
-      c.lerp(new THREE.Color('#8a6038'), 0.6 * smooth(0.6, 0.85, noise(s / 3.4 + 5, y / 2.2)));
-      c.lerp(new THREE.Color('#4c5434'), 0.55 * smooth(0.64, 0.86, noise(s / 2.6 + 11, y / 1.7)));
-    } else c.multiplyScalar(0.72 + 0.56 * noise(Math.floor(bed) * 7.3, s / 31) - 0.3 * smooth(0.8, 1, bed - Math.floor(bed)) - 0.22 * smooth(0.62, 0.82, noise(s / 2.2, y / 12)));
-  } });
-  return rock;
+      o.c.copy(granite).multiplyScalar(0.86 + 0.34 * g.q - 0.38 * g.joint);
+      o.c.lerp(pale, 0.4 * smooth(0.5, 0.8, noise(s / 4.2 + 2, y / 1.9)));
+      o.c.lerp(rust, 0.55 * smooth(0.6, 0.85, noise(s / 3.4 + 5, y / 2.2)));
+      o.c.lerp(green, 0.28 * smooth(0.68, 0.88, noise(s / 2.6 + 11, y / 1.7)));
+      o.c.lerp(wet, 0.55 * smooth(0.6, 0.8, noise(s / 1.9, y / 11)));
+    } else {
+      o.c.copy(sand[(bed.i * 7) % sand.length]).multiplyScalar(0.84 + 0.3 * q - 0.3 * crack);
+      o.c.lerp(wet, 0.4 * smooth(0.6, 0.82, noise(s / 2.2, y / 12)));
+      o.c.lerp(green, 0.35 * smooth(0.66, 0.86, noise(s / 3.1 + 7, y / 2.3)) * smooth(0.6, 1, bed.f));
+    }
+    if (lip > 0) o.c.lerp(green, 0.8 * Math.min(1, lip * 2));
+  }, { crease: 34 }), f);
 }
 // the half tunnel: a lip of bedded rock curving out over the inside lane, deepest in the middle
 function overhangRock(f, s0, s1, half) {
@@ -2973,6 +3014,7 @@ function overhangRock(f, s0, s1, half) {
     return V(f.roadX(s) + d, f.roadY(s) + y, -(s - f.zero));
   }, '#9a6c4a', { closed: false, tint: (c, p, u, v) => c.multiplyScalar(0.72 + 0.5 * noise(p.y * 1.7, u * 9) + 0.2 * noise(u * 70, v * 30) - 0.2) });
 }
+const ctOverhang = (f, s0, s1, half) => ctRockAt(overhangRock(f, s0, s1, half), f);
 function harbourShed(b, v) {
   const k = v % 4, w = [12, 9, 14, 7][k], d = [8, 7, 8, 6][k], h = [3.6, 3.2, 5.6, 2.9][k], z = d / 2;
   const wall = ['plaster#e8e4da', 'wood#3a6a82', 'metal#c8c8c0', 'plaster#d85a3a'][k];
@@ -3107,7 +3149,9 @@ async function capetownInit(assets, kit) {
   await kit.breathe();
 
   const sandstone = rockMat({ key: 'ctsand', bed: 0.55, bedScale: 0.55, grain: 0.65, streak: 0.3, streakScale: [0.7, 0.08, 0.7], scale: 2.4 });
-  const cutStone = kit.own(rockMat({ key: 'ctcut', bed: 0.2, bedScale: 1.6, grain: 0.75, streak: 0.22, streakScale: [0.9, 0.09, 0.9], lichen: 0.18, scale: 1.7 }));
+  // the face over the road: photographed rock (rock.js) over the colours of its granite and sandstone
+  const cutStone = kit.own(rockSkin(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, side: THREE.DoubleSide }),
+    { map: 'grey', tile: 6.5, fine: 1.5, relief: 1.35, hue: 0.45, strata: 0.12, bed: 0.5, streak: 0.2, cracks: 0.55, moss: 0.14, mossColor: '#5a5c36', at: true, photo: 1 }));
   const granite = rockMat({ key: 'ctgran', bed: 0.06, grain: 0.75, streak: 0.12, lichen: 0.45, scale: 2.2 });
   for (let i = 0; i < 3; i++) P.mesh(`crag${i}`, boulder(131 + i * 3, 1, 0.9, 1, { colour: ['#a8805c', '#b89068', '#98765a'][i], facets: 0.55, rough: 0.18 }), sandstone);
   for (let i = 0; i < 2; i++) P.mesh(`gran${i}`, boulder(141 + i, 1.2, 0.75, 1, { colour: ['#b0a498', '#a89488'][i], facets: 0.08, rough: 0.07 }), granite);
@@ -3151,10 +3195,19 @@ async function capetownInit(assets, kit) {
       for (let s = f.s0 + 2; s < f.s0 + 80; s += 4) f.put('ct_parapet', s, -(f.half + 1.3), { rot: Math.PI / 2 + f.heading(s), y: f.roadY(s) });
       // the cut face: ledges of sandstone above pale granite, fallen stones at its foot, scrub on its lip
       {
-        const g = cutRock(f, f.s0, f.s0 + 80, f.half), wall = new THREE.Mesh(g, cutStone);
+        const g = cutRock(f, f.s0, f.s0 + 80, f.half), far = cutRock(f, f.s0, f.s0 + 80, f.half, 1.7), wall = new THREE.Mesh(far, cutStone);
         wall.receiveShadow = wall.castShadow = true;
-        f.own(g);
+        Object.assign(wall.userData, { near: g, lod: far, reach: 3 });
+        f.own(g); f.own(far);
         f.group.add(wall);
+        f.detail.push(wall);
+        // what has come off it, heaped along the foot and caught in the grass (scans.js draws the stones)
+        const heap = (f.group.userData.scree ||= []);
+        for (let q = f.s0 + 0.4; q < f.s0 + 80; q += 0.8) {
+          const foot = f.half + 3.4 + cutFoot(q), grey = () => (f.rnd() < 0.7 ? [0.92, 0.95, 1] : [1.2, 1, 0.82]);
+          if (f.rnd() < 0.65) heap.push({ s: q, d: foot - 0.25 - f.rnd() * f.rnd() * 1.5, kind: 'stone', size: 0.8 + f.rnd() * f.rnd() * 2.6, tall: 0.85, sink: 0.3, tint: grey() });
+          if (f.rnd() < 0.14) heap.push({ s: q, d: foot - 0.1 - f.rnd() * 0.7, kind: 'dryrock', size: 0.14 + f.rnd() * f.rnd() * 0.55, tall: 0.8 + f.rnd() * 0.4, sink: 0.25, tint: grey() });
+        }
         for (let i = 0; i < 9; i++) { const q = f.s0 + f.rnd() * 80, d = f.half + 1.6 + cutFoot(q) + f.rnd() * 1.2; if (f.free(q, d, 0.5)) f.put(`ct_gran${i % 2}`, q, d, { y: f.roadY(q), scale: rr(f.rnd, 0.12, 0.55), rot: f.rnd() * 6 }); }
         for (let i = 0; i < 16; i++) { const q = f.s0 + f.rnd() * 80, d = f.half + 3.4 + cutFoot(q) + cutHeight(q) * 0.33 + rr(f.rnd, 0, 5); f.put(`ct_protea${i % 2}`, q, d, { y: f.roadY(q) + cutHeight(q) - rr(f.rnd, 0.4, 1.4), rot: f.rnd() * 6, scale: rr(f.rnd, 0.9, 2) }); }
         // scrub rooted in the cracks of the granite, and dry grass along its foot
@@ -3201,7 +3254,7 @@ async function capetownInit(assets, kit) {
       for (let i = 0; i < 5; i++) f.put('ct_babsit', f.at + i * 5.3, -(f.half + 1.3), { y: f.roadY(f.at + i * 5.3) + 0.43, rot: Math.PI / 2 + rr(f.rnd, -1, 1) });
     },
     overhang: (f) => {
-      const g = overhangRock(f, f.at - 6, f.at + 48, f.half), lip = new THREE.Mesh(g, cutStone);
+      const g = ctOverhang(f, f.at - 6, f.at + 48, f.half), lip = new THREE.Mesh(g, cutStone);
       lip.receiveShadow = lip.castShadow = true;
       f.own(g);
       f.group.add(lip);
@@ -3707,24 +3760,56 @@ function cbdTower(b, v, rnd) {
     roofPlant(8, 146);
   }
 }
-// the far side of the harbour: red tiled roofs, a few pale apartment blocks, figs and gums between
-function farShore(b, rnd, low) {
+// the far side of the harbour: terraces and villas under tiled roofs, apartment blocks banded with
+// windows and balconies, figs and gums between. No two clusters lie the same way, and nothing is a bare box
+function farShore(b, rnd) {
   const leaf = () => pick(rnd, ['leaf#3e5c34', 'leaf#4a6a38', 'leaf#35502c', 'leaf#56743c']);
-  for (let i = 0; i < (low ? 6 : 13); i++) {
-    const x = -38 + (i % 7) * 12 + rr(rnd, -3, 3), z = -22 + ((i * 5) % 4) * 13 + rr(rnd, -3, 3);
-    const w = rr(rnd, 7, 11), d = rr(rnd, 6, 9), h = rr(rnd, 3.4, 6.4), wall = pick(rnd, ['plaster#e8ddc4', 'plaster#f2ece0', 'brick#b87858', 'plaster#c8d0d0']);
-    b.box(x - w / 2, -3, z - d / 2, x + w / 2, h, z + d / 2, wall);
-    for (let k = -1; k <= 1; k += 1) for (const y of h > 5 ? [1.2, 4] : [1.2]) b.quad(V(x + k * w * 0.28 - 0.7, y, z + d / 2 + 0.05), V(x + k * w * 0.28 + 0.7, y, z + d / 2 + 0.05), V(x + k * w * 0.28 + 0.7, y + 1.3, z + d / 2 + 0.05), V(x + k * w * 0.28 - 0.7, y + 1.3, z + d / 2 + 0.05), 'window');
-    b.hip(x, h, z, w, d, rr(rnd, 2, 3), pick(rnd, ['tile#b85a38', 'tile#a84c30', 'tile#c06a44', 'metal#8a9298']), { over: 0.5, ridge: false });
+  // rows of panes on the four faces of a block whose foot is at the origin
+  const panes = (w, d, y0, floors, fh, ww, wh, faces = 4) => {
+    for (const [turn, px, pz, len] of [[0, 0, d / 2, w], [Math.PI / 2, w / 2, 0, d], [-Math.PI / 2, -w / 2, 0, d], [Math.PI, 0, -d / 2, w]].slice(0, faces)) {
+      b.at(px, 0, pz, turn, () => {
+        const n = Math.max(1, Math.round(len / 2.6)), bay = len / n;
+        for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) {
+          const x = -len / 2 + (i + 0.5) * bay, y = y0 + f * fh;
+          b.quad(V(x - ww / 2, y, 0.06), V(x + ww / 2, y, 0.06), V(x + ww / 2, y + wh, 0.06), V(x - ww / 2, y + wh, 0.06), 'window');
+        }
+      });
+    }
+  };
+  for (let i = 0; i < 11; i++) {
+    const x = -40 + (i % 6) * 15 + rr(rnd, -4, 4), z = -24 + ((i * 5) % 7) * 8 + rr(rnd, -3, 3);
+    const w = rr(rnd, 6.5, 12.5), d = rr(rnd, 6, 9), floors = 1 + ((rnd() * 2.4) | 0), h = 0.6 + floors * 3.1;
+    const wall = pick(rnd, ['plaster#e8ddc4', 'plaster#f4efe4', 'brick#b06e50', 'brick#8e5440', 'plaster#bccbd2', 'plaster#d9b48c', 'plaster#e9e4da']);
+    const roof = pick(rnd, ['tile#b05236', 'tile#94442e', 'tile#c0704a', 'metal#8a9298', 'darktile#565c66', 'metal#d8d6ce']);
+    b.at(x, 0, z, rr(rnd, -0.5, 0.5), () => {
+      b.box(-w / 2, -3, -d / 2, w / 2, h, d / 2, wall);
+      panes(w, d, 1.3, floors, 3.1, 1.15, 1.45, 3);
+      // a verandah or a balcony shades the front
+      b.quad(V(-w / 2, 3.2, d / 2 + 1.6), V(w / 2, 3.2, d / 2 + 1.6), V(w / 2, 3.7, d / 2), V(-w / 2, 3.7, d / 2), 'metal#9aa0a2', { double: true });
+      if (rnd() < 0.7) b.hip(0, h, 0, w, d, rr(rnd, 1.6, 3.2), roof, { over: 0.45, ridge: false });
+      else b.gable(0, h, 0, w, d, rr(rnd, 1.8, 2.8), roof, { over: 0.35, wall });
+      b.box(-w * 0.32, h, -0.9, -w * 0.32 + 0.7, h + 2.6, -0.2, 'brick#8a5040');
+    });
   }
-  for (let i = 0; i < (low ? 1 : 2); i++) {
-    const x = -24 + i * 46 + rr(rnd, -6, 6), z = rr(rnd, -26, -16), h = rr(rnd, 16, 30);
-    b.box(x - 6, -3, z - 5, x + 6, h, z + 5, pick(rnd, ['plaster#eee6d4', 'concrete#d8cfc0', 'brick#c89878']));
-    if (!low) for (let y = 3; y < h - 2; y += 3.2) b.box(x - 5.4, y, z - 5.06, x + 5.4, y + 1.5, z + 5.06, { l: 'glass', c: '#5a6c7c' });
+  // the apartment blocks: set back floors, white slab edges, glass between
+  for (let i = 0; i < 2; i++) {
+    const x = -26 + i * 46 + rr(rnd, -8, 8), z = rr(rnd, -30, -14);
+    const w = rr(rnd, 11, 17), d = rr(rnd, 8, 11), floors = 4 + ((rnd() * 5) | 0), h = floors * 3.1;
+    const wall = pick(rnd, ['plaster#eee6d4', 'concrete#d8cfc0', 'brick#b88468', 'plaster#f4f2ec']);
+    b.at(x, 0, z, rr(rnd, -0.6, 0.6), () => {
+      b.box(-w / 2, -3, -d / 2, w / 2, h, d / 2, wall);
+      for (let k = 0; k < floors; k++) {
+        const y = 0.9 + k * 3.1;
+        b.box(-w / 2 + 0.5, y, -d / 2 - 0.08, w / 2 - 0.5, y + 1.7, d / 2 + 0.08, { l: 'glass', c: k % 2 ? '#56697a' : '#647888' });
+        b.box(-w / 2 - 0.35, y + 2.05, -d / 2 - 0.35, w / 2 + 0.35, y + 2.3, d / 2 + 0.35, 'plaster#f0ece2');
+      }
+      for (let px = -w / 2 + 3; px < w / 2 - 1; px += 3.4) b.box(px - 0.18, -0.5, -d / 2 - 0.16, px + 0.18, h, d / 2 + 0.16, wall);
+      b.box(-w / 4, h, -d / 4, w / 4, h + 1.8, d / 4, 'concrete#b8b2a6');
+    });
   }
-  for (let i = 0; i < (low ? 14 : 34); i++) {
-    const x = rr(rnd, -42, 42), z = rr(rnd, -30, 30), r = rr(rnd, 1.8, 4.2), y = rr(rnd, 0.6, 2.6);
-    b.lathe(x, y - r * 0.8, z, [[0.2, 0], [r * 0.85, r * 0.35], [r, r * 0.85], [r * 0.72, r * 1.35], [0.05, r * 1.6]], leaf(), { seg: low ? 5 : 7, flat: true });
+  for (let i = 0; i < 24; i++) {
+    const x = rr(rnd, -44, 44), z = rr(rnd, -32, 30), r = rr(rnd, 1.8, 4.4), y = rr(rnd, 0.6, 2.6);
+    b.lathe(x, y - r * 0.8, z, [[0.2, 0], [r * 0.85, r * 0.35], [r, r * 0.85], [r * 0.72, r * 1.35], [0.05, r * 1.6]], leaf(), { seg: 6, flat: true });
   }
 }
 // a Norfolk Island pine: a straight mast of a trunk with level tiers of upturned boughs
@@ -3838,7 +3923,7 @@ async function sydneyInit(assets, kit) {
   await kit.breathe();
   P.add('sytower', (b) => sydneyTower(b));
   for (let v = 0; v < 5; v++) { P.add(`cbd${v}`, (b) => cbdTower(b, v, kit.rng(321 + v))); await kit.breathe(); }
-  for (let v = 0; v < 2; v++) P.add(`shore${v}`, (b) => farShore(b, kit.rng(331 + v), true), { castShadow: false });
+  for (let v = 0; v < 3; v++) { P.add(`shore${v}`, (b) => farShore(b, kit.rng(331 + v)), { castShadow: false }); await kit.breathe(); }
   await kit.breathe();
   P.lod('norfolk', (b) => norfolkPine(b, kit.rng(341), false), (b) => norfolkPine(b, kit.rng(341), true));
   P.add('yacht', (b) => yacht(b, kit.rng(342)));
@@ -3883,7 +3968,7 @@ async function sydneyInit(assets, kit) {
   const farSide = (f, side, edge) => {
     for (let s = f.s0 + 20; s < f.s0 + 80; s += 62) for (let row = 0; row < 3; row++) {
       const d = side * (edge(s, side) + 52 + row * 62 + f.rnd() * 14);
-      f.put(`sy_shore${(row + f.k) & 1}`, s + row * 23, d, { y: f.groundY(s + row * 23, d) - 0.3, rot: side * Math.PI / 2 + rr(f.rnd, -0.25, 0.25) });
+      f.put(`sy_shore${(row * 2 + f.k) % 3}`, s + row * 23, d, { y: f.groundY(s + row * 23, d) - 0.3, rot: side * Math.PI / 2 + rr(f.rnd, -0.25, 0.25), scale: [rr(f.rnd, 0.9, 1.1), rr(f.rnd, 0.8, 1.3), 1] });
     }
   };
   const moorings = (f, near, far) => {
@@ -4004,10 +4089,11 @@ const syRocks = sides(flat({ drop: 0.2, rough: 0.2 }), hills({ amp: 4, from: 12,
 const syHarbour = (s, a, ry, level, side) => {
   // the deck stands high over the water; far shores rise again
   const shore = 290 + 90 * fbm(s / 260, side * 2);
-  return a < shore ? level - 7 : lerp(level - 7, level + 8 + 14 * fbm(s / 120, a / 100), smooth(shore, shore + 40, a));
+  return a < shore ? level - 7 : lerp(level - 7, level + 8 + 14 * fbm(s / 120, a / 100), smooth(shore, shore + 40, a)) + 20 * smooth(shore + 50, shore + 230, a);
 };
 const syBridge = sides(syHarbour);
-const syQuayWater = (s, a, ry, level) => (a < 8.8 ? ry - 0.2 : a < 9.6 ? level - 2 : a < 330 ? level - 6 : lerp(level - 6, level + 10 + 10 * fbm(s / 130, a / 90), smooth(330, 380, a)));
+// (the North Shore climbs away from its water, roof above roof)
+const syQuayWater = (s, a, ry, level) => (a < 8.8 ? ry - 0.2 : a < 9.6 ? level - 2 : a < 330 ? level - 6 : lerp(level - 6, level + 10 + 10 * fbm(s / 130, a / 90), smooth(330, 380, a)) + 24 * smooth(385, 560, a));
 const syQuay = sides(syQuayWater, flat({ drop: 0.15, rough: 0.2 }));
 const syGarden = sides((s, a, ry, level) => (a < 11 ? ry - 0.2 : a < 12 ? level - 2 : a < 330 ? level - 6 : lerp(level - 6, level + 12, smooth(330, 390, a))), hills({ amp: 4, from: 14, reach: 70, scale: 70, rise: 5 }));
 const syBondi = sides(openBeach(9, 36), hills({ amp: 6, from: 12, reach: 80, scale: 80, rise: 14 }));
@@ -4050,8 +4136,8 @@ const SYDNEY = {
     segments: [
       { at: 0, id: 'paddington', name: 'Phố Paddington mùa phượng tím', people: { density: 0.5 }, terrain: sySuburb, pavement: 2.8, kerb: '#c8c0b0', ground: { land: ['paving', [0.96, 0.92, 0.88]], pave: ['paving', [1.02, 0.96, 0.9]] }, plants: [{ kind: 'sy_jacaranda', every: 34, d: [5.2, 5.5], scale: [0.64, 0.8] }, { kind: 'sy_petals', per100: 50, d: [3.6, 6] }] },
       { at: 1100, id: 'rocks', name: 'Khu cổ The Rocks', people: { density: 0.6 }, terrain: syRocks, pavement: 2.8, kerb: '#c8c0b0', ground: { land: ['paving', [0.8, 0.76, 0.72]], pave: ['paving', [1.04, 0.94, 0.8]] }, plants: [{ kind: 'sy_plane', every: 26, d: [5.2, 5.6], side: 'left' }] },
-      { at: 2050, id: 'bridge', name: 'Qua cầu Cảng Sydney', terrain: syBridge, pavement: 1.6, kerb: '#c8c0b0', bridge: { rail: 'iron', color: '#8a9298', pier: 420 }, ground: { land: ['meadow', [0.62, 0.92, 0.5]], shore: ['meadow', [0.58, 0.82, 0.48]] }, plants: [] },
-      { at: 3000, id: 'quay', name: 'Bến Circular Quay', people: { density: 0.75 }, terrain: syQuay, pavement: 3.4, kerb: '#c8c0b0', ground: { land: ['paving', [1.02, 0.94, 0.84]], pave: ['paving', [1.08, 0.98, 0.86]], shore: ['soil', [0.8, 0.74, 0.62]] }, plants: [{ kind: 'sy_palm', every: 21, d: [7.6, 8], side: 'right' }] },
+      { at: 2050, id: 'bridge', name: 'Qua cầu Cảng Sydney', terrain: syBridge, pavement: 1.6, kerb: '#c8c0b0', bridge: { rail: 'iron', color: '#8a9298', pier: 420 }, ground: { land: ['meadow', [0.52, 0.86, 0.42]], shore: ['rock', [1.25, 1.02, 0.74]] }, plants: [] },
+      { at: 3000, id: 'quay', name: 'Bến Circular Quay', people: { density: 0.75 }, terrain: syQuay, pavement: 3.4, kerb: '#c8c0b0', ground: { land: ['paving', [1.02, 0.94, 0.84]], pave: ['paving', [1.08, 0.98, 0.86]], shore: ['rock', [1.25, 1.02, 0.74]], at: (s, d) => (d < -326 ? (d < -350 ? ['meadow', [0.5, 0.84, 0.4]] : ['rock', [1.3, 1.05, 0.76]]) : null) }, plants: [{ kind: 'sy_palm', every: 21, d: [7.6, 8], side: 'right' }] },
       { at: 4150, id: 'gardens', name: 'Vườn Bách Thảo Hoàng Gia', terrain: syGarden, pavement: 2.4, kerb: '#c8c0b0', ground: SY_GREEN, plants: [
         { kind: 'sy_fig', per100: 7, d: [14, 100], side: 'right' }, { kind: 'sy_gum', per100: 6, d: [12, 160], side: 'right' }, { kind: 'sy_palm', per100: 3.5, d: [9, 30], side: 'right' }, { kind: 'sy_frangi', per100: 4, d: [8, 24], side: 'right' }, { kind: 'sy_lawn', per100: 300, d: [8, 30], side: 'right' }, { kind: 'sy_shrub', per100: 16, d: [10, 60], side: 'right' }, { kind: 'sy_flowers', per100: 70, d: [7.4, 9.5], side: 'right' }, { kind: 'sy_plane', per100: 1.6, d: [30, 90], side: 'right' },
       ] },
@@ -4633,7 +4719,19 @@ const crease = (x, y, sharp = 0.42) => 1 - Math.abs(noise(x, y) * 2 - 1) ** shar
 // the walls and on over the top, with a few deep chutes, hollows along the foot and dark water streaks.
 function monolith(L, H, D, seed) {
   const bed = (x, z, y) => x * 0.93 + z * 0.37 + 16 * noise(y / 34, seed) + 9 * noise(z / 90, seed + 4);
-  const g = surface(300, 50, (u, v) => {
+  // the great gullies: narrow, deep cuts running from the top to the plain, unevenly spaced, whose shade
+  // is what draws the rock from kilometres away
+  const cuts = [];
+  for (let x = -L * 0.62; x < L * 0.62;) { cuts.push([x, 5 + 8 * hash(x * 0.37 + seed), 0.55 + 0.45 * hash(x * 0.91 + seed)]); x += 26 + 58 * hash(x * 0.13 + seed * 3); }
+  const gully = (w, y) => {
+    let g = 0;
+    for (const [at, wide, deep] of cuts) {
+      const t = Math.abs(w - at - 9 * (noise(y / 41, at * 0.07) - 0.5)) / wide;
+      if (t < 2.2) g = Math.max(g, deep * Math.exp(-t * t * 1.3));
+    }
+    return g;
+  };
+  const g = surface(420, 54, (u, v) => {
     const a = u * TAU, c = Math.cos(a), s = Math.sin(a), k = 2 / 2.7;
     const plan = 1 + 0.11 * fbm(c * 1.7 + seed, s * 1.7) + 0.05 * noise(c * 7 + seed, s * 7) + 0.04 * Math.cos(3 * a + 0.7);
     const t = v < 0.6 ? v / 0.6 : (v - 0.6) / 0.4;
@@ -4644,7 +4742,7 @@ function monolith(L, H, D, seed) {
     const w = bed(x, z, y);
     const rib = crease(w / 15, seed * 3.1), chute = crease(w / 52, seed * 5.7, 0.3);
     const hollow = Math.max(0, noise(w / 11, y / 7 + seed) - 0.68) * (1 - smooth(0.06, 0.18, v));
-    const depth = 19 * rib * rib + 44 * chute ** 3 + 34 * hollow + 3 * Math.max(0, fbm(w / 6, y / 13)) - 2 * Math.exp(-(((v - 0.2 - 0.03 * fbm(w / 40)) / 0.025) ** 2));
+    const depth = 19 * rib * rib + 30 * chute ** 3 + 38 * gully(x + 0.14 * z, y) * (1 - 0.8 * smooth(0.56, 0.74, v)) + 34 * hollow + 3 * Math.max(0, fbm(w / 6, y / 13)) - 2 * Math.exp(-(((v - 0.2 - 0.03 * fbm(w / 40)) / 0.025) ** 2));
     const len = Math.hypot(x / (L * L), z / (D * D)) || 1, side = smooth(0.015, 0.09, v) * (1 - smooth(0.72, 0.9, v));
     x -= (x / (L * L) / len) * depth * side;
     z -= (z / (D * D) / len) * depth * side;
@@ -4656,7 +4754,10 @@ function monolith(L, H, D, seed) {
     // black streaks where water runs off the top, rust and paler flakes between
     const streak = smooth(0.56, 0.78, noise(w / 8, seed + 11)) * smooth(0.12, 0.45, v) * (1 - smooth(0.66, 0.8, v));
     const hollow = smooth(0.62, 0.74, noise(w / 11, p.y / 7 + seed)) * (1 - smooth(0.06, 0.18, v));
-    col.multiplyScalar((1.1 - 0.62 * rib * rib - 0.5 * chute ** 3 - 0.4 * streak - 0.45 * hollow) * (0.9 + 0.24 * noise(p.x * 0.031, p.y * 0.07 + p.z * 0.02)));
+    const q = p.x + 0.14 * p.z, cut = gully(q, p.y) * (1 - 0.75 * smooth(0.6, 0.8, v));
+    // (one flank of each gully lies in shade and the other catches the low sun)
+    const side = (gully(q + 6, p.y) - gully(q - 6, p.y)) * (1 - 0.75 * smooth(0.6, 0.8, v));
+    col.multiplyScalar(Math.max(0.16, 1.14 - 0.55 * rib * rib - 0.4 * chute ** 3 - 0.72 * cut + 0.3 * side - 0.4 * streak - 0.45 * hollow) * (0.9 + 0.24 * noise(p.x * 0.031, p.y * 0.07 + p.z * 0.02)));
   } });
   return g;
 }

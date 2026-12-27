@@ -4,6 +4,7 @@
 // baked ambient occlusion, weathering and rooms behind the glass done in that one material.
 import * as THREE from 'three';
 import { initSigns } from './signs.js';
+import { rockSkin } from './rock.js';
 import { surfaceImages } from './props-assets.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -2888,58 +2889,11 @@ function ledgeBox(T, w, h, d) {
 }
 
 /* ================================== rocks ================================== */
-function rockMaterial() {
-  // cracked grain: several octaves of value noise plus dark fissures
-  const size = 256, [c, g] = canvas(size), img = g.createImageData(size, size);
-  const lattice = (x, y, n, seed) => {
-    const fx = (x / size) * n, fy = (y / size) * n, x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0;
-    const at = (i, j) => noise1(((i % n) * 57 + (j % n)) * 0.791 + seed);
-    return lerp(lerp(at(x0, y0), at(x0 + 1, y0), tx), lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), tx), ty);
-  };
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let h = 0.4 * lattice(x, y, 6, 1) + 0.3 * lattice(x, y, 17, 2) + 0.18 * lattice(x, y, 47, 3) + 0.12 * lattice(x, y, 101, 4);
-      const crack = Math.abs(lattice(x, y, 9, 5) - 0.5);
-      if (crack < 0.035) h -= (0.035 - crack) * 7;
-      const v = Math.max(0, Math.min(255, (h - 0.5) * 330 + 128));
-      img.data.set([v, v, v, 255], (y * size + x) * 4);
-    }
-  }
-  g.putImageData(img, 0, 0);
-  const detail = new THREE.CanvasTexture(c);
-  detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
-  detail.anisotropy = 4;
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uDetail = { value: detail };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRockP, vRockN;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec3 rs = vec3(1.0);
-        #ifdef USE_INSTANCING
-          rs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-        #endif
-        vRockP = position * rs; vRockN = normalize(normal / rs);`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        uniform sampler2D uDetail; varying vec3 vRockP, vRockN;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 tw = pow(abs(vRockN), vec3(4.)); tw /= tw.x + tw.y + tw.z;
-        #define ROCK(f) (texture2D(uDetail, vRockP.zy * f).r * tw.x + texture2D(uDetail, vRockP.xz * f).r * tw.y + texture2D(uDetail, vRockP.xy * f).r * tw.z)
-        float grain = ROCK(.19), macro = ROCK(.047);
-        diffuseColor.rgb *= (.62 + .76 * grain) * (.72 + .56 * macro);`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {
-          float bump = grain * .12 + macro * .55;
-          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
-          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
-          float det = dot(sx, r1);
-          normal = normalize(abs(det) * normal - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2));
-        }`);
-  };
-  m.customProgramCacheKey = () => 'structure-rock';
-  return m;
-}
+// photographed rock (rock.js) thrown over the colours painted on the vertices: red sandstone with its beds
+// for the canyon, dark basalt for Iceland
+const stoneSkin = (options) => rockSkin(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }), options);
+const redStone = () => stoneSkin({ map: 'grey', tile: 8, fine: 2, relief: 1.35, hue: 0.2, strata: 0.5, bed: 0.85, streak: 0.34, cracks: 0.9, moss: 0.25, mossColor: '#a86e48', photo: 1 });
+const darkStone = () => stoneSkin({ map: 'grey', tile: 5.5, fine: 1.3, relief: 1.3, hue: 0.35, streak: 0.25, cracks: 0.55, moss: 0, photo: 1 });
 
 function noise3(x, y, z) {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
@@ -3079,42 +3033,6 @@ function butte(v) {
   return g;
 }
 
-// tall dark rock standing in the sea
-function seaStack(v) {
-  const h = [19, 12, 25][v], R = [3.6, 4.4, 4][v];
-  const colour = (c, y, ny, x) => {
-    c.set(y < 1.8 ? '#45464a' : '#7d7d7f').multiplyScalar(0.86 + 0.28 * noise1(Math.floor(y * 0.7) + v));
-    // turf clings to the higher ledges in patches
-    if (ny > 0.55 && y > h * 0.55 && noise1(Math.floor(x * 1.1) * 3.1 + Math.floor(y * 0.5)) > 0.45) c.set('#66743a');
-  };
-  const column2 = (height, radius, seed) => {
-    const n = wobble(seed, [[2, 0.2], [3, 0.15], [5, 0.11], [9, 0.08], [17, 0.045]]);
-    return lathe(height, 30, 34, (t, a) => {
-      const top = t > 0.72 ? 1 - ((t - 0.72) / 0.28) ** 2 * (0.5 + 0.35 * Math.sin(a * 2 + seed)) : 1;
-      const beds = 0.09 * Math.sin(t * height * 1.15 + Math.sin(a * 2 + seed) * 1.8) + 0.05 * Math.sin(t * height * 2.9);
-      const flute = 0.13 * (Math.abs(Math.sin(a * 5 + Math.sin(a * 2) * 2 + seed)) - 0.6);
-      return radius * (1.3 - 0.6 * t) * (top + n(t * 0.8, a) + beds + flute);
-    }, colour, (pos) => {
-      for (let i = 0; i < pos.length; i += 3) {
-        const x = pos[i], y = pos[i + 1], z = pos[i + 2], rr = Math.hypot(x, z) || 1;
-        const k = Math.max(0.5, 1 + fbm3(x * 0.7 + seed, y * 0.45, z * 0.7) * 2.1 / rr);
-        pos[i] = x * k; pos[i + 2] = z * k;
-      }
-    });
-  };
-  const main = column2(h, R, v + 61);
-  const lean = main.attributes.position;
-  for (let i = 0; i < lean.count; i++) {
-    const t = lean.getY(i) / h;
-    lean.setX(i, lean.getX(i) + Math.sin(t * 3 + v) * 0.9 * t);
-  }
-  main.computeVertexNormals();
-  const shoulder = column2(h * 0.36, R * 0.7, v + 171);
-  shoulder.translate(R * (v % 2 ? -1.15 : 1.15), 0, R * 0.25);
-  const g = mergeFlat([main, shoulder]);
-  return g;
-}
-
 // joins non-indexed position/normal/colour geometries
 function mergeFlat(list) {
   const g = new THREE.BufferGeometry();
@@ -3128,31 +3046,98 @@ function mergeFlat(list) {
   return g;
 }
 
+// Columnar basalt is a bundle of crooked polygonal posts, broken across into drums that sit a little off
+// one another; this adds one post. radius(t) and the drum offsets shape it; top is lopsided.
+function column6(out, r, { x, z, y0, y1, radius, sides = 6, lean = [0, 0], drum = 2.2, taper = 0.08 }) {
+  const corners = Array.from({ length: sides }, (_, k) => ({ a: ((k + (r() - 0.5) * 0.45) / sides) * Math.PI * 2 + 0.3, q: 0.85 + r() * 0.3 }));
+  const ring = (y, ox, oz, shrink, slope) => corners.map((c) => [
+    x + ox + Math.cos(c.a) * radius * c.q * shrink, y + Math.cos(c.a) * slope[0] + Math.sin(c.a) * slope[1], z + oz - Math.sin(c.a) * radius * c.q * shrink,
+  ]);
+  const wall = (lo, hi) => {
+    for (let k = 0; k < sides; k++) {
+      const n = (k + 1) % sides, base = out.pos.length / 3;
+      for (const p of [lo[k], lo[n], hi[n], hi[k]]) out.pos.push(...p);
+      out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  };
+  const cap = (at, rise) => {
+    const base = out.pos.length / 3, mid = at.reduce((m, p) => [m[0] + p[0] / sides, m[1] + p[1] / sides, m[2] + p[2] / sides], [0, 0, 0]);
+    out.pos.push(mid[0], mid[1] + rise, mid[2]);
+    for (const p of at) out.pos.push(...p);
+    for (let k = 0; k < sides; k++) out.idx.push(base, base + 1 + k, base + 1 + ((k + 1) % sides));
+  };
+  let y = y0, ox = 0, oz = 0, below = null;
+  while (y < y1 - 0.05) {
+    const h = Math.min(y1 - y, drum * (0.55 + r() * 0.9)), t0 = (y - y0) / (y1 - y0), t1 = (y + h - y0) / (y1 - y0), last = y + h >= y1 - 0.05;
+    const slope = last ? [(r() - 0.5) * radius * 1.3, (r() - 0.5) * radius * 1.3] : [(r() - 0.5) * 0.16, (r() - 0.5) * 0.16];
+    const lo = ring(y, ox + lean[0] * t0, oz + lean[1] * t0, (1 - taper * t0) * 0.99, below || [0, 0]);
+    const hi = ring(y + h, ox + lean[0] * t1, oz + lean[1] * t1, 1 - taper * t1, slope);
+    wall(lo, hi);
+    // (the top of each drum also shows as a ledge where the one above does not sit square)
+    cap(hi, last ? (r() - 0.3) * radius * 0.5 : 0);
+    y += h;
+    below = slope;
+    ox += (r() - 0.5) * radius * 0.3; oz += (r() - 0.5) * radius * 0.3;
+  }
+}
+const BASALT = ['#4a4c50', '#56575a', '#404348', '#5e5c58', '#46484c'].map(C);
+const basaltColour = (v, { guano = 0, sea = false } = {}) => (c, y, ny, x) => {
+  const col = Math.floor(x * 1.15 + v * 3);
+  c.copy(BASALT[((col % BASALT.length) + BASALT.length) % BASALT.length]).multiplyScalar(0.82 + 0.34 * noise3(x * 0.8, y * 0.35, v));
+  // rust where water seeps from the joints, ochre lichen, black wrack at the tide line
+  if (noise3(x * 0.33 + 9, y * 0.5, v) > 0.66) c.lerp(C('#6e543c'), 0.55);
+  if (sea && y < 3.2) c.lerp(C('#1f2420'), Math.min(0.75, (3.2 - y) / 1.6));
+  if (guano && y > guano * 0.45 && noise3(x * 1.3, y * 0.09 + v, 4) > 0.6) c.lerp(C('#b9b6aa'), 0.5 * Math.min(1, (y - guano * 0.45) / 4));
+  if (ny > 0.55 && y > 2.6 && noise3(x * 0.9, y * 0.9, v + 2) > 0.6) c.set('#4c5a2a').multiplyScalar(0.8 + 0.4 * noise3(x * 3, y * 3, 1));
+};
+
+// tall dark rock standing in the sea: a jagged spire of broken columns leaning on one another, a lower
+// shoulder beside it and fallen blocks in the surf
+function seaStack(v) {
+  const h = [20, 13, 26][v], R = [3.8, 4.6, 4.2][v], r = rng(v + 61), out = { pos: [], idx: [] };
+  const spire = (cx, cz, height, radius, count) => {
+    const apex = [cx + (r() - 0.5) * radius * 0.7, cz + (r() - 0.5) * radius * 0.5];
+    for (let i = 0; i < count; i++) {
+      // a sunflower spread, so that the posts fill the footing without lining up
+      const a = i * 2.39996, q = Math.sqrt((i + 0.4) / count) * radius * (0.85 + r() * 0.35);
+      const x = cx + Math.cos(a) * q * 1.12, z = cz + Math.sin(a) * q * 0.85;
+      const near = 1 - Math.min(1, Math.hypot(x - apex[0], z - apex[1]) / (radius * 1.25));
+      const top = height * (0.16 + 0.84 * near ** 1.25) * (0.78 + r() * 0.34);
+      column6(out, r, {
+        x, z, y0: -3, y1: top, radius: radius * (0.2 + r() * 0.14) * (1 + 0.7 * (1 - near)), sides: 5 + Math.floor(r() * 3),
+        lean: [(apex[0] - x) * 0.42 * near, (apex[1] - z) * 0.42 * near], drum: 2.8 + r() * 3.2, taper: 0.25 + near * 0.3,
+      });
+    }
+  };
+  spire(0, 0, h, R, 34);
+  spire(R * (v % 2 ? -1.3 : 1.3), R * 0.25, h * 0.42, R * 0.66, 15);
+  for (let i = 0; i < 12; i++) {
+    const a = r() * 6.3, q = R * (1.25 + r() * 0.8), size = 0.5 + r() * r() * 1.6;
+    boulder(out.pos, out.idx, Math.cos(a) * q * 1.15, 0.9 + size * 0.3, Math.sin(a) * q * 0.8, size, i + v * 17);
+  }
+  return meshGeo(out.pos, out.idx, basaltColour(v, { guano: h, sea: true }));
+}
+
 // organ-pipe basalt
 function basalt(v) {
-  const pos = [], idx = [], r = rng(v + 77), R = 0.62;
+  const out = { pos: [], idx: [] }, r = rng(v + 77), R = 0.6;
   for (let iz = -4; iz <= 4; iz++) {
     for (let ix = -8; ix <= 8; ix++) {
-      const x = ix * R * 1.74 + (iz & 1) * R * 0.87, z = iz * R * 1.5, q = (x / 8.5) ** 2 + (z / 4.5) ** 2;
+      const x = ix * R * 1.74 + (iz & 1) * R * 0.87 + (r() - 0.5) * 0.14, z = iz * R * 1.5 + (r() - 0.5) * 0.14, q = (x / 8.5) ** 2 + (z / 4.5) ** 2;
       if (q > 1) continue;
-      const h = 0.6 + (1 - q) * (5 + v * 1.6) * Math.max(0.15, 0.55 - z * 0.13) * (0.8 + 0.4 * r()) + Math.floor(r() * 4) * 0.35;
-      const base = pos.length / 3;
-      for (const y of [-3, h]) {
-        for (let k = 0; k < 6; k++) {
-          const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
-          pos.push(x + Math.cos(a) * R * 0.97, y, z - Math.sin(a) * R * 0.97);
-        }
-      }
-      for (let k = 0; k < 6; k++) {
-        const a = base + k, b = base + ((k + 1) % 6);
-        idx.push(a, b, a + 6, b, b + 6, a + 6);
-      }
-      for (let k = 1; k < 5; k++) idx.push(base + 6, base + 6 + k, base + 7 + k);
+      // the pipes stand in steps down to the shore, a few broken short, a few missing
+      const broken = r() < 0.12 ? 0.35 + r() * 0.3 : 1;
+      const h = (0.6 + (1 - q) * (5 + v * 1.6) * Math.max(0.15, 0.55 - z * 0.13) * (0.8 + 0.4 * r()) + Math.floor(r() * 4) * 0.35) * broken;
+      if (r() < 0.04) continue;
+      column6(out, r, { x, z, y0: -3, y1: h, radius: R * (0.92 + r() * 0.14), lean: [(r() - 0.5) * 0.25 - x * 0.015, (r() - 0.5) * 0.2], drum: 2 + r() * 1.8, taper: 0.03 });
     }
   }
-  return meshGeo(pos, idx, (c, y, ny, x) => {
-    c.set(ny > 0.8 ? '#8a8c82' : '#62656c').multiplyScalar(0.75 + 0.55 * noise1(Math.floor(x * 1.3) + v));
-  });
+  // the drums that have dropped off, heaped before it
+  for (let i = 0; i < 26; i++) {
+    const x = (r() - 0.5) * 17, z = 3.6 + r() * 2.6, size = 0.3 + r() * r() * 0.8;
+    boulder(out.pos, out.idx, x, size * 0.3 - 0.1, z - (x / 8.5) ** 2 * 2.4, size, i + v * 29);
+  }
+  return meshGeo(out.pos, out.idx, basaltColour(v + 1));
 }
 
 // cliff: front face is +z, a notch in the middle takes the waterfall. Lava flows lie one on
@@ -3625,7 +3610,7 @@ function contactShadow(out, it, ctx) {
 export function initStructures(assets) {
   const signs = initSigns();
   const atlas = makeAtlas(assets.tex), T = atlas.T;
-  const { material: kit, uniforms } = kitMaterial(atlas), rock = rockMaterial();
+  const { material: kit, uniforms } = kitMaterial(atlas), rock = redStone(), basaltRock = darkStone();
   const scrub = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
   const water = waterMaterials();
   const wire = new THREE.LineBasicMaterial({ color: '#141416', transparent: true, opacity: 0.75 });
@@ -3695,16 +3680,16 @@ export function initStructures(assets) {
   for (let i = 0; i < 3; i++) {
     part(`juniper${i}`, () => juniper(i), scrub);
     part(`hoodoo${i}`, () => hoodoo(i), rock);
-    part(`stack${i}`, () => seaStack(i), rock);
-    part(`basalt${i}`, () => basalt(i), rock);
+    part(`stack${i}`, () => seaStack(i), basaltRock);
+    part(`basalt${i}`, () => basalt(i), basaltRock);
   }
   part('snag0', () => snag(0), scrub); part('snag1', () => snag(1), scrub);
   part('yucca0', () => yucca(0), scrub); part('yucca1', () => yucca(1), scrub);
   part('pear', () => pricklyPear(), scrub);
   part('butte0', () => butte(0), rock); part('butte1', () => butte(1), rock);
-  part('cliff0', () => cliff(0), rock); part('cliff1', () => cliff(1), rock);
-  part('cairn0', () => cairn(0), rock); part('cairn1', () => cairn(1), rock);
-  part('sinter0', () => sinter(0), rock);
+  part('cliff0', () => cliff(0), basaltRock); part('cliff1', () => cliff(1), basaltRock);
+  part('cairn0', () => cairn(0), basaltRock); part('cairn1', () => cairn(1), basaltRock);
+  part('sinter0', () => sinter(0), basaltRock);
   part('tea0', () => teaRow(0), scrub); part('tea1', () => teaRow(1), scrub);
 
   const falls = [waterfall(0), waterfall(1)];

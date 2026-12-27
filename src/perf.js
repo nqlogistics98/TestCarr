@@ -48,18 +48,26 @@ const round2 = (v) => Math.round(v * 100) / 100;
 
 // The canvas density of a tier in a window, and the range the dynamic resolution may move in (a share of
 // the canvas density). A high-density screen gets its own canvas (the last pass scales up and sharpens),
-// and the 3D scene is held to the tier's pixel budget, but never below the floor.
+// and the 3D scene is held to the tier's pixel budget, but never below the floor. On a very large screen
+// the floor itself gives way, or the budget would be overrun with no room left to adapt.
 export function resolution(tier, dpr = 1, width = 0, height = 0) {
   const canvas = Math.min(dpr, tier.canvasRatio ?? tier.pixelRatio);
-  const floor = canvas >= 1.5 && tier.floorRatio ? tier.floorRatio : canvas * tier.minScale;
+  const dense = canvas >= 1.5 && !!tier.floorRatio;
+  let floor = dense ? tier.floorRatio : canvas * tier.minScale;
   let most = Math.min(canvas, tier.pixelRatio);
-  if (tier.pixels && width > 0 && height > 0) most = Math.min(most, Math.sqrt(tier.pixels / (width * height)));
+  if (tier.pixels && width > 0 && height > 0) {
+    const budget = Math.sqrt(tier.pixels / (width * height));
+    most = Math.min(most, budget);
+    if (dense) floor = Math.min(floor, Math.max(canvas * 0.4, budget * 0.85));
+  }
   most = Math.max(most, floor);
   return { canvas, min: round2(floor / canvas), max: round2(Math.min(1, most / canvas)) };
 }
 
-// Multisampling: at a high pixel density two samples look like four and cost much less.
-export const samplesFor = (tier, ratio) => (ratio >= 1.35 ? Math.min(2, tier.samples) : tier.samples);
+// Multisampling: at a high pixel density two samples look like four and cost much less. On a high-density
+// canvas it stays at two however far the resolution is lowered: going back to four there would give a
+// lower resolution more samples to pay for than the full one.
+export const samplesFor = (tier, ratio, canvas = 1) => (canvas >= 1.5 || ratio >= 1.35 ? Math.min(2, tier.samples) : tier.samples);
 
 // A steady sixty on a faster screen. Fed every animation-frame callback, it estimates the screen's
 // refresh period and says which callbacks to draw: without this a 120 Hz screen gets 120, 80 and 60
@@ -103,6 +111,9 @@ export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel 
   let span = 0, settle = 2000, good = 0, wait = 4000;
   let trial = null;  // an upgrade on probation: { level, scale, age }
   let fall = null;   // a run of downgrades: { level, scale, frameMs, steps }
+  // after giving up (below), a look now and then whether fewer pixels help after all
+  const RETRY = 20000;
+  let retry = RETRY, stuck = 0, probe = null; // probe: { level, scale, frameMs }
   const g = { level, scale, cap: VSYNC, frameMs: 0, cpuMs: 0 };
   const limits = bounds || ((l) => ({ canvas: Math.min(dpr, TIERS[l].pixelRatio), min: TIERS[l].minScale, max: 1 }));
   let full = scale >= limits(level).max - 0.005; // at the most the window allows: stays there on resize
@@ -130,6 +141,7 @@ export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel 
     if (useless || (!canScale && !canDrop && frameMs > fall.frameMs * 0.94)) {
       // Nothing we turn down helps (30 Hz display, power saving, another program): stop degrading.
       g.cap = frameMs * 1.02;
+      stuck = 0;
       const back = fall;
       fall = null;
       move(back.level, back.scale);
@@ -169,6 +181,23 @@ export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel 
     intervals.length = cpus.length = span = 0;
 
     if (frameMs < g.cap * 0.8) g.cap = Math.max(VSYNC, frameMs); // whatever capped the rate is gone
+    if (probe) {
+      const before = probe;
+      probe = null;
+      // it helps now (the load has changed since we gave up): aim for the full rate again from here
+      if (frameMs < before.frameMs * 0.9) { g.cap = VSYNC; retry = RETRY; return false; }
+      retry = Math.min(retry * 2, 300000);
+      move(before.level, before.scale);
+      return true;
+    }
+    if (g.cap > VSYNC * 1.15 && frameMs <= g.cap * 1.1 && (stuck += passed) >= retry
+      && cpuMs < g.cap * 0.85 && g.scale > limits(g.level).min + 0.005) {
+      stuck = 0;
+      trial = null;
+      probe = { level: g.level, scale: g.scale, frameMs };
+      move(g.level, g.scale - 2 * STEP);
+      return true;
+    }
     if (trial && (trial.age += passed) > 9000) { trial = null; wait = Math.max(4000, wait * 0.7); }
     if (frameMs > g.cap * 1.1) return slower(frameMs, cpuMs); // more than one frame in ten missed
     fall = null;
@@ -178,7 +207,7 @@ export function createGovernor({ level = TOP, scale = 1, minLevel = 0, maxLevel 
   };
   g.hold = (ms) => { settle = Math.max(settle, ms); intervals.length = cpus.length = span = 0; };
   // the window changed size, and with it what the pixel budget allows
-  g.refit = () => { trial = fall = null; move(g.level, full ? limits(g.level).max : g.scale); };
+  g.refit = () => { trial = fall = probe = null; move(g.level, full ? limits(g.level).max : g.scale); };
   return g;
 }
 
@@ -480,6 +509,7 @@ function createPerf() {
   let renderer, composer, bloom, sizeBloom, sun, governor, width = 1, height = 1, canvasRatio = 0;
   let mode = 'auto', last = 0, started = 0, cpu = 0, changes = 0, fixed = false, frames = 0;
   let frameEma = VSYNC, cpuEma = 4;
+  let resting = null, screenHz = 0; // see screenRate()
   const pacer = createPacer();
   const modeListeners = new Set();
   const dpr = () => (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
@@ -505,7 +535,7 @@ function createPerf() {
       // Multisampling is only needed where the scene is drawn. With an even number of swapping passes
       // that is always the same buffer.
       const swaps = composer.passes.filter((p) => p.enabled && p.needsSwap).length;
-      const wanted = samplesFor(quality, ratio);
+      const wanted = samplesFor(quality, ratio, cap);
       for (const [rt, samples] of [[composer.readBuffer, wanted], [composer.writeBuffer, swaps % 2 ? wanted : 0]]) {
         if (rt.samples !== samples) { rt.samples = samples; rt.dispose(); }
       }
@@ -586,6 +616,21 @@ function createPerf() {
     // First thing in the animation loop (pass the timestamp it receives). False: skip this one, so that a
     // fast screen shows a steady sixty (the "Mượt" mode runs as fast as the screen does).
     frame(now) {
+      if (resting) {
+        const r = resting;
+        r.until ||= now + r.ms;
+        if (r.last) r.gaps.push(now - r.last);
+        r.last = now;
+        if (now >= r.until) {
+          resting = null;
+          last = 0; // the pause was not a frame
+          // (the first callbacks of the pause still wait for the frames already on their way)
+          const gaps = r.gaps.slice(Math.floor(r.gaps.length / 3)).sort((a, b) => a - b);
+          if (gaps.length) screenHz = Math.round(1000 / gaps[gaps.length >> 1]);
+          r.resolve(screenHz);
+        }
+        return false;
+      }
       if (!pacer.tick(now, mode !== 'smooth' && !fixed)) return false;
       frames++;
       started = performance.now();
@@ -594,6 +639,11 @@ function createPerf() {
       if (interval > 0 && interval <= 1500) frameEma += (interval - frameEma) * 0.05;
       if (governor?.sample(interval, cpu)) set(governor.level, governor.scale);
       return true;
+    },
+    // Draws nothing for a moment and times the callbacks: while a heavy scene is drawn they come at its frame
+    // rate, which is not the screen's. For the measurement's report; resolves with the screen's rate (Hz).
+    screenRate(ms = 700) {
+      return new Promise((resolve) => { resting = { ms, gaps: [], last: 0, until: 0, resolve }; });
     },
     // frames drawn so far, and when the last one began: for the on-screen measurement
     get drawn() { return { frames, at: last }; },
@@ -622,8 +672,9 @@ function createPerf() {
       const ratio = bounds(quality.level).canvas * quality.scale;
       return {
         mode, level: quality.level, tier: quality.key, scale: quality.scale, pixelRatio: ratio,
-        samples: composer ? composer.readBuffer.samples : samplesFor(quality, ratio),
-        refresh: Math.round(1000 / pacer.period), paced: mode !== 'smooth' && !fixed && pacer.every > 1, dynamic: !!governor,
+        samples: composer ? composer.readBuffer.samples : samplesFor(quality, ratio, bounds(quality.level).canvas),
+        // (a slow scene can only make the screen look slower than it is, never faster)
+        refresh: Math.max(screenHz, Math.round(1000 / pacer.period)), paced: mode !== 'smooth' && !fixed && pacer.every > 1, dynamic: !!governor,
         frameMs: Math.round(frameEma * 10) / 10, fps: Math.round(1000 / frameEma), cpuMs: Math.round(cpuEma * 10) / 10, changes,
       };
     },

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FITS, refuse } from './wonders-schedule.js';
 import { weatherize } from './weather.js';
+import { rockSkin } from './rock.js';
 
 export { mergeGeometries };
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -263,29 +264,19 @@ export function shrub(b, rnd, x, y, z, r, mats = ['leaf#3f5a28', 'leaf#587832', 
 }
 
 /* ---------- living rock ---------- */
-// One continuous surface: beds, grain, seeping streaks and the edge of the vegetation are all drawn per
-// pixel, so a cliff never breaks into flat coloured facets. `green(point, normal)` says (0..1) where
-// plants hold on.
+// One continuous surface: photographed rock (rock.js) with its beds, joints and seeping streaks, and the
+// edge of the vegetation drawn per pixel, so a cliff never breaks into flat coloured facets.
+// `green(point, normal)` says (0..1) where plants hold on.
 const stones = cache();
-export const cragMaterial = () => memo(stones, 'crag', () => solid({
-  key: 'crag', roughness: 0.95, side: THREE.DoubleSide, head: 'attribute float aGreen; varying float vGreen;', vertex: 'vGreen = aGreen;', fragmentHead: 'varying float vGreen;',
-  colour: `
-    vec3 p = vObj;
-    float bed = wNoise(vec3(p.x * .05, p.y * .85 + wNoise(p * .12) * 2.5, p.z * .05));
-    float grain = wNoise(p * .9) * .5 + wNoise(p * 2.7) * .3 * wFine(.4) + wNoise(p * 8.) * .2 * wFine(.13);
-    float seep = smoothstep(.56, .8, wNoise(vec3(p.x * .7, p.y * .06, p.z * .7)));
-    vec3 stone = diffuseColor.rgb * (.22 + .55 * bed + .6 * grain) * (1. - .4 * seep);
-    float g = smoothstep(.44, .56, vGreen + (wNoise(p * .8) - .5) * .6 + (wNoise(p * 3.1) - .5) * .35 * wFine(.35));
-    vec3 leaf = mix(vec3(.04, .085, .018), vec3(.14, .2, .05), wNoise(p * .7)) * (.55 + .9 * mix(.5, wNoise(p * 5.), wFine(.2)));
-    diffuseColor.rgb = mix(stone, leaf, g);`,
-  bump: 'h = wNoise(vObj * 1.3) * .22 + wNoise(vObj * 4.5) * .07 * wFine(.22);',
-}));
+export const cragMaterial = () => memo(stones, 'crag', () => rockSkin(
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, side: THREE.DoubleSide }),
+  { map: 'grey', veg: true, tile: 9, fine: 1.9, relief: 1.3, hue: 0.45, strata: 0.35, bed: 1.3, streak: 0.4, cracks: 0.75, leaf: 9, photo: 1 }));
 export function cragged(geo, green = () => 0, tint = '#a19684') {
   if (!geo.attributes.normal) geo.computeVertexNormals();
   paint(geo, tint);
   const p = geo.attributes.position, n = geo.attributes.normal, out = new Float32Array(p.count), q = V(), m = V();
   for (let i = 0; i < p.count; i++) out[i] = clamp01(green(q.fromBufferAttribute(p, i), m.fromBufferAttribute(n, i)));
-  geo.setAttribute('aGreen', new THREE.BufferAttribute(out, 1));
+  geo.setAttribute('veg', new THREE.BufferAttribute(out, 1));
   return geo;
 }
 

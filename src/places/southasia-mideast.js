@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
 import { LAYERS } from './kit.js';
+import { kitStone } from '../rock.js';
 import { figure, hug, cloth as saddleCloth, strap, prewarm, adopt } from '../animals.js';
 
 const { sides, flat, hills, mountains, lake, river, valley, terraces, dunes, coast, cliff, noise, fbm, ridged, smooth, lerp, clamp01, hash, rng } = terrain;
@@ -364,7 +365,12 @@ function parapet(b, x0, x1, y, z, { mat = 'plaster', trim = 'paint#f1e6d2', h = 
    PEOPLE: proportioned figures with real garments. Front = +z.
    ==================================================================================== */
 const SKIN = { south: ['#a86f4a', '#8f5a3a', '#b9805a', '#7d4c30'], nepal: ['#b07c56', '#c08d66', '#9a684a'], arab: ['#b7835c', '#a0704c', '#c89770'], turk: ['#c9946e', '#d3a27c', '#b98560'], west: ['#d8ac8c', '#c99a7c', '#e0b898'] };
-const limb = (b, pts, radii, mat) => tube(b, pts, radii, mat, { seg: 5 });
+const limb = (b, pts, radii, mat) => tube(b, pts, radii, mat, { seg: 7 });
+// a trunk of elliptic sections [point, half width, half depth]: hips, waist, ribs and shoulders
+const trunk = (b, rings, mat, seg = 12) => grid(b, seg, rings.length - 1, (i, j) => {
+  const a = (i / seg) * TAU, [p, rx, rz] = rings[j];
+  return V(p.x + Math.sin(a) * rx, p.y, p.z + Math.cos(a) * rz);
+}, mat, { wrap: true });
 
 function person(b, o = {}) {
   const { x = 0, y = 0, z = 0, ry = 0, h = 1.68, pose = 'stand', outfit = 'shirt', top = '#3b6ea5', bottom = '#3d3a44', skin = '#a86f4a', head = 'hair', headColor = '#1a1410', load, shawl, seed = 1, phase = 0.5, s = h / 1.7 } = o;
@@ -378,6 +384,9 @@ function person(b, o = {}) {
     const headP = V(0, neck.y + 0.15 * s, neck.z + (bend ? 0.08 : 0.02) * s);
     const sk = `paint${skin}`, cloth = `fabric${top}`, legs = `fabric${bottom}`;
     const long = outfit === 'sari' || outfit === 'lehenga' || outfit === 'abaya' || outfit === 'kandura' || outfit === 'thobe' || outfit === 'monk' || outfit === 'dhoti';
+    const woman = o.woman ?? (outfit === 'sari' || outfit === 'lehenga' || outfit === 'abaya' || head === 'odhni' || head === 'hijab' || !!o.bun);
+    // the arm goes bare below a short sleeve where the heat asks for it
+    const bare = outfit === 'sari' || outfit === 'lehenga' || outfit === 'dhoti' || outfit === 'shirt';
     // legs
     for (const side of [-1, 1]) {
       const hip = V(side * 0.09 * s, hipY, 0);
@@ -389,8 +398,14 @@ function person(b, o = {}) {
         knee = V(side * 0.1 * s, hipY * 0.52, stride * 0.55 + 0.02); foot = V(side * 0.1 * s, 0.07 * s, stride - (walk && stride < 0 ? 0.05 : 0));
       }
       const thick = outfit === 'salwar' ? 1.55 : 1;
-      limb(b, [hip, knee, foot], [0.085 * s * thick, 0.062 * s * thick, 0.042 * s], long ? (outfit === 'dhoti' ? legs : cloth) : legs);
-      b.box(foot.x - 0.05 * s, foot.y - 0.07 * s, foot.z - 0.06 * s, foot.x + 0.05 * s, foot.y - 0.01, foot.z + 0.15 * s, o.shoe || 'paint#2a211c');
+      if (outfit === 'dhoti' && !sit) {
+        // the thigh is wrapped, the shin below the hem is bare and so are the feet
+        limb(b, [hip, knee], [0.085 * s, 0.064 * s], legs);
+        limb(b, [knee, knee.clone().lerp(foot, 0.35), foot], [0.052 * s, 0.05 * s, 0.03 * s], sk);
+      } else limb(b, [hip, knee, foot], [0.085 * s * thick, 0.062 * s * thick, 0.042 * s], long ? (outfit === 'dhoti' ? legs : cloth) : legs);
+      // foot: a rounded sole, with its heel and toes
+      const shoe = o.shoe || (outfit === 'dhoti' ? sk : 'paint#2a211c');
+      ball(b, foot.x, foot.y - 0.035 * s, foot.z + 0.045 * s, 0.048 * s, 0.036 * s, 0.115 * s, shoe, { seg: 8, rings: 4 });
     }
     // long garments
     if (long && !sit && !bend) {
@@ -404,7 +419,17 @@ function person(b, o = {}) {
       ball(b, 0, hipY - 0.02, 0.17 * s, 0.3 * s, 0.13 * s, 0.3 * s, `fabric${outfit === 'sari' || outfit === 'lehenga' || outfit === 'dhoti' ? bottom : top}`, { seg: 10, rings: 5 });
     }
     // torso
-    tube(b, [V(0, hipY, 0), V(0, hipY + (chest.y - hipY) * 0.5, chest.z * 0.45), chest, neck], [0.14 * s, 0.13 * s, 0.17 * s, 0.07 * s], cloth, { seg: 8 });
+    const waist = V(0, hipY + (chest.y - hipY) * 0.45, chest.z * 0.42), yoke = chest.clone().lerp(neck, 0.45);
+    trunk(b, [[V(0, hipY - 0.06 * s, 0), 0.13 * s, 0.09 * s], [V(0, hipY + 0.04 * s, 0), (woman ? 0.17 : 0.148) * s, 0.108 * s],
+      [waist, (woman ? 0.11 : 0.13) * s, 0.088 * s], [chest, (woman ? 0.148 : 0.17) * s, 0.112 * s], [yoke, (woman ? 0.165 : 0.188) * s, 0.09 * s], [neck, 0.06 * s, 0.055 * s]], cloth);
+    if (outfit === 'dhoti') trunk(b, [[V(0, hipY - 0.07 * s, 0), 0.146 * s, 0.108 * s], [V(0, hipY + 0.07 * s, 0.005), 0.153 * s, 0.112 * s], [V(0, hipY + 0.1 * s, 0.005), 0.132 * s, 0.096 * s]], legs);
+    if (outfit === 'dhoti' && o.kasavu !== false) b.box(-0.02, hipY - 0.45 * s, 0.14 * s, 0.02, hipY + 0.05 * s, 0.165 * s, 'fabric#c8a038'); // the gold border of the fold
+    // a shirt has its collar points and button placket
+    if ((outfit === 'shirt' || outfit === 'dhoti' || outfit === 'kurta') && !woman && !bend) {
+      const shaded = `fabric${hex(shade(top, 0.78))}`;
+      b.beam(V(0, neck.y - 0.02 * s, neck.z + 0.062 * s), V(0, waist.y - 0.04 * s, waist.z + 0.094 * s), 0.011 * s, shaded);
+      for (const k of [-1, 1]) b.tri(V(k * 0.008, neck.y - 0.005, neck.z + 0.062 * s), V(k * 0.06 * s, neck.y - 0.01 * s, neck.z + 0.05 * s), V(k * 0.026 * s, neck.y - 0.055 * s, neck.z + 0.083 * s), shaded);
+    }
     if (outfit === 'kurta') turned(b, 0, hipY - 0.34 * s, 0, [[0.19 * s, 0], [0.16 * s, 0.25 * s], [0.14 * s, 0.4 * s]], cloth, { seg: 10, sz: 0.65 });
     // shoulders and arms
     for (const side of [-1, 1]) {
@@ -417,29 +442,57 @@ function person(b, o = {}) {
       else if (bend) { elbow = V(side * 0.21 * s, chest.y - 0.24 * s, chest.z + 0.1); hand = V(side * 0.12 * s, chest.y - 0.52 * s, chest.z + 0.18); }
       else {
         const swing = walk ? -side * (phase > 0.5 ? 1 : -1) * 0.18 * s : 0.02;
-        elbow = V(side * 0.25 * s, chest.y - 0.27 * s, chest.z + swing * 0.5); hand = V(side * 0.25 * s, chest.y - 0.52 * s, chest.z + swing + 0.03);
+        elbow = V(side * 0.228 * s, chest.y - 0.27 * s, chest.z + swing * 0.5); hand = V(side * 0.222 * s, chest.y - 0.53 * s, chest.z + swing + 0.035);
       }
-      limb(b, [sh, elbow], [0.062 * s, 0.045 * s], cloth);
-      limb(b, [elbow, hand], [0.042 * s, 0.028 * s], outfit === 'sari' || outfit === 'lehenga' ? sk : cloth);
-      ball(b, hand.x, hand.y - 0.02, hand.z, 0.032 * s, 0.05 * s, 0.028 * s, sk, { seg: 6, rings: 4 });
+      ball(b, side * 0.18 * s, sh.y - 0.015 * s, sh.z, 0.068 * s, 0.062 * s, 0.058 * s, cloth, { seg: 8, rings: 5 });
+      if (bare) {
+        const cuff = sh.clone().lerp(elbow, 0.62);
+        limb(b, [sh, cuff], [0.056 * s, 0.046 * s], cloth);
+        limb(b, [cuff, elbow], [0.036 * s, 0.033 * s], sk);
+        limb(b, [elbow, elbow.clone().lerp(hand, 0.35), hand], [0.033 * s, 0.034 * s, 0.02 * s], sk);
+      } else {
+        limb(b, [sh, elbow], [0.062 * s, 0.045 * s], cloth);
+        limb(b, [elbow, hand], [0.042 * s, 0.028 * s], cloth);
+      }
+      // palm, fingers together, and the thumb beside them
+      ball(b, hand.x, hand.y - 0.028 * s, hand.z, 0.02 * s, 0.052 * s, 0.033 * s, sk, { seg: 6, rings: 5 });
+      limb(b, [V(hand.x - side * 0.012, hand.y - 0.012 * s, hand.z + 0.022 * s), V(hand.x - side * 0.02, hand.y - 0.055 * s, hand.z + 0.042 * s)], [0.011 * s, 0.008 * s], sk);
       if (load === 'tray' && side > 0) b.cyl(0, chest.y - 0.22 * s, chest.z + 0.34 * s, 0.24, 0.24, 0.03, 'metal#b9a070', { seg: 12 });
     }
     // drapes
     if (outfit === 'sari' || shawl) {
-      const c = `fabric${shawl || bottom}`;
-      const P = [V(0.16 * s, hipY + 0.02, 0.13 * s), V(-0.04 * s, hipY + 0.3 * s, 0.17 * s + chest.z * 0.6), V(-0.17 * s, chest.y + 0.12 * s, chest.z + 0.06), V(-0.15 * s, chest.y + 0.05 * s, chest.z - 0.14 * s), V(-0.1 * s, hipY - 0.1 * s, -0.19 * s)];
+      // from the right hip across the breast, over the left shoulder, and down the back in soft pleats
+      const tone = col(shawl || bottom), folds = [1, 0.8, 1.08, 0.84, 1];
+      const P = [V(0.13 * s, hipY + 0.02, 0.105 * s), V(0.03 * s, waist.y + 0.04 * s, waist.z + 0.098 * s), V(-0.07 * s, chest.y + 0.01 * s, chest.z + 0.122 * s), V(-0.125 * s, yoke.y + 0.055 * s, yoke.z + 0.03 * s), V(-0.125 * s, yoke.y + 0.05 * s, yoke.z - 0.075 * s), V(-0.11 * s, chest.y - 0.05 * s, chest.z - 0.128 * s), V(-0.085 * s, waist.y, waist.z - 0.12 * s), V(-0.075 * s, hipY - 0.16 * s, -0.175 * s)];
+      const wide = [0.075, 0.1, 0.085, 0.055, 0.055, 0.075, 0.09, 0.11];
       for (let i = 0; i < P.length - 1; i++) {
-        const w = V(0.09 * s, 0.05 * s, 0);
-        b.quad(P[i].clone().sub(w), P[i].clone().add(w), P[i + 1].clone().add(w), P[i + 1].clone().sub(w), c, { double: true });
+        for (let k = 0; k < 5; k++) {
+          // (each pleat stands a little proud of or behind its neighbour)
+          const at = (q, u) => V(P[q].x + (u - 0.5) * wide[q] * 2 * s, P[q].y + (u - 0.5) * 0.04 * s, P[q].z + (k % 2 ? 0.007 : -0.002) * (P[q].z < chest.z * 0.5 ? -1 : 1));
+          b.quad(at(i, k / 5), at(i, (k + 1) / 5), at(i + 1, (k + 1) / 5), at(i + 1, k / 5), `fabric${hex(tone.clone().multiplyScalar(folds[k]))}`, { double: true });
+        }
+        if (o.border) for (const u of [0, 1]) b.beam(V(P[i].x + (u - 0.5) * wide[i] * 2 * s, P[i].y + (u - 0.5) * 0.04 * s, P[i].z), V(P[i + 1].x + (u - 0.5) * wide[i + 1] * 2 * s, P[i + 1].y + (u - 0.5) * 0.04 * s, P[i + 1].z), 0.012, `fabric${o.border}`);
       }
     }
-    // neck, head
-    limb(b, [neck, V(0, headP.y - 0.07 * s, headP.z)], [0.045 * s, 0.045 * s], sk);
-    ball(b, headP.x, headP.y, headP.z, 0.09 * s, 0.115 * s, 0.1 * s, sk, { seg: 10, rings: 7 });
-    ball(b, 0, headP.y - 0.015 * s, headP.z + 0.094 * s, 0.014 * s, 0.028 * s, 0.022 * s, sk, { seg: 5, rings: 3 });
-    for (const side of [-1, 1]) ball(b, side * 0.032 * s, headP.y + 0.012 * s, headP.z + 0.091 * s, 0.011 * s, 0.006 * s, 0.006 * s, 'paint#1b1210', { seg: 4, rings: 2 });
+    // neck, head: skull, jaw and chin, nose, lips, eyes under their brows, ears
+    limb(b, [neck, V(0, headP.y - 0.06 * s, headP.z - 0.008)], [0.048 * s, 0.043 * s], sk);
+    ball(b, headP.x, headP.y + 0.008 * s, headP.z, 0.084 * s, 0.108 * s, 0.096 * s, sk, { seg: 12, rings: 9 });
+    ball(b, 0, headP.y - 0.05 * s, headP.z + 0.024 * s, 0.062 * s, 0.052 * s, 0.068 * s, sk, { seg: 10, rings: 6 });
+    ball(b, 0, headP.y - 0.008 * s, headP.z + 0.096 * s, 0.012 * s, 0.03 * s, 0.018 * s, sk, { seg: 6, rings: 4 });
+    ball(b, 0, headP.y - 0.048 * s, headP.z + 0.088 * s, 0.024 * s, 0.0065 * s, 0.008 * s, `paint${hex(shade(skin, 0.62))}`, { seg: 6, rings: 3 });
+    for (const side of [-1, 1]) {
+      const ex = side * 0.031 * s, ey = headP.y + 0.012 * s, ez = headP.z + 0.09 * s;
+      ball(b, ex, ey, ez, 0.012 * s, 0.0065 * s, 0.005 * s, 'paint#d8ccc0', { seg: 6, rings: 3 });
+      ball(b, ex, ey, ez + 0.004 * s, 0.0055 * s, 0.0058 * s, 0.003 * s, 'paint#1b1210', { seg: 5, rings: 3 });
+      b.beam(V(side * 0.013 * s, ey + 0.017 * s, ez + 0.006 * s), V(side * 0.052 * s, ey + 0.019 * s, ez - 0.006 * s), 0.008 * s, 'paint#1a100a');
+      ball(b, side * 0.085 * s, headP.y, headP.z - 0.006 * s, 0.012 * s, 0.028 * s, 0.018 * s, sk, { seg: 6, rings: 4 });
+    }
     const hy = headP.y, hz = headP.z;
-    const hair = () => ball(b, 0, hy + 0.028 * s, hz - 0.016 * s, 0.1 * s, 0.1 * s, 0.108 * s, 'paint#171009', { seg: 10, rings: 6 });
+    if (!woman && o.moustache !== false && (o.moustache || r() < 0.55)) b.beam(V(-0.026 * s, hy - 0.034 * s, hz + 0.094 * s), V(0.026 * s, hy - 0.034 * s, hz + 0.094 * s), 0.01 * s, 'paint#171009');
+    const hair = () => {
+      ball(b, 0, hy + 0.04 * s, hz - 0.012 * s, 0.093 * s, 0.092 * s, 0.103 * s, 'paint#171009', { seg: 12, rings: 7 });
+      ball(b, 0, hy - (woman ? 0.03 : 0.005) * s, hz - 0.042 * s, (woman ? 0.098 : 0.088) * s, (woman ? 0.11 : 0.08) * s, 0.068 * s, 'paint#171009', { seg: 10, rings: 6 });
+    };
     if (head === 'hair') { hair(); if (outfit === 'sari' || o.bun) ball(b, 0, hy - 0.02, hz - 0.11 * s, 0.06 * s, 0.06 * s, 0.055 * s, 'paint#171009'); }
     else if (head === 'turban') {
       hair();
@@ -551,14 +604,15 @@ function saddle(b, h, kind, rug, rug2, trim, harness) {
     }
     for (const k of [-1, 1]) b.beam(V(k * 0.2 * s, h.top(-0.5 * s) - 0.06, -0.5 * s), V(k * 0.2 * s, h.top(0.22 * s) - 0.06, 0.22 * s), 0.045 * s, 'wood#6a4426');
     // tassels along the flanks and the headstall with its lead
+    const low = h.spec.low || 0; // (a couched camel carries everything that much nearer the ground)
     for (let i = 0; i < 4; i++) for (const k of [-1, 1]) {
-      const z = (-0.48 + i * 0.24) * s, y = 1.42 * s, x = h.flank(z, y, k) + k * 0.035;
+      const z = (-0.48 + i * 0.24) * s, y = (1.42 - low * 0.8) * s, x = h.flank(z, y, k) + k * 0.035;
       b.beam(V(x, y + 0.1 * s, z), V(x, y - 0.16 * s, z), 0.012, edge);
       b.lathe(x, y - 0.28 * s, z, [[0.001, 0], [0.035 * s, 0.03 * s], [0.012 * s, 0.14 * s]], i % 2 ? mat : edge, { seg: 6 });
     }
-    const nose = h.loop(V(0, 2.11, 1.83), V(0, -0.45, 0.89), 16, 0.008, 0.5);
+    const nose = h.loop(V(0, 2.11 - low, 1.85), V(0, -0.45, 0.89), 16, 0.008, 0.5);
     strap(b, nose.slice(0, -1), 0.03 * s, mat, { closed: true });
-    b.beam(V(0.09 * s, 2.06 * s, 1.83 * s), V(0.2 * s, h.top(0.22 * s), 0.3 * s), 0.014, leather);
+    b.beam(V(0.09 * s, (2.06 - low) * s, 1.84 * s), V(0.2 * s, h.top(0.22 * s), 0.3 * s), 0.014, leather);
   } else if ((kind === 'horse' || kind === 'mule') && !harness) {
     const top = h.top(-0.06 * s);
     b.box(-0.14 * s, top - 0.02, -0.24 * s, 0.14 * s, top + 0.07 * s, 0.12 * s, leather);
@@ -4023,14 +4077,26 @@ const NEPAL = {
    CAPPADOCIA: Goreme among its fairy chimneys, balloons rising at dawn, the capped cones of
    Pasabag, the potters of Avanos on the red river, and Uchisar's castle rock.
    ==================================================================================== */
-const TUFF = ['#d4c2a6', '#dfd0b4', '#c6ae92', '#d9c9ac', '#bca088', '#e5dac2'];
+// (warm cream, honey and rose: the colours of the valleys at sunrise)
+const TUFF = ['#e6c49a', '#f0d6ac', '#dcae86', '#ecd0a6', '#d29f7c', '#f3dfbc'];
 const tuffColor = (seed, height) => bands(TUFF, height, 1.4, seed);
+
+// the skirt of washed-down ash a cone or a cluster of them grows out of, itself cut by rain runnels
+function tuffFoot(b, x, z, rx, rz, h, seed, { seg = 28, rings = 6, y = 0 } = {}) {
+  grid(b, seg, rings, (i, j) => {
+    const t = j / rings, a = (i / seg) * TAU, sa = Math.sin(a), ca = Math.cos(a);
+    const rill = Math.pow(Math.abs(Math.sin(a * 7 + 3 * fbm(sa * 2 + seed, ca * 2))), 0.35);
+    const k = Math.pow(1 - t, 0.62) * (1 + 0.3 * fbm(sa * 1.7 + seed, ca * 1.7)) * (1 - 0.14 * (1 - rill) * (1 - t)) + (j === rings ? 0 : 0.04);
+    return V(x + sa * rx * k, y - 1 + (h + 1) * t * (0.85 + 0.3 * noise(sa * 2 + seed, ca * 2)), z + ca * rz * k);
+  }, 'plaster', { wrap: true, color: tuffColor(seed + 3, 1.3) });
+}
 
 // a tuff cone with its grooves, sometimes wearing the dark basalt hat that made it
 function chimney(b, x, z, h, r, { cap = true, seed = 1, seg = 18, rings = 12, lean = 0, holes = 0, y = 0 } = {}) {
+  r *= 1.18;
   const profile = cap
-    ? (t) => (t < 0.12 ? 1.35 - t * 2.2 : t < 0.78 ? lerp(1.08, 0.46, (t - 0.12) / 0.66) : t < 0.9 ? lerp(0.46, 0.34, (t - 0.78) / 0.12) : lerp(0.34, 0.28, (t - 0.9) / 0.1))
-    : (t) => (t < 0.1 ? 1.35 - t * 2.5 : Math.max(0.04, Math.pow(1 - (t - 0.1) / 0.9, 0.82) * 1.1));
+    ? (t) => (t < 0.14 ? 1.62 - t * 3.6 : t < 0.78 ? lerp(1.12, 0.6, (t - 0.14) / 0.64) : t < 0.9 ? lerp(0.6, 0.4, (t - 0.78) / 0.12) : lerp(0.4, 0.36, (t - 0.9) / 0.1))
+    : (t) => (t < 0.14 ? 1.62 - t * 3.6 : Math.max(0.05, Math.pow(1 - (t - 0.14) / 0.86, 0.74) * 1.12));
   // the cone: never round, scored by rain gullies from the shoulder down, ringed where harder beds jut
   const H = h + 0.8, oval = 0.82 + 0.36 * hash(seed * 5.7), turn = hash(seed * 2.3) * TAU, gullies = 7 + Math.floor(hash(seed * 9.1) * 6);
   const beds = [0.2 + 0.1 * hash(seed + 1.2), 0.45 + 0.12 * hash(seed + 4.4), 0.68 + 0.08 * hash(seed + 8.8)];
@@ -4045,15 +4111,16 @@ function chimney(b, x, z, h, r, { cap = true, seed = 1, seg = 18, rings = 12, le
     return V(x + sa * r * k * wide + lean * t * t * h + bend * 4, y - 0.8 + t * H + (j && j < nv ? 0.25 * fbm(sa * 4 + t * 5, ca * 4 + seed) : 0), z + ca * r * k * wide + bend * 2);
   }, 'plaster', { wrap: true, color: tuffColor(seed, 2.6) });
   const tx = x + lean * h;
-  // the dark basalt that sheltered it: one broken boulder, sitting askew
+  // the harder, browner stone that sheltered it: a rough pointed hat sitting a little askew on the neck
   if (cap) {
-    const cr = r * (0.5 + 0.16 * hash(seed * 3.9)), sq = 0.75 + 0.5 * hash(seed * 6.1), tip = 0.18 * (hash(seed * 4.3) - 0.5);
-    grid(b, 11, 6, (i, j) => {
-      const t = j / 6, a = (i / 11) * TAU, lump = 1 + 0.42 * fbm(Math.sin(a) * 2.4 + seed, Math.cos(a) * 2.4 + t * 3);
-      const k = (j === 0 ? 0.55 : j === 6 ? 0.03 : 0.72 + 0.45 * Math.sin(Math.PI * Math.min(1, t * 0.82 + 0.12))) * lump;
-      const lx = Math.sin(a) * cr * k * sq, ly = t * cr * 1.15 * (1 + 0.25 * fbm(a, seed));
-      return V(tx + lx, y + h - 0.45 + ly + lx * tip, z + Math.cos(a) * cr * k / sq);
-    }, 'plaster', { wrap: true, color: bands(['#857363', '#9c8a78', '#736255'], 0.6, 0.3, seed) });
+    const cr = r * (0.56 + 0.14 * hash(seed * 3.9)), sq = 0.85 + 0.3 * hash(seed * 6.1), tip = 0.14 * (hash(seed * 4.3) - 0.5);
+    const HAT = [0.62, 1, 1.02, 0.86, 0.64, 0.38, 0.03];
+    grid(b, 12, 6, (i, j) => {
+      const t = j / 6, a = (i / 12) * TAU, lump = 1 + 0.3 * fbm(Math.sin(a) * 2.4 + seed, Math.cos(a) * 2.4 + t * 3);
+      const k = HAT[j] * lump;
+      const lx = Math.sin(a) * cr * k * sq, ly = t * cr * 1.6 * (1 + 0.22 * fbm(a, seed));
+      return V(tx + lx, y + h - 0.6 + ly + lx * tip, z + Math.cos(a) * cr * k / sq);
+    }, 'plaster', { wrap: true, color: bands(['#a98a6c', '#bb9d7c', '#957860'], 0.7, 0.3, seed) });
   }
   // cave doors and pigeon windows cut into the face towards +z
   const rr = rng(seed * 9 + 2);
@@ -4222,10 +4289,13 @@ async function cappadociaInit(assets, kit) {
   const { parts, make, small, lod } = partsFor(kit, 'cp');
   const sg = cappaSigns(kit);
   const coneLod = (name, fn) => { lod(name, (b) => fn(b, 1), (b) => fn(b, 0)); };
-  coneLod('cone0', (b, hi) => chimney(b, 0, 0, 12, 3.2, { seed: 2, seg: hi ? 20 : 7, rings: hi ? 14 : 4, holes: hi ? 5 : 0 }));
-  coneLod('cone1', (b, hi) => { chimney(b, -2.2, 0, 14, 2.6, { seed: 3, seg: hi ? 16 : 6, rings: hi ? 12 : 4, holes: hi ? 3 : 0 }); chimney(b, 1.6, -0.8, 10, 2.3, { seed: 4, seg: hi ? 14 : 6, rings: hi ? 10 : 4 }); chimney(b, 3.9, 1.1, 6.5, 1.8, { seed: 5, seg: hi ? 12 : 5, rings: hi ? 8 : 3 }); });
-  coneLod('cone2', (b, hi) => { [[0, 0, 9, 4.2], [-4.5, 0.6, 6, 3], [4.2, -0.4, 7.4, 3.2], [1.4, 2.6, 3.6, 2]].forEach(([x, z, h, r], i) => chimney(b, x, z, h, r, { cap: false, seed: 6 + i, seg: hi ? 16 : 6, rings: hi ? 10 : 3, holes: hi && i !== 3 ? 3 : 0 })); });
-  coneLod('cone3', (b, hi) => chimney(b, 0, 0, 17, 2.7, { seed: 11, seg: hi ? 18 : 7, rings: hi ? 16 : 4, lean: 0.03 }));
+  // (a chimney never stands alone on bare ground: smaller cones crowd its foot and all rise from one skirt)
+  const brood = (b, hi, list) => list.forEach(([x, z, h, r, seed, cap = false]) => chimney(b, x, z, h, r, { cap, seed, seg: hi ? 9 : 5, rings: hi ? 6 : 3 }));
+  const foot = (b, hi, x, z, rx, rz, h, seed) => tuffFoot(b, x, z, rx, rz, h, seed, { seg: hi ? 24 : 9, rings: hi ? 5 : 2 });
+  coneLod('cone0', (b, hi) => { chimney(b, 0, 0, 12, 3.2, { seed: 2, seg: hi ? 20 : 8, rings: hi ? 14 : 5, holes: hi ? 5 : 0 }); brood(b, hi, [[-4.2, -1.2, 6, 1.9, 61, true], [4.4, -0.6, 4.6, 1.8, 62], [2.6, -3.4, 7.4, 2, 63]]); foot(b, hi, 0, -1.2, 10.5, 8, 2.8, 64); });
+  coneLod('cone1', (b, hi) => { chimney(b, -2.2, 0, 14, 2.6, { seed: 3, seg: hi ? 16 : 7, rings: hi ? 12 : 5, holes: hi ? 3 : 0 }); chimney(b, 1.6, -0.8, 10, 2.3, { seed: 4, seg: hi ? 14 : 6, rings: hi ? 10 : 4 }); chimney(b, 3.9, 1.1, 6.5, 1.8, { seed: 5, seg: hi ? 12 : 5, rings: hi ? 8 : 3 }); brood(b, hi, [[-6, 0.8, 4.4, 1.7, 65], [6.4, -0.4, 3.6, 1.5, 66]]); foot(b, hi, 0, 0, 11, 6.5, 3, 67); });
+  coneLod('cone2', (b, hi) => { [[0, 0, 9, 4.2], [-4.5, 0.6, 6, 3], [4.2, -0.4, 7.4, 3.2], [1.4, 2.6, 3.6, 2]].forEach(([x, z, h, r], i) => chimney(b, x, z, h, r, { cap: false, seed: 6 + i, seg: hi ? 16 : 7, rings: hi ? 10 : 4, holes: hi && i !== 3 ? 3 : 0 })); foot(b, hi, 0, 0.4, 11.5, 7.5, 2.4, 68); });
+  coneLod('cone3', (b, hi) => { chimney(b, 0, 0, 17, 2.7, { seed: 11, seg: hi ? 18 : 8, rings: hi ? 16 : 6, lean: 0.03 }); brood(b, hi, [[-3.8, -1.6, 9, 2, 69, true], [3.6, 0.4, 6.4, 2.1, 70], [0.8, -3.6, 11, 1.9, 71, true]]); foot(b, hi, 0, -1, 9.5, 8, 3.2, 72); });
   await kit.breathe();
   make('pasabag', (b) => {
     // the monks' valley: several-headed chimneys, one with the hermit's cell of St Simeon
@@ -4256,6 +4326,7 @@ async function cappadociaInit(assets, kit) {
     }
   };
   lod('cliff', (b) => valleyWall(b, true), (b) => valleyWall(b, false));
+  make('rim', (b) => valleyWall(b, false)); // (the same wall as seen from very far: no niches, fewer faces)
   await kit.breathe();
   for (let v = 0; v < 3; v++) make(`house${v}`, (b) => caveHouse(b, v, sg.hotel[v], rng(60 + v)));
   for (const gold of [true, false]) lod(gold ? 'poplarG' : 'poplar', (b) => poplar(b, rng(gold ? 3 : 4), gold), (b) => poplar(b, rng(gold ? 3 : 4), gold, 1));
@@ -4385,6 +4456,8 @@ async function cappadociaInit(assets, kit) {
         if (f.free(s, d, 7)) f.put(`cp_cone${k}`, s, d, { y: f.groundY(s, d) - 0.3, rot: (f.rnd() - 0.5) * 1.4 + (side > 0 ? -HALF_PI : HALF_PI), scale: 0.65 + f.rnd() * 0.6 });
       }
       if (id === 'valley' && s % 38 === 17) for (const side of [-1, 1]) { const d = side * (f.half + 74 + f.rnd() * 20); if (f.rnd() < 0.75) f.put('cp_cliff', s, d, { face: 'road', y: f.groundY(s, d) - 1.5 - f.rnd() * 3, rot: (f.rnd() - 0.5) * 0.5, scale: [0.7 + f.rnd() * 0.5, 0.6 + f.rnd() * 0.8, 1] }); }
+      // the rim of the next valley closes the launch field, well beyond the balloons
+      if (id === 'launch' && s % 44 === 17) for (const side of [-1, 1]) { const d = side * (f.half + 132 + f.rnd() * 46); f.put('cp_rim', s, d, { face: 'road', y: f.groundY(s, d) - 2.5 - f.rnd() * 3, rot: (f.rnd() - 0.5) * 0.6, scale: [1.05 + f.rnd() * 0.3, 0.55 + f.rnd() * 0.6, 1] }); }
       if (id === 'launch' && s % 6 === 2) for (let i = 0; i < 3; i++) { const d = (f.rnd() < 0.5 ? -1 : 1) * (f.half + 6 + f.rnd() * 30); if (noise(s / 40, d / 20) > 0.55 && f.free(s, d, 1.5)) f.put('cp_pumpkin', s + i * 2, d, { y: f.groundY(s + i * 2, d), rot: f.rnd() * 6 }); }
     }
   };
@@ -5549,6 +5622,9 @@ async function rumInit(assets, kit) {
   lod('boulder', (b) => fallen(b, 30, 9, [[0, 0, 3.0], [3.9, 1.4, 1.6], [-3.4, 1.7, 1.3], [1.4, 3.4, 0.8]]), (b) => fallen(b, 10, 4, [[0, 0, 3.0]]));
   make('pillars', sevenPillars);
   make('bridge', rockBridge);
+  // the sandstone itself: photographed rock and its beds over the painted colours (rock.js)
+  const sandstone = kitStone(kit, { map: 'grey', tile: 13, fine: 2.6, relief: 1.35, hue: 0.2, strata: 0.45, bed: 1.7, streak: 0.3, cracks: 0.85, layer: Object.keys(LAYERS).indexOf('rock'), photo: 1 });
+  for (const n of ['massif0', 'massif1', 'massif2', 'boulder', 'pillars', 'bridge']) if (parts[`wr_${n}`].material === kit.material) parts[`wr_${n}`].material = sandstone;
   await kit.breathe();
   for (const tall of [true, false]) lod(tall ? 'acacia' : 'broom', (b) => (tall ? acacia(b, rng(3)) : shrub(b, rng(4), ['leaf#8a9060', 'leaf#a8a870', 'leaf#6a7448'], 0.8, 120)), (b) => (tall ? acacia(b, rng(3), 1) : shrub(b, rng(4), ['leaf#8a9060', 'leaf#a8a870', 'leaf#6a7448'], 0.8, 30)));
   small('tuft', (b) => drybush(b, rng(6), 0.55, '#a89a68'));

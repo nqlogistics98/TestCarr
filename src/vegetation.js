@@ -123,11 +123,12 @@ function addSettling(sh, uv) {
     .replace('#include <lights_fragment_begin>', 'normal = litNormal;\n#include <lights_fragment_begin>');
 }
 
-// Cherry bark: rows of short pale lenticels round the trunk, deep contrast and crusts of lichen.
+// Cherry bark: rows of short pale lenticels round the trunk, deep contrast and crusts of lichen. It is a
+// grey-brown, never black: under its own crown it is lit by all that pale blossom (see below).
 const CHERRY_BARK = `#include <map_fragment>
   {
     float lum = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
-    diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, .55) * clamp(pow(lum / .15, 1.3), .55, 2.2);
+    diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, .62) * clamp(pow(lum / .15, 1.15), .72, 2.1);
     vec2 g = vMapUv * vec2(4., 17.);
     // no two rows run quite level
     g.y += .35 * sin(vMapUv.x * 9. + vMapUv.y * 4.) + .2 * sin(vMapUv.x * 23. - vMapUv.y * 7.);
@@ -148,7 +149,15 @@ export function plantMaterial(opts, { leaves = false, fade = false, cherry = fal
   m.onBeforeCompile = (sh) => {
     addWind(sh);
     if (fade) addFade(sh);
-    if (cherry) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', CHERRY_BARK);
+    if (cherry) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', CHERRY_BARK)
+        // light thrown down by the petals and up by the fallen ones fills the shade under the crown
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          reflectedLight.indirectDiffuse *= vec3(2.0, 1.75, 1.7);
+          #if NUM_DIR_LIGHTS > 0
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * RECIPROCAL_PI * .06;
+          #endif`);
+    }
     else if (bark) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', BARK_DEPTH);
     // foliage is lit as a rounded volume, so back faces must not flip their normals
     if (leaves) {
@@ -580,8 +589,8 @@ function sakura(seed, lod, style) {
   const { fork, reach, top, limbs, lean = 0.03, droop = 0.04 } = style;
   const j = (a) => bone.range(-a, a);
   const swayAt = (p) => clamp01(Math.hypot(p.x, p.z) / reach) ** 1.4 * 0.95 + clamp01((p.y - fork) / 0.7) * 0.2;
-  // cherry bark is a dark grey-brown, almost black on the young wood
-  const BARK = [0.82, 0.78, 0.78], YOUNG = [0.56, 0.47, 0.47];
+  // cherry bark is a mid grey-brown on old trunks, darker and redder on the young wood
+  const BARK = [1.02, 0.88, 0.82], YOUNG = [0.76, 0.6, 0.56];
   const crown = { centre: V(0, fork + (top - fork) * 0.42, 0), radii: V(reach, (top - fork) * 0.62, reach), core: 0.52, under: 0.8, blush: 0.09 };
   const cy = crown.centre.y;
   // Cherries by a road are limbed up: beyond the trunk nothing hangs low, so that even a big tree

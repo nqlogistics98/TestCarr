@@ -17,6 +17,7 @@ import { SURF } from './ground.js';
 import { weatherize } from './weather.js';
 import { quality } from './perf.js';
 import { BIOMES, biomeFor, SEASONAL } from './scans-places.js';
+import { rockPictures } from './rock.js';
 import means from '../assets/ground/ground.json';
 import meta from '../assets/scans/scans.json';
 import leafUrl from '../assets/scans/leaf.webp';
@@ -214,9 +215,9 @@ function loadTextures() {
 // Sends the large atlases to the graphics card while something still covers the screen: left to the
 // first patch that wears them, each would stop the drive for a moment a few seconds in.
 export async function primeScans(renderer) {
-  const t = loadTextures();
+  const t = loadTextures(), rocks = rockPictures();
   await arrived;
-  for (const x of Object.values(t)) if (x.image) renderer.initTexture(x);
+  for (const x of [...Object.values(t), ...rocks]) if (x.image) renderer.initTexture(x);
 }
 
 function makeMaterial(kind, lod, side) {
@@ -594,6 +595,22 @@ function* grow({ terrain, k, s0, length, group, place, segment = 0, continent = 
         }
       }
     }
+  }
+
+  /* -- what a built rock face has shed, and what has taken root on its ledges (group.userData.scree:
+        { s, d, y?, kind, size, tall, sink, tint }; y only for things on a ledge above the ground) -- */
+  const strewn = rng(k * 389 + 71);
+  for (const it of group.userData.scree || []) {
+    if ((++tries & 31) === 0) yield;
+    const kind = it.kind || B.rock || 'mossrock', hard = HARD.has(kind);
+    const info = (meta.plants[kind] || meta.solids[kind]).variants[0];
+    const sc = it.size ?? 1, tall = sc * (it.tall ?? 1), grounded = it.y === undefined;
+    const y = (it.y ?? stand(it.s, it.d)) - (it.sink ?? 0.15) * info.h * tall;
+    const soil = soilOf(spot(it.s, it.d));
+    const tint = it.tint || (hard ? B.rockTint : null);
+    const colour = hard ? greyed(kind, [0, 1, 2].map((c) => (tint?.[c] ?? 1) * (0.84 + 0.3 * strewn())), tint)
+      : tone(kind, soil, 0.3, it.tint, strewn);
+    set(kind, it.s, it.d, y, strewn() * 6.283, sc, tall, grounded ? 0.8 : 0, colour, grounded ? soil : [0, 0, 0], strewn);
   }
 
   const data = [];

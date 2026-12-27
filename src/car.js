@@ -126,6 +126,10 @@ export function dippedBeam(spot, front = 2.3, height = 2.3) {
 // cast is held along a soft knee. It is the light that is held, not the colour it shows, so panels, lettering
 // and stonework keep their contrast; the road is left as it is. (The only spot light is the headlight.)
 const KNEE = '1.2', SOFT = '.4';
+// Its own glint on the ground is held too. Wet asphalt mirrors a beam at a grazing angle hundreds of times
+// brighter than it lights it: a camera looking back into the headlamps (the roadside shot) saw half the
+// picture go white. The wet shine stays, held well under the brightness at which the glow begins.
+const GLINT = '.2', GLINT_ROOM = '.25';
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
   /(getShadow\( spotShadowMap\[ i \][^\n]*\n\s*#endif\s*)(RE_Direct\([^;]*;)/, (_, shadow, lit) => `${shadow}{
       float falling = saturate( dot( geometryNormal, directLight.direction ) ) * max( directLight.color.r, max( directLight.color.g, directLight.color.b ) );
@@ -134,7 +138,13 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
         directLight.color *= mix( 1., ( ${KNEE} + ${SOFT} * log( 1. + ( falling - ${KNEE} ) / ${SOFT} ) ) / falling, upright );
       }
     }
-    ${lit}`);
+    {
+      vec3 beamBefore = reflectedLight.directSpecular;
+      ${lit}
+      vec3 glint = reflectedLight.directSpecular - beamBefore;
+      float peak = max( glint.r, max( glint.g, glint.b ) );
+      if ( peak > ${GLINT} && dot( geometryNormal, viewMatrix[ 1 ].xyz ) > .8 ) reflectedLight.directSpecular = beamBefore + glint * ( ( ${GLINT} + ${GLINT_ROOM} * ( 1. - exp( ( ${GLINT} - peak ) / ${GLINT_ROOM} ) ) ) / peak );
+    }`);
 
 // A dipped headlight as the road sees it: a flat cut-off just under the horizon, a hot band 15-60 m
 // ahead and soft light to both sides.

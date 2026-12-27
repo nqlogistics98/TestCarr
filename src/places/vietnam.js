@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { vehiclePart, vehicleRow } from '../vehicles.js';
 import * as terrain from './terrain.js';
+import { rockSkin, rockGrid, beds, joints, blockRandom } from '../rock.js';
 import { standIn, standWood } from '../vegetation.js';
 import { figure, hug, cloth as drape, strap, prewarm, adopt } from '../animals.js';
 
@@ -164,42 +165,11 @@ function leafMaterial(atlas) {
   return m;
 }
 
-// Limestone and mountain rock: photographed rock projected from three sides, dark rain streaks,
-// bedding bands, and vegetation where the vertices say so.
-function rockMaterial(map) {
+// Limestone and mountain rock: photographed rock thrown on from three sides (rock.js), with bedding,
+// joints and rain streaks; where the vertices say so the green is the crowns of the forest that clings there.
+function rockMaterial(options) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uRockMap = { value: map };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float veg; varying float vVeg; varying vec3 vOP, vON;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        { vec4 op = vec4(position, 1.); vec3 on = normal;
-          #ifdef USE_INSTANCING
-            op = instanceMatrix * op; on = mat3(instanceMatrix) * on;
-          #endif
-          vOP = op.xyz; vON = normalize(on); vVeg = veg; }`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        uniform sampler2D uRockMap; varying float vVeg; varying vec3 vOP, vON;
-        float vnH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-        float vnN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-          return mix(mix(mix(vnH(i), vnH(i+vec3(1,0,0)), f.x), mix(vnH(i+vec3(0,1,0)), vnH(i+vec3(1,1,0)), f.x), f.y),
-                     mix(mix(vnH(i+vec3(0,0,1)), vnH(i+vec3(1,0,1)), f.x), mix(vnH(i+vec3(0,1,1)), vnH(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          vec3 wt = abs(vON); wt = wt*wt*wt; wt /= (wt.x + wt.y + wt.z);
-          vec3 tp = texture2D(uRockMap, vOP.zy / 11.).rgb * wt.x + texture2D(uRockMap, vOP.xz / 11.).rgb * wt.y + texture2D(uRockMap, vOP.xy / 11.).rgb * wt.z;
-          float lum = dot(tp, vec3(.3, .6, .1));
-          float streak = vnN(vec3(vOP.x*.34, vOP.y*.028, vOP.z*.34)) * .62 + vnN(vec3(vOP.x*1.3, vOP.y*.09, vOP.z*1.3)) * .38;
-          float bands = vnN(vec3(vOP.x*.03, vOP.y*.42, vOP.z*.03));
-          vec3 stone = diffuseColor.rgb * (.45 + lum * 2.4) * (.46 + 1.15 * smoothstep(.28, .72, streak)) * (.82 + .36 * bands);
-          float leafy = vnN(vOP * .75) * .55 + vnN(vOP * 2.3) * .45;
-          vec3 green = diffuseColor.rgb * (.35 + 1.45 * leafy);
-          diffuseColor.rgb = mix(stone, green, smoothstep(.3, .7, vVeg + (leafy - .5) * .55));
-        }`);
-  };
-  m.customProgramCacheKey = () => 'vn-rock';
-  return m;
+  return rockSkin(m, { map: 'grey', veg: true, tile: 9, fine: 1.9, relief: 1.3, hue: 0.45, strata: 0.2, bed: 2.6, streak: 0.62, cracks: 0.8, leaf: 11, photo: 1, ...options });
 }
 
 // soft billows of cloud and smoke
@@ -864,7 +834,7 @@ const gorge = (base, bays) => (s, a, ry, level, side) => {
 function toolbox(assets, kit, seed) {
   const atlas = kit.own(paintAtlas());
   const leafMat = kit.own(leafMaterial(atlas));
-  const rockMat = kit.own(rockMaterial(assets.tex.rock));
+  const rockMat = kit.own(rockMaterial());
   const parts = {};
   const R = kit.rng(seed);
   const t = {
@@ -1892,6 +1862,78 @@ function cableBridge(b) {
   for (const x of [0, L]) for (const z of [-0.95, 0.95]) b.box(x - 0.2, -3, z - 0.2, x + 0.2, 2.4, z + 0.2, 'concrete#a8a498');
   for (const [x, dir] of [[0, -1], [L, 1]]) for (const z of [-0.95, 0.95]) b.beam(V(x, 2.3, z), V(x + dir * 4, -0.6, z), 0.06, 'metal#5a5e64');
 }
+/* ---------- Sa Pa's bare rock: the face behind Thác Bạc and the cuttings of the forest road ---------- */
+const spBeds = beds(521, 26, { thin: 0.7, thick: 3.4 }), spJoints = joints(77, 3000, { min: 0.8, max: 4.2 });
+const SP_STONE = ['#8a877c', '#77756b', '#989284', '#6a6a62', '#8e8574'].map((c) => new THREE.Color(c));
+const SP_WET = new THREE.Color('#3e423c'), SP_RUST = new THREE.Color('#846244'), SP_GREEN = new THREE.Color('#48602a');
+// how far a point of a jointed face stands out, and its colour
+function spRock(a, y, c, { wet = 0 } = {}) {
+  const b = spBeds(y + 1.1 * fbm(a / 7, y / 9, 2)), j = spJoints(((a % 2400) + 2400) % 2400 + b.hard * 1.7), q = blockRandom(j.i, b.i);
+  const crack = 1 - smooth(0.04, 0.34, j.edge + 0.18 * fbm(a * 1.4, y * 1.1, 2));
+  const lip = smooth(0.78, 1, b.f) * 0.3 + (1 - smooth(0, 0.14, b.f)) * 0.22;
+  const out = (q - 0.45) * 1.15 + (b.hard - 0.5) * 0.9 - crack * 0.6 - lip + 1.1 * fbm(a / 6.5, y / 7, 3) + 0.4 * fbm(a / 1.6, y / 1.4, 2) + 0.14 * fbm(a * 2.3, y * 2.9, 2);
+  c.copy(SP_STONE[(j.i + b.i * 3) % SP_STONE.length]).multiplyScalar(0.84 + 0.34 * q - 0.4 * crack);
+  c.lerp(SP_RUST, 0.55 * smooth(0.62, 0.86, noise(a / 2.7 + 3, y / 2.1)));
+  c.lerp(SP_GREEN, 0.75 * smooth(0.58, 0.8, noise(a / 1.9 + 11, y / 1.3)) * smooth(0.45, 0.95, b.f));
+  c.lerp(SP_WET, Math.min(0.85, wet + 0.6 * smooth(0.6, 0.82, noise(a / 1.3, y / 14))));
+  return out;
+}
+// The face of the fall, front towards +z, the water coming down about x = 0.
+function fallsFace() {
+  const W = 17;
+  return rockGrid(112, 76, (u, v, o) => {
+    const x = -W + u * 2 * W, ax = Math.abs(x);
+    // a broad wall with a notch where the water comes over, its shoulders dying away into the hill
+    const top = 18.4 + 1.8 * smooth(2.2, 6, ax) + 2.6 * fbm(x / 3.6, 7.7) - 11 * smooth(5.5, W, ax) - 0.9 * (1 - smooth(1.6, 3, ax));
+    // the upper rows of the sheet lie back over the crest into the hill
+    const crest = Math.max(0, v - 0.86) / 0.14, y = -2 + Math.min(1, v / 0.86) * (top + 2) + crest * 1.6;
+    const channel = 1 - smooth(1.8, 3.6, ax + 0.5 * fbm(y / 2.3, 1.3));
+    let out = spRock(x + 40, y, o.c, { wet: channel * 0.6 });
+    out *= 1 - 0.65 * channel;
+    const z = -1.35 + out + 2.1 * smooth(3, 7, ax) * (1 - smooth(10, 14, ax)) - 0.5 * channel - y * 0.16
+      - 8 * smooth(10, W, ax) - crest * crest * 7 - crest * 1.2;
+    o.p.set(x + 0.35 * fbm(x / 2, y / 3), y, z);
+  }, { crease: 36 });
+}
+// A road cutting on the left of the forest road: rock standing from the verge, a mossy bank above it that
+// runs back to the slope. face(s) is its distance from the centre line, high(s) its height (0 none).
+const spCutHigh = (s) => {
+  const bay = Math.max(1 - smooth(20, 34, Math.abs(s - 910)), 1 - smooth(18, 30, Math.abs(s - 1428)), 1 - smooth(770, 800, s), smooth(1560, 1590, s));
+  // (its lip is ragged: a metre up and down within a few paces)
+  return Math.max(0, smooth(0.34, 0.56, noise(s / 57, 8.1)) * (3.2 + 3.4 * noise(s / 13, 2.2) + 1.3 * fbm(s / 3.2, 6.1, 2)) * (1 - bay));
+};
+const spCutFace = (s) => 7.1 + 1.3 * noise(s / 29, 4.4) + 0.5 * fbm(s / 7, 1.1);
+function spCutting(f, s0, s1, ds) {
+  const nu = Math.round((s1 - s0) / ds), nv = Math.round(26 * (0.45 / ds) + 8), split = 0.72;
+  // per column: the height and face of the cut, and where the hill above reaches the bank's height
+  const columns = Array.from({ length: nu + 1 }, (_, i) => {
+    const s = s0 + (i / nu) * (s1 - s0), H = spCutHigh(s), road = f.roadY(s), face = spCutFace(s);
+    let far = face + 0.22 * H + 1.55;
+    while (H >= 0.35 && far < 22 && f.groundY(s, -far) - road < H + 1.6) far += 0.7;
+    return { H, road, face, far, hill: H >= 0.35 ? f.groundY(s, -(far + 0.6)) - road : 0 };
+  });
+  return rockGrid(nu, nv, (u, v, o) => {
+    const s = s0 + u * (s1 - s0), { H, road, face, far, hill } = columns[Math.round(u * nu)];
+    let a, y;
+    if (H < 0.35) { a = face + 3 + v * 2; y = -1.6; spRock(s, 0, o.c); }
+    else if (v <= split) {
+      y = -0.7 + (v / split) * (H + 0.7);
+      const out = spRock(s, y, o.c);
+      a = face + y * 0.22 - out * 0.85 * smooth(0.3, 1.4, H) + smooth(H - 0.9, H, y) * 0.55;
+    } else {
+      // the bank above: from the lip of the rock up to where the hill itself is
+      const k = (v - split) / (1 - split), back = face + 0.22 * H + 0.55, rise = H + 1.6;
+      a = lerp(back, far + 0.6, k);
+      y = lerp(H, Math.min(rise, hill) - 0.25, smooth(0, 1, k)) + 0.45 * fbm(s / 2.6, k * 4, 2) * Math.sin(k * Math.PI);
+      spRock(s, y + 30, o.c);
+      o.c.lerp(SP_GREEN, 0.85).multiplyScalar(0.5 + 0.35 * noise(s / 1.4, k * 9));
+      o.veg = smooth(0.02, 0.2, k) * (0.62 + 0.38 * noise(s / 2.1, k * 6)); // bushes, not a green sheet
+    }
+    o.p.set(f.roadX(s) - a, road + y, -(s - f.zero));
+    o.t.set(f.roadX(s) - a, road + y, -(s % 1440));
+  }, { crease: 36 });
+}
+
 // boulders of the ancient rock field, cut with lines
 function carvedRock(b, rnd) {
   for (let i = 0; i < 26; i++) {
@@ -1991,15 +2033,11 @@ async function spInit(assets, kit) {
     b.box(-1.3, -3.9, -1.0, 1.3, -1.6, 1.0, 'paint#c8322a', { bottom: true });
     for (const s of [-1, 1]) b.quad(V(-1.15 * s, -3.1, s * 1.02), V(1.15 * s, -3.1, s * 1.02), V(1.15 * s, -2.0, s * 1.02), V(-1.15 * s, -2.0, s * 1.02), 'window');
   });
-  // the wet rock face the water comes over: stacked limestone blocks, mossy where they jut
-  t.stone('sp_rockwall', (s, r) => {
-    for (let x = -12; x <= 12; x += 4.8) for (let y = -1; y <= 19; y += 5) boulder(s, r, x + r() * 1.6, y + r() * 1.6, -4.4 + Math.abs(x) * 0.12, 3.6, 3.4, 2.2, pick(r, ['#4c4a44', '#585650']), 0.4);
-    for (let i = 0; i < 40; i++) {
-      const x = r() * 22 - 11, y = r() * 20 - 2;
-      if (Math.abs(x) < 3 && y < 17) continue;
-      boulder(s, r, x, y, -2.4 - r() * 1.6 + Math.abs(x) * 0.14, 1.5 + r() * 1.9, 0.9 + r() * 1.4, 1.1 + r() * 1.2, pick(r, ['#6c6a60', '#807c70', '#5c6052']), 0.7);
-    }
-  });
+  // the wet rock face the water comes over: blocky grey granite in ledges, mossed where it can be, curving
+  // back into the hill at both ends and at the crest
+  parts.sp_rockwall = { geometry: fallsFace(), material: rockMat };
+  // (the road cutting is one long sheet from chunk to chunk: its picture is thrown by distance, rockAt)
+  const cutMat = kit.own(rockMaterial({ at: true, tile: 7, fine: 1.6, bed: 1.8, moss: 0.35, mossColor: '#3e5420' }));
   const falls = kit.own(fallsTexture());
   const fallsMat = kit.own(new THREE.MeshStandardMaterial({ map: falls, transparent: true, depthWrite: false, roughness: 0.4, emissive: '#8c9cb0', emissiveIntensity: 0.3, side: THREE.DoubleSide }));
   const mist = mistMaterial(0.62);
@@ -2021,6 +2059,32 @@ async function spInit(assets, kit) {
       for (let i = 0; i < 7; i++) { const s = f.s0 + r() * 80, d = 122 + r() * 40; f.put('sp_forest', s, d, { y: f.roadY(s) - 27, rot: r() * TAU, scale: 0.6 + r() * 0.8 }); }
       for (let i = 0; i < 8; i++) { const s = f.s0 + r() * 80, d = r() < 0.5 ? 300 + r() * 80 : -(96 + r() * 110); f.put('sp_forest', s, d, { rot: r() * TAU, scale: 0.8 + r() }); }
     }
+    // the road cut along the forest climb: bare jointed rock at the verge, ferns at its foot and on its lip
+    {
+      let cut = false;
+      for (let s = f.s0; s <= f.s0 + f.length; s += 4) if (f.segmentAt(Math.min(s, f.s0 + f.length - 1)).id === 'rung' && spCutHigh(s) > 0.5) cut = true;
+      if (cut) {
+        const near = spCutting(f, f.s0, f.s0 + f.length, 0.65), far = spCutting(f, f.s0, f.s0 + f.length, 1.8);
+        const mesh = new THREE.Mesh(far, cutMat);
+        Object.assign(mesh.userData, { near, lod: far });
+        mesh.castShadow = mesh.receiveShadow = true;
+        f.own(near); f.own(far);
+        f.group.add(mesh);
+        f.detail.push(mesh);
+        // real ferns at the foot and in the joints (scans.js), scrub along the lip
+        const heap = (f.group.userData.scree ||= []);
+        for (let s = f.s0; s < f.s0 + f.length; s += 1.5) {
+          const H = spCutHigh(s);
+          if (H < 0.6) continue;
+          const face = spCutFace(s), q = s + r() * 1.5;
+          f.reserve(s, s + 1.5, -(face + 7), -(face - 0.7));
+          if (r() < 0.8) heap.push({ s: q, d: -(face - 0.2 - r() * 0.7), kind: r() < 0.7 ? 'fern' : 'broadleaf', size: 0.55 + r() * 0.6, sink: 0.05 });
+          if (r() < 0.45) heap.push({ s: q, d: -(face - 0.3 - r() * 0.8), kind: 'stone', size: 0.8 + r() * r() * 2.2, sink: 0.3, tint: [0.85, 0.9, 0.9] });
+          if (r() < 0.55) { const up = 0.7 + r() * Math.max(0, H - 1.1); heap.push({ s: q, d: -(face + up * 0.22 - 0.3), y: f.roadY(q) + up, kind: r() < 0.6 ? 'fern' : 'turf', size: 0.35 + r() * 0.45, sink: 0.08 }); }
+          if (r() < 0.6) f.put('sp_bush', q + 0.7, -(face + 0.3 * spCutHigh(q) + 0.5 + r() * 1.2), { y: f.roadY(q) + spCutHigh(q) + 0.1 + r() * 0.6, rot: r() * TAU, scale: 0.35 + r() * 0.55 });
+        }
+      }
+    }
     for (let s = f.s0; s < f.s0 + f.length; s += 1) {
       const seg = f.segmentAt(s), id = seg.id;
       if (id === 'thitran' && s % 7 === 3) for (const side of [-1, 1]) {
@@ -2029,7 +2093,7 @@ async function spInit(assets, kit) {
         if (r() < 0.16) { f.put(`sp_villa${(r() * 2) | 0}`, s, d + side * 3, { face: 'road', y: f.roadY(s) - 0.2 }); f.reserve(s - 6, s + 6, d - 6, d + 6); } else { f.put(`sp_hotel${(r() * 3) | 0}`, s, d, { face: 'road', y: f.roadY(s) - 0.05 }); f.reserve(s - 3.5, s + 3.5, d - 5, d + 5); }
       }
       if (id === 'thitran' && s % 31 === 12) f.put('sp_tree', s, (r() < 0.5 ? -1 : 1) * (18 + r() * 8), { rot: r() * TAU, scale: 0.9 });
-      if (id === 'rung' && s % 26 === 11 && (s < 860 || s > 936) && (s < 1390 || s > 1450)) { const d = -(11 + r() * 2); f.put('sp_crag', s, d, { y: f.groundY(s, d + 1) - 1.3, rot: r() * 0.3 - 0.15, scale: 0.55 + r() * 0.3 }); for (let i = 0; i < 4; i++) f.put('sp_bush', s + (i - 1.5) * 2.2, d - 1 - (i % 2), { y: f.groundY(s, d - 1) + 0.2 + r() * 0.6, rot: r() * TAU, scale: 0.8 + r() * 0.6 }); }
+      if (id === 'rung' && s % 26 === 11 && (s < 860 || s > 936) && (s < 1390 || s > 1450) && spCutHigh(s) < 0.5) { const d = -(11 + r() * 2); f.put('sp_crag', s, d, { y: f.groundY(s, d + 1) - 1.3, rot: r() * 0.3 - 0.15, scale: 0.55 + r() * 0.3 }); for (let i = 0; i < 4; i++) f.put('sp_bush', s + (i - 1.5) * 2.2, d - 1 - (i % 2), { y: f.groundY(s, d - 1) + 0.2 + r() * 0.6, rot: r() * TAU, scale: 0.8 + r() * 0.6 }); }
       // hamlets of the valley: houses set on the fields beside the road
       if (id === 'tavan' && s % 23 === 9 && r() < 0.8 && weight(s) > 0.9) {
         const side = r() < 0.5 ? -1 : 1, d = side * (13.5 + r() * (r() < 0.6 ? 6 : 26));
@@ -2047,8 +2111,13 @@ async function spInit(assets, kit) {
   const onField = (f, part, s, d, opts = {}) => f.put(part, s, d, { y: fieldY(f, s, d) + 0.04, ...opts });
   const waterfall = (f, s, d, height, width) => {
     const y = f.roadY(s) - 1;
-    f.put('sp_rockwall', s, d + 1, { face: 'road', y });
+    f.put('sp_rockwall', s, d + 1, { face: 'road', y, scale: [1, Math.min(1, (height + 1.4) / 18.4), 1] });
     fallVeils(f, fallsMat, s, d, y, width, height);
+    // scrub rooted in the joints either side of the water
+    for (let i = 0; i < 22; i++) {
+      const side = i % 2 ? 1 : -1, x = side * (width * 0.5 + 1.4 + f.rnd() * 7), up = 1 + f.rnd() * (height - 2);
+      f.put('sp_bush', s + x, d + 0.1 - up * 0.15 + (Math.abs(x) > 4 ? 1 : 0), { y: y + up, rot: f.rnd() * TAU, scale: 0.3 + f.rnd() * 0.5 });
+    }
     const pool = f.add(new THREE.Mesh(f.own(new THREE.CircleGeometry(width * 0.8, 20).rotateX(-Math.PI / 2)), kit.water('#1f3c34')), s, d + 2, { y: y + 0.4 });
     pool.scale.z = 1.4;
     for (let i = -3; i <= 3; i++) {
@@ -2150,8 +2219,10 @@ async function spInit(assets, kit) {
     backdrop(b) {
       // the Hoàng Liên Sơn: ridge behind ridge, the highest peak ahead to the left
       const fan = (th) => 1 + 0.85 * Math.exp(-((b.angle(th, -118 * b.DEG) / 0.32) ** 2));
-      b.range({ r0: 720, r1: 1150, na: 900, nr: 36, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.4) * (50 + 190 * b.ridged(x / 380, z / 380)) },
-        { rock: '#4a5448', veg: '#31512c', vegLine: 900, vegAmt: 1, haze: 0.34, bump: 0.95, mist: 0.9 }, -20);
+      // (the near ridge stands low enough for its whole crest to be seen: with only slivers of sky between
+      // tall crowns at the top of the view, mist left pale ragged holes hanging there)
+      b.range({ r0: 720, r1: 1150, na: 900, nr: 36, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.4) * (32 + 122 * b.ridged(x / 380, z / 380)) },
+        { rock: '#4a5448', veg: '#31512c', vegLine: 900, vegAmt: 1, haze: 0.34, bump: 0.95, mist: 0.9, trees: 0.2 }, -20);
       b.range({ r0: 1250, r1: 1900, na: 900, nr: 34, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.4) * fan(th) * (110 + 270 * b.ridged(x / 620 + 3, z / 620)) },
         { rock: '#515a66', veg: '#31503c', vegLine: 420, vegAmt: 0.9, streak: 0.35, haze: 0.52, bump: 0.9, mist: 0.8 }, -28);
       b.range({ r0: 2250, r1: 2900, na: 720, nr: 20, height: (x, z, th, t) => b.crest(t, x, z) * b.sunGap(th, 0.45) * fan(th) * (180 + 300 * b.ridged(x / 800 + 9, z / 800)) },

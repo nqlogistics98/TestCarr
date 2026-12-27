@@ -403,17 +403,23 @@ if (uFacReady > 0.5) {
       float rail = max(1.0 - fBand(p.y, 0.09, size.y - 0.09), fBand(p.y - size.y * 0.45, -0.045, 0.045));
       float solid = max(stile, rail);
       float f = fract(p.y / 0.085), far = clamp(fwidth(p.y / 0.085) * 1.6 - 0.3, 0.0, 1.0);
-      vec3 paintC = uFacTone[lid] * base * (0.6 + 0.65 * grain);
+      vec3 paintC = uFacTone[lid] * base * (0.76 + 0.34 * grain);
       if (seed > 0.0 && fPaint > 0.5) { // along a painted street each house has its own shutter paint too
         float pot = floor(fHash(bid + 17.0) * 6.0);
         float l = dot(paintC, vec3(0.3, 0.55, 0.15));
         if (pot >= 2.0) paintC = l * (pot < 3.0 ? vec3(0.65, 0.95, 1.6) : pot < 4.0 ? vec3(1.6, 0.85, 0.55)
-          : pot < 5.0 ? vec3(1.5, 1.45, 1.3) * 1.3 : vec3(0.6, 1.2, 1.1));
+          : pot < 5.0 ? vec3(1.24, 1.14, 0.92) : vec3(0.6, 1.2, 1.1));
       }
-      float chip = smoothstep(0.68, 0.78, fNoise(p * vec2(11.0, 4.0) + h1 * 9.0) * 0.7 + fNoise(p * 40.0) * 0.3);
-      paintC = mix(paintC, vec3(0.16, 0.11, 0.07) * grain, chip * 0.8);
-      paintC *= 0.86 + 0.28 * fNoise(p * 2.0 + h1 * 5.0);
-      c = paintC * mix(mix((0.45 + 0.95 * f) * (0.35 + 0.65 * smoothstep(0.02, 0.22, f)), 0.78, far), 1.0, solid);
+      // (worn paint shows close by; from across the street it would only read as speckles)
+      float chip = smoothstep(0.71, 0.81, fNoise(p * vec2(11.0, 4.0) + h1 * 9.0) * 0.7 + fNoise(p * 40.0) * 0.3)
+        * clamp(1.0 - fwidth(p.y) * 30.0, 0.0, 1.0);
+      paintC = mix(paintC, vec3(0.16, 0.11, 0.07) * grain, chip * 0.7);
+      paintC *= 0.88 + 0.24 * fNoise(p * 2.0 + h1 * 5.0);
+      c = paintC * mix(mix((0.45 + 0.95 * f) * (0.35 + 0.65 * smoothstep(0.02, 0.22, f)), 0.55, far), 1.0, solid);
+      // far off the slats merge, but the shadow where the two leaves meet and round the frame still shows
+      float seam = 1.0 - fBand(abs(cx), ajar + 0.022, 1e3);
+      float reveal = 1.0 - fBand(min(min(p.x, size.x - p.x), size.y - p.y), 0.04, 1e3);
+      c *= 1.0 - 0.62 * max(seam, reveal) * far;
       // a lamp behind closed louvres shows as warm lines between the slats
       if (lit) em = vec3(1.0, 0.58, 0.24) * night * (0.25 + 0.75 * h3) * (1.0 - solid)
         * mix(1.0 - smoothstep(0.1, 0.26, f), 0.17, far) * (0.35 + 0.65 * smoothstep(1.0, 0.2, p.y / size.y + 0.3 * h1 - 0.3)) * 0.55;

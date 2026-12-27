@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { roadX, roadY, biomeAt, hash } from './road.js';
 import { place, region } from './regions.js';
 import { buildVehicle, buildWheel, makeVehicleMaterials, vehicleUniforms, TRAILER_AXLE } from './vehicles.js';
+import { weatherize } from './weather.js';
 import { PARKING, ParkingBays, bayAt, parkingBay } from './parking.js';
 
 const { min, max, abs, exp, floor, atan2, asin, random, sin, PI } = Math;
@@ -198,6 +199,8 @@ function glowMaterial(uniforms) {
         float facing = smoothstep(.35, .98, dot(to / dist, aDir));
         float size = instanceMatrix[0].x * max(1., dist * .014);
         vec4 mv = viewMatrix * vec4(c, 1.);
+        // never more than a tenth of the picture's height, however near the lens or long the lens
+        size = min(size, .2 * max(-mv.z, 0.) / projectionMatrix[1][1]);
         mv.z += .25;
         mv.xy += position.xy * size;
         vCol = aColor * facing * uGlare * (1. - smoothstep(uFar * .5, uFar, dist));
@@ -338,16 +341,47 @@ export class Traffic {
     const item = this.profile.locals[Number(type.slice(6))];
     item.geometry.computeBoundingBox();
     const box = item.geometry.boundingBox;
-    const mesh = instanced(item.geometry, item.material, 40);
-    mesh.castShadow = mesh.receiveShadow = true;
-    this.root.add(mesh);
-    const L = { meshes: [mesh], attrs: {}, capacity: 40, tris: (item.geometry.index?.count ?? item.geometry.attributes.position.count) / 3 };
+    // A cart with its animal comes with several materials. The animal's coat takes its breathing and its
+    // step from where its instance stands, which would jump every frame on a thing that moves: so each such
+    // cart is a mesh of its own, its one instance left at the origin and the mesh itself moved along.
+    const L = { meshes: [], attrs: {}, capacity: 40, tris: (item.geometry.index?.count ?? item.geometry.attributes.position.count) / 3,
+      cart: Array.isArray(item.material) ? item : null, used: 0 };
+    if (L.cart) this.cartMesh(L);
+    else {
+      const mesh = instanced(item.geometry, item.material, 40);
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.root.add(mesh);
+      L.meshes.push(mesh);
+    }
     k = {
       key, type, local: true, region: null, lods: [L, L, L], lodWheels: [[], [], []],
       front: max(0.5, -box.min.z), rear: max(0.5, box.max.z), hw: max(0.25, box.max.x, -box.min.x), height: box.max.y,
     };
     this.kinds.set(key, k);
     return k;
+  }
+
+  cartMesh(L) {
+    const mesh = instanced(L.cart.geometry, L.cart.material, 1);
+    mesh.setMatrixAt(0, STILL);
+    mesh.matrixAutoUpdate = false;
+    mesh.castShadow = mesh.receiveShadow = true;
+    this.root.add(mesh);
+    L.meshes.push(mesh);
+    return mesh;
+  }
+
+  // The destination's own carts that its profile came without (those with several materials: the animal
+  // brings its own coat). Call after setProfile() with the destination's route.
+  addLocals(route) {
+    const locals = this.profile?.locals;
+    if (!locals) return;
+    for (const item of route.def.traffic?.local || []) {
+      const part = route.part(item.part);
+      if (!part || !Array.isArray(part.material) || locals.some((l) => l.part === item.part)) continue;
+      weatherize(part.material);
+      locals.push({ ...item, geometry: part.geometry, material: part.material });
+    }
   }
 
   // type: a kind of the mix, a bike model, or 'local:n'
@@ -988,7 +1022,17 @@ export class Traffic {
   }
 
   put(kindRec, lod, matrix, car, paint2, state) {
-    const L = kindRec.lods[lod], mesh = L.meshes[0];
+    const L = kindRec.lods[lod];
+    if (L.cart) {
+      const own = L.meshes[L.used] || this.cartMesh(L);
+      L.used++;
+      own.count = 1;
+      own.matrix.copy(matrix);
+      own.matrixWorldNeedsUpdate = true;
+      this.triangles += L.tris;
+      return true;
+    }
+    const mesh = L.meshes[0];
     const i = mesh.count;
     if (i >= L.capacity) return false;
     for (const m of L.meshes) m.count = i + 1;
@@ -1058,7 +1102,7 @@ export class Traffic {
     const t = this.tmp, h = this.hero;
     const keep = this.keep;
     this.triangles = 0;
-    for (const kind of this.kinds.values()) for (const L of kind.lods) for (const m of L.meshes) m.count = 0;
+    for (const kind of this.kinds.values()) for (const L of kind.lods) { L.used = 0; for (const m of L.meshes) m.count = 0; }
     for (const w of this.wheelMeshes.values()) w.mesh.count = 0;
     this.shadows.count = this.glows.count = this.pools.count = 0;
     this.list.length = 0;
@@ -1148,6 +1192,10 @@ export class Traffic {
     let calls = 0;
     for (const kind of this.kinds.values()) {
       for (const L of kind.lods) {
+        if (L.cart) {
+          for (const m of L.meshes) { m.visible = m.count > 0; if (m.visible) calls++; }
+          continue;
+        }
         commit(L.meshes[0], Object.values(L.attrs));
         for (let i = 1; i < L.meshes.length; i++) L.meshes[i].visible = L.meshes[0].visible;
         if (L.meshes[0].visible) calls += L.meshes.length;
@@ -1198,4 +1246,5 @@ export class Traffic {
 const dEase = (k) => { const t = clamp(k, 0, 1); return 30 * t * t * (t - 1) * (t - 1); };
 const FLIP = new THREE.Matrix4().makeRotationY(PI);
 const MAT = new THREE.Matrix4(), MAT2 = new THREE.Matrix4();
+const STILL = new THREE.Matrix4();
 const PARKED_STATE = [0, 0, 0, 0];

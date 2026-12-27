@@ -14,6 +14,7 @@ import { groundMaterial, setGroundDetail } from './ground.js';
 import { Terrain, columns } from './ground-terrain.js';
 import { coverLater, pumpCover } from './ground-cover.js';
 import { plantScans, updateScans } from './scans.js';
+import { canyonSide, canyonMaterial } from './canyon.js';
 
 export const CHUNK = 80;
 const AHEAD = 13, BEHIND = 2, DETAIL_AHEAD = 4;
@@ -315,6 +316,46 @@ function* buildChunk(k, group) {
     put: hasTram() ? (name, s, d, o) => (name === 'st_uminoie' ? put(name, s, d - 6, { ...o, y: surfaceY(s, d - 6) + 0.1 }) : put(name, s, d, o)) : put,
   });
 
+  // the desert canyon's walls: bedded red rock in front of the slopes, its rubble and the shrubs on its
+  // benches (a side a frame)
+  const scree = [], walls = [];
+  for (const sd of id === 'usa' ? [-1, 1] : []) {
+    yield;
+    const wall = yield* canyonSide({ k, s0, length: CHUNK, side: sd, roadX, roadY: (s) => roadY(s) + lift(s), surfaceY, hillsAt: (s) => biomeAt(s)[2] });
+    if (!wall) continue;
+    walls.push(wall);
+    scree.push(...wall.scree);
+    for (const b of wall.shrubs) put(b.name, b.s, b.d, { y: b.y, rot: b.s * 7.3, scale: uni(b.scale) });
+  }
+  if (walls.length) {
+    // both sides as one draw call, in a near and a far version
+    const [near, lod] = ['near', 'lod'].map((v) => {
+      const g = mergeGeometries(walls.map((w) => w[v]));
+      walls.forEach((w) => w[v].dispose());
+      g.computeBoundingSphere();
+      owned.push(g);
+      return g;
+    });
+    const mesh = new THREE.Mesh(lod, canyonMaterial());
+    mesh.name = 'canyon';
+    Object.assign(mesh.userData, { near, lod, reach: 3 });
+    mesh.receiveShadow = true; // (like the ground it stands for, it throws no shadow of its own)
+    group.add(mesh);
+    detail.push(mesh);
+  }
+  group.userData.scree = scree; // strewn by scans.js with the rest of the roadside
+  // is (s, d) inside a wall (between where its rubble starts and the slopes behind it)?
+  const inWall = (s, d, reach = 0) => walls.some((w) => Math.sign(d) === w.side && Math.abs(d) < 54
+    && Math.abs(d) + reach > w.edges[Math.min(CHUNK, Math.max(0, Math.round(s - s0)))] - 0.3);
+  // boulders that would now stick out of the rock face are left out
+  if (walls.length && lists.rock) {
+    lists.rock = lists.rock.filter(({ m }) => {
+      const s = s0 - m.elements[14];
+      return !inWall(s, m.elements[12] - roadX(s), 0.9 * Math.hypot(m.elements[0], m.elements[2]));
+    });
+    if (!lists.rock.length) delete lists.rock;
+  }
+
   yield;
   // grass, weeds, flowers and stones beside the road
   // nothing grows through the paving of a town, a parking bay or the seaside footway that props.js lays
@@ -329,9 +370,10 @@ function* buildChunk(k, group) {
   }
   // (grown over the following frames, see ground-cover.js)
   // photo-scanned plants and rocks beside the road (scans.js; a little each frame)
-  plantScans({ terrain, k, s0, length: CHUNK, group, place: `${id}-${scene}`, continent: FLORA[id], skip: nearBay, lift, solids });
+  const bare = walls.length ? (s, d) => nearBay(s, d) || inWall(s, d) : nearBay;
+  plantScans({ terrain, k, s0, length: CHUNK, group, place: `${id}-${scene}`, continent: FLORA[id], skip: bare, lift, solids });
   coverJob = coverLater(
-    { terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: nearBay, lift, rockMaterial: M.rock, solids },
+    { terrain, k, s0, length: CHUNK, flora: FLORA[id], skip: bare, lift, rockMaterial: M.rock, solids },
     (cover) => {
       // (one at a time: a paved chunk grows nothing, and add() with nothing to add logs an error)
       for (const m of [...cover.meshes, ...cover.far]) {

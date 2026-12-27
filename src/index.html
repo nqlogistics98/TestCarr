@@ -33,7 +33,10 @@
   }
   #ui { position: fixed; inset: auto 0 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
     padding: 16px 12px calc(16px + env(safe-area-inset-bottom)); transition: opacity .8s; font-size: 13px; z-index: 2; }
-  #info { position: fixed; top: 18px; left: 20px; transition: opacity .8s; text-shadow: 0 1px 8px #000a; z-index: 2; }
+  #info { position: fixed; top: calc(18px + env(safe-area-inset-top)); left: 20px; transition: opacity .8s; text-shadow: 0 1px 8px #000a; z-index: 2; }
+  /* under a phone's notch the route card (journey.css) moves down along with the station name */
+  body .jn-card { top: calc(16px + env(safe-area-inset-top)); }
+  @media (max-width: 560px) { body .jn-card { top: calc(58px + env(safe-area-inset-top)); } }
   #info b { display: block; font-weight: 500; font-size: 16px; }
   #info span { font-size: 12px; opacity: .8; }
   /* frame rate: a small tag in the empty strip above the station name; it stays when the rest fades */

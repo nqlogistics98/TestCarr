@@ -3,7 +3,8 @@
 // plant, vehicle, craft and sign below belongs to its own place; the reason for each set piece is
 // recorded in that place's `authentic`.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { vehiclePart, buildWheel } from '../vehicles.js';
 import * as terrain from './terrain.js';
 import { standIn } from '../vegetation.js';
 import { WONDERS } from '../wonders.js';
@@ -496,7 +497,8 @@ function hvMalecon(b, kit, i, sign) {
   const H = gf + (floors - 1) * fh;
   house(b, rnd, {
     w, d, floors, gf, fh, wall, trim: i % 2 ? 'plaster#efe8d8' : 'plaster#d9cdb4', bays: 3, arcade: true,
-    win: i % 2 ? 'shutters#5a8f88' : 'shutters#e8e2d0', door: 1, doorFill: 'door#6a5236', balcony: i % 2 ? [1, 2] : [1], wh: 0.74, ww: 0.52, sign,
+    win: ['shutters#3c7a70', 'shutters#2f5c7c', 'shutters#6a4a34', 'shutters#47705a', 'shutters#5c4030', 'shutters#35708a'][i % 6],
+    frame: 'plaster#efe9da', door: 1, doorFill: 'door#6a5236', balcony: i % 2 ? [1, 2] : [1], wh: 0.74, ww: 0.52, sign,
   });
   const zf = d / 2;
   for (let k = 0; k <= 3; k++) {
@@ -4262,23 +4264,104 @@ function arRhea(b, pose) {
   ball(b, head.x, head.y, head.z + 0.03, 0.06, m, { seg: 8, steps: 5 });
   tube(b, [head.clone().add(V(0, -0.01, 0.07)), head.clone().add(V(0, -0.04, 0.16))], 0.025, 0.01, 'paint#4a3c30', 5);
 }
-// an expedition truck camper, common on Route 40; front = -z
-function arCamper(b, body) {
-  const paint = { l: 'paint', c: body, rough: 0.4, metal: 0.2 }, glass = { l: 'glass', c: '#4a6a80', metal: 0.6 };
-  loft(b, [[-2.6, 0.85, 0.6, 1.1], [-2.3, 0.95, 0.55, 1.3], [-1.6, 0.95, 0.55, 1.36]], paint, { round: 0.14 });
-  loft(b, [[-1.75, 0.9, 1.3, 1.4], [-1.25, 0.9, 1.3, 2.05], [-0.4, 0.9, 1.3, 2.05]], glass, { round: 0.1 });
-  loft(b, [[-1.35, 0.93, 2.02, 2.1], [-0.4, 0.93, 2.02, 2.14]], paint, { round: 0.08 });
-  b.box(-0.96, 0.6, -1.6, 0.96, 1.32, 2.6, paint, { bottom: true });
-  b.box(-1.04, 1.32, -0.3, 1.04, 2.75, 2.7, 'paint#e8e4da', { bottom: true });
+/* The campers of Route 40 are the game's own camper van and pickup (the same bodywork, paint, wheels,
+   glass and lamps as everything else on the road) with what travellers bolt on: an awning, a ladder,
+   jerrycans, a spare wheel, and on the pickup a proper cab-over living box. Front = -z. */
+// codes of src/vehicles.js for what a vertex is made of
+const VP = { paint: 0, gloss: 2, matte: 3, chrome: 4, tail: 6, paint2: 14, pane: 30, red: 38, green: 40, khaki: 49 };
+// more pieces in the vehicle's own per-vertex language: bits = [[geometry, code], ...]
+function outfit(base, bits) {
+  const more = bits.map(([g, code]) => {
+    const flat = g.index ? g.toNonIndexed() : g, n = flat.attributes.position.count, out = new THREE.BufferGeometry();
+    for (const [name, like] of Object.entries(base.attributes)) {
+      if (flat.attributes[name] && name !== 'uv') { out.setAttribute(name, flat.attributes[name].clone()); continue; }
+      const k = like.itemSize, a = new Float32Array(n * k);
+      for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) a[i * k + j] = name === 'part' ? code : name === 'ao' ? 1 : name === 'drv' || name === 'limb' ? 0 : name === 'duv' ? -1 : like.array[j];
+      out.setAttribute(name, new THREE.BufferAttribute(a, k));
+    }
+    if (base.index) out.setIndex([...Array(n).keys()]); // the fleet's bodies are indexed: so must these be
+    return out;
+  });
+  const g = mergeGeometries([base, ...more]);
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+const slab = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+const rod = (a, b, r, seg = 7) => {
+  const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r, r, d.length(), seg);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()));
+  return g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+};
+// a rounded-off prism: the outline is given in (z, y) as seen from the side, extruded across the width
+function sideProfile(points, width, bevel) {
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: width - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 4 });
+  g.rotateY(-Math.PI / 2).translate(width / 2 - bevel, 0, 0);
+  return toCreasedNormals(g, Math.PI * 0.3);
+}
+// a window in a side or end wall: black rubber surround, glass proud of it
+function camperPane(bits, axis, at, u0, u1, y0, y1) {
+  const s = Math.sign(at) || 1;
+  const put = (grow, out, code) => {
+    const w = u1 - u0 + grow * 2, h = y1 - y0 + grow * 2, u = (u0 + u1) / 2, y = (y0 + y1) / 2;
+    bits.push([axis === 'x' ? slab(0.02, h, w, at + s * out, y, u) : slab(w, h, 0.02, u, y, at + s * out), code]);
+  };
+  put(0.045, 0, VP.matte);
+  put(0, 0.012, VP.pane);
+}
+function ladder(bits, x, z, y0, y1) {
+  for (const s of [-0.17, 0.17]) bits.push([rod(V(x + s, y0, z), V(x + s, y1, z), 0.018), VP.chrome]);
+  for (let y = y0 + 0.14; y < y1 - 0.05; y += 0.3) bits.push([rod(V(x - 0.17, y, z), V(x + 0.17, y, z), 0.014, 6), VP.chrome]);
+}
+function jerrycan(bits, x, y, z, code) {
+  bits.push([slab(0.34, 0.46, 0.17, x, y, z), code], [slab(0.1, 0.06, 0.1, x - 0.07, y + 0.26, z), VP.matte], [slab(0.2, 0.03, 0.04, x + 0.04, y + 0.25, z), code], [slab(0.38, 0.04, 0.2, x, y - 0.25, z), VP.matte]);
+}
+function arCamperVan(kit, paint, paint2) {
+  const [body, material] = vehiclePart('camper', { paint, paint2, metal: 0.2, seed: 0.62 });
+  const bits = [];
+  // the awning in its case along the side, the ladder to the roof rack, a roof box and two cans
+  bits.push([rod(V(1.06, 2.12, -0.85), V(1.06, 2.12, 1.95), 0.075, 10), VP.khaki], [slab(0.1, 0.05, 2.9, 1.0, 2.2, 0.55), VP.matte]);
+  for (const z of [-0.87, 1.97]) bits.push([slab(0.17, 0.17, 0.08, 1.06, 2.12, z), VP.matte]);
+  ladder(bits, -0.52, 2.69, 0.62, 2.42);
+  bits.push([sideProfile([[0.35, 2.38], [1.75, 2.38], [1.75, 2.62], [1.5, 2.72], [0.55, 2.72], [0.3, 2.56]], 1.2, 0.07), VP.paint2]);
+  jerrycan(bits, 0.55, 0.95, 2.76, VP.red);
+  jerrycan(bits, 0.16, 0.95, 2.76, VP.green);
+  return { geometry: kit.own(outfit(body, bits)), material, shared: true };
+}
+function arTruckCamper(kit, paint) {
+  const [body, material] = vehiclePart('pickup', { paint, paint2: '#e9e6dc', metal: 0.3, seed: 0.35 });
+  const bits = [], W = 2.08, side = W / 2;
+  // the living box sits in the bed and reaches forward over the cab roof
+  bits.push([sideProfile([[0.76, 1.22], [2.86, 1.22], [2.94, 1.34], [2.94, 2.74], [2.8, 2.9], [-0.62, 2.9], [-0.98, 2.74], [-1.08, 2.36], [-0.82, 2.03], [0.76, 2.01]], W, 0.09), VP.paint2]);
+  // a two-tone skirt in the truck's colour and a shadow line under the cab-over
   for (const s of [-1, 1]) {
-    b.box(s * 1.045 - 0.006, 1.85, 0.3, s * 1.045 + 0.006, 2.35, 1.3, glass);
-    for (const z of [-1.75, 1.6]) wheel(b, s * 0.93, 0.48, z, 0.48, 0.34, { tyre: 'paint#1c1c1e' });
-    ball(b, s * 0.65, 0.9, -2.58, 0.11, { l: 'glass', c: '#fff6da', glow: 2 }, { seg: 8, steps: 4 });
-    b.box(s * 0.8 - 0.1, 0.8, 2.6, s * 0.8 + 0.1, 1.15, 2.63, { l: 'glass', c: '#c81a12', glow: 1.3 });
+    bits.push([slab(0.012, 0.2, 2.02, s * (side + 0.002), 1.42, 1.86), VP.paint], [slab(0.012, 0.045, 3.4, s * (side + 0.002), 2.66, 1.05), VP.paint]);
+    camperPane(bits, 'x', s * side, -0.62, 0.22, 2.24, 2.55);
+    camperPane(bits, 'x', s * side, 1.02, 1.86, 1.85, 2.4);
+    for (const z of [-0.95, 1.0, 2.84]) bits.push([slab(0.03, 0.05, 0.1, s * (side + 0.01), z < 0 ? 2.5 : 2.72, z), VP.tail]);
   }
-  for (const x of [-0.8, 0.8]) b.beam(V(x, 2.82, -0.2), V(x, 2.82, 2.6), 0.05, 'metal#3a3c40');
-  wheel(b, 0, 1.6, 2.75, 0.42, 0.001, { tyre: 'paint#1c1c1e' });
-  b.box(-0.7, 2.76, 0.4, 0.0, 3.05, 1.4, 'fabric#8a7a52');
+  camperPane(bits, 'x', -side, 2.2, 2.66, 2.02, 2.4);
+  // the back door with its window, handle and step; lamps; the ladder; a spare wheel and a can
+  const back = 2.94;
+  for (const [w, h, x, y] of [[0.03, 1.36, -0.02, 1.98], [0.03, 1.36, 0.72, 1.98], [0.77, 0.03, 0.35, 2.66], [0.77, 0.03, 0.35, 1.3]]) bits.push([slab(w, h, 0.02, x, y, back + 0.008), VP.matte]);
+  camperPane(bits, 'z', back, 0.14, 0.56, 2.14, 2.48);
+  bits.push([slab(0.05, 0.14, 0.05, 0.62, 1.86, back + 0.035), VP.chrome], [slab(0.7, 0.04, 0.24, 0.35, 0.92, back + 0.08), VP.matte]);
+  for (const x of [0.08, 0.62]) bits.push([rod(V(x, 0.92, back + 0.12), V(x, 1.24, back + 0.01), 0.018, 6), VP.matte]);
+  for (const s of [-1, 1]) bits.push([slab(0.1, 0.2, 0.03, s * 0.93, 1.62, back + 0.012), VP.tail]);
+  ladder(bits, 0.86, back + 0.06, 1.3, 3.02);
+  const spare = buildWheel('alloy', 1).applyMatrix4(new THREE.Matrix4().compose(V(-0.5, 1.86, back + 0.15), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -Math.PI / 2), V(0.26, 0.39, 0.39)));
+  bits.push([spare, 0]);
+  jerrycan(bits, -0.55, 1.2, back + 0.12, VP.red);
+  // on the roof: a solar panel, a vent hatch, rack rails, and the awning along the kerb side
+  bits.push([slab(1.3, 0.04, 1.05, -0.15, 2.945, 0.55), VP.gloss], [slab(1.36, 0.02, 1.11, -0.15, 2.925, 0.55), VP.chrome], [slab(0.5, 0.11, 0.5, 0.3, 2.96, 1.95), VP.paint2], [slab(0.4, 0.04, 0.4, -0.45, 2.93, 1.9), VP.pane]);
+  for (const s of [-1, 1]) {
+    bits.push([rod(V(s * 0.88, 3.02, -0.3), V(s * 0.88, 3.02, 2.6), 0.026, 7), VP.matte]);
+    for (const z of [-0.2, 1.2, 2.5]) bits.push([slab(0.05, 0.11, 0.07, s * 0.88, 2.95, z), VP.matte]);
+  }
+  bits.push([rod(V(side + 0.06, 2.76, 0.0), V(side + 0.06, 2.76, 2.5), 0.07, 10), VP.khaki]);
+  for (const z of [-0.02, 2.52]) bits.push([slab(0.17, 0.16, 0.08, side + 0.04, 2.76, z), VP.matte]);
+  return { geometry: kit.own(outfit(body, bits)), material, shared: true };
 }
 
 /* Glacier ice. Every piece is shaded half way between smooth and broken (rounded shoulders that keep
@@ -4595,8 +4678,8 @@ async function patagoniaInit(assets, kit) {
   parts.ar_mill = kit.make(arMill);
   parts.ar_rheaA = kit.make((b) => arRhea(b, false));
   parts.ar_rheaB = kit.make((b) => arRhea(b, true));
-  parts.ar_camperA = kit.make((b) => arCamper(b, '#c87a22'));
-  parts.ar_camperB = kit.make((b) => arCamper(b, '#3a6a5a'));
+  parts.ar_camperA = arCamperVan(kit, '#e6e0cc', '#c8701e');
+  parts.ar_camperB = arTruckCamper(kit, '#2f5a4c');
   // ice: the floating bergs and the glacier front share one material, whose inner blue fades with the day
   const iceGlow = { value: 1 }, ice = kit.own(iceMaterial(iceGlow));
   [[2.9, 1.9, 2.1], [2.2, 3.1, 1.8], [3.6, 1.1, 2.6]].forEach(([x, y, z], v) => { parts[`ar_berg${v}`] = { geometry: iceBlock(1040 + v * 7, x, y, z, 3), material: ice, castShadow: false }; });

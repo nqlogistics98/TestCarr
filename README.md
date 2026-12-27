@@ -40,6 +40,7 @@ Máy cần có card đồ hoạ hỗ trợ WebGL 2, và trình duyệt cần b�
 | ✨ (đồ hoạ) | **Q** | Tự động, Đẹp, Mượt |
 | ⛶ Toàn màn hình | **F** | Bật hoặc thoát toàn màn hình |
 | | **N** | Đi ngay tới điểm đến kế tiếp |
+| Đo độ mượt máy bạn (màn hình đầu) | **P** | Đo tốc độ khung hình trên máy của bạn |
 
 Phím **B** và **X** dùng được cả ở màn hình mở đầu. Các phím còn lại dùng được sau khi bấm Bắt đầu.
 
@@ -182,6 +183,14 @@ Mọi xe đều là mẫu tự thiết kế hoặc mẫu ý tưởng, không sao
 
 Ba kênh: **Lo-fi Hoàng Hôn**, **Synthwave Đêm**, **Ambient Sương Sớm**. Nhạc và tiếng môi trường (mưa, gió, sấm,
 chim, dế, sóng biển, tiếng đường) do trò chơi tự tạo ra trong lúc chạy, không dùng bản thu hay bài hát nào.
+
+## Độ mượt
+
+- Ở mức **Đẹp**, khi máy nặng trò chơi chỉ tự giảm độ phân giải dựng hình; cây, người, xe, bóng đổ vẫn giữ nguyên.
+  Trên màn hình 120 Hz, **Đẹp** và **Tự động** giữ nhịp 60 khung hình/giây, **Mượt** chạy theo tần số màn hình.
+- Ô nhỏ ở góc trên bên trái hiện số khung hình/giây (FPS) đang đạt được.
+- Muốn đo máy của mình, bấm **Đo độ mượt máy bạn** ở màn hình mở đầu (hoặc phím **P** khi đang lái). Phép đo chạy
+  qua vài cảnh nặng rồi hiện bảng số liệu có nút **Sao chép**.
 
 ## Giới hạn cần biết
 

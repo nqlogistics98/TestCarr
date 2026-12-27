@@ -430,7 +430,7 @@ function plantTree(f, species, x, y, z, height, opts) {
 }
 
 // a mesh that follows the road through one chunk: walls, parapets, rails, kerbs, pergolas
-function along(f, fn) {
+function along(f, fn, { shadow = true } = {}) {
   const x0 = f.roadX(f.s0);
   const P = (s, d, y) => V(f.roadX(s) + d - x0, y, -(s - f.s0));
   const b = new f.kit.Builder();
@@ -439,7 +439,8 @@ function along(f, fn) {
   const [geometry, material] = b.part(f.kit);
   f.own(geometry);
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
   f.add(mesh, f.s0, 0, { y: 0 });
 }
 // a solid low wall beside the road; y0/y1 are measured from the road surface
@@ -2099,7 +2100,7 @@ const snOiaL = (s, a, ry) => {
 };
 const snOiaR = (s, a, ry) => (a < 7 ? ry - 0.3 : ry - 0.3 + smooth(7, 44, a) * 7 - smooth(60, 330, a) * (ry + 9));
 
-const SN_WALL = ['#ffffff', '#ffffff', '#ffffff', '#f8f4ea', '#ffffff', '#f4dcc0', '#f2cdb8', '#fbfaf4', '#e8c48c', '#dbe6ee'];
+const SN_WALL = ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#fff1df', '#ffe9e4', '#fbfaf4', '#fff0cc', '#e6f0fb'];
 const SN_BLUE = '#1c56a8';
 let ROUNDED = null;
 // a whitewashed block with soft edges
@@ -2130,6 +2131,27 @@ function arched(b, x, y, z, w, h, mat, frame) {
   if (frame) for (const s of [-1, 1]) b.beam(V(x + s * (w / 2 + 0.06), y, z + 0.02), V(x + s * (w / 2 + 0.06), y + h - w / 2, z + 0.02), 0.1, frame);
 }
 const BLUE_DOOR = { l: 'door', c: '#2a6ac0' };
+// an opening on a side wall (x = const, facing sx): an arched door or a shuttered window with a whitewashed
+// brow, a sill and a painted frame that stands a little proud, so the wall carries light and shade
+function sideOpening(b, x, sx, y, z, kind, blue, white) {
+  b.at(x, 0, z, (sx * Math.PI) / 2, () => {
+    if (kind === 0) {
+      arched(b, 0, y, 0.008, 1.14, 2.09, white);
+      arched(b, 0, y, 0.018, 0.9, 1.95, BLUE_DOOR);
+      b.box(-0.66, y - 0.14, -0.02, 0.66, y + 0.02, 0.34, white);
+    } else {
+      const w = kind === 1 ? 0.7 : 0.58, h = kind === 1 ? 0.88 : 0.95;
+      if (kind === 2) { arched(b, 0, y + 0.8, 0.008, w + 0.18, h + 0.09, blue); arched(b, 0, y + 0.85, 0.018, w, h - 0.06, 'window'); }
+      else {
+        b.quad(V(-w / 2, y + 0.85, 0.012), V(w / 2, y + 0.85, 0.012), V(w / 2, y + 0.85 + h, 0.012), V(-w / 2, y + 0.85 + h, 0.012), 'window');
+        for (const s of [-1, 1]) b.box(s * (w / 2 + 0.19) - 0.17, y + 0.83, -0.01, s * (w / 2 + 0.19) + 0.17, y + 0.87 + h, 0.055, blue);
+        b.box(-0.035, y + 0.85, 0, 0.035, y + 0.85 + h, 0.03, blue);
+      }
+      b.box(-w / 2 - 0.1, y + 0.74, -0.02, w / 2 + 0.1, y + 0.84, 0.13, white);
+      b.box(-w / 2 - 0.14, y + 0.92 + h, -0.02, w / 2 + 0.14, y + 1.0 + h, 0.12, white);
+    }
+  });
+}
 // a cluster house: two or three rooms stacked and stepped, terraces, a stair, blue joinery
 function cycladic(b, soup, rnd, v) {
   const W = tintWall('#ffffff'), blue = `wood${['#1c56a8', '#2a78b0', '#1c56a8', '#5a8a8a', '#a0522d'][v]}`, trim = tintWall('#eeeae0');
@@ -2172,6 +2194,11 @@ function cycladic(b, soup, rnd, v) {
     door(0, 0.1, 1.4); win(-1.8, 1.0, 1.41); win(1.8, 1.0, 1.41);
     b.cyl(2.1, 3.6, -2, 0.22, 0.2, 1.4, W, { seg: 8 }).dome(2.1, 5.0, -2, 0.28, blue, { seg: 8, steps: 3 });
   }
+  // both flanks open too: they are what one sees from up the road
+  const flank = [[-3.6, 3.6], [-3.4, 3.4], [-3, 3.6], [-3.6, 3.5], [-2.8, 2.8]][v];
+  sideOpening(b, flank[0] - 0.01, -1, 0.15, -1.5, v % 3, blue, trim);
+  sideOpening(b, flank[0] - 0.01, -1, 0.15, 0.2, (v + 1) % 3, blue, trim);
+  if (v !== 0) sideOpening(b, flank[1] + 0.01, 1, 0.15, -1.1, (v + 2) % 3, blue, trim);
   // pots, a bench step and sometimes bougainvillea
   for (const [x, z] of [[-3.1, 2.55], [3.0, 2.55]]) if (rnd() < 0.8) {
     pot(b, x, z, { r: 0.28, h: 0.45, mat: v % 2 ? 'tile#c47a50' : 'paint#1c56a8', y: 0.15 });
@@ -2184,6 +2211,7 @@ function cycladicFar(b, v) {
   b.box(-3.2, -6, -3, 3.2, v === 1 ? 5 : 3.2, 2, W);
   if (v === 2) vault(b, 0, 3.2, -3, 2, 6, 1.4, W);
   if (v === 0) b.box(-3.2, 3.2, -3, 0.5, 5.4, 0.5, W);
+  for (const sx of [-1, 1]) b.quad(V(sx * 3.21, 1.0, sx * 0.9), V(sx * 3.21, 1.0, -sx * 0.1), V(sx * 3.21, 2.0, -sx * 0.1), V(sx * 3.21, 2.0, sx * 0.9), BLUE_DOOR);
   for (const [x, y] of [[-1.8, 1], [1.6, 1], [0, v === 1 ? 3.2 : 1.9]]) b.quad(V(x - 0.4, y, 2.02), V(x + 0.4, y, 2.02), V(x + 0.4, y + 1.1, 2.02), V(x - 0.4, y + 1.1, 2.02), v === 1 ? 'window' : BLUE_DOOR);
 }
 // the wall of bells that stands above a church door
@@ -2235,7 +2263,7 @@ function blueChurch(b, soup, rnd, v) {
    each house stands on a base deep enough to meet it. kind 0: a flat roof used as a terrace; 1: a barrel
    vault with an outside stair; 2: a pool terrace with a cave room. */
 function terraceHouse(b, rnd, kind) {
-  const W = tintWall('#ffffff'), trim = tintWall('#efebe2'), floor = 'paving#e2dacb';
+  const W = tintWall('#ffffff'), trim = tintWall('#efebe2'), floor = 'plaster#e9e5da';
   const blue = kind === 1 ? 'wood#2a78b0' : 'wood#1c56a8';
   const win = (x, y, z) => {
     b.quad(V(x - 0.36, y, z), V(x + 0.36, y, z), V(x + 0.36, y + 0.9, z), V(x - 0.36, y + 0.9, z), 'window');
@@ -2272,6 +2300,14 @@ function terraceHouse(b, rnd, kind) {
     });
     wall(-3, 2.18, 0.2, 2.4); wall(1.5, 2.18, 3, 2.4);
     b.box(-0.45, 0, 1.0, 0.95, 0.4, 1.4, 'plaster#e4e0d4');
+    for (const sx of [-1, 1]) {
+      sideOpening(b, sx * 2.81, sx, 0, -1.55, sx > 0 ? 0 : 1, blue, trim);
+      sideOpening(b, sx * 2.81, sx, 0, 0.0, sx > 0 ? 2 : 0, blue, trim);
+    }
+    // the stair house on the roof has its own little door and window, and a water tank hides beside it
+    arched(b, -1.87, 2.72, -1.035, 0.6, 1.0, BLUE_DOOR, trim);
+    sideOpening(b, -1.19, 1, 2.1, -1.68, 2, blue, trim);
+    for (const x of [1.55, 2.0]) b.cyl(x, 2.72, -2.0, 0.17, 0.17, 0.7, 'paint#dfe2e2', { seg: 7 });
     flowers(-2.5, 1.85, 0.02, '#e8303a'); flowers(2.55, 1.2, 0.02, '#ec3a8a');
   } else if (kind === 1) {
     soft(b, -2.9, 0, -2.5, 1.35, 2.8, 1.4, W, 0.32);
@@ -2286,6 +2322,10 @@ function terraceHouse(b, rnd, kind) {
     b.box(1.45, -0.2, -2.5, 3.0, 2.8, -1.68, W);
     b.dome(2.2, 2.8, -2.1, 0.62, W, { seg: 12, steps: 3, h: 0.5 });
     b.box(-2.3, 3.4, -1.9, -1.75, 4.55, -1.35, W).dome(-2.02, 4.55, -1.62, 0.3, W, { seg: 8, steps: 2 });
+    for (const [z, k] of [[-1.7, 1], [-0.3, 2], [0.75, 1]]) sideOpening(b, -2.91, -1, 0, z, k, blue, trim);
+    sideOpening(b, 3.01, 1, 0, -2.05, 0, blue, trim);
+    b.box(-2.98, 2.72, -2.55, -2.82, 2.98, 1.45, W); // the parapet lip along the open flank
+    b.box(1.45, 2.78, -2.5, 3.0, 3.05, -2.34, W);
     blooms(-2.25, 2.7, 1.62, 0.95, 0.45, 0.22, 110, 0.14, ['#d21f7a', '#ee3a96', '#d21f7a', '#3c6424', '#ee3a96']);
     blooms(-2.72, 1.6, 1.58, 0.3, 1.0, 0.16, 60, 0.13, ['#ee3a96', '#d21f7a', '#3c6424']);
     flowers(0.85, 1.95, 0.02, '#f4f0e8');
@@ -2294,6 +2334,9 @@ function terraceHouse(b, rnd, kind) {
     vault(b, -1.75, 2.4, -2.55, -0.34, 2.45, 0.95, W, W);
     arched(b, -1.75, 0.02, -0.285, 0.95, 2.0, BLUE_DOOR, trim);
     lamp(-0.95, 1.6, -0.3);
+    for (const [z, k] of [[-1.95, 2], [-0.95, 1]]) sideOpening(b, -3.01, -1, 0, z, k, blue, trim);
+    sideOpening(b, -0.49, 1, 0, -1.45, 0, blue, trim);
+    b.box(-2.55, 2.4, -2.2, -2.05, 3.45, -1.7, W).dome(-2.3, 3.45, -1.95, 0.28, W, { seg: 8, steps: 2 });
     // the plunge pool, turquoise to the brim
     for (const [x0, z0, x1, z1] of [[-0.15, -2.15, 2.75, -1.85], [-0.15, 0.55, 2.75, 0.85], [-0.15, -1.85, 0.15, 0.55], [2.45, -1.85, 2.75, 0.55]]) b.box(x0, -0.05, z0, x1, 0.42, z1, W);
     b.quad(V(0.15, 0.3, 0.55), V(2.45, 0.3, 0.55), V(2.45, 0.3, -1.85), V(0.15, 0.3, -1.85), { l: 'glass', c: '#46c8dc', rough: 0.05, metal: 0.3, glow: 0.45 });
@@ -2313,6 +2356,7 @@ function terraceHouseFar(b, kind) {
   const W = tintWall('#ffffff');
   const front = (x, y, w, h, z, m) => b.quad(V(x - w / 2, y, z), V(x + w / 2, y, z), V(x + w / 2, y + h, z), V(x - w / 2, y + h, z), m);
   b.box(-3, -5.5, -2.6, 3, 0, 2.4, W);
+  for (const sx of [-1, 1]) b.quad(V(sx * (kind === 2 ? 3.01 : 2.91), 0.9, sx * 0.4 - 0.9), V(sx * (kind === 2 ? 3.01 : 2.91), 0.9, -sx * 0.4 - 0.9), V(sx * (kind === 2 ? 3.01 : 2.91), 1.8, -sx * 0.4 - 0.9), V(sx * (kind === 2 ? 3.01 : 2.91), 1.8, sx * 0.4 - 0.9), 'window');
   if (kind === 0) {
     b.box(-2.8, 0, -2.5, 2.8, 3.1, 0.9, W);
     front(-1.55, 0, 1.0, 2.1, 0.92, BLUE_DOOR); front(0.35, 0.95, 0.72, 0.9, 0.92, 'window'); front(1.95, 0.95, 0.72, 0.9, 0.92, 'window');
@@ -2325,6 +2369,71 @@ function terraceHouseFar(b, kind) {
     b.box(-3, 0, -2.6, -0.5, 3.0, -0.3, W);
     b.quad(V(0.1, 0.3, 0.6), V(2.5, 0.3, 0.6), V(2.5, 0.3, -1.9), V(0.1, 0.3, -1.9), { l: 'glass', c: '#46c8dc', rough: 0.05, glow: 0.45 });
     b.box(-3, 0, 2.18, 3, 0.66, 2.4, W);
+  }
+}
+// Between the road wall and the first roofs the crater side is not left as bare bank: it is built as the
+// island builds it, in small whitewashed steps (planted terraces, the vault of a cave house below the
+// road, a patio with two blue chairs). `g(a)` is the drawn ground a metres left of the road's centre,
+// b's frame has x running away from the road (toward the sea) and z along it.
+function snBank(b, rnd, g, len, kind) {
+  const white = 'plaster#fbfaf6', top = 'plaster#e9e4d6', blue = 'wood#1c56a8', hl = len / 2;
+  const bloom = (x, y, z, r, colours, count) => {
+    const n = Math.ceil(count * 0.45);
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.39996 + rnd(), h = 1 - (2 * (i + 0.5)) / n, q = Math.sqrt(1 - h * h) * (0.55 + 0.45 * rnd());
+      const p = V(x + Math.cos(a) * q * r, y + h * r * 0.75, z + Math.sin(a) * q * r), t = 0.13 + rnd() * 0.09, k = rnd() * TAU;
+      b.blade(p.clone().add(V(-Math.cos(k) * t, -t * 0.3, -Math.sin(k) * t)), p.clone().add(V(0, t, 0)), p.clone().add(V(Math.cos(k) * t, -t * 0.3, Math.sin(k) * t)), `leaf${colours[i % colours.length]}`);
+    }
+  };
+  // one step of the bank: a block from a0 to a1, its top at y, its seaward face running into the ground
+  const step = (a0, a1, y, surface) => {
+    const foot = Math.min(g(a1), y) - 0.9;
+    b.box(a0, foot, -hl, a1, y, hl, white, { top: false });
+    b.quad(V(a0, y, hl), V(a1, y, hl), V(a1, y, -hl), V(a0, y, -hl), surface);
+    b.box(a1 - 0.18, y, -hl, a1 + 0.02, y + 0.14, hl, white);
+  };
+  const y1 = Math.max(g(4.05), g(4.25), g(4.6)) + 0.07;
+  if (kind === 0) { // two garden steps: oleander, bougainvillea spilling over the face, clay jars
+    step(4.0, 5.25, y1, top);
+    b.quad(V(4.3, y1 + 0.012, hl - 0.3), V(5.0, y1 + 0.012, hl - 0.3), V(5.0, y1 + 0.012, -hl + 0.3), V(4.3, y1 + 0.012, -hl + 0.3), 'rubble#8a7866'); // the planting bed
+    bloom(4.66, y1 + 0.24, hl * 0.3, 0.4, ['#6e8a50', '#5a7a46', '#7e9458'], 30);
+    const y2 = g(5.35) + 0.07;
+    step(5.27, 6.85, y2, top);
+    bloom(4.65, y1 + 0.3, -hl * 0.45, 0.55, ['#4f7a34', '#5f8a3c', rnd() < 0.5 ? '#f08ab0' : '#f4f0e6'], 46);
+    bloom(5.25, y1 - 0.25, hl * 0.35, 0.62, ['#d21f7a', '#ee3a96', '#d21f7a', '#3c6424'], 70);
+    bloom(5.33, y1 - 0.85, hl * 0.42, 0.34, ['#ee3a96', '#3c6424'], 26);
+    for (const z of [-0.55, 0.15]) pot(b, 6.2, z, { r: 0.22, h: 0.4, y: y2, mat: z < 0 ? 'tile#c47a50' : 'paint#1c56a8' });
+    bloom(6.2, y2 + 0.6, -0.55, 0.26, ['#e8303a', '#4a7a30'], 18);
+    b.box(5.25, y2, hl - 0.16, 6.85, y2 + 0.42, hl, white);
+  } else if (kind === 1) { // the vaulted roof of a cave house dug under the road, with its chimney and skylight
+    step(4.0, 4.85, y1, top);
+    const y2 = g(5.6) + 0.03, n = 10, a0 = 4.85, a1 = 7.0, w = len - 0.3;
+    b.box(a0, y2 - 1.6, -w / 2 - 0.05, a1, y2, w / 2 + 0.05, white, { top: false });
+    const P = (t, x) => V(x, y2 + Math.sin(t) * w * 0.34, (Math.cos(t) * w) / 2);
+    for (let i = 0; i < n; i++) {
+      const u = (i / n) * Math.PI, v = ((i + 1) / n) * Math.PI;
+      b.quad(P(u, a1), P(u, a0), P(v, a0), P(v, a1), white);
+      b.tri(V(a1, y2, 0), P(v, a1), P(u, a1), white);
+      b.tri(V(a0, y2, 0), P(u, a0), P(v, a0), white);
+    }
+    b.box(5.5, y2 + w * 0.3, -0.18, 5.86, y2 + w * 0.34 + 0.55, 0.18, white).box(5.44, y2 + w * 0.34 + 0.55, -0.24, 5.92, y2 + w * 0.34 + 0.65, 0.24, blue);
+    b.at(a1 + 0.012, 0, 0, Math.PI / 2, () => { arched(b, 0, y2 - 1.15, 0, 1.14, 1.83, white); arched(b, 0, y2 - 1.15, 0.012, 0.9, 1.7, BLUE_DOOR); });
+    bloom(4.45, y1 + 0.18, hl * 0.5, 0.36, ['#4a7a30', '#d21f7a'], 26);
+  } else { // a patio cut into the bank: low wall, a round table, two blue chairs, a parasol
+    step(4.0, 4.7, y1, top);
+    const y2 = g(4.8) + 0.07;
+    step(4.72, 7.0, y2, 'marble#e4ded0');
+    b.box(4.72, y2, -hl, 7.0, y2 + 0.5, -hl + 0.2, white);
+    b.cyl(5.85, y2, 0.1, 0.05, 0.05, 0.66, 'metal#d8dadc', { seg: 6 }).cyl(5.85, y2 + 0.66, 0.1, 0.33, 0.33, 0.035, 'paint#f4f2ec', { seg: 12 });
+    for (const s of [-1, 1]) {
+      const z = 0.1 + s * 0.62;
+      b.box(5.63, y2 + 0.4, z - 0.2, 6.07, y2 + 0.46, z + 0.2, blue);
+      b.box(5.63, y2 + 0.46, z + s * 0.16 - 0.02, 6.07, y2 + 0.92, z + s * 0.16 + 0.02, blue);
+      for (const x of [5.67, 6.03]) b.quad(V(x, y2, z + 0.18), V(x, y2, z - 0.18), V(x, y2 + 0.4, z - 0.18), V(x, y2 + 0.4, z + 0.18), blue, { double: true }); // its sides
+    }
+    if (rnd() < 0.6) b.at(0, y2, 0, 0, () => parasol(b, 6.4, -0.55, rnd() < 0.5 ? '#f4efe2' : '#2a62a8', { r: 0.95, h: 2.0 }));
+    bloom(4.95, y2 + 0.45, hl - 0.4, 0.4, ['#4a7a30', '#d21f7a', '#ee3a96'], 34);
+    pot(b, 4.95, hl - 0.4, { r: 0.24, h: 0.36, y: y2, mat: 'tile#c47a50' });
   }
 }
 // a flight of whitewashed steps down between the houses, from the road wall to the lip of the cliff
@@ -2522,6 +2631,23 @@ async function snInit(assets, kit) {
         else if (k >= 0.74 && k < 0.87) f.put('sn_fico', s - 2.4, d - 1.2, { y: f.roadY(s) - 0.35, scale: 0.7 });
       }
     });
+    // the bank under the road wall on the crater side, built in little white steps: seven to each run
+    // between two flights of stairs, so that no bare ground is left showing. It is drawn at every
+    // distance, so it casts no shadow of its own.
+    along(f, (b, Q) => {
+      const span = 27.6 - 1.9, piece = span / 7;
+      for (let k = Math.floor((f.s0 - 30) / 27.6); 4.45 + k * 27.6 < f.s0 + f.length; k++) for (let j = 0; j < 7; j++) {
+        const s = 4.45 + k * 27.6 + 0.95 + (j + 0.5) * piece;
+        if (s < f.s0 || s >= f.s0 + f.length) continue;
+        const id = f.segmentAt(s).id;
+        // a set piece close under the wall keeps the strip to itself; the blue-dome views clear a wide
+        // swathe of houses but stand well below, so the bank is built there too
+        if ((id !== 'fira' && id !== 'imerovigli') || (!f.free(s, -5.6, 1.2) && f.free(s, -42, 0.5))) continue;
+        const p = Q(s, 0, 0), n = k * 7 + j, h = hash(n * 1.37);
+        const g = (a) => f.groundY(s, -a);
+        b.at(p.x, 0, p.z, Math.PI, () => snBank(b, kit.rng((Math.abs(n) % 997) + 3), g, piece + 0.02, h < 0.46 ? 0 : h < 0.76 ? 1 : 2));
+      }
+    }, { shadow: false });
     // vine baskets on the black earth
     for (let s = f.s0; s < f.s0 + f.length; s += 2.6) {
       const id = f.segmentAt(s).id;
@@ -3111,17 +3237,87 @@ function boules(b, rnd) {
   for (let i = 0; i < 8; i++) b.dome(1 + rnd() * 3, 0.07, (rnd() - 0.5) * 2.4, 0.075, 'metal#b8bcc4', { seg: 10, steps: 4 }).cyl(0, -9, 0, 0.001, 0.001, 0.001, 'metal#b8bcc4');
   b.dome(2.4, 0.05, 0.2, 0.04, 'paint#e84020', { seg: 8, steps: 3 });
 }
-// a Provençal village house: rendered walls, painted shutters, a low tiled roof
+// a Provençal village house: rendered walls, painted shutters, a low tiled roof over a "génoise" (two
+// courses of tiles laid out from the wall under the eave), dressed-stone corners and door frame, and no
+// two of the four the same shape: a dovecote tower, a balcony, little attic windows, a vine on a frame
+const PV = {
+  wall: ['#eac088', '#e8b098', '#f0dcb4', '#dca070'], shutter: ['#7a8ab8', '#8aa08a', '#9a90b8', '#6a98a8'],
+  w: [7, 8, 6.4, 7.4], floors: [3, 2, 3, 2],
+};
 function pvHouse(b, soup, rnd, v, sign) {
-  const wall = ['#eac088', '#e8b098', '#f0dcb4', '#dca070'][v], sh = ['#7a8ab8', '#8aa08a', '#9a90b8', '#6a98a8'][v];
-  const W = [7, 8, 6.4, 7.4][v];
-  house(b, rnd, { w: W, d: 7.4, floors: [3, 2, 3, 2][v], fh: 3, wall: `plaster${wall}`, win: `shutters${sh}`, frame: 'stone#eee4d0', trim: 'stone#dccfb4', roof: 'tile', roofMat: 'tile#cc8c62', rise: 1.1, bays: v === 2 ? 2 : 3, door: v % 2 ? 0 : 1, doorFill: `door${sh}`, sign, plinth: 'stone#c8bca4' });
+  const wall = PV.wall[v], sh = PV.shutter[v], W = PV.w[v], floors = PV.floors[v], fh = 3, H = floors * fh, zf = 3.7;
+  const open = v % 2 === 1, bays = v === 2 ? 2 : 3, door = v % 2 ? 0 : 1, bw = W / bays;
+  house(b, rnd, { w: W, d: 7.4, floors, fh, wall: `plaster${wall}`, win: open ? 'window' : `shutters${sh}`, frame: 'stone#eee4d0', trim: 'stone#dccfb4', roof: 'tile', roofMat: 'tile#cc8c62', rise: 1.25, bays, door, doorFill: `door${sh}`, sign, plinth: 'stone#c8bca4', chimney: false, balcony: v === 3 && !sign ? 1 : -1, rail: 'metal#24262a' });
+  // the génoise
+  for (const [y, out] of [[H - 0.2, 0.2], [H - 0.34, 0.11]]) {
+    b.box(-W / 2 - 0.02, y + 0.02, zf - 0.01, W / 2 + 0.02, y + 0.07, zf + out, 'plaster#efe4cc', { bottom: true });
+    b.tileEnds(V(-W / 2, y - 0.01, zf + out - 0.035), V(W / 2, y - 0.01, zf + out - 0.035), V(0, 0, 1), 'tile#d29466');
+  }
+  // dressed stone up the corners, long and short by turns
+  if (v % 2 === 0) for (const s of [-1, 1]) for (let i = 0; 0.42 + i * 0.34 < H - 0.6; i++) {
+    const y = 0.36 + i * 0.34, l = i % 2 ? 0.3 : 0.52, x = s * (W / 2 + 0.03), z = zf + 0.04, m = i % 3 ? 'stone#e2d6ba' : 'stone#d4c6a8';
+    const x0 = Math.min(x, x - s * l), x1 = Math.max(x, x - s * l);
+    b.quad(V(x0, y, z), V(x1, y, z), V(x1, y + 0.3, z), V(x0, y + 0.3, z), m);
+    b.quad(V(x, y, z - (s > 0 ? 0 : 0.12)), V(x, y, z - (s > 0 ? 0.12 : 0)), V(x, y + 0.3, z - (s > 0 ? 0.12 : 0)), V(x, y + 0.3, z - (s > 0 ? 0 : 0.12)), m);
+  }
+  // the door in its stone frame, a heavy lintel with its keystone, two worn steps
+  const dx = -W / 2 + (door + 0.5) * bw, dw = Math.min(bw * 0.7, 1.7);
+  for (const s of [-1, 1]) b.box(dx + s * (dw / 2 + 0.13) - 0.12, 0, zf - 0.02, dx + s * (dw / 2 + 0.13) + 0.12, 2.42, zf + 0.09, 'stone#d8ccb0');
+  b.box(dx - dw / 2 - 0.3, 2.42, zf - 0.02, dx + dw / 2 + 0.3, 2.68, zf + 0.13, 'stone#ddd2b8', { bottom: true });
+  b.box(dx - 0.14, 2.4, zf, dx + 0.14, 2.76, zf + 0.17, 'stone#c8b894', { bottom: true });
+  for (let k = 0; k < 2; k++) b.box(dx - dw / 2 - 0.35, -0.4, zf, dx + dw / 2 + 0.35, 0.2 - k * 0.11, zf + 0.34 + k * 0.3, 'stone#c4b8a0');
+  // shutters swung back against the wall, their louvres catching the light
+  if (open) for (let j = 0; j < floors; j++) for (let i = 0; i < bays; i++) {
+    if (j === 0 && (i === door || sign)) continue;
+    const x = -W / 2 + (i + 0.5) * bw, ww = bw * 0.44, y = j * fh + 0.76, h = 1.62, lw = Math.min(ww / 2, (bw - ww) / 2 - 0.04);
+    b.box(x - 0.03, y, zf - 0.15, x + 0.03, y + h, zf - 0.12, 'wood#ece4d4').box(x - ww / 2, y + h * 0.62, zf - 0.15, x + ww / 2, y + h * 0.62 + 0.05, zf - 0.12, 'wood#ece4d4');
+    for (const s of [-1, 1]) {
+      const x0 = x + s * (ww / 2 + 0.04), x1 = x0 + s * lw;
+      b.box(Math.min(x0, x1), y, zf + 0.02, Math.max(x0, x1), y + h, zf + 0.065, `wood${sh}`, { bottom: true });
+      const u0 = Math.min(x0, x1) + 0.05, u1 = Math.max(x0, x1) - 0.05;
+      for (let q = y + 0.14; q < y + h - 0.1; q += 0.19) b.quad(V(u0, q, zf + 0.11), V(u1, q, zf + 0.11), V(u1, q + 0.11, zf + 0.067), V(u0, q + 0.11, zf + 0.067), `wood${sh}`);
+    }
+  }
+  // chimneys with their clay pots
+  const chimney = (x, z, h) => {
+    b.box(x - 0.34, H, z - 0.25, x + 0.34, H + h, z + 0.25, `plaster${wall}`).box(x - 0.42, H + h, z - 0.32, x + 0.42, H + h + 0.12, z + 0.32, 'stone#c8bca4', { bottom: true });
+    for (const s of [-0.18, 0.18]) b.cyl(x + s, H + h + 0.12, z, 0.11, 0.09, 0.34, 'tile#b86a44', { seg: 8, cap: false });
+  };
+  if (v === 0) chimney(-W * 0.26, -0.7, 2.1);
+  if (v === 1) { chimney(W * 0.3, -1.1, 1.75); chimney(-W * 0.32, 0.9, 1.45); }
+  if (v === 3) chimney(W * 0.18, -0.9, 1.95);
+  if (v === 2) { // the pigeonnier: a square tower standing up out of the roof, under its own little hip roof
+    const x = -W / 2 + 1.35, top = H + 2.5;
+    b.box(x - 1.3, H - 0.1, 0.3, x + 1.3, top, 2.9, `plaster${wall}`, { top: false });
+    b.box(x - 1.38, top - 0.2, 0.22, x + 1.38, top - 0.12, 2.98, 'stone#dccfb4', { bottom: true });
+    b.hip(x, top, 1.6, 2.6, 2.6, 0.95, 'tile#c4825a', { over: 0.32 });
+    for (const s of [-0.5, 0.5]) arched(b, x + s, H + 1.0, 2.915, 0.55, 0.95, `shutters${sh}`, 'stone#e8dec4');
+  }
+  if (v === 1) for (const x of [-W * 0.27, W * 0.27]) { // small square attic lights tucked under the génoise
+    b.quad(V(x - 0.26, H - 0.82, zf + 0.012), V(x + 0.26, H - 0.82, zf + 0.012), V(x + 0.26, H - 0.46, zf + 0.012), V(x - 0.26, H - 0.46, zf + 0.012), 'glass#3a4652');
+    for (const [y0, y1] of [[H - 0.9, H - 0.82], [H - 0.46, H - 0.39]]) b.box(x - 0.34, y0, zf - 0.02, x + 0.34, y1, zf + 0.06, 'stone#e4dac0', { bottom: true });
+    for (const s of [-1, 1]) b.box(x + s * 0.3 - 0.04, H - 0.82, zf - 0.02, x + s * 0.3 + 0.04, H - 0.46, zf + 0.05, 'stone#e4dac0');
+  }
+  // an iron hook and the lamp bracket by the door, pots on either side
   for (const s of [-1, 1]) {
     const x = s * (W / 2 - 0.5);
     pot(b, x, 4.15, { r: 0.26, h: 0.45, mat: 'tile#c88858' });
     mass(soup, rnd, { x, y: 0.8, z: 4.15, rx: 0.32, ry: 0.34, rz: 0.32, n: 8, size: 0.4, cell: s > 0 ? LEAF.flower : LEAF.herb, colours: s > 0 ? ['#e8385a'] : ['#5a7a3a'] });
   }
   if (v % 2 === 0) for (let i = 0; i < 40; i++) card(soup, i % 3 ? LEAF.broad : LEAF.flower, V(-W / 2 + rnd() * 1.1, rnd() * 3.6 + (i > 30 ? 0.4 : 0), 3.85 + rnd() * 0.3), 0.75, 0.75, col(i % 3 ? '#4c7a30' : (v ? '#f4a0c0' : '#e8304a')), V(-W / 2, 1.8, 2), rnd() - 0.5, rnd() - 0.5, rnd() * 6);
+  if (v === 0 && !sign) { // a wisteria trained along a beam over the door, heavy with leaf
+    for (const x of [dx - 1.5, dx + 1.5]) b.beam(V(x, 2.95, zf), V(x, 2.95, zf + 0.95), 0.08, 'wood#5a4430');
+    b.beam(V(dx - 1.75, 3.02, zf + 0.9), V(dx + 1.75, 3.02, zf + 0.9), 0.09, 'wood#5a4430');
+    b.beam(V(dx + 1.55, 0, zf + 0.12), V(dx + 1.5, 2.95, zf + 0.2), 0.1, 'wood#6a5440');
+    for (let i = 0; i < 46; i++) { const u = rnd() * 3.6 - 1.8, hang = i % 5 === 0; card(soup, hang ? LEAF.lavender : LEAF.broad, V(dx + u, 3.12 - (hang ? 0.42 : rnd() * 0.12), zf + 0.25 + rnd() * 0.75), 0.6, 0.6, col(hang ? '#c8b4f0' : (i % 2 ? '#587e34' : '#6a9040')), V(dx, 3.6, zf), rnd() - 0.5, rnd() - 0.5, rnd() * 6); }
+  }
+}
+// the same house from far off: walls, roof, the line of the génoise, painted windows
+function pvHouseFar(b, v) {
+  const W = PV.w[v], floors = PV.floors[v], H = floors * 3;
+  farHouse(b, null, { w: W, d: 7.4, floors, fh: 3, wall: `plaster${PV.wall[v]}`, win: `shutters${PV.shutter[v]}`, roofMat: 'tile#cc8c62', base: 3 });
+  b.box(-W / 2 - 0.03, H - 0.3, 3.68, W / 2 + 0.03, H - 0.06, 3.86, 'tile#d29466', { bottom: true });
+  if (v === 2) { b.box(-W / 2 + 0.05, H, 0.3, -W / 2 + 2.65, H + 2.5, 2.9, `plaster${PV.wall[v]}`, { top: false }); b.hip(-W / 2 + 1.35, H + 2.5, 1.6, 2.6, 2.6, 0.95, 'tile#c4825a', { over: 0.32, ridge: false }); }
 }
 
 function pvInit(assets, kit) {
@@ -3150,8 +3346,9 @@ function pvInit(assets, kit) {
   T.green('distil', (b, s) => distilleryGreen(b, s, kit.rng(78)));
   T.green('stall', (b, s) => lavStall(b, s, kit.rng(79), signs.miel));
   T.make('boules', (b) => boules(b, kit.rng(80)));
-  [signs.boul, signs.cafe, signs.epi, signs.sav].forEach((sg, v) => T.green(`shop${v}`, (b, s) => pvHouse(b, s, kit.rng(81 + v), v, sg)));
-  [0, 1, 2, 3].forEach((v) => T.green(`house${v}`, (b, s) => pvHouse(b, s, kit.rng(91 + v), v, null)));
+  [signs.boul, signs.cafe, signs.epi, signs.sav].forEach((sg, v) => T.green(`shop${v}`, (b, s) => pvHouse(b, s, kit.rng(81 + v), v, sg), (b) => pvHouseFar(b, v)));
+  [0, 1, 2, 3].forEach((v) => T.green(`house${v}`, (b, s) => pvHouse(b, s, kit.rng(91 + v), v, null), (b) => pvHouseFar(b, v)));
+  [0, 1, 2, 3].forEach((v) => T.make(`back${v}`, (b) => pvHouseFar(b, v))); // the row behind: only roofs and gables show
   T.make('cafe', (b) => bistro(b, 0, 0, { cloth: '#7a9ac0', chair: 'metal#3a5a6a' }));
   T.make('umb', (b) => parasol(b, 0, 0, '#d8c070', { r: 1.4, h: 2.4 }));
   T.make('bench', (b) => bench(b, 0, 0));
@@ -3241,9 +3438,9 @@ function pvInit(assets, kit) {
         const d = side * (half + seg.pavement + 4.7);
         if (!f.free(s, d, 3.6)) continue;
         const v = (hash(i * 5.3 + side) * 4) | 0, shop = (i + (side > 0 ? 0 : 2)) % 4 === 0;
-        const W = [7, 8, 6.4, 7.4][v];
-        f.put(shop ? `pv_shop${v}` : `pv_house${v}`, s, d, { face: 'road', y: f.roadY(s) - 0.15, scale: [7.7 / W, 0.94 + hash(i + side) * 0.14, 1] });
-        f.put(`pv_house${(v + 1) % 4}`, s + 3, d + side * 11, { face: 'road', y: f.roadY(s) + 0.6 });
+        const W = PV.w[v], back = shop ? 0 : hash(i * 3.1 + side * 7) * 0.9;
+        f.put(shop ? `pv_shop${v}` : `pv_house${v}`, s, d + side * back, { face: 'road', y: f.roadY(s) - 0.15, scale: [7.7 / W, 0.88 + hash(i + side) * 0.26, 1] });
+        f.put(`pv_back${(v + 1) % 4}`, s + 3, d + side * 11, { face: 'road', y: f.roadY(s) + 0.6 });
       }
       if (i % 3 === 1) f.put('pv_lamp', s, half + 0.7, { y: f.roadY(s) });
     });

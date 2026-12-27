@@ -599,6 +599,7 @@ export function createJourney(options) {
   const byId = new Map(places.map((p) => [p.id, p]));
   const driver = createDriver();
   const visited = new Set();
+  let remember = true; // false for a jump that is not a visit (the measurement)
   let pace = options.pace ?? 1;
   // the map and mist are animated by the browser on the wall clock, so the phases are timed by it too
   let phase = 'drive', began = performance.now();
@@ -696,7 +697,7 @@ export function createJourney(options) {
     apply(next, def);
     route = next;
     plan = null; planKey = '';
-    visited.add(def.id);
+    if (remember) visited.add(def.id);
     auto = null;
     tourNext(def.id); // worked out once, here, behind the map
     replan();
@@ -742,6 +743,7 @@ export function createJourney(options) {
     get route() { return route; },
     get current() { return route?.def || null; },
     get next() { return target?.def || (route ? tourNext(route.def.id) : null); },
+    get chosen() { return target?.chosen ? target.def.id : null; }, // the next stop, if the player picked it
     get distance() { return s; },
     get speed() { return driver.state.v; },
     element: view.root,
@@ -772,7 +774,7 @@ export function createJourney(options) {
     goTo(id, { at = 0 } = {}) {
       const def = byId.get(id);
       if (!def) return console.error(`journey: unknown place ${id}`);
-      if (phase === 'building' || phase === 'warming') { queued = id; return; }
+      if (phase === 'building' || phase === 'warming' || phase === 'jumping') { queued = id; return; }
       start = at;
       aim(def, true);
       if (phase === 'flight') { showMap(); began = performance.now(); fetchTarget(); return; }
@@ -780,10 +782,18 @@ export function createJourney(options) {
     },
 
     // the first destination, or a test jump: no flight; { instant: true } builds it all at once
-    async start(id, { at = 0, instant = false } = {}) {
+    // ({ visit: false }: a look, not a visit, so the world tour still goes there)
+    async start(id, { at = 0, instant = false, visit = true } = {}) {
       const def = byId.get(id) || places[0];
       if (!def) return;
       start = at;
+      if (instant) {
+        // a change of scene under way is dropped: its mist, world map and farewell go, this one takes over
+        if (target?.route) discard?.(target.route);
+        target = null; queued = null; manualPick = 0;
+        view.map.hide(); view.map.clear(); view.veil(false); view.covering(false); view.goodbye(''); view.pick(false);
+        setPhase('jumping');
+      }
       aim(def, true);
       if (!instant) { view.veil(true); view.covering(true); setPhase('flight'); fromDef = null; view.map.decode().then(() => { if (target && phase === 'flight') showMap(); }); fetchTarget(); return; }
       // if this one cannot be built, take the first that can
@@ -791,13 +801,15 @@ export function createJourney(options) {
       for (const d of [def, ...places.filter((p) => p !== def)].slice(0, 4)) {
         try { r = await load(d); aim(d, true); break; } catch (err) { console.error(`journey: could not load ${d.id}: ${err?.stack || err}`); }
       }
-      if (!r) throw new Error('journey: no destination could be built');
+      if (!r) { setPhase('drive'); throw new Error('journey: no destination could be built'); }
       target.route = r;
-      swap();
+      remember = visit;
+      try { swap(); } finally { remember = true; }
       for (let i = 0; build && i < 200 && !build(route); i++);
       await warm?.(route);
       view.card(true);
       setPhase('drive');
+      if (queued) { const next = queued; queued = null; api.goTo(next); }
     },
 
     // no destination (the game went to one of its endless maps)

@@ -695,7 +695,12 @@ export class Builder {
       for (const i of [0, 1, 2, 0, 2, 3]) {
         this.sp.push(pts[i].x, pts[i].y, pts[i].z); this.sn.push(n.x, n.y, n.z); this.suv.push(...uv[i]);
       }
-      if (back) this.box(-w / 2 - 0.04, -h / 2 - 0.04, -0.05, w / 2 + 0.04, h / 2 + 0.04, 0.02, edge, { bottom: true });
+      if (back) {
+        this.box(-w / 2 - 0.04, -h / 2 - 0.04, -0.05, w / 2 + 0.04, h / 2 + 0.04, 0.02, edge, { bottom: true });
+        // the back of a real board is bare galvanised sheet with its two stiffening rails, never a black slab
+        this.quad(V(w / 2, -h / 2, -0.052), V(-w / 2, -h / 2, -0.052), V(-w / 2, h / 2, -0.052), V(w / 2, h / 2, -0.052), 'paint#a6aaad');
+        for (const k of [-0.28, 0.28]) this.box(-w / 2 + 0.04, k * h - 0.025, -0.072, w / 2 - 0.04, k * h + 0.025, -0.05, 'paint#85898d', { bottom: true });
+      }
     });
     return this;
   }

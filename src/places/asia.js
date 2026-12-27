@@ -4,6 +4,7 @@
 // for each set piece is recorded in that place's `authentic`.
 import * as THREE from 'three';
 import * as terrain from './terrain.js';
+import { kitStone } from '../rock.js';
 import { standIn } from '../vegetation.js';
 import { LAYERS, matchGroups } from './kit.js';
 import { figure, prewarm, adopt } from '../animals.js';
@@ -405,8 +406,13 @@ function brackets(b, x0, x1, y, z, { step = 0.9, wood = 'wood#2f5a6a', cap = 'wo
 // Limestone is painted vertex by vertex after it is built, so that green scrub and pale cliff blend
 // into one another instead of changing from one triangle to the next.
 const ROCK_LAYER = Object.keys(LAYERS).indexOf('rock');
+const LEAF_LAYER = Object.keys(LAYERS).indexOf('leaf');
+// The kit's own material, with its rock layer turned into real limestone (rock.js): photographed grain,
+// beds, joints and water stains on the bare walls, the crowns of a forest where the paint is green, and
+// the little cards of scrub cut into ragged leaves.
+const karstMaterial = (kit) => kitStone(kit, { map: 'grey', tile: 17, fine: 3.4, relief: 1.45, hue: 0.3, strata: 0.22, bed: 4.2, streak: 0.55, cracks: 0.95, leaf: 14, leafy: true, layer: ROCK_LAYER, holes: LEAF_LAYER, photo: 1 });
 // 0 = mossed over, 1 = bare: tall ragged streaks, only where the face is too steep for trees
-const bareAt = (p, n, sx, sz) => clamp01((fbm(sx + p.x * 0.085 + p.z * 0.055, sz + p.z * 0.085 - p.x * 0.04 + p.y * 0.01) - 0.09) / 0.16) * (1 - smooth(0.26, 0.56, n.y));
+const bareAt = (p, n, sx, sz) => clamp01((fbm(sx + p.x * 0.085 + p.z * 0.055, sz + p.z * 0.085 - p.x * 0.04 + p.y * 0.01) - 0.03) / 0.14) * (1 - smooth(0.3, 0.62, n.y));
 const GREENS = ['#41602a', '#54762f', '#64823a'];
 function paintStone(geometry, rock, sx = 3, sz = 11) {
   const pos = geometry.attributes.position, nor = geometry.attributes.normal, col = geometry.attributes.color, surf = geometry.attributes.surf;
@@ -442,7 +448,7 @@ function scrub(b, rnd, cx, cy, cz, q, tones) {
 const patchTone = (list, p, k, o) => list[Math.min(list.length - 1, (clamp01((noise(p.x * k + p.z * k * 0.6 + o, p.y * k + p.z * k * 0.4) - 0.5) * 2.1 + 0.5) * list.length) | 0)];
 const SCRUB = [['leaf#668a38', 'leaf#4a6e2e', 'leaf#32501f'], ['leaf#587c32', 'leaf#406226', 'leaf#2a451c'], ['leaf#728e3e', 'leaf#547630', 'leaf#385622']];
 const KARST_ROCK = ['#8e9284', '#b6b6a8', '#cac6b4'];
-function karst(b, rnd, { r = 34, h = 80, seg = 40, rings = 24, clumps = 470, crowns = 44, blunt = 0.62, lean = 0.12, shoulders = 2, tuft = 1 } = {}) {
+function karst(b, rnd, { r = 34, h = 80, seg = 40, rings = 24, clumps = 470, crowns = 44, blunt = 0.62, lean = 0.12, shoulders = 2, tuft = 1, rough = 0 } = {}) {
   const sx = 3, sz = 11, ex = rnd() * 90, ez = rnd() * 90, la = rnd() * TAU;
   const spots = [], tops = [];
   const mass = (ox, oz, mr, mh, ns, nr) => {
@@ -455,9 +461,14 @@ function karst(b, rnd, { r = 34, h = 80, seg = 40, rings = 24, clumps = 470, cro
         // buttresses and gullies running down the face, with a few ledges across them
         const flute = (ridged(cx * 2.6 + ex + ox, cz * 2.6 + ez + t * 0.7) - 0.5) * 0.34 + fbm(ez + cx * 6 + t * 5, ex + cz * 6) * 0.16;
         const ledge = 0.09 * noise(t * 7 + ex, a * 1.3 + oz);
-        const rad = mr * prof * (1 + (flute + ledge) * (1 - t * 0.35) + fbm(ex + cx * 1.7, ez + cz * 1.7) * 0.36);
+        // the sharp upright ribs of rain-eaten limestone, and the hollows broken out of the walls
+        const rill = (ridged(cx * 7 + ez + oz, cz * 7 + ex + t * 1.8) - 0.5) * 0.15 - 0.1 * smooth(0.62, 0.82, noise(cx * 3.1 + t * 9 + ex, cz * 3.1 + ez));
+        // knobs and bays all over, so that no flank is one smooth curve
+        const knob = rough * 0.42 * (noise(cx * 2.3 + t * 5.5 + ox, cz * 2.3 + ez) - 0.5) * (1 - smooth(0.85, 1, t));
+        const rad = mr * prof * (1 + (flute + ledge + rill) * (1 - t * 0.35) + knob + fbm(ex + cx * 1.7, ez + cz * 1.7) * 0.36);
         const off = lean * mh * t * t;
-        const y = -4 + (mh + 4) * t * (1 + 0.14 * fbm(ex + cx * 2.4 + ox, ez + cz * 2.4) * t);
+        // (and a summit of several teeth, not one round head)
+        const y = -4 + (mh + 4) * t * (1 + 0.14 * fbm(ex + cx * 2.4 + ox, ez + cz * 2.4) * t + rough * 0.19 * (noise(cx * 2.3 + ez, cz * 2.3 + ox) - 0.55) * t * t * t);
         const v = V(ox + cx * rad + Math.cos(la) * off, y, oz + cz * rad + Math.sin(la) * off);
         // nothing reaches further out than `reach`, so that a tower can be stood beside a road
         const far = Math.hypot(v.x, v.z), reach = r * 1.22;
@@ -2210,7 +2221,7 @@ async function guilinInit(assets, kit) {
   await prewarm(kit, [['buffalo', {}, 1], ['buffalo', { lie: true }, 1], ['buffalo', {}, 3], ['buffalo', { lie: true }, 3], ['cormorant', {}, 1], ['duck', { runner: true }, 2]]);
   const R = kit.rng(202);
   const board = boardMaker(kit), vboard = vertical(kit);
-  const P = partsFor(kit, 'gl');
+  const P = partsFor(kit, 'gl'), stone = karstMaterial(kit);
   const shopSigns = [board('桂林米粉', { w: 3.2 }), board('啤酒鱼 · 农家菜', { w: 3.2, bg: '#1f3a2a' }), board('手工扇 · 书画', { w: 3.2, bg: '#2a1c12' }),
     board('桂花糕', { w: 3.2, bg: '#8a5a12' }), board('茶馆', { w: 3.2, bg: '#3a2414' }), board('阳朔客栈', { w: 3.2, bg: '#5a1a10' })];
   const hung = [vboard('米粉'), vboard('客栈', { bg: '#1c2a3a' }), vboard('茶', { bg: '#1f3a2a' })];
@@ -2219,9 +2230,9 @@ async function guilinInit(assets, kit) {
   for (let i = 0; i < 4; i++) {
     const o = [{ r: 34, h: 104, blunt: 0.56 }, { r: 46, h: 88, blunt: 0.7, lean: 0.2 }, { r: 30, h: 122, blunt: 0.46, lean: 0.06 }, { r: 55, h: 72, blunt: 0.62 }][i];
     const far_ = { ...o, seg: 14, rings: 9, clumps: 90, tuft: 2.3, crowns: 0 };
-    P.lod(`karst${i}`, (b, far) => karst(b, kit.rng(300 + i), far ? far_ : { ...o, seg: 34, rings: 20, clumps: 330, crowns: 30, tuft: 1.15 }), { castShadow: false });
-    P.lod(`karstmid${i}`, (b, far) => karst(b, kit.rng(300 + i), far ? far_ : { ...o, seg: 24, rings: 14, clumps: 170, crowns: 10, tuft: 1.6 }), { castShadow: false });
-    for (const n of [`gl_karst${i}`, `gl_karstmid${i}`]) { paintStone(P.parts[n].geometry, KARST_ROCK); paintStone(P.parts[n].lod, KARST_ROCK); }
+    P.lod(`karst${i}`, (b, far) => karst(b, kit.rng(300 + i), far ? far_ : { ...o, seg: 52, rings: 34, clumps: 460, crowns: 40, tuft: 1.45, rough: 1 }), { castShadow: false });
+    P.lod(`karstmid${i}`, (b, far) => karst(b, kit.rng(300 + i), far ? far_ : { ...o, seg: 30, rings: 18, clumps: 190, crowns: 14, tuft: 1.9, rough: 1 }), { castShadow: false });
+    for (const n of [`gl_karst${i}`, `gl_karstmid${i}`]) { paintStone(P.parts[n].geometry, KARST_ROCK); paintStone(P.parts[n].lod, KARST_ROCK); P.parts[n].material = stone; }
   }
   for (let i = 0; i < 2; i++) P.forest(`bamboo${i}`, { species: 'bamboo', h: 9.6 - i });
   P.forest('osmanthus', { species: 'osman', h: 5.2, w: 1.05 });
@@ -2351,6 +2362,7 @@ async function guilinInit(assets, kit) {
     ninehorse(f) {
       let green;
       const hill = f.build((b) => { glNineHorse(b, kit.rng(340)); green = b.sprouts; }, f.at, -212, { face: 'road', y: -2 });
+      hill.material = stone;
       paintFace(hill.geometry, ['#6e6e66', '#a8a498', '#c89c6a', '#d0bc92', '#e8e0c8', '#f4eee0']);
       hill.geometry.userData.sprouts = green;
     },
@@ -2528,6 +2540,7 @@ async function guilinInit(assets, kit) {
 
   P.add('moonarch', (b) => glMoonHill(b, kit.rng(360)), { castShadow: false });
   paintStone(P.parts.gl_moonarch.geometry, KARST_ROCK, 41, 7);
+  P.parts.gl_moonarch.material = stone;
   P.add('pavilion', (b) => gwPavilion(b, { tile: 'darktile#5a7a62', col: 'wood#a8281a' }));
   P.add('lotus', (b) => lotus(b, kit.rng(361), {}));
   P.add('bike', (b) => {
@@ -4750,7 +4763,7 @@ const KRABI_PRINTS = (h) => ({
 async function krabiInit(assets, kit) {
   await prewarm(kit, [['monkey', {}, 1]]);
   const board = boardMaker(kit);
-  const P = partsFor(kit, 'kb');
+  const P = partsFor(kit, 'kb'), stone = karstMaterial(kit);
   const stallNames = [
     board(['ผัดไทย', 'PAD THAI'], { w: 2.2, h: 0.62, bg: '#a81c14' }),
     board(['โรตี', 'ROTI'], { w: 2.2, h: 0.62, bg: '#14505a' }),
@@ -4792,9 +4805,11 @@ async function krabiInit(assets, kit) {
     const big = [{ r: 30, h: 92 }, { r: 46, h: 68 }][v];
     P.lod(`karst${v}`, (b, far) => karst(b, kit.rng(520 + v), { ...big, seg: far ? 14 : 30, rings: far ? 9 : 18, clumps: far ? 90 : 250, crowns: far ? 0 : 22, blunt: 0.36, lean: v ? 0.06 : 0.16, tuft: far ? 2.1 : 1.3 }), { castShadow: false });
     paintStone(P.parts[`kb_karst${v}`].geometry, KRABI_ROCK); paintStone(P.parts[`kb_karst${v}`].lod, KRABI_ROCK);
+    P.parts[`kb_karst${v}`].material = stone;
   }
   P.lod('cliff', (b, far) => karst(b, kit.rng(523), { r: 26, h: 64, seg: far ? 18 : 40, rings: far ? 11 : 22, clumps: far ? 110 : 380, crowns: far ? 0 : 26, blunt: 0.3, lean: 0.04, tuft: far ? 1.9 : 1.05 }));
   paintStone(P.parts.kb_cliff.geometry, KRABI_ROCK); paintStone(P.parts.kb_cliff.lod, KRABI_ROCK);
+  P.parts.kb_cliff.material = stone;
   P.add('boat', (b) => kbLongtail(b, kit.rng(530), {}));
   P.add('boat2', (b) => kbLongtail(b, kit.rng(531), { canopy: '#c8582c' }));
   P.add('beached', (b) => kbLongtail(b, kit.rng(532), { canopy: null, crew: false }));
@@ -5047,6 +5062,7 @@ async function krabiInit(assets, kit) {
         b.sign(names.climb, -10.2, 1.7, 1.2, { width: 2.2 });
         b.beam(V(-10.2, 0, 1.15), V(-10.2, 1.7, 1.15), 0.09, 'wood#6a4a30');
       }, f.at, d, { face: 'road', y: f.roadY(f.at) - 0.1 });
+      face.material = stone;
       paintFace(face.geometry, ['#a6bccc', '#e0d0b4', '#e2f0fa', '#a8bccc']);
     },
     hillshrine(f) {

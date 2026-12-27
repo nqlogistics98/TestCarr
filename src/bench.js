@@ -112,10 +112,11 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
       await settled();
       restore = prepare();
       renderer.info.autoReset = false;
+      await perf.screenRate(); // before anything heavy: the screen's own rate, for the report
       for (let i = 0; i < SPOTS.length && !cancelled; i++) {
         const [id, s, name] = SPOTS[i];
         ui.note.textContent = `Đang đo ${i + 1}/${SPOTS.length}: ${name}… giữ nguyên tab này (Esc để huỷ).`;
-        await journey.start(id, { instant: true, at: s });
+        await journey.start(id, { instant: true, at: s, visit: false }); // (not a place the player has seen)
         await idle(WARM);
         const m = await measure();
         if (!m || cancelled) break;
@@ -129,11 +130,12 @@ export function createBench({ renderer, perf, journey, begin, prepare }) {
       console.error(e);
     }
     renderer.info.autoReset = autoReset;
+    const hz = perf.stats.refresh, every = Math.floor(hz / 60 + 0.1); // the Đẹp mode draws every n-th refresh
     const report = [
       'ĐƯỜNG CHIỀU — đo độ mượt, chế độ Đẹp',
       `Card đồ hoạ: ${gpuName(renderer)}`,
       `Cửa sổ: ${innerWidth}×${innerHeight}, mật độ điểm ảnh ${round(devicePixelRatio)}, ${navigator.hardwareConcurrency || '?'} luồng CPU`,
-      `Màn hình: ${perf.stats.refresh} Hz${perf.stats.paced ? ', giữ đều 60 khung/giây' : ''}`,
+      `Màn hình: ${hz} Hz${every > 1 ? `, giữ đều tối đa ${Math.round(hz / every)} khung/giây` : ''}`,
       `Trình duyệt: ${navigator.userAgent}`,
       ...lines,
     ].join('\n');
