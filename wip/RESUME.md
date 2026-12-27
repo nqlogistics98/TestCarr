@@ -23,11 +23,17 @@ cliffs/karsts/sea stacks (US canyon, Cape Town, Guilin, Sa Pa cut face, Iceland)
 houses, bare slope under Santorini road wall, toy-like Patagonia camper van, Bangkok/Provence triangle counts.
 No real-GPU fps yet (user may paste the in-game measurement).
 
-## Next
-1. Screenshot check, commit source (not index.html), push, send interim build.
-2. Second workflow: cliffs helper + independent testers on the interim file, then fixes, then a release gate.
-3. node build.js, commit with index.html, push, send with screenshots and an honest report.
-4. Disable trig_018KdLtHjU9qsnP3zEdR9Kj7.
+## Running now (since 2026-12-27 ~03:25 UTC)
+Interim build sent to the user (~03:22 UTC). **wf_a135b6cb-805** (wip/workflows/round2-test-and-fix-wf_a135b6cb-805.js):
+cliffs + leftovers (edit src) alongside sweep + controls testers (on the interim file), then fixers, then a release gate.
+Cut off by quota: relaunch with resumeFromRunId "wf_a135b6cb-805". Never two copies.
+Scratch: scratchpad/r6 (truoc.html = first delivered final, for comparison).
+
+## After it
+1. Read the gate verdict; fix blockers. gen-index, check.mjs all packs, node build.js (writes index.html),
+   screenshot check, update README if needed, commit with index.html, push.
+2. Send the user the final file with screenshots and an honest report (include their measurement if pasted).
+3. Disable trig_018KdLtHjU9qsnP3zEdR9Kj7.
 
 Screenshots: `node wip/harness/shot.cjs <html> <outDir> '[["name","place=vn-dalat&s=1500&wx=spring&time=3"]]' 9000 960 540`
 (software WebGL, 15-90+ s a shot, 3 shared render slots). Before/after sheet: `node wip/harness/sheet.cjs`.
